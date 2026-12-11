@@ -199,7 +199,7 @@ podman secret create haben-enablebanking-key ~/Downloads/<Application ID>.pem
 systemctl --user daemon-reload && systemctl --user restart haben-app
 ```
 
-Danach bietet **Konto verbinden › Bank hinzufügen** unter **Bank** den Weg **Online-Banking über Enable Banking (PSD2)** an. Ablauf, Zustimmung und Dubletten stehen in [Bankimport und Abgleich](bank.md#automatischer-abruf).
+Danach bietet **Konten hinzufügen › Bank hinzufügen** unter **Geld › Verbindungen** den Weg **Online-Banking über Enable Banking (PSD2)** an. Ablauf, Zustimmung und Dubletten stehen in [Bankimport und Abgleich](bank.md#automatischer-abruf).
 
 Was an Enable Banking geht: beim Verbinden die gewählte Bank und die Rückleitungsadresse, danach nur Abrufe von Umsätzen und Kontoständen der freigegebenen Konten. Die Anmeldung bei der Bank geschieht auf deren Seite; Haben sieht weder Zugangsdaten noch TAN. Zahlungen auslösen kann Haben nicht.
 
@@ -256,7 +256,7 @@ FinTS-Zugang gibt es nur für Software, die bei der Deutschen Kreditwirtschaft (
 
 ### Konten verbinden
 
-1. Unter **Bank** **Konto verbinden › Bank hinzufügen › FinTS (PIN/TAN)** wählen. Bankleitzahl, [FinTS-Adresse](#die-fints-adresse-der-bank), Anmeldename und PIN eintragen, die Kunden-ID nur, wenn die Bank sie getrennt vom Anmeldenamen nennt.
+1. Unter **Geld › Verbindungen** **Konten hinzufügen › Bank hinzufügen › FinTS (PIN/TAN)** wählen. Bankleitzahl, [FinTS-Adresse](#die-fints-adresse-der-bank), Anmeldename und PIN eintragen, die Kunden-ID nur, wenn die Bank sie getrennt vom Anmeldenamen nennt.
 2. TAN-Verfahren wählen, etwa pushTAN oder chipTAN, und wenn nötig das TAN-Medium.
 3. Freigeben: die TAN eintragen oder in der App der Bank freigeben und **Freigegeben, weiter** klicken. Eine offene Freigabe wartet zehn Minuten.
 4. Die Konten anhaken, die Haben übernehmen soll, etwa nicht das private Girokonto unter demselben Zugang. Kreditkarten, Depots und Konten in Fremdwährung stehen nicht zur Wahl.

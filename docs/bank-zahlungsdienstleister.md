@@ -26,7 +26,7 @@ PayPal, Stripe, Shopify Payments, eBay, Etsy, Amazon, SumUp, Google Play oder de
     - Das Konto hat keine IBAN, aber ein eigenes Verrechnungskonto: SKR03 1361 bis 1369, SKR04 1461 bis 1469, je Dienstleister eine Nummer.
     - Im Feld **Sachkonto** wählst du stattdessen ein Bank-Sachkonto (SKR03 1201 bis 1288, SKR04 1801 bis 1888), wenn deine Steuerberatung das Guthaben wie ein Bankkonto führt; ob das passt, klärst du mit ihr. Wie bei Bankkonten lässt es sich unter **Name und Zweck** bis zur ersten Buchung ändern ([Sachkonto](bank.md#sachkonto)).
 3. **Datei:** Der Schritt sagt, wo der Export beim Anbieter liegt (siehe Tabelle oben). Haben legt das Konto an und importiert die gewählten Dateien; **Nur Konto anlegen, Datei später** legt es ohne Datei an.
-4. Neue Exporte importierst du unter **Geld › Verbindungen** an der Zeile des Kontos (**⋯ › Datei importieren …**, bei „Veraltet“ als Knopf) oder auf der Bankseite über **⋯ › Datei importieren** der Karte.
+4. Neue Exporte importierst du unter **Bank** über **⋯ › Datei importieren** auf der Karte des Kontos.
 
 Ein Export geht nur in das Konto desselben Anbieters, nicht in ein Bankkonto und nicht in ein Konto, das Haben über die API abruft; Amazon nimmt beides an. Ein Konto „Anderer Zahlungsdienstleister“ nimmt jeden Export an, außer einer Amazon-Abrechnung.
 
@@ -81,7 +81,7 @@ In der **Übersicht** erscheint auch ein Geldtransit ohne Gegenseite: Bleibt auf
 
 Ein Dienstleister nennt beim Import keinen Kontostand. Ohne Anfangsbestand ist der Saldo die Summe der importierten Umsätze, und die Karte nennt „Summe seit …“.
 
-Unter **⋯ › Name und Zweck …** trägst du den **Anfangsbestand** ein: den Stand beim Anbieter am Ende des **Stichtags**, etwa aus seinem Kontoauszug. Vorgeschlagen ist der Tag vor dem ersten Umsatz. Der Saldo ist dann dieser Stand plus die Umsätze danach, auf der Karte, unter **Verbindungen** und in der [Liquiditätsvorschau](liquiditaet.md). Ein beim [Umzug aus sevDesk](sevdesk.md#anfangsbestand-der-bankkonten) bestätigter Anfangsbestand gilt ebenso.
+Unter **⋯ › Name und Zweck …** trägst du den **Anfangsbestand** ein: den Stand beim Anbieter am Ende des **Stichtags**, etwa aus seinem Kontoauszug. Vorgeschlagen ist der Tag vor dem ersten Umsatz. Der Saldo ist dann dieser Stand plus die Umsätze danach, auf der Karte und in der [Liquiditätsvorschau](liquiditaet.md). Ein beim [Umzug aus sevDesk](sevdesk.md#anfangsbestand-der-bankkonten) bestätigter Anfangsbestand gilt ebenso.
 
 Haben bucht dabei nichts: Für die EÜR braucht es keine Buchung. Bei GmbH und UG gehört das Guthaben in die [Eröffnung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug); den Anfangsbestand aus sevDesk schlägt Haben dort vor, einen von Hand eingetragenen buchst du selbst.
 

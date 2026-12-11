@@ -28,7 +28,7 @@ Auf einer offenen Rechnung und an einem offenen, gebuchten Beleg „Über das Ge
 
 Ohne Kontoauszug mit Salden kennt Haben keinen Kontostand, und die Karte des Kontos zeigt keinen. Unter **⋯ › Name und Zweck …** trägst du den **Anfangsbestand** ein: den Kontostand bei der Bank am Ende des **Stichtags**, etwa aus dem Kontoauszug. Vorgeschlagen ist der Tag vor dem ersten Umsatz.
 
-- Der Saldo ist dann dieser Stand plus die Umsätze danach, auf der Karte, unter **Verbindungen**, in der Übersicht (Geschäfts- und Steuerkonto) und in der [Liquiditätsvorschau](liquiditaet.md).
+- Der Saldo ist dann dieser Stand plus die Umsätze danach, auf der Karte, in der Übersicht (Geschäfts- und Steuerkonto) und in der [Liquiditätsvorschau](liquiditaet.md).
 - Haben bucht dabei nichts. Bei GmbH und UG buchst du den Bestand selbst in der [Eröffnung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug).
 - Das Feld gibt es auch für ein Konto, dessen Dateien keine Salden nennen ([Formattabelle](bank.md#unterstützte-formate)), nicht für ein Privatkonto. Sobald ein Kontoauszug mit Salden importiert ist, entfällt das Feld; die Karte zeigt den Endsaldo des letzten Imports, wenn er einen nennt.
 
