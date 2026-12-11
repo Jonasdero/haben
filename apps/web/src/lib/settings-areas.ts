@@ -10,7 +10,7 @@ export const SETTINGS_AREAS = [
   { id: "gestaltung", gruppe: "haeufig", label: "Beleggestaltung", hint: "Logo, Briefpapier, Farbe, Fußzeile" },
   { id: "elster", gruppe: "haeufig", label: "ELSTER", hint: "Zertifikat und Übermittlung", keywords: "ERiC" },
   { id: "email", gruppe: "haeufig", label: "E-Mail", hint: "Versand, Vorlagen, Postfach für Belege" },
-  { id: "bank", gruppe: "haeufig", label: "Bank", hint: "Zugang für den Kontoabruf über Enable Banking und FinTS" },
+  { id: "bank", gruppe: "haeufig", label: "Bank", hint: "Verbindungen der Konten, Abruf über Enable Banking und FinTS" },
   { id: "sicherheit", gruppe: "haeufig", label: "Sicherheit", hint: "Passkeys, Authenticator, Passwort, Zugänge" },
   {
     id: "bereiche",

@@ -47,8 +47,6 @@ import { SsoZugaengeCard } from "../../components/SsoZugaengeCard.tsx";
 import { ZugaengeCard } from "../../components/ZugaengeCard.tsx";
 import { getBackupStatus } from "../../server/functions/backup.ts";
 import { getEnableBankingSettings } from "../../server/functions/bank.ts";
-import { getPspSettings } from "../../server/functions/zahlungsdienstleister.ts";
-import { anbieterAufzaehlung } from "../../lib/zahlungsdienstleister-text.ts";
 import { SETTINGS_AREAS, settingsAreas, type SettingsArea } from "../../lib/settings-areas.ts";
 import { getCompany, getExchangeRates } from "../../server/functions/company.ts";
 import reportStyles from "../../styles/auswertungen.css?url";
@@ -74,11 +72,12 @@ import { getUnits } from "../../server/functions/units.ts";
 import { getBankverbindungen } from "../../server/functions/bankverbindungen.ts";
 import { TaxpayerForm } from "./-einstellungen-steuerpflichtige.tsx";
 import { CertificateForm, EricCard } from "./-einstellungen-elster.tsx";
+import { ladeVerbindungen, VerbindungenBereich, verbindungenStyles, type VerbindungenSuche } from "./-verbindungen-bereich.tsx";
 
-/** Anbindungen unter Bank: Zugang der Installation zu Enable Banking und FinTS; die Verbindungen selbst stehen unter Geld › Verbindungen */
-async function loadBankConnections() {
-  const [enableBanking, zahlungsdienstleister] = await Promise.all([getEnableBankingSettings(), getPspSettings()]);
-  return { enableBanking, zahlungsdienstleister };
+/** Bereich Bank: Zugang der Installation zu Enable Banking und FinTS, die Verbindungen der Konten (#2910) nur, wenn er offen ist */
+async function loadBankConnections(bereich: SettingsArea | undefined) {
+  const [enableBanking, verbindungen] = await Promise.all([getEnableBankingSettings(), bereich === "bank" ? ladeVerbindungen() : null]);
+  return { enableBanking, verbindungen };
 }
 
 /** Beleggestaltung: Logo, Briefpapier, Gestaltung, Layouts und Vorschau der Fußzeile */
@@ -99,7 +98,8 @@ export const Route = createFileRoute("/_app/einstellungen")({
     if (context.oidc.only && search.bereich === "sicherheit") throw redirect({ to: "/einstellungen", search: { bereich: "zugaenge" }, replace: true });
     if (!context.oidc.only && search.bereich === "zugaenge") throw redirect({ to: "/einstellungen", search: { bereich: "sicherheit" }, replace: true });
   },
-  loader: async () => {
+  loaderDeps: ({ search }) => ({ bereich: search.bereich }),
+  loader: async ({ deps }) => {
     const [
       company,
       vat,
@@ -139,7 +139,7 @@ export const Route = createFileRoute("/_app/einstellungen")({
       getBackupStatus(),
       getMcpSettings(),
       getExchangeRates(),
-      loadBankConnections(),
+      loadBankConnections(deps.bereich),
       getCustomPages(),
       getZugaenge(),
       getExtractionSettings(),
@@ -176,24 +176,19 @@ export const Route = createFileRoute("/_app/einstellungen")({
       bankverbindungen,
     };
   },
-  head: () => ({ meta: [{ title: "Einstellungen · Haben" }], links: [{ rel: "stylesheet", href: reportStyles }] }),
-  validateSearch: (search: Record<string, unknown>): { bereich?: SettingsArea } =>
-    search.bereich === "zugaenge" || SETTINGS_AREAS.some((a) => a.id === search.bereich) ? { bereich: search.bereich as SettingsArea } : {},
+  head: () => ({
+    meta: [{ title: "Einstellungen · Haben" }],
+    links: [reportStyles, ...verbindungenStyles].map((href) => ({ rel: "stylesheet", href })),
+  }),
+  validateSearch: (search: Record<string, unknown>): { bereich?: SettingsArea } & VerbindungenSuche => ({
+    ...(search.bereich === "zugaenge" || SETTINGS_AREAS.some((a) => a.id === search.bereich) ? { bereich: search.bereich as SettingsArea } : {}),
+    // Rückleitung der Bank in die Verbindungen (#2168)
+    ...(search.abruf === "ok" || search.abruf === "fehler" ? { abruf: search.abruf } : {}),
+    ...(typeof search.meldung === "string" ? { meldung: search.meldung.slice(0, 500) } : {}),
+    ...(typeof search.wahl === "string" && /^[0-9a-f-]{36}$/i.test(search.wahl) ? { wahl: search.wahl } : {}),
+  }),
   component: SettingsPage,
 });
-
-/** Wohin die Zahlungsdienstleister gehören: Sie stehen nicht hier, sondern unter Geld › Verbindungen */
-function ZahlungsdienstleisterHinweis({ anbieter }: { anbieter: string[] }) {
-  return (
-    <section className="card" aria-labelledby="psp-heading">
-      <h2 id="psp-heading">Zahlungsdienstleister und Stores</h2>
-      <p className="small muted" style={{ margin: 0 }}>
-        {anbieterAufzaehlung(anbieter)}, Etsy Payments und die Berichte von Google Play und App Store verbindest du unter{" "}
-        <Link to="/bank/verbindungen">Geld › Verbindungen</Link>.
-      </p>
-    </section>
-  );
-}
 
 /**
  * Der Abschnitt „Fremdwährung“ der Firmendaten (`#company-currency`) ist seit #2459 der Bereich Fremdwährung; ältere Links
@@ -230,7 +225,7 @@ function SettingsPage() {
     mcp,
     rates,
     enableBanking,
-    zahlungsdienstleister,
+    verbindungen,
     customPages,
     zugaenge,
     extraction,
@@ -316,8 +311,8 @@ function SettingsPage() {
           )}
           {bereich === "bank" && (
             <>
+              {verbindungen && <VerbindungenBereich data={verbindungen} search={search} />}
               <KontoabrufKarten data={enableBanking} />
-              <ZahlungsdienstleisterHinweis anbieter={zahlungsdienstleister.anbieter.map((a) => a.name)} />
             </>
           )}
           {bereich === "zugaenge" && zugaenge.mode === "sso" && <SsoZugaengeCard accounts={zugaenge.ssoAccounts} providerName={oidc.name} />}

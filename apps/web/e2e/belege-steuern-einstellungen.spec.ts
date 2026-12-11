@@ -294,8 +294,22 @@ test("Kontoabruf: Enable Banking in den Einstellungen, ein falscher Schlüssel w
   // Der Link im Grund führt zur Einrichtung
   await wie.getByRole("link", { name: "Einstellungen › Bank" }).click();
 
-  await page.waitForURL("**/einstellungen?bereich=bank");
+  await expect(wie).not.toBeVisible();
   const card = page.getByRole("form", { name: "Automatischer Kontoabruf" });
+  await expect(card.getByLabel("Application ID")).toBeVisible();
+  await expect(card).toHaveAttribute("data-hervorgehoben", "");
+  // Nach dem Verblassen funktioniert derselbe Weg erneut, auch wenn die Karte wieder eingeklappt wurde
+  await expect(page).toHaveURL(/\/einstellungen\?bereich=bank$/);
+  await card.getByRole("button", { name: "Automatischer Kontoabruf", exact: true }).click();
+  await expect(card.getByLabel("Application ID")).not.toBeVisible();
+  await kontoVerbinden(page, "Bank hinzufügen");
+  await wie.getByRole("link", { name: "Einstellungen › Bank" }).click();
+  await expect(wie).not.toBeVisible();
+  await expect(card.getByLabel("Application ID")).toBeVisible();
+  await expect(card).toHaveAttribute("data-hervorgehoben", "");
+  await expect(page).toHaveURL(/\/einstellungen\?bereich=bank$/);
+  // Die Redirect URL steht in der Erklärung hinter dem Fragezeichen
+  await card.getByRole("button", { name: "Was ist der automatische Kontoabruf?" }).click();
   await expect(card.getByText("/api/bank/callback")).toBeVisible();
   // Die Application ID kommt aus dem Dateinamen der .pem
   await card
@@ -311,6 +325,7 @@ test("Bank verbinden: die markierte Bank ist gewählt, auch als einziger Treffer
   try {
     await go("/einstellungen?bereich=bank");
     const card = page.getByRole("form", { name: "Automatischer Kontoabruf" });
+    await card.getByRole("button", { name: "Automatischer Kontoabruf", exact: true }).click();
     const { privateKey } = generateKeyPairSync("rsa", { modulusLength: 2048 });
     await card.getByLabel("Privater Schlüssel (.pem)").setInputFiles({
       name: "0b7c3f1e-1234-4abc-9def-0123456789ab.pem",
@@ -372,6 +387,7 @@ test("Bank verbinden: die markierte Bank ist gewählt, auch als einziger Treffer
 
     // Zugang wieder entfernen, damit die folgenden Tests die Bankseite wie zuvor sehen
     await go("/einstellungen?bereich=bank");
+    await card.getByRole("button", { name: "Automatischer Kontoabruf", exact: true }).click();
     await card.getByRole("button", { name: "Entfernen" }).click();
     await bestaetigen(page, "Entfernen");
     await expect(card.getByLabel("Privater Schlüssel (.pem)")).toBeVisible();

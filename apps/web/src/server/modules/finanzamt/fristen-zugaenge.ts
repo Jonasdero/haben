@@ -13,8 +13,8 @@ export async function zugangsFristen(bis: string): Promise<Frist[]> {
     art: "zugang",
     datum: row.bis!.toISOString().slice(0, 10),
     titel: `Freigabe für ${row.name} erneuern`,
-    detail: "Nach Ablauf kann Haben keine Umsätze mehr abrufen. Unter Geld › Verbindungen erneut beim Anbieter anmelden.",
+    detail: "Nach Ablauf kann Haben keine Umsätze mehr abrufen. Unter Einstellungen › Bank erneut beim Anbieter anmelden.",
     status: "offen",
-    link: "/bank/verbindungen",
+    link: "/einstellungen?bereich=bank",
   }));
 }

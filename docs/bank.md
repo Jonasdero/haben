@@ -7,7 +7,7 @@ description: >-
 
 # Bankimport und Abgleich
 
-Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu. Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Geld › Verbindungen** (siehe [Verbindungen](#verbindungen)).
+Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu. Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Einstellungen › Bank** (siehe [Verbindungen](#verbindungen)).
 
 Wählst du einen Umsatz aus, zeigt die Detailübersicht Buchungsdatum, Wertstellung, Sender oder Empfänger, IBAN und den vollständigen Verwendungszweck in deaktivierten Textfeldern. Eine Bankreferenz erscheint, wenn sie vorliegt. Die importierten Angaben lassen sich dort nicht ändern. Am Desktop steht die Übersicht rechts neben der Liste. Auf schmalen Bildschirmen steht sie darunter; beim Antippen eines Umsatzes scrollt die Seite automatisch zu dessen Details.
 
@@ -27,9 +27,9 @@ Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher 
 
 ### Verbindungen
 
-**Geld › Verbindungen** zeigt nur vorhandene Konten und eingerichtete Dienste; ohne Verbindungen bleibt die Liste leer. Unter **Konten hinzufügen › Bank hinzufügen** findest du auch Vivid Business. Google Play, App Store, Etsy und Amazon stehen unter **Zahlungsdienstleister hinzufügen**. Der Sync-Symbolknopf **Alle abrufen** im Kopf ruft alle Verbindungen nacheinander ab.
+Die Verbindungen unter **Einstellungen › Bank** zeigen nur vorhandene Konten und eingerichtete Dienste; ohne Verbindungen bleibt die Liste leer. Unter **Konten hinzufügen › Bank hinzufügen** findest du auch Vivid Business. Google Play, App Store, Etsy und Amazon stehen unter **Zahlungsdienstleister hinzufügen**. Der Sync-Symbolknopf **Alle abrufen** im Kopf ruft alle Verbindungen nacheinander ab.
 
-Banken und Zahlungsdienstleister stehen in Tabellen mit Konto, Abruf, offenen Umsätzen und Status; Konten mit Problem stehen oben. Kontostände und Dateiimport findest du nur unter **Bank** am jeweiligen Konto. Eingerichtete **Stores und Marktplätze** stehen darunter eingeklappt, danach die [ausgeschlossenen Konten](#fremdes-konto-ausschließen). Unter **Einstellungen › Bank** bleibt nur der Zugang der Installation zu Enable Banking und FinTS.
+Banken und Zahlungsdienstleister stehen in Tabellen mit Konto, Abruf, offenen Umsätzen und Status; Konten mit Problem stehen oben. Kontostände und Dateiimport findest du nur unter **Bank** am jeweiligen Konto. Eingerichtete **Stores und Marktplätze** stehen darunter eingeklappt, danach die [ausgeschlossenen Konten](#fremdes-konto-ausschließen). Unter den Verbindungen steht dort der Zugang der Installation zu Enable Banking und FinTS. Alte Links auf Geld › Verbindungen führen hierher.
 
 <img src="screenshot-bank.png#only-light" alt="Bankabgleich mit Umsatzliste links und rechts dem ausgewählten Zahlungseingang, dem besten Treffer Rechnung 2026-034 und den Gründen Betrag stimmt exakt und Rechnungsnummer im Verwendungszweck" width="900">
 <img src="screenshot-bank-dunkel.png#only-dark" alt="Bankabgleich mit Umsatzliste links und rechts dem ausgewählten Zahlungseingang, dem besten Treffer Rechnung 2026-034 und den Gründen Betrag stimmt exakt und Rechnungsnummer im Verwendungszweck" width="900">

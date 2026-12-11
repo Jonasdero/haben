@@ -1,5 +1,5 @@
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { z } from "zod/mini";
 import { TransactionStatus } from "../../components/BankStatus.tsx";
 import { UmsatzBetrag, useGebuehrZeilen } from "../../components/BankGebuehr.tsx";
@@ -160,7 +160,7 @@ function BankPage() {
   const [nameFuer, setNameFuer] = useState<string | null>(null);
   const nameKonto = data.accounts.find((a) => a.id === nameFuer);
   const { vonHand, eintragenDialog } = useVonHand(data);
-  const zuVerbindungen = () => void navigate({ to: "/bank/verbindungen" });
+  const zuVerbindungen = () => void navigate({ to: "/einstellungen", search: { bereich: "bank" } });
   const hatVerbindungen = data.karten.karten.some((k) => k.zugang);
   const aktionen = (k: Kontokarte | "alle") =>
     kartenAktionen(k, {
@@ -204,8 +204,8 @@ function BankPage() {
             <h2>Noch kein Konto</h2>
             <p className="muted" style={{ margin: 0 }}>
               Füge dein Bankkonto unter{" "}
-              <Link id="bank-datei-import" to="/bank/verbindungen">
-                Verbindungen
+              <Link id="bank-datei-import" to="/einstellungen" search={{ bereich: "bank" }}>
+                Einstellungen › Bank
               </Link>{" "}
               hinzu. Wähle dort den automatischen Abruf oder Kontoauszüge als Datei. Dateien importierst du anschließend beim jeweiligen Konto.
             </p>
@@ -252,6 +252,31 @@ function BankPage() {
   );
 }
 
+/**
+ * Breit füllen Liste und Zuordnung den Rest des Fensters unter Kontenleiste und Hinweisen, damit die Seite nicht rollt,
+ * sondern nur die Liste und die Zuordnung, je für sich (bank.css, `.bank-grid`). Die Höhe darüber ändert sich mit
+ * Hinweisen und Fenstergröße, deshalb gemessen statt fest; ohne Messung (Server, erstes Zeichnen) gilt die volle Fensterhöhe.
+ */
+function useRestHoehe(ref: RefObject<HTMLDivElement | null>) {
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    const messen = () => {
+      const unten = Number.parseFloat(getComputedStyle(el.closest(".main") ?? el).paddingBottom) || 0;
+      const oben = el.getBoundingClientRect().top + window.scrollY;
+      el.style.setProperty("--bank-rest", `${Math.max(320, Math.floor(window.innerHeight - oben - unten))}px`);
+    };
+    messen();
+    const beobachter = new ResizeObserver(messen);
+    beobachter.observe(document.body);
+    window.addEventListener("resize", messen);
+    return () => {
+      beobachter.disconnect();
+      window.removeEventListener("resize", messen);
+    };
+  }, [ref]);
+}
+
 /** Umsätze links mit Filter, Suche und Stand des Abrufs, Zuordnung rechts */
 function UmsatzListe({
   data,
@@ -289,9 +314,10 @@ function UmsatzListe({
     });
     setDetailsFuer(null);
   }, [detailsFuer, selectedId]);
+  useRestHoehe(liste);
   const accountName = new Map(data.accounts.map((a) => [a.id, a.name]));
   return (
-    <div className="grid-main" ref={liste}>
+    <div className="grid-main bank-grid" ref={liste}>
       <section className="card" style={{ padding: "8px 0 12px" }} aria-label="Umsätze">
         <AbrufStand karte={karte} alle={data.allAccounts} hatVerbindungen={hatVerbindungen} abruf={abruf} dateiFuer={dateiFuer} vonHand={vonHand} />
         <UmsatzFilter data={data} zeilen={zeilen.length} />

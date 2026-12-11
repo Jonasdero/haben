@@ -4,7 +4,6 @@ import { useState } from "react";
 import { z } from "zod";
 import type { ImportMessage } from "../../components/BankImportMeldungen.tsx";
 import { type Config, type Einstellungen, type PspAnbieter, type PspDaten, standardConfig } from "../../components/ZahlungsdienstleisterFormular.tsx";
-import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { bereichAnker, istStore, type PspWeg, wegeVon } from "../../lib/psp-wege.ts";
 import { getPspSettings, getPspOAuthFn } from "../../server/functions/zahlungsdienstleister.ts";
 import bankStyles from "../../styles/bank.css?url";
@@ -50,7 +49,10 @@ function EinrichtungPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">
-            {menueGruppe("/bank/verbindungen")} › <Link to="/bank/verbindungen">Verbindungen</Link>
+            <Link to="/einstellungen">Einstellungen</Link> ›{" "}
+            <Link to="/einstellungen" search={{ bereich: "bank" }}>
+              Bank
+            </Link>
           </div>
           <h1>
             {name
@@ -64,7 +66,10 @@ function EinrichtungPage() {
       ) : (
         <section className="card">
           <p style={{ margin: 0 }}>
-            „{provider}“ kennt Haben nicht. <Link to="/bank/verbindungen">Zu den Verbindungen</Link>
+            „{provider}“ kennt Haben nicht.{" "}
+            <Link to="/einstellungen" search={{ bereich: "bank" }}>
+              Zu den Verbindungen
+            </Link>
           </p>
         </section>
       )}
@@ -103,7 +108,7 @@ function Einrichtung({
           von={schritte.length}
           onWeiter={(w) => {
             const anker = w === "bereich" ? bereichAnker(provider) : null;
-            if (anker) return void navigate({ to: "/bank/verbindungen", hash: anker });
+            if (anker) return void navigate({ to: "/einstellungen", search: { bereich: "bank" }, hash: anker });
             setWeg(w);
             setSchritt(1);
           }}
@@ -218,8 +223,8 @@ function DateiWeg({
         onWeiter={(w) => {
           setWahl(w);
           // Ein Store bekommt seinen Zugang unter Verbindungen; sonst geht es zum neuen Konto
-          if (nachKonto && w.kontoId) void navigate({ to: "/bank/verbindungen", hash: nachKonto });
-          else if (nurKonto && w.kontoId && istStore(provider)) void navigate({ to: "/bank/verbindungen", hash: "stores" });
+          if (nachKonto && w.kontoId) void navigate({ to: "/einstellungen", search: { bereich: "bank" }, hash: nachKonto });
+          else if (nurKonto && w.kontoId && istStore(provider)) void navigate({ to: "/einstellungen", search: { bereich: "bank" }, hash: "stores" });
           else if (nurKonto && w.kontoId) void navigate({ to: "/bank", search: { konto: w.kontoId } });
           else setSchritt(1);
         }}

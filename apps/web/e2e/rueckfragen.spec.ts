@@ -323,7 +323,7 @@ test("Bankabgleich: ein fremdes Konto ausschließen fragt nach, blendet es aus u
   await expect(page.getByText(/zweitfirma.csv: 1 neue/)).toBeVisible({ timeout: 30_000 });
 
   // Ausgeschlossen wird an der Zeile des Kontos auf der Seite Verbindungen (#1951)
-  await go("/bank/verbindungen");
+  await go("/einstellungen?bereich=bank");
   const konten = page.getByRole("region", { name: "Banken", exact: true }).locator("tbody tr");
   await expect(konten).toHaveCount(2);
   const ausschliessen = async (iban: string) => {
@@ -361,7 +361,7 @@ test("Bankabgleich: ein fremdes Konto ausschließen fragt nach, blendet es aus u
   await expect(page.getByText(/ausgeschlossen/).first()).toBeVisible({ timeout: 30_000 });
 
   // Wieder aufnehmen: das Konto und sein Umsatz sind da
-  await go("/bank/verbindungen");
+  await go("/einstellungen?bereich=bank");
   await expect(konten).toHaveCount(1);
   await liste.getByRole("button", { name: /wieder aufnehmen/ }).click();
   await expect(konten).toHaveCount(2);
@@ -836,20 +836,16 @@ test("Bank: Beim Laden mit einem Konto, dessen Karte ganz zu sehen ist, rollt di
   await expect(gewaehlt).toBeInViewport({ ratio: 1 });
 });
 
-test("Navigation: auf den Verbindungen ist nur „Verbindungen“ markiert, nicht auch „Bank“", async () => {
+test("Navigation: die Verbindungen stehen unter Einstellungen › Bank, alte Links führen dorthin (#2910)", async () => {
   const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
   const bank = nav.getByRole("link", { name: "Bank", exact: true });
-  const verbindungen = nav.getByRole("link", { name: "Verbindungen", exact: true });
-  await go("/bank?konto=alle");
-  await expect(bank).toHaveAttribute("aria-current", "page");
-  await expect(verbindungen).not.toHaveAttribute("aria-current", "page");
+  await expect(nav.getByRole("link", { name: "Verbindungen", exact: true })).toHaveCount(0);
   await go("/bank/verbindungen");
-  await expect(verbindungen).toHaveAttribute("aria-current", "page");
-  await expect(bank).not.toHaveAttribute("aria-current", "page");
-  // Die geführte Einrichtung gehört zu den Verbindungen
+  await expect(page).toHaveURL(/\/einstellungen\?bereich=bank$/);
+  await expect(page.getByRole("heading", { name: "Verbindungen", exact: true })).toBeVisible();
+  // Die geführte Einrichtung zählt zur Bank
   await go("/bank/verbinden/stripe");
-  await expect(verbindungen).toHaveAttribute("aria-current", "page");
-  await expect(bank).not.toHaveAttribute("aria-current", "page");
+  await expect(bank).toHaveAttribute("aria-current", "page");
 });
 
 test("Abgeschlossenes Jahr mit gebuchter Steuerrückstellung: Angaben gesperrt, ohne Knopf, ein Satz nennt den Grund (#2119)", async () => {

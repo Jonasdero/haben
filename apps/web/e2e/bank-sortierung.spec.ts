@@ -53,9 +53,18 @@ test("Umsätze wechseln ohne Listenabruf; offene Details bleiben geladen, zugeor
 });
 
 test("Schmale Umsatzliste scrollt nach Auswahl zu den Details, die Desktopliste nicht", async ({ page }) => {
-  for (const breite of [426, 1100, 1101]) {
-    await page.setViewportSize({ width: breite, height: 900 });
+  for (const [breite, hoehe] of [
+    [426, 900],
+    [1100, 900],
+    [1101, 900],
+    [1111, 1218],
+    [1280, 680],
+  ]) {
+    await page.setViewportSize({ width: breite, height: hoehe });
     await page.goto("/bank?filter=alle");
+    if (breite > 1100) {
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(hoehe);
+    }
     const zeile = page.locator(".tx-row").filter({ hasText: "Nordwerk Software GmbH" });
     const details = page.getByRole("region", { name: "Umsatzdetails" });
     await zeile.click();
@@ -78,6 +87,14 @@ test("Schmale Umsatzliste scrollt nach Auswahl zu den Details, die Desktopliste 
       }
     } else {
       await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+      await expect.poll(() => page.evaluate(() => document.documentElement.scrollHeight)).toBeLessThanOrEqual(hoehe);
+      if (hoehe === 680) {
+        const liste = page.getByRole("region", { name: "Umsätze", exact: true });
+        await liste.hover();
+        await page.mouse.wheel(0, 500);
+        await expect.poll(() => liste.evaluate((element) => element.scrollTop)).toBeGreaterThan(0);
+        expect(await page.evaluate(() => window.scrollY)).toBe(0);
+      }
     }
   }
 });

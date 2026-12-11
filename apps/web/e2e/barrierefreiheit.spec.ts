@@ -120,7 +120,7 @@ const KERNSEITEN = [
   "/pauschalen",
   "/anlagen/neu",
   "/bank",
-  "/bank/verbindungen",
+  "/einstellungen?bereich=bank",
   "/kasse",
   `/umsatzsteuer/${YEAR}-Q1`,
   `/jahreserklaerung/${YEAR}`,
@@ -148,7 +148,7 @@ const THEME_PAGES = [
   "/rechnungen",
   "/rechnungen/neu",
   "/bank",
-  "/bank/verbindungen",
+  "/einstellungen?bereich=bank",
   "/buchungen",
   `/konten/1200?jahr=${YEAR}`,
   "/fristen",
@@ -848,15 +848,17 @@ test("Rechnungsart: Der Hinweis erscheint nur bei Abschlags- und Schlussrechnung
 async function alleAufklappen(page: Page) {
   const zu = page.locator("details:not([open]) > summary");
   while ((await zu.count()) > 0) await zu.first().click();
+  // Karten, die eingeklappt beginnen (EinklappKarte.tsx), etwa Enable Banking und FinTS
+  const karten = page.locator('.einklapp-karte-knopf[aria-expanded="false"]');
+  while ((await karten.count()) > 0) await karten.first().click();
 }
 
 /** Seiten mit dem Dateiwähler `FilePicker`; der Knopf daneben ist nur ein `span`, der Klick muss den Dialog selbst öffnen */
 const FILE_PICKER_PAGES = [
   "/dauerbelege/neu",
   "/csv-import?art=kontakte",
+  // Kontoabruf und Store-Berichte stehen gemeinsam unter Einstellungen › Bank
   "/einstellungen?bereich=bank",
-  // Google Play und App Store (#1951 aus den Einstellungen hierher)
-  "/bank/verbindungen#stores",
   "/einstellungen?bereich=elster",
   "/archiv",
   "/archiv/auftrag/723bf34b-f8ab-48f0-b391-656af4b72a96",

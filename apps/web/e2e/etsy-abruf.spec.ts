@@ -119,9 +119,9 @@ test("Einrichtung", async () => {
 });
 
 test("Zugangsdaten speichern: Schlüssel gespeichert, Freigabe fehlt noch", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(karte()).toHaveCount(0);
-  await gehe(page, "/bank/verbindungen#etsy");
+  await gehe(page, "/einstellungen?bereich=bank#etsy");
   await expect(page.getByRole("heading", { name: "Etsy Payments" }).locator("..")).toContainText("nicht verbunden");
   await aufklappen();
   await expect(karte().getByText("Nicht eingerichtet.")).toBeVisible();
@@ -152,7 +152,7 @@ test("Zugangsdaten speichern: Schlüssel gespeichert, Freigabe fehlt noch", asyn
 test("Verbinden: Etsy gibt frei, die Karte nennt den Shop", async () => {
   await karte().getByRole("button", { name: "Verbinden" }).click();
   // Die Rückleitung springt den Abschnitt an und klappt ihn auf
-  await page.waitForURL("**/bank/verbindungen#etsy");
+  await page.waitForURL("**/einstellungen?bereich=bank#etsy");
   await expect(page.locator("details", { has: page.getByRole("heading", { name: "Etsy Payments" }) })).toHaveAttribute("open", "");
   await expect(karte().getByText(`Verbunden mit Werkstatt Nord (${SHOP}).`)).toBeVisible();
 
@@ -171,7 +171,7 @@ test("Jetzt abrufen: der Verkauf kommt mit dem Betrag ohne Sales Tax ins Konto d
     expect(await sql`select name, purpose, provider from bank_accounts where purpose = 'zahlungsdienstleister'`).toEqual([
       { name: "Etsy", purpose: "zahlungsdienstleister", provider: "etsy" },
     ]);
-    await gehe(page, "/bank/verbindungen");
+    await gehe(page, "/einstellungen?bereich=bank");
     await aufklappen();
     await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
     await expect(karte().getByText("Abruf durchgelaufen.")).toBeVisible();
@@ -221,7 +221,7 @@ test("Trennen behält den Schlüssel, Zugang entfernen löscht ihn", async () =>
   const dialog = page.getByRole("dialog", { name: "Etsy-Zugang entfernen?" });
   await dialog.getByRole("button", { name: "Entfernen" }).click();
   await expect(karte()).toHaveCount(0);
-  await gehe(page, "/bank/verbindungen#etsy");
+  await gehe(page, "/einstellungen?bereich=bank#etsy");
   await expect(karte().getByText("Nicht eingerichtet.")).toBeVisible();
   await expect(karte().getByLabel("App-Schlüssel (keystring)")).toHaveValue("");
 });

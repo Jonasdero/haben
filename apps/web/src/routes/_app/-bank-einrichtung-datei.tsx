@@ -75,7 +75,7 @@ export function WegSchritt({
           </p>
         )}
         <div className="actions" style={{ justifyContent: "flex-start" }}>
-          <Link to="/bank/verbindungen" className="btn">
+          <Link to="/einstellungen" search={{ bereich: "bank" }} className="btn">
             Abbrechen
           </Link>
           <button type="submit" className="btn btn-primary">
@@ -151,7 +151,7 @@ export function KontoSchritt({
         {nurKonto && (
           <div className="banner banner-info">
             {istStore(provider)
-              ? `Haben holt die Finanzberichte von ${name} über den Zugang unter Geld › Verbindungen und schreibt sie in dieses Konto. Danach geht es dorthin.`
+              ? `Haben holt die Finanzberichte von ${name} über den Zugang unter Einstellungen › Bank und schreibt sie in dieses Konto. Danach geht es dorthin.`
               : `Für ${name} liest Haben keine Datei und ruft nichts ab. Das Konto bucht auf das gewählte Sachkonto; die Umsätze erfasst du per Hand, und Auszahlungen findet der Bankabgleich als Geldtransit.`}
           </div>
         )}
@@ -214,7 +214,7 @@ export function KontoSchritt({
               Zurück
             </button>
           ) : (
-            <Link to="/bank/verbindungen" className="btn">
+            <Link to="/einstellungen" search={{ bereich: "bank" }} className="btn">
               Abbrechen
             </Link>
           )}
@@ -366,8 +366,7 @@ export function ErgebnisSchritt({
       )}
       <div className="banner banner-info">
         <span>
-          Neue Dateien importierst du unter <strong>Geld › Verbindungen</strong> an der Zeile des Kontos oder auf der Bankseite über{" "}
-          <strong>⋯ › Datei importieren</strong> seiner Karte.
+          Neue Dateien importierst du auf der Bankseite beim ausgewählten Konto oder über <strong>⋯ › Datei importieren</strong> seiner Karte.
         </span>
       </div>
       <div className="actions" style={{ justifyContent: "flex-start" }}>

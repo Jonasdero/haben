@@ -37,7 +37,7 @@ export function useEnableBankingAbruf({
   result: { ok: boolean; message: string } | null;
   /** Nach der Rückleitung: Die Zustimmung wartet auf die Wahl der Konten (wahl, meldung mit Hinweisen zu den Konten) */
   wahl: { id: string; hinweis: string | null } | null;
-  von: "/bank" | "/bank/verbindungen";
+  von: "/bank" | "/einstellungen";
 }) {
   const router = useRouter();
   const navigate = useNavigate({ from: von });

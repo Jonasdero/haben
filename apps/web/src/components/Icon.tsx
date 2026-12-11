@@ -166,6 +166,13 @@ const PATHS = {
       <path d="M12 11v5M12 8h.01" />
     </>
   ),
+  /* Erklärung neben einer Überschrift (EinklappKarte.tsx) */
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.3M12 17h.01" />
+    </>
+  ),
   /* Modus der Darstellung (ThemePicker.tsx): Hell, Dunkel, System */
   sun: (
     <>

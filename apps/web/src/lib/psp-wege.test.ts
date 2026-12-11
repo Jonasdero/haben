@@ -24,13 +24,13 @@ describe("Wege eines Zahlungsdienstleisters (#2008)", () => {
     expect(wegText("amazon", ["datei", "api"], null)).toBe("Settlement Report (Flatfile V2) als Datei oder Abruf über die SP-API");
     expect(wegLabel("api", "amazon")).toBe("Über die SP-API");
     expect(wegLabel("api", "stripe")).toBe("Über die API");
-    expect(wegHinweis("api", "amazon", "Amazon")).toMatch(/Selling Partner API.*Konto.*Verbindungen/);
+    expect(wegHinweis("api", "amazon", "Amazon")).toMatch(/Selling Partner API.*Konto.*Einstellungen › Bank/);
   });
 
   it("der Weg „bereich“ nennt den Anbieter beim Namen, Etsy Payments heißt dort Etsy", () => {
     expect(wegText("etsy", ["bereich"], null)).toBe("Abruf über Etsy unter Verbindungen");
     expect(wegHinweis("bereich", "etsy", "Etsy Payments")).toBe(
-      "Haben ruft Etsy Payments über die Verbindung unter Geld › Verbindungen ab und legt das Konto dabei selbst an.",
+      "Haben ruft Etsy Payments über die Verbindung unter Einstellungen › Bank ab und legt das Konto dabei selbst an.",
     );
   });
 

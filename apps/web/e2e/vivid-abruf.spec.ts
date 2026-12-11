@@ -84,7 +84,7 @@ test("Einrichtung", async () => {
 });
 
 test("verlangt den Schlüssel im Formular, bevor Haben Vivid fragt", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(page.getByRole("region", { name: "Zahlungsdienstleister", exact: true }).getByText("Vivid Business")).toHaveCount(0);
   await expect(karte()).toHaveCount(0);
   await page.getByRole("button", { name: "Konten hinzufügen" }).click();
@@ -121,7 +121,7 @@ test("verbindet, legt das Konto an und holt die gebuchten Umsätze ohne die vorg
 });
 
 test("„Jetzt abrufen“ übernimmt die inzwischen gebuchte Zahlung einmal", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await karte().getByRole("heading", { name: "Vivid Business" }).click();
   api.umsaetze = api.umsaetze.map((u) => (u.id === "u-2" ? { ...u, state: "completed", amount: "-8.40" } : u));
   await karte().getByRole("button", { name: "Jetzt abrufen" }).click();

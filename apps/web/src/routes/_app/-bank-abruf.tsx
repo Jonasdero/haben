@@ -92,7 +92,7 @@ export function useKontoAbruf(
     setConnecting: (v: boolean) => void;
     result: { ok: boolean; message: string } | null;
     wahl: { id: string; hinweis: string | null } | null;
-    von: "/bank" | "/bank/verbindungen";
+    von: "/bank" | "/einstellungen";
   },
 ) {
   const eb = useEnableBankingAbruf({ sync: data.sync, connecting, setConnecting, result, wahl, von });

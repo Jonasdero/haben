@@ -206,7 +206,7 @@ test("Verbindungen: leer starten und nur den gewählten Dienst einrichten", asyn
   await go("/bank");
   await expect(page.locator(".page-head").getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Datei importieren", exact: true })).toHaveCount(0);
-  await go("/bank/verbindungen");
+  await go("/einstellungen?bereich=bank");
   await expect(page.getByText("Noch keine Verbindungen.", { exact: false })).toBeVisible();
   await expect(page.getByRole("region", { name: "Banken", exact: true })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Zahlungsdienstleister", exact: true })).toHaveCount(0);
@@ -231,7 +231,7 @@ test("Verbindungen: leer starten und nur den gewählten Dienst einrichten", asyn
   await expect(page.getByRole("region", { name: "Vivid Business" })).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Google Play und App Store" })).toHaveCount(0);
   // Eine Wahl ohne gespeicherten Zugang legt noch keine Verbindung an.
-  await go("/bank/verbindungen");
+  await go("/einstellungen?bereich=bank");
   await expect(page.getByRole("region", { name: "Stores und Marktplätze" })).toHaveCount(0);
   await kontoVerbinden(page, "Bank hinzufügen");
   await expect(page.getByRole("dialog", { name: "Wie verbinden?" })).toBeVisible();
@@ -720,7 +720,7 @@ test("Überweisung als SEPA-Datei: offenen Beleg wählen, Datei herunterladen, V
   await expect(page.locator(".page-head").getByRole("button")).toHaveCount(0);
   await expect(page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true })).toBeVisible();
 
-  await go("/bank/verbindungen");
+  await go("/einstellungen?bereich=bank");
   const giro = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Girokonto", exact: true }) });
   await expect(giro.getByRole("button", { name: /importieren/ })).toHaveCount(0);
   await expect(page.getByRole("columnheader", { name: "Saldo", exact: true })).toHaveCount(0);

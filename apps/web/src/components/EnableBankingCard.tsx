@@ -7,6 +7,7 @@ import { FilePicker } from "./FilePicker.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { removeEnableBanking, saveEnableBanking, type getEnableBankingSettings } from "../server/functions/bank.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { EinklappKarte } from "./EinklappKarte.tsx";
 import { Field } from "./Field.tsx";
 
 type Data = Awaited<ReturnType<typeof getEnableBankingSettings>>;
@@ -50,65 +51,78 @@ export function EnableBankingCard({ data }: { data: Data }) {
 
   return (
     <form className="card" onSubmit={onSubmit} onChange={onKeyChosen} aria-labelledby="enablebanking-heading">
-      <h2 id="enablebanking-heading">Automatischer Kontoabruf</h2>
-      <p className="small muted" style={{ margin: 0 }}>
-        Mit einer Anwendung bei{" "}
-        <a href="https://enablebanking.com" target="_blank" rel="noreferrer">
-          Enable Banking
-        </a>{" "}
-        holt Haben die Umsätze täglich selbst. Lege dort im Kontrollzentrum unter „API applications“ eine Anwendung an, trage als Redirect URL{" "}
-        <code>{data.callbackUrl}</code> ein und lass den Schlüssel im Browser erzeugen. Die heruntergeladene .pem-Datei lädst du hier hoch; sie liegt
-        verschlüsselt in der Datenbank.{" "}
-        <a href="https://github.com/Speicherstadt/haben/blob/main/docs/installation-anbindungen.md#kontoabruf-enable-banking" target="_blank" rel="noreferrer">
-          Anleitung
-        </a>
-      </p>
-      {data.source === "umgebung" && (
-        <div className="banner banner-info" role="status">
-          Eingerichtet über die Umgebung (ENABLE_BANKING_APP_ID, Application ID {data.applicationId}). Was du hier speicherst, gilt stattdessen.
-        </div>
-      )}
-      {stored && (
-        <div className="history-row">
-          <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
-            <span style={{ fontWeight: 500 }}>Application ID {data.applicationId}</span>
-            {data.updatedAt && <span className="small muted">gespeichert am {formatDateTime(data.updatedAt)}</span>}
+      <EinklappKarte
+        id="enablebanking-heading"
+        anker="enablebanking"
+        titel="Automatischer Kontoabruf"
+        kurz={data.source ? "Eingerichtet" : "Nicht eingerichtet"}
+        hilfeName="Was ist der automatische Kontoabruf?"
+        hilfe={
+          <>
+            Mit einer Anwendung bei{" "}
+            <a href="https://enablebanking.com" target="_blank" rel="noreferrer">
+              Enable Banking
+            </a>{" "}
+            holt Haben die Umsätze täglich selbst. Lege dort im Kontrollzentrum unter „API applications“ eine Anwendung an, trage als Redirect URL{" "}
+            <code>{data.callbackUrl}</code> ein und lass den Schlüssel im Browser erzeugen. Die heruntergeladene .pem-Datei lädst du hier hoch; sie liegt
+            verschlüsselt in der Datenbank.{" "}
+            <a
+              href="https://github.com/Speicherstadt/haben/blob/main/docs/installation-anbindungen.md#kontoabruf-enable-banking"
+              target="_blank"
+              rel="noreferrer"
+            >
+              Anleitung
+            </a>
+          </>
+        }
+      >
+        {data.source === "umgebung" && (
+          <div className="banner banner-info" role="status">
+            Eingerichtet über die Umgebung (ENABLE_BANKING_APP_ID, Application ID {data.applicationId}). Was du hier speicherst, gilt stattdessen.
           </div>
-          <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setConfirmingRemove(true)}>
-            Entfernen
-          </button>
-          <ConfirmDialog
-            open={confirmingRemove}
-            title="Zugang zu Enable Banking entfernen?"
-            confirmLabel="Entfernen"
-            danger
-            onConfirm={() =>
-              void run(async () => {
-                await remove();
-                setApplicationId("");
-                await router.invalidate();
-              }, "Zugang entfernt.")
-            }
-            onClose={() => setConfirmingRemove(false)}
-          >
-            <p>Bestehende Verbindungen werden dann nicht mehr abgerufen.</p>
-          </ConfirmDialog>
-        </div>
-      )}
-      <Field label={stored ? "Neuer Schlüssel (.pem, leer lassen zum Behalten)" : "Privater Schlüssel (.pem)"}>
-        {(control) => <FilePicker {...control} name="key" accept=".pem" required={!stored} />}
-      </Field>
-      <Field label="Application ID">
-        {(control) => (
-          <input {...control} value={applicationId} onChange={(e) => setApplicationId(e.target.value)} required autoComplete="off" spellCheck={false} />
         )}
-      </Field>
-      <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          {busy ? "Prüfe …" : "Prüfen und speichern"}
-        </button>
-      </div>
-      <NoticeBanner notice={notice} />
+        {stored && (
+          <div className="history-row">
+            <div style={{ display: "flex", flexDirection: "column", gap: 2 }}>
+              <span style={{ fontWeight: 500 }}>Application ID {data.applicationId}</span>
+              {data.updatedAt && <span className="small muted">gespeichert am {formatDateTime(data.updatedAt)}</span>}
+            </div>
+            <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setConfirmingRemove(true)}>
+              Entfernen
+            </button>
+            <ConfirmDialog
+              open={confirmingRemove}
+              title="Zugang zu Enable Banking entfernen?"
+              confirmLabel="Entfernen"
+              danger
+              onConfirm={() =>
+                void run(async () => {
+                  await remove();
+                  setApplicationId("");
+                  await router.invalidate();
+                }, "Zugang entfernt.")
+              }
+              onClose={() => setConfirmingRemove(false)}
+            >
+              <p>Bestehende Verbindungen werden dann nicht mehr abgerufen.</p>
+            </ConfirmDialog>
+          </div>
+        )}
+        <Field label={stored ? "Neuer Schlüssel (.pem, leer lassen zum Behalten)" : "Privater Schlüssel (.pem)"}>
+          {(control) => <FilePicker {...control} name="key" accept=".pem" required={!stored} />}
+        </Field>
+        <Field label="Application ID">
+          {(control) => (
+            <input {...control} value={applicationId} onChange={(e) => setApplicationId(e.target.value)} required autoComplete="off" spellCheck={false} />
+          )}
+        </Field>
+        <div className="actions">
+          <button type="submit" className="btn btn-primary" disabled={busy}>
+            {busy ? "Prüfe …" : "Prüfen und speichern"}
+          </button>
+        </div>
+        <NoticeBanner notice={notice} />
+      </EinklappKarte>
     </form>
   );
 }

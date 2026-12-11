@@ -24,8 +24,9 @@ export type VerbindenDialog = "bank" | "anbieter" | null;
 /** Eine Wahl im Dialog: Name, wann sie passt, und, wenn sie gerade nicht geht, warum (mit Link, wo es sich beheben lässt) */
 type Wahl<T extends string> = { wert: T; label: string; hint: string; gesperrt: ReactNode | null };
 
+/** Führt zur Karte „Automatischer Kontoabruf“, die der Anker aufklappt und hervorhebt (EinklappKarte.tsx) */
 const EINSTELLUNGEN_BANK = (
-  <Link to="/einstellungen" search={{ bereich: "bank" }}>
+  <Link to="/einstellungen" search={{ bereich: "bank" }} hash="enablebanking">
     Einstellungen › Bank
   </Link>
 );
@@ -163,7 +164,8 @@ function WahlDialog<T extends string>({
   }
   return (
     <FormDialog open title={titel} onClose={onClose}>
-      <form onSubmit={onSubmit}>
+      {/* Ein Link im Grund führt aus dem Dialog; neue Tabs (Anleitung) lassen ihn offen */}
+      <form onSubmit={onSubmit} onClick={(event) => (event.target as Element).closest("a[href]:not([target])") && onClose()}>
         <Auswahl legend={legend} wahlen={wahlen} wert={gewaehlt} setWert={setWert} />
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
@@ -257,7 +259,7 @@ export function KontoVerbinden({
           titel="Wie verbinden?"
           legend="Weg zur Bank"
           wahlen={bankWege(data, fintsZustand)}
-          onWeiter={(weg) => (weg === "vivid" ? void navigate({ to: "/bank/verbindungen", hash: "vivid" }) : onBankWeg(weg))}
+          onWeiter={(weg) => (weg === "vivid" ? void navigate({ to: "/einstellungen", search: { bereich: "bank" }, hash: "vivid" }) : onBankWeg(weg))}
           onClose={() => setDialog(null)}
         />
       )}

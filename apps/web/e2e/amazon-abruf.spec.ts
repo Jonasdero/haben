@@ -174,7 +174,7 @@ test("Ohne Zugang: Unterzeile „Amazon · Datei“, kein Menüpunkt für den SP
     (sql) =>
       sql`insert into bank_accounts (name, purpose, provider, ledger_index, marketplace) values ('Amazon.de', 'zahlungsdienstleister', 'amazon', 1, 'Amazon.de')`,
   );
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(reihe("Amazon.de").locator(".verbindung-kennung")).toHaveText("Amazon · Datei");
   await expect(reihe("Amazon.de").getByRole("button", { name: /importieren/ })).toHaveCount(0);
   await reihe("Amazon.de").getByRole("button", { name: "Weitere Aktionen für Amazon.de" }).click();
@@ -184,9 +184,9 @@ test("Ohne Zugang: Unterzeile „Amazon · Datei“, kein Menüpunkt für den SP
 });
 
 test("Falsches Refresh-Token: Amazon lehnt ab, nichts wird gespeichert", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(karte()).toHaveCount(0);
-  await gehe(page, "/bank/verbindungen#amazon");
+  await gehe(page, "/einstellungen?bereich=bank#amazon");
   await expect(karte()).toContainText("nicht verbunden");
   await karteOeffnen();
   await karte().getByLabel("Client-ID", { exact: true }).fill(CLIENT_ID);
@@ -209,13 +209,13 @@ test("Zugang speichern: geprüft, verschlüsselt, nur die letzten Zeichen sichtb
   await expect(karte()).toContainText("verbunden (Client-ID …AB12)");
   const [zeile_] = await mitDatenbank((sql) => sql`select position(${SECRET} in encode(ciphertext, 'escape')) as secret from amazon_sp_connections`);
   expect(zeile_).toEqual({ secret: 0 });
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(reihe("Amazon.de").locator(".verbindung-kennung")).toHaveText("Amazon · API");
 });
 
 test("Ohne Amazon-Konto kein Knopf; mit Konto holt der Abruf die Abrechnung, gesperrt solange er läuft", async () => {
   await mitDatenbank((sql) => sql`delete from bank_accounts where provider = 'amazon'`);
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await karteOeffnen();
   await expect(page.getByText(/Lege je Marktplatz ein Amazon-Konto an/)).toBeVisible();
   await expect(knopf()).toHaveCount(0);
@@ -223,7 +223,7 @@ test("Ohne Amazon-Konto kein Knopf; mit Konto holt der Abruf die Abrechnung, ges
     (sql) =>
       sql`insert into bank_accounts (name, purpose, provider, ledger_index, marketplace) values ('Amazon.de', 'zahlungsdienstleister', 'amazon', 1, 'Amazon.de')`,
   );
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await karteOeffnen();
   tor = new Promise<void>((resolve) => (freigeben = resolve));
   try {
@@ -258,7 +258,7 @@ test("Ohne Amazon-Konto kein Knopf; mit Konto holt der Abruf die Abrechnung, ges
 });
 
 test("Dateiimport in der Bank-Übersicht mit Zugang: landet im Konto, eine abgerufene Abrechnung kommt nicht doppelt", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   // Neue Abrechnung per Datei in das Amazon-Konto ihres Marktplatzes, die Ausnahme in `gebunden` macht das möglich
   await dateiAnDerZeile("Amazon.de", "settlement-88.txt", bericht("10000000088", "302-2"));
   await expect(abrufbereich().getByText(/settlement-88\.txt: 3 neue Umsätze für Amazon\.de/)).toBeVisible();
@@ -273,7 +273,7 @@ test("Dateiimport in der Bank-Übersicht mit Zugang: landet im Konto, eine abger
 
 test("Abruf über die Zeile unter Verbindungen: Menüpunkt gesperrt, Fortschritt im Bereich „Automatischer Abruf“", async () => {
   berichte.push({ reportId: "R-ZEILE", text: bericht("10000000099", "302-3") });
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   tor = new Promise<void>((resolve) => (freigeben = resolve));
   try {
     await reihe("Amazon.de").getByRole("button", { name: "Weitere Aktionen für Amazon.de" }).click();
@@ -349,7 +349,7 @@ test("Ein Dateiimport auf Bank ersetzt offene Amazon-Meldungen; das Nachfragen a
  * Liste fragt der Client nach neuer Anmeldung ein zweites Mal)
  */
 async function abrufEndetOhneSeite(antworten = 1) {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   tor = new Promise<void>((resolve) => (freigeben = resolve));
   try {
     await reihe("Amazon.de").getByRole("button", { name: "Weitere Aktionen für Amazon.de" }).click();
@@ -378,7 +378,7 @@ test("Ein Abruf endet, während Verbindungen nicht offen ist: beim nächsten Öf
   berichte.push({ reportId: "R-WEG", text: bericht("10000000101", "302-5") });
   await abrufEndetOhneSeite();
   await expect.poll(() => mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 15 }]);
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   const text = "Amazon.de: 1 Abrechnung, 3 neue Umsätze";
   await expect(abrufbereich().getByText(text)).toBeVisible();
   await expect(page.getByText(text)).toHaveCount(1);
@@ -391,7 +391,7 @@ test("Ein Abruf endet, während Verbindungen nicht offen ist: beim nächsten Öf
   await page.reload();
   await warteAufHydrierung(page);
   await expect(page.getByText(text)).toHaveCount(0);
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(page.getByText(text)).toHaveCount(0);
 });
 
@@ -402,7 +402,7 @@ test("Ein Abruf, der mit Fehler endet, zeigt den Fehler auch nach dem Neuladen; 
   } finally {
     listeVerweigern = false;
   }
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   const fehler = abrufbereich().getByText(/Amazon verweigert den Zugriff auf die Settlement Reports/);
   await expect(fehler).toBeVisible();
   await page.reload();
@@ -421,7 +421,7 @@ test("Ein Abruf, der mit Fehler endet, zeigt den Fehler auch nach dem Neuladen; 
 });
 
 test("Zugang entfernen: Knopf und Menüpunkt verschwinden, Unterzeile „Amazon · Datei“, Umsätze bleiben", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await karteOeffnen();
   await karte().getByRole("button", { name: "Zugang entfernen" }).click();
   await page.getByRole("dialog", { name: "Amazon-Zugang entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
@@ -442,7 +442,7 @@ test("Einrichtung über die SP-API: legt das Konto an und führt zu Verbindungen
   const konto = page.getByRole("form", { name: "Konto" });
   await konto.getByLabel("Marktplatz", { exact: true }).selectOption("Amazon.it");
   await konto.getByRole("button", { name: /^(Weiter|Konto anlegen)$/ }).click();
-  await expect(page).toHaveURL(/\/bank\/verbindungen#amazon$/);
+  await expect(page).toHaveURL(/\/einstellungen\?bereich=bank#amazon$/);
   expect(await mitDatenbank((sql) => sql`select name from bank_accounts where provider = 'amazon' and marketplace = 'Amazon.it'`)).toEqual([
     { name: "Amazon.it" },
   ]);

@@ -120,7 +120,7 @@ describe.skipIf(!testDatabaseUrl)("eBay-Abruf und OAuth (Postgres)", () => {
     expect(rechtzeitig.find((f) => f.art === "zugang")).toMatchObject({
       datum: "2027-01-02",
       titel: "Freigabe für eBay Test erneuern",
-      link: "/bank/verbindungen",
+      link: "/einstellungen?bereich=bank",
       status: "offen",
     });
   });

@@ -265,7 +265,8 @@ export async function rechnungFestschreiben(page: Page, rechnung: Rechnung): Pro
 
 /** Unter Verbindungen einen Punkt im Menü „Konten hinzufügen“ wählen. */
 export async function kontoVerbinden(page: Page, punkt: string): Promise<void> {
-  if (new URL(page.url()).pathname !== "/bank/verbindungen") await gehe(page, "/bank/verbindungen");
+  const adresse = new URL(page.url());
+  if (adresse.pathname !== "/einstellungen" || adresse.searchParams.get("bereich") !== "bank") await gehe(page, "/einstellungen?bereich=bank");
   const name = "Konten hinzufügen";
   await page.getByRole("button", { name }).click();
   await page.getByRole("menu", { name }).getByRole("menuitem", { name: punkt }).click();

@@ -275,15 +275,11 @@ describe("Hinweise der Arbeitsbereiche", () => {
 });
 
 describe("aktiverNavLink", () => {
-  it("markiert nur den Link, der am genauesten passt: Verbindungen statt Bank", () => {
+  it("zählt die Verbindungen und die geführte Einrichtung zur Bank, seit sie unter Einstellungen › Bank stehen (#2910)", () => {
     expect(aktiverNavLink("/bank", NAV_GROUPS)).toBe("/bank");
-    expect(aktiverNavLink("/bank/verbindungen", NAV_GROUPS)).toBe("/bank/verbindungen");
-  });
-
-  it("zählt die geführte Einrichtung zu den Verbindungen", () => {
-    expect(aktiverNavLink("/bank/verbinden/stripe", NAV_GROUPS)).toBe("/bank/verbindungen");
-    // Nur ganze Abschnitte des Pfads: /bank/verbindenX ist keine Einrichtung
-    expect(aktiverNavLink("/bank/verbindenX", NAV_GROUPS)).toBe("/bank");
+    expect(aktiverNavLink("/bank/verbindungen", NAV_GROUPS)).toBe("/bank");
+    expect(aktiverNavLink("/bank/verbinden/stripe", NAV_GROUPS)).toBe("/bank");
+    expect(NAV_GROUPS.flatMap((g) => g.links).some((l) => l.to === "/bank/verbindungen")).toBe(false);
   });
 
   it("nimmt Unterseiten zum Link darüber und ohne passenden Link keinen", () => {
@@ -291,10 +287,5 @@ describe("aktiverNavLink", () => {
     // Lieferscheine gehören zu ihrer Auftragsbestätigung (#2479)
     expect(aktiverNavLink("/lieferscheine/abc", NAV_GROUPS)).toBe("/auftragsbestaetigungen");
     expect(aktiverNavLink("/einstellungen", NAV_GROUPS)).toBeNull();
-  });
-
-  it("fällt auf Bank zurück, wenn Verbindungen nicht in der Navigation steht", () => {
-    const ohne = NAV_GROUPS.map((g) => ({ ...g, links: g.links.filter((l) => l.to !== "/bank/verbindungen") }));
-    expect(aktiverNavLink("/bank/verbindungen", ohne)).toBe("/bank");
   });
 });
