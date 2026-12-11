@@ -325,8 +325,8 @@ test("Ein fehlgeschlagener Abruf: Hinweis unter der Leiste mit „Zugang ändern
 
   await gehe(page, "/bank/verbindungen");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Verbindungen");
-  await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: /^(Banken|Zahlungsdienstleister)$/ })).toHaveText(["Banken", "Zahlungsdienstleister"]);
-  await expect(zeile().getByRole("cell").nth(4)).toHaveText(/Fehlgeschlagen/);
+  await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: /^(Banken|Zahlungsdienstleister)$/ })).toHaveText(["Zahlungsdienstleister"]);
+  await expect(zeile().getByRole("cell").nth(3)).toHaveText(/Fehlgeschlagen/);
   // Knöpfe am Ende der Zeile, `⋯` zuletzt (DESIGN.md, Tabellen)
   await expect(zeile().getByRole("cell").last().getByRole("button")).toHaveText(["Zugang ändern", "", ""]);
   await expect(zeile().getByRole("cell").last().getByRole("button").last()).toHaveAccessibleName("Weitere Aktionen für Shop DE");
@@ -339,7 +339,7 @@ test("Verbindungen: Jetzt abrufen an der Zeile, Bearbeiten im Dialog zeigt den S
   await expect(zeile().locator(".verbindung-kennung")).toHaveText(`Stripe · API · ${KONTO}`);
   await zeile().getByRole("button", { name: "Shop DE jetzt abrufen" }).click();
   await expect(abrufBereich().getByText("Shop DE: Abruf durchgelaufen.")).toBeVisible();
-  await expect(zeile().getByRole("cell").nth(4)).toHaveText("Aktiv");
+  await expect(zeile().getByRole("cell").nth(3)).toHaveText("Aktiv");
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 3 }]);
   await zeile().getByRole("button", { name: "Weitere Aktionen für Shop DE" }).click();
   await page.getByRole("menuitem", { name: "Bearbeiten …" }).click();
@@ -422,12 +422,16 @@ test("Amazon mit Datei: Konto mit Marktplatz, Anleitung, Import, Ergebnis und zu
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Amazon\.de/ })).toHaveAttribute("aria-current", "page");
 });
 
-test("Datei importieren an der Zeile unter Verbindungen: Format vom Konto, Anleitung eingeklappt, nichts doppelt", async () => {
+test("Datei importieren in der Bank-Übersicht: Format vom Konto, Anleitung eingeklappt, nichts doppelt", async () => {
   await gehe(page, "/bank/verbindungen");
   // Unterzeile je Weg gleich gebaut: Anbieter · Weg · Kennung
   await expect(zeile("Amazon.de").locator(".verbindung-kennung")).toHaveText("Amazon · Datei");
-  await zeile("Amazon.de").getByRole("button", { name: "Weitere Aktionen für Amazon.de" }).click();
-  await page.getByRole("menuitem", { name: "Datei importieren …" }).click();
+  await gehe(page, "/bank");
+  await page
+    .getByRole("navigation", { name: "Konten" })
+    .getByRole("link", { name: /^Amazon\.de/ })
+    .click();
+  await page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Datei importieren: Amazon.de" });
   await expect(dialog).toContainText("Settlement Report (Flatfile V2)");
   await expect(dialog.getByRole("link", { name: "Amazon Seller Central" })).toBeHidden();
@@ -440,6 +444,8 @@ test("Datei importieren an der Zeile unter Verbindungen: Format vom Konto, Anlei
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/settlement\.txt: 0 neue Umsätze für Amazon\.de, \d+ schon vorhanden/)).toBeVisible({ timeout: 30_000 });
   // Shop DE hat keine Verbindung mehr, ist aber an die Quelle des früheren Abrufs gebunden (#306): keine Datei hinein (#1988)
+  await gehe(page, "/bank/verbindungen");
+  await expect(zeile().getByRole("button", { name: "Datei für Shop DE importieren" })).toHaveCount(0);
   await zeile().getByRole("button", { name: "Weitere Aktionen für Shop DE" }).click();
   await expect(page.getByRole("menuitem", { name: "Name und Zweck …" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Datei importieren …" })).toHaveCount(0);

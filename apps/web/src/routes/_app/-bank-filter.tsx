@@ -118,6 +118,7 @@ function UmsatzBewegung({ konto }: { konto: "alle" | string | undefined }) {
           to="/bank"
           search={ziel({ bewegung: b.wert })}
           resetScroll={false}
+          activeOptions={{ exact: true }}
           className={`chip${search.bewegung === b.wert ? " active" : ""}`}
           aria-current={search.bewegung === b.wert ? "page" : undefined}
         >

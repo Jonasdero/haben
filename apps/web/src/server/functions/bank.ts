@@ -1,18 +1,6 @@
-import {
-  direktBuchungenFuerKonto,
-  directBookingLabel,
-  STEUER_POSTEN,
-  STEUER_POSTEN_KEYS,
-  DARLEHEN_TEILE,
-  DARLEHEN_TEIL_KEYS,
-  formatEuro,
-  STEUERARTEN,
-  steuerartenFor,
-  vorauswahlUmsatz,
-} from "@haben/core";
+import { STEUER_POSTEN, STEUER_POSTEN_KEYS, DARLEHEN_TEILE, DARLEHEN_TEIL_KEYS, formatEuro, STEUERARTEN, steuerartenFor, vorauswahlUmsatz } from "@haben/core";
 import { gbrPartnerNumberSchema, listGbrPartners, loadCompany } from "../modules/stammdaten/index.ts";
-import { storePayoutView } from "../modules/stores/index.ts";
-import { zuordnungAuswahl } from "./bank-zuordnung.ts";
+import { umsatzZuordnung } from "./bank-zuordnung.ts";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
@@ -52,7 +40,6 @@ import {
   reverseWriteOff,
   writeOff,
   writeOffSchema,
-  neutralizationView,
   neutralizeSchema,
   neutralizeTransactions,
   reverseNeutralization,
@@ -60,8 +47,8 @@ import {
 import { deleteEnableBankingSettings, enableBankingSettingsSchema, enableBankingSettingsSummary, saveEnableBankingSettings } from "../modules/bank/index.ts";
 import { chooseConnectionAccounts, kontenwahlLaden, listBanks, removeConnection, startConnection, syncConnection } from "../modules/bank/index.ts";
 import { fintsConfigured } from "../modules/bank/index.ts";
-import { klaerungView, resolveConflict, resolveConflictSchema } from "../modules/bank/index.ts";
-import { vonHand, vonHandKonten, vonHandVorlage } from "../modules/bank/index.ts";
+import { resolveConflict, resolveConflictSchema } from "../modules/bank/index.ts";
+import { vonHandKonten, vonHandVorlage } from "../modules/bank/index.ts";
 import { abrufUndKarten, kontenAngaben } from "./bank-karten.ts";
 import { authMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
@@ -127,26 +114,10 @@ export const getBankOverview = createServerFn({ method: "GET" })
         suche,
         transactions.length,
       ),
-      detail: detail
-        ? {
-            ...detail,
-            neutralization: await neutralizationView(detail.transaction.id),
-            storePayout: detail.duplicateReviews.every((review) => review.decision === "distinct") ? await storePayoutView(detail.transaction.id) : null,
-            /** Bezug zu einem Umsatz aus der Klärung eines Konflikts im Abruf (#306) */
-            klaerung: await klaerungView(detail.transaction.id),
-            /** Von Hand eingetragen (#1867): Fundstelle und Storno */
-            vonHand: await vonHand(detail.transaction.id),
-          }
-        : null,
-      // Auf einem privaten Konto entfallen vier Angebote (#873)
-      directKinds: direktBuchungenFuerKonto(company.rechtsform, account?.purpose ?? "geschaeft").map((value) => ({
-        value,
-        label: directBookingLabel(value, company.rechtsform),
-      })),
+      ...(await umsatzZuordnung(detail, account?.purpose ?? "geschaeft", company.rechtsform)),
       /** Steuerzahlung: Steuerarten der Rechtsform und Teile (Steuer, Zinsen, Zuschläge) */
       steuerarten: steuerartenFor(company.rechtsform).map((value) => ({ value, label: STEUERARTEN[value] })),
       steuerPosten: STEUER_POSTEN_KEYS.map((value) => ({ value, label: STEUER_POSTEN[value] })),
-      ...(await zuordnungAuswahl(account?.purpose ?? "geschaeft")),
       ...(({ kleinunternehmer, kontenrahmen }) => ({ kleinunternehmer, kontenrahmen }))(company),
       /** Darlehen mit Bestand und die Teile einer Rate */
       loans: (await listLoans()).map((l) => ({ value: l.id, label: `${l.name} · Bestand ${formatEuro(l.balance)}` })),
@@ -155,6 +126,20 @@ export const getBankOverview = createServerFn({ method: "GET" })
       /** Kontoabruf (Enable Banking, FinTS) und die Karten der Konten mit ihrem Stand (#1951) */
       ...(await abrufUndKarten(accounts)),
     };
+  });
+
+/** Umsatzwechsel lädt weder die Umsatzliste noch die Kontoabrufe neu. Sitzung und Kontobereich gelten weiterhin. */
+export const getBankTransaction = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .validator(z.object({ konto: z.union([z.uuid(), z.literal("alle")]).optional(), umsatz: z.uuid() }))
+  .handler(async ({ data }) => {
+    const [accounts, company] = await Promise.all([listAccounts(), loadCompany()]);
+    const alle = data.konto === "alle" && accounts.length > 1;
+    const shown = alle ? accounts : [accounts.find((a) => a.id === data.konto) ?? accounts[0]].filter((a) => a !== undefined);
+    const found = await transactionDetail(data.umsatz);
+    const detail = found && shown.some((a) => a.id === found.transaction.bankAccountId) ? found : null;
+    const account = alle ? accounts.find((a) => a.id === detail?.transaction.bankAccountId) : shown[0];
+    return umsatzZuordnung(detail, account?.purpose ?? "geschaeft", company.rechtsform);
   });
 
 export const addBankAccount = createServerFn({ method: "POST" })

@@ -856,7 +856,7 @@ const FILE_PICKER_PAGES = [
   "/csv-import?art=kontakte",
   "/einstellungen?bereich=bank",
   // Google Play und App Store (#1951 aus den Einstellungen hierher)
-  "/bank/verbindungen",
+  "/bank/verbindungen#stores",
   "/einstellungen?bereich=elster",
   "/archiv",
   "/archiv/auftrag/723bf34b-f8ab-48f0-b391-656af4b72a96",

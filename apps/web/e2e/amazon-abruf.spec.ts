@@ -132,12 +132,11 @@ async function karteOeffnen() {
   if (!(await details.evaluate((element: HTMLDetailsElement) => element.open))) await karte().locator("summary").click();
   await expect(details).toHaveAttribute("open", "");
 }
-/** Menüpunkt „Datei importieren …“ an der Amazon-Zeile: Dialog mit Anleitung, Datei wählen */
+/** Import am Amazon-Konto in der Bank-Übersicht: Dialog mit Anleitung, Datei wählen */
 async function dateiAnDerZeile(name: string, dateiname: string, inhalt: string) {
-  await reihe(name)
-    .getByRole("button", { name: `Weitere Aktionen für ${name}` })
-    .click();
-  await page.getByRole("menuitem", { name: "Datei importieren …" }).click();
+  await gehe(page, "/bank");
+  await page.getByRole("navigation", { name: "Konten" }).getByRole("link").filter({ hasText: name }).click();
+  await page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: `Datei importieren: ${name}` });
   await expect(dialog).toContainText("Settlement Report (Flatfile V2)");
   await dialog
@@ -177,14 +176,17 @@ test("Ohne Zugang: Unterzeile „Amazon · Datei“, kein Menüpunkt für den SP
   );
   await gehe(page, "/bank/verbindungen");
   await expect(reihe("Amazon.de").locator(".verbindung-kennung")).toHaveText("Amazon · Datei");
+  await expect(reihe("Amazon.de").getByRole("button", { name: /importieren/ })).toHaveCount(0);
   await reihe("Amazon.de").getByRole("button", { name: "Weitere Aktionen für Amazon.de" }).click();
-  await expect(page.getByRole("menuitem", { name: "Datei importieren …" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Datei importieren …" })).toHaveCount(0);
   await expect(page.getByRole("menuitem", { name: /Amazon Datenabruf/ })).toHaveCount(0);
   await page.keyboard.press("Escape");
 });
 
 test("Falsches Refresh-Token: Amazon lehnt ab, nichts wird gespeichert", async () => {
   await gehe(page, "/bank/verbindungen");
+  await expect(karte()).toHaveCount(0);
+  await gehe(page, "/bank/verbindungen#amazon");
   await expect(karte()).toContainText("nicht verbunden");
   await karteOeffnen();
   await karte().getByLabel("Client-ID", { exact: true }).fill(CLIENT_ID);
@@ -255,7 +257,7 @@ test("Ohne Amazon-Konto kein Knopf; mit Konto holt der Abruf die Abrechnung, ges
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 3 }]);
 });
 
-test("Dateiimport unter Verbindungen mit Zugang: landet im Konto, eine abgerufene Abrechnung kommt nicht doppelt", async () => {
+test("Dateiimport in der Bank-Übersicht mit Zugang: landet im Konto, eine abgerufene Abrechnung kommt nicht doppelt", async () => {
   await gehe(page, "/bank/verbindungen");
   // Neue Abrechnung per Datei in das Amazon-Konto ihres Marktplatzes, die Ausnahme in `gebunden` macht das möglich
   await dateiAnDerZeile("Amazon.de", "settlement-88.txt", bericht("10000000088", "302-2"));
@@ -423,7 +425,7 @@ test("Zugang entfernen: Knopf und Menüpunkt verschwinden, Unterzeile „Amazon 
   await karteOeffnen();
   await karte().getByRole("button", { name: "Zugang entfernen" }).click();
   await page.getByRole("dialog", { name: "Amazon-Zugang entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
-  await expect(karte()).toContainText("nicht verbunden");
+  await expect(karte()).toHaveCount(0);
   await expect(knopf()).toHaveCount(0);
   await expect(reihe("Amazon.de").locator(".verbindung-kennung")).toHaveText("Amazon · Datei");
   await reihe("Amazon.de").getByRole("button", { name: "Weitere Aktionen für Amazon.de" }).click();

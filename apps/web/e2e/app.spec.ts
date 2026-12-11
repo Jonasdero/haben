@@ -202,6 +202,42 @@ test("Einrichtung: Konto, Firmendaten und Rechnungsnummer", async () => {
   await expect(logoZeichen).toHaveCount(0);
 });
 
+test("Verbindungen: leer starten und nur den gewählten Dienst einrichten", async () => {
+  await go("/bank");
+  await expect(page.locator(".page-head").getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Datei importieren", exact: true })).toHaveCount(0);
+  await go("/bank/verbindungen");
+  await expect(page.getByText("Noch keine Verbindungen.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Banken", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Zahlungsdienstleister", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Stores und Marktplätze" })).toHaveCount(0);
+  const sync = page.getByRole("button", { name: "Alle abrufen", exact: true });
+  await expect(sync).toHaveText("");
+  await expect(sync).toHaveAttribute("title", "Alle abrufen");
+
+  await kontoVerbinden(page, "Zahlungsdienstleister hinzufügen");
+  const anbieter = page.getByRole("dialog", { name: "Zahlungsdienstleister hinzufügen" }).getByRole("combobox", { name: "Anbieter" });
+  await anbieter.click();
+  for (const name of ["Google Play", "App Store", "Etsy Payments", "Amazon"]) {
+    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("option", { name: "Vivid Business", exact: true })).toHaveCount(0);
+  await anbieter.fill("Etsy");
+  await anbieter.press("Enter");
+  await page.getByRole("radio", { name: "Unter Verbindungen", exact: true }).check();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Etsy Payments", exact: true }).getByLabel("App-Schlüssel (keystring)")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Amazon-Abrechnungen" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Vivid Business" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Google Play und App Store" })).toHaveCount(0);
+  // Eine Wahl ohne gespeicherten Zugang legt noch keine Verbindung an.
+  await go("/bank/verbindungen");
+  await expect(page.getByRole("region", { name: "Stores und Marktplätze" })).toHaveCount(0);
+  await kontoVerbinden(page, "Bank hinzufügen");
+  await expect(page.getByRole("dialog", { name: "Wie verbinden?" })).toBeVisible();
+  await page.getByRole("button", { name: "Abbrechen", exact: true }).click();
+});
+
 test("Bank-Anfangsbestand im Einzelunternehmen", async () => {
   await go("/buchungen/neu");
   const form = page.getByRole("form", { name: "Manuelle Buchung" });
@@ -681,6 +717,16 @@ test("Überweisung als SEPA-Datei: offenen Beleg wählen, Datei herunterladen, V
   await accountForm.getByRole("button", { name: "Konto anlegen" }).click();
   // Das neue Konto ist gewählt: seine Karte steht in der Leiste (#1951)
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Girokonto/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".page-head").getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true })).toBeVisible();
+
+  await go("/bank/verbindungen");
+  const giro = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Girokonto", exact: true }) });
+  await expect(giro.getByRole("button", { name: /importieren/ })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Saldo", exact: true })).toHaveCount(0);
+  await giro.getByRole("button", { name: "Weitere Aktionen für Girokonto" }).click();
+  await expect(page.getByRole("menuitem", { name: "Datei importieren …" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await go("/ueberweisungen");
   const form = page.getByRole("form", { name: "SEPA-Überweisung erzeugen" });

@@ -9,6 +9,10 @@ description: >-
 
 Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu. Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Geld › Verbindungen** (siehe [Verbindungen](#verbindungen)).
 
+Wählst du einen Umsatz aus, zeigt die Detailübersicht Buchungsdatum, Wertstellung, Sender oder Empfänger, IBAN und den vollständigen Verwendungszweck in deaktivierten Textfeldern. Eine Bankreferenz erscheint, wenn sie vorliegt. Die importierten Angaben lassen sich dort nicht ändern. Am Desktop steht die Übersicht rechts neben der Liste. Auf schmalen Bildschirmen steht sie darunter; beim Antippen eines Umsatzes scrollt die Seite automatisch zu dessen Details.
+
+Die Zuordnung beginnt mit dem passenden Rechnungsvorschlag, sonst mit der Auswahl **Rechnung, Beleg oder Voranmeldung**, auch wenn noch keine offenen Posten vorhanden sind. Für Buchungen ohne Rechnung wechselst du über **Direkt buchen** zur Buchungsart; dort erscheinen auch gelernte Direktbuchungsvorschläge.
+
 ## Konten und Verbindungen
 
 Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher der letzte Stand kommt („FinTS · heute 06:00“). Ein Zahlungsdienstleister ohne [Anfangsbestand](bank-zahlungsdienstleister.md) zeigt „Summe seit …“, ein Bankkonto ohne Salden im Auszug erst mit [Anfangsbestand](bank-von-hand.md#anfangsbestand) einen Saldo. Stimmt etwas nicht, steht auf der Karte ein Status und über der Liste ein Hinweis mit dem Knopf, der ihn löst:
@@ -23,18 +27,21 @@ Oben stehen alle Konten als Karten mit Name, Saldo, offenen Umsätzen und woher 
 
 ### Verbindungen
 
-**Geld › Verbindungen** zeigt je Gruppe, erst Banken, dann Zahlungsdienstleister, eine Tabelle mit Konto, Abruf, Saldo, offenen Umsätzen und Status; Konten mit Problem stehen oben. **Alle abrufen** im Kopf ruft alle Verbindungen nacheinander ab. Darunter stehen eingeklappt **Stores und Marktplätze** (Google Play und App Store, Etsy Payments, Amazon) und die [ausgeschlossenen Konten](#fremdes-konto-ausschließen). Unter **Einstellungen › Bank** bleibt nur der Zugang der Installation zu Enable Banking und FinTS.
+**Geld › Verbindungen** zeigt nur vorhandene Konten und eingerichtete Dienste; ohne Verbindungen bleibt die Liste leer. Unter **Konten hinzufügen › Bank hinzufügen** findest du auch Vivid Business. Google Play, App Store, Etsy und Amazon stehen unter **Zahlungsdienstleister hinzufügen**. Der Sync-Symbolknopf **Alle abrufen** im Kopf ruft alle Verbindungen nacheinander ab.
+
+Banken und Zahlungsdienstleister stehen in Tabellen mit Konto, Abruf, offenen Umsätzen und Status; Konten mit Problem stehen oben. Kontostände und Dateiimport findest du nur unter **Bank** am jeweiligen Konto. Eingerichtete **Stores und Marktplätze** stehen darunter eingeklappt, danach die [ausgeschlossenen Konten](#fremdes-konto-ausschließen). Unter **Einstellungen › Bank** bleibt nur der Zugang der Installation zu Enable Banking und FinTS.
 
 <img src="screenshot-bank.png#only-light" alt="Bankabgleich mit Umsatzliste links und rechts dem ausgewählten Zahlungseingang, dem besten Treffer Rechnung 2026-034 und den Gründen Betrag stimmt exakt und Rechnungsnummer im Verwendungszweck" width="900">
 <img src="screenshot-bank-dunkel.png#only-dark" alt="Bankabgleich mit Umsatzliste links und rechts dem ausgewählten Zahlungseingang, dem besten Treffer Rechnung 2026-034 und den Gründen Betrag stimmt exakt und Rechnungsnummer im Verwendungszweck" width="900">
 
 ## Automatischer Abruf
 
-Im Kopf der Seiten **Bank** und **Verbindungen** öffnet **Konto verbinden** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN). **Bank hinzufügen** fragt **Wie verbinden?**:
+Unter **Verbindungen** öffnet **Konten hinzufügen** ein Menü: **Bank hinzufügen**, **Zahlungsdienstleister hinzufügen** ([geführte Einrichtung](bank-zahlungsdienstleister.md), für jeden Anbieter, mit API oder Exportdatei) und **Konto ohne Abruf anlegen** (ein Bankkonto mit IBAN). **Datei importieren** steht beim ausgewählten Konto ohne automatischen Abruf, nicht im Seitenkopf. **Bank hinzufügen** fragt **Wie verbinden?**:
 
 - **Online-Banking über Enable Banking (PSD2):** für die meisten Banken in Europa; braucht den Zugang zu Enable Banking unter **Einstellungen › Bank** ([Anbindungen](installation-anbindungen.md#kontoabruf-enable-banking)).
 - **FinTS (PIN/TAN):** vor allem für Sparkassen, Volks- und Raiffeisenbanken; im offiziellen Image ohne Einrichtung, siehe [FinTS und Vivid](#fints-und-vivid).
 - **Kontoauszüge als Datei (CSV/CAMT):** geht immer; **Weiter** öffnet das Formular für ein Konto ohne Abruf, die Umsätze importierst du danach ([So gehst du vor](#so-gehst-du-vor)).
+- **Vivid Business:** **Weiter** öffnet die Einrichtung mit API-Schlüssel unter **Verbindungen** ([Vivid einrichten](installation-anbindungen.md#kontoabruf-über-vivid)).
 
 Was auf deiner Installation nicht eingerichtet ist, steht ausgegraut mit dem, was fehlt.
 
@@ -133,10 +140,9 @@ Bank und Format erkennt Haben am Inhalt, nicht am Dateinamen. Beim Lesen gilt au
 ## So gehst du vor
 
 1. Bei deiner Bank die Umsätze als CSV oder CAMT.053 exportieren.
-2. Unter **Bank** auf **Datei importieren** klicken und eine oder mehrere Dateien wählen (bis 50 Dateien auf einmal, bis 20 MB je Datei).
-    - **Datei nennt eine IBAN:** Haben nimmt das Konto daraus und legt es beim ersten Import an, benannt nach dem Kontonamen der Datei oder „Konto …“ mit den letzten vier Ziffern der IBAN.
-    - **Datei nennt keine** (N26, C24, Consorsbank, Deutsche Bank bis Anfang 2024): Lege das Konto vorher mit **Konto verbinden › Konto ohne Abruf anlegen** an und wähle es in der Meldung. Den Export eines Zahlungsdienstleisters importierst du in dessen [Konto](bank-zahlungsdienstleister.md).
-    - **Direkt in ein Konto** importierst du über **⋯ › Datei importieren** auf seiner Karte; so gilt auch eine gespeicherte [Spaltenzuordnung](bank-spaltenzuordnung.md). Nennt die Datei eine andere IBAN als das gewählte Konto, bricht der Import ab.
+2. Das Konto unter **Verbindungen › Konten hinzufügen › Bank hinzufügen › Kontoauszüge als Datei** anlegen. Unter **Bank** das Konto wählen und bei seinen Umsätzen auf **Datei importieren** klicken (bis 50 Dateien auf einmal, bis 20 MB je Datei).
+    - Alternativ öffnet **⋯ › Datei importieren** auf der Kontokarte unter **Bank** die Dateiauswahl. Eine gespeicherte [Spaltenzuordnung](bank-spaltenzuordnung.md) gilt für dieses Konto.
+    - Nennt die Datei eine andere IBAN als das gewählte Konto, bricht der Import ab. Dateien ohne IBAN (etwa N26, C24 oder Consorsbank) landen ebenfalls im gewählten Konto. Den Export eines Zahlungsdienstleisters importierst du in dessen [Konto](bank-zahlungsdienstleister.md).
 3. Haben meldet je Datei „… neue Umsätze für …“ und wie viele schon vorhanden waren, dazu Hinweise und eine eventuelle Lücke. Kennt Haben die Bank nicht, ordnest du die Spalten einmal zu ([Andere Banken](bank-spaltenzuordnung.md)).
 4. Links die offenen Umsätze durchgehen, rechts zuordnen.
 
@@ -246,6 +252,8 @@ Ab zwei Konten zeigt die erste Karte, **Alle Konten**, die Umsätze aller Konten
 - **Zugänge** und **Abgänge** zeigen nur positive bzw. negative Beträge, **Duplikatsverdacht** nur Umsätze mit offenem [Dublettenverdacht](#dubletten).
 
 Rechts steht, wie viele Umsätze die Liste zeigt, etwa „9 von 10 Umsätzen“. Es stehen höchstens 500 Treffer da; der Zähler nennt alle. Passt nichts, führt **Filter zurücksetzen** zurück zu **Offen**.
+
+Beim Auswählen eines Umsatzes bleibt die Liste geladen. Der Browser hält höchstens 50 Details offener Umsätze einschließlich Vorschlägen im Arbeitsspeicher und lädt benachbarte offene Umsätze vor. Zugeordnete Umsätze werden jeweils frisch abgefragt. Buchungen und Importe erneuern den Stand; beim Verlassen der Bankseite oder Neuladen verschwindet der Zwischenspeicher. Er wird nicht dauerhaft im Browser gespeichert und ersetzt keinen Offlinezugang.
 
 **Nächsten offenen** über der Liste wählt den nächsten offenen Umsatz. Gerade getippter Suchtext, der noch nicht in der Adresse steht, wird dabei verworfen. Ist alles zugeordnet, steht dort „Alles zugeordnet.“ mit den Links **Belege prüfen** und **Voranmeldung prüfen**.
 

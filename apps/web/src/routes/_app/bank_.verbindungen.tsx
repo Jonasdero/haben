@@ -1,5 +1,5 @@
 import { createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
-import { useEffect, useState } from "react";
+import { type ComponentProps, useEffect, useState } from "react";
 import { z } from "zod/mini";
 import { useAmazonAbruf } from "../../components/AmazonAbruf.tsx";
 import { AmazonAbrufOben, AmazonSpApiCard } from "../../components/AmazonSpApiCard.tsx";
@@ -13,6 +13,7 @@ import { EinklappAbschnitt } from "../../components/firma/EinklappAbschnitt.tsx"
 import { QuelleFreigebenDialog } from "../../components/ExterneQuelle.tsx";
 import { useFintsZustand } from "../../components/FintsAbruf.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
+import { Icon } from "../../components/Icon.tsx";
 import { StoreReportsCard } from "../../components/StoreReportsCard.tsx";
 import { VividAbschnitt } from "../../components/VividCard.tsx";
 import type { Notice } from "../../lib/use-action.ts";
@@ -68,6 +69,7 @@ export const Route = createFileRoute("/_app/bank_/verbindungen")({
 function VerbindungenPage() {
   const data = Route.useLoaderData();
   const search = Route.useSearch();
+  const anker = useLocation({ select: (l) => l.hash });
   const navigate = useNavigate({ from: "/bank/verbindungen" });
   const [connecting, setConnecting] = useState(false);
   const fintsZustand = useFintsZustand();
@@ -79,7 +81,7 @@ function VerbindungenPage() {
     wahl: search.wahl ? { id: search.wahl, hinweis: search.meldung ?? null } : null,
     von: "/bank/verbindungen",
   });
-  // Ohne gewähltes Konto: der Kopf importiert nichts, aber „Datei importieren“ einer veralteten Zeile geht in ihr Konto
+  // Meldungen aus der Kontoeinrichtung; Dateien importiert nur die Bank-Übersicht.
   const datei = useDateiImport({ accounts: data.accounts, allAccounts: true, accountId: null });
   const amazonKonten = new Set(data.accounts.filter((a) => a.provider === "amazon").map((a) => a.id));
   // Ohne Zugang und Amazon-Konto fragt die Seite nicht nach dem Stand; Fortschritt und Meldungen oben oder im Abschnitt
@@ -102,16 +104,11 @@ function VerbindungenPage() {
   const menue = (zeile: Zeile) =>
     zeilenMenue(zeile, {
       abruf,
-      dateiFuer: datei.oeffnenFuer,
       nameUndZweck: (id) => setDialog({ art: "name", id }),
       quelleFreigeben: (id) => setDialog({ art: "quelle", id }),
       ausschliessen,
       kannQuelle: zeile.kontoId !== null && !data.gebundeneKonten.includes(zeile.kontoId) && !data.quellen.some((q) => q.accountId === zeile.kontoId),
       istBank: data.accounts.some((a) => a.id === zeile.kontoId && a.purpose !== "zahlungsdienstleister"),
-      // Amazon nimmt weiter Dateien an (#2011/#1947): Abruf und Datei liefern denselben Report, die Dublettenprüfung erkennt ihn
-      gebunden:
-        zeile.kontoId !== null &&
-        (data.quellen.some((q) => q.accountId === zeile.kontoId) || (data.gebundeneKonten.includes(zeile.kontoId) && !amazonKonten.has(zeile.kontoId))),
       amazon: data.amazon.configured && amazonKonten.size > 0 ? { konten: amazonKonten, starten: amazonAbruf.start, laeuft: amazonAbruf.laeuft } : null,
     });
   // Der Name öffnet, was die Verbindung einrichtet: Zugang und Zeitraum, ohne Verbindung Name und Zweck
@@ -119,32 +116,23 @@ function VerbindungenPage() {
     if (zeile.zugang && zeile.zugang.art !== "enablebanking") abruf.zugangAendern(zeile.zugang);
     else if (zeile.kontoId) setDialog({ art: "name", id: zeile.kontoId });
   };
-  const gruppe = { data, abruf, dateiFuer: datei.oeffnenFuer, menue, onName };
+  const gruppe = { data, abruf, menue, onName };
   const bankWeg = (weg: "enablebanking" | "fints") => (weg === "enablebanking" ? setConnecting(true) : fintsZustand.neuVerbinden());
+  const vividSichtbar = data.vivid.connections.length > 0 || anker === "vivid";
+  const weitereSichtbar = data.stores.connections.length > 0 || data.etsy.configured || data.amazon.configured || ["stores", "etsy", "amazon"].includes(anker);
 
   return (
     <>
-      <div className="page-head">
-        <div>
-          <div className="eyebrow">{menueGruppe("/bank/verbindungen")}</div>
-          <h1>Verbindungen</h1>
-        </div>
-        <KontoVerbindenKopf
-          data={data}
-          fintsZustand={fintsZustand}
-          onBankWeg={bankWeg}
-          onCreated={(id) => void navigate({ to: "/bank", search: { konto: id } })}
-          onMessage={datei.setMessages}
-          dialog={verbinden}
-          setDialog={setVerbinden}
-          davor={
-            <button type="button" className="btn" disabled={abruf.beschaeftigt} onClick={() => void abruf.alleAbrufen()}>
-              Alle abrufen
-            </button>
-          }
-        />
-      </div>
-      {datei.zielFeld}
+      <VerbindungenKopf
+        data={data}
+        abruf={abruf}
+        fintsZustand={fintsZustand}
+        onBankWeg={bankWeg}
+        onCreated={(id) => void navigate({ to: "/bank", search: { konto: id } })}
+        onMessage={datei.setMessages}
+        dialog={verbinden}
+        setDialog={setVerbinden}
+      />
       <section className="bank-abruf" aria-label="Automatischer Abruf">
         {abruf.bereich}
         <AmazonAbrufOben abruf={amazonAbruf} meldungen={amazonMeldungen} onCloseMeldungen={amazonMeldungenSchliessen} />
@@ -152,39 +140,18 @@ function VerbindungenPage() {
         <NoticeBanner notice={hinweis} />
       </section>
 
-      <VerbindungsGruppe
-        titel="Banken"
-        hinzufuegen={
-          <button type="button" className="btn btn-sm" onClick={() => setVerbinden("bank")}>
-            Bank hinzufügen
-          </button>
-        }
-        leer="Noch keine Bank. Verbinde ein Konto oder importiere einen Kontoauszug."
-        zeilen={zeilenDerGruppe(data, "banken")}
-        {...gruppe}
-      >
-        <VividAbschnitt data={data.vivid} />
-      </VerbindungsGruppe>
-      <VerbindungsGruppe
-        titel="Zahlungsdienstleister"
-        hinzufuegen={
-          <button type="button" className="btn btn-sm" onClick={() => setVerbinden("anbieter")}>
-            Zahlungsdienstleister hinzufügen
-          </button>
-        }
-        leer="Noch kein Zahlungsdienstleister."
-        zeilen={zeilenDerGruppe(data, "zahlungsdienstleister")}
-        {...gruppe}
-      />
+      <VerbindungsListen gruppe={gruppe} vivid={vividSichtbar ? data.vivid : null} weitereSichtbar={weitereSichtbar} onVerbinden={setVerbinden} />
       <EbayLoeschmeldungen stand={data.ebayLoeschungen} />
-      <StoresUndMarktplaetze
-        stores={data.stores}
-        etsy={data.etsy}
-        amazon={data.amazon}
-        abruf={amazonAbruf}
-        meldungen={amazonMeldungen}
-        onCloseMeldungen={amazonMeldungenSchliessen}
-      />
+      {weitereSichtbar && (
+        <StoresUndMarktplaetze
+          stores={data.stores}
+          etsy={data.etsy}
+          amazon={data.amazon}
+          abruf={amazonAbruf}
+          meldungen={amazonMeldungen}
+          onCloseMeldungen={amazonMeldungenSchliessen}
+        />
+      )}
       <ExcludedAccounts accounts={data.excludedAccounts} />
 
       {dialog?.art === "name" && konto && (
@@ -193,6 +160,86 @@ function VerbindungenPage() {
       {dialog?.art === "quelle" && konto && <QuelleFreigebenDialog account={konto} onClose={() => setDialog(null)} />}
       {dialog?.art === "ausschliessen" && konto && <KontoAusschliessenDialog account={konto} onClose={() => setDialog(null)} />}
     </>
+  );
+}
+
+/** Nur eingerichtete Kontogruppen anzeigen; der Leerzustand verweist auf die gemeinsame Auswahl. */
+function VerbindungsListen({
+  gruppe,
+  vivid,
+  weitereSichtbar,
+  onVerbinden,
+}: {
+  gruppe: Pick<ComponentProps<typeof VerbindungsGruppe>, "data" | "abruf" | "menue" | "onName">;
+  vivid: ComponentProps<typeof VividAbschnitt>["data"] | null;
+  weitereSichtbar: boolean;
+  onVerbinden: (dialog: VerbindenDialog) => void;
+}) {
+  const { data } = gruppe;
+  const banken = zeilenDerGruppe(data, "banken");
+  const dienstleister = zeilenDerGruppe(data, "zahlungsdienstleister");
+  return (
+    <>
+      {banken.length === 0 && dienstleister.length === 0 && !vivid && !weitereSichtbar && (
+        <p className="muted">Noch keine Verbindungen. Füge über „Konten hinzufügen“ eine Bank oder einen Dienst hinzu.</p>
+      )}
+      {(banken.length > 0 || vivid) && (
+        <VerbindungsGruppe
+          titel="Banken"
+          hinzufuegen={
+            <button type="button" className="btn btn-sm" onClick={() => onVerbinden("bank")}>
+              Bank hinzufügen
+            </button>
+          }
+          leer="Noch keine Bank. Verbinde ein Konto oder importiere einen Kontoauszug."
+          zeilen={banken}
+          {...gruppe}
+        >
+          {vivid && <VividAbschnitt data={vivid} />}
+        </VerbindungsGruppe>
+      )}
+      {dienstleister.length > 0 && (
+        <VerbindungsGruppe
+          titel="Zahlungsdienstleister"
+          hinzufuegen={
+            <button type="button" className="btn btn-sm" onClick={() => onVerbinden("anbieter")}>
+              Zahlungsdienstleister hinzufügen
+            </button>
+          }
+          leer="Noch kein Zahlungsdienstleister."
+          zeilen={dienstleister}
+          {...gruppe}
+        />
+      )}
+    </>
+  );
+}
+
+/** Auswahl zum Hinzufügen und gemeinsamer Abruf im Kopf der Verbindungen. */
+function VerbindungenKopf({ abruf, ...props }: ComponentProps<typeof KontoVerbindenKopf> & { abruf: ReturnType<typeof useKontoAbruf> }) {
+  return (
+    <div className="page-head">
+      <div>
+        <div className="eyebrow">{menueGruppe("/bank/verbindungen")}</div>
+        <h1>Verbindungen</h1>
+      </div>
+      <KontoVerbindenKopf
+        {...props}
+        text="Konten hinzufügen"
+        davor={
+          <button
+            type="button"
+            className="btn btn-icon"
+            aria-label="Alle abrufen"
+            title="Alle abrufen"
+            disabled={abruf.beschaeftigt}
+            onClick={() => void abruf.alleAbrufen()}
+          >
+            <Icon name="refresh" size={18} />
+          </button>
+        }
+      />
+    </div>
   );
 }
 
@@ -231,33 +278,39 @@ function StoresUndMarktplaetze({
   return (
     <section className="card verbindungen-weitere" aria-labelledby="weitere-heading">
       <h2 id="weitere-heading">Stores und Marktplätze</h2>
-      <EinklappAbschnitt
-        id="stores"
-        titel="Google Play und App Store"
-        kurz={storesKurz}
-        offen={offen.stores}
-        onOffen={(neu) => setOffen((o) => ({ ...o, stores: neu }))}
-      >
-        <StoreReportsCard connections={stores.connections} contacts={stores.contacts} />
-      </EinklappAbschnitt>
-      <EinklappAbschnitt
-        id="etsy"
-        titel="Etsy Payments"
-        kurz={etsy.connected ? `verbunden mit ${etsy.shopName || "dem Shop"}` : "nicht verbunden"}
-        offen={offen.etsy}
-        onOffen={(neu) => setOffen((o) => ({ ...o, etsy: neu }))}
-      >
-        <EtsyPaymentsCard data={etsy} />
-      </EinklappAbschnitt>
-      <EinklappAbschnitt
-        id="amazon"
-        titel="Amazon-Abrechnungen"
-        kurz={amazon.configured ? `verbunden (Client-ID …${amazon.keyHint})` : "nicht verbunden"}
-        offen={offen.amazon}
-        onOffen={(neu) => setOffen((o) => ({ ...o, amazon: neu }))}
-      >
-        <AmazonSpApiCard data={amazon} abruf={abruf} meldungen={meldungen} onCloseMeldungen={onCloseMeldungen} />
-      </EinklappAbschnitt>
+      {(stores.connections.length > 0 || anker === "stores") && (
+        <EinklappAbschnitt
+          id="stores"
+          titel="Google Play und App Store"
+          kurz={storesKurz}
+          offen={offen.stores}
+          onOffen={(neu) => setOffen((o) => ({ ...o, stores: neu }))}
+        >
+          <StoreReportsCard connections={stores.connections} contacts={stores.contacts} />
+        </EinklappAbschnitt>
+      )}
+      {(etsy.configured || anker === "etsy") && (
+        <EinklappAbschnitt
+          id="etsy"
+          titel="Etsy Payments"
+          kurz={etsy.connected ? `verbunden mit ${etsy.shopName || "dem Shop"}` : "nicht verbunden"}
+          offen={offen.etsy}
+          onOffen={(neu) => setOffen((o) => ({ ...o, etsy: neu }))}
+        >
+          <EtsyPaymentsCard data={etsy} />
+        </EinklappAbschnitt>
+      )}
+      {(amazon.configured || anker === "amazon") && (
+        <EinklappAbschnitt
+          id="amazon"
+          titel="Amazon-Abrechnungen"
+          kurz={amazon.configured ? `verbunden (Client-ID …${amazon.keyHint})` : "nicht verbunden"}
+          offen={offen.amazon}
+          onOffen={(neu) => setOffen((o) => ({ ...o, amazon: neu }))}
+        >
+          <AmazonSpApiCard data={amazon} abruf={abruf} meldungen={meldungen} onCloseMeldungen={onCloseMeldungen} />
+        </EinklappAbschnitt>
+      )}
     </section>
   );
 }

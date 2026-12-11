@@ -1,4 +1,4 @@
-import { formatEuro, PAYMENT_PROVIDERS } from "@haben/core";
+import { PAYMENT_PROVIDERS } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import type { ReactNode } from "react";
 import { quelleText } from "../../components/ExterneQuelle.tsx";
@@ -8,13 +8,13 @@ import { amazonMenuePunkt } from "../../components/AmazonAbruf.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
 import { Status } from "../../components/Status.tsx";
 import { RHYTHMUS_LABELS } from "../../components/ZahlungsdienstleisterFormular.tsx";
-import { type KartenStatus, type Kontokarte, saldoSeitText } from "../../lib/kontenkarten.ts";
+import type { KartenStatus, Kontokarte } from "../../lib/kontenkarten.ts";
 import { ibanKurz, nachDringlichkeit, statusOhneKonto, WAHL_OFFEN } from "../../lib/verbindungen.ts";
 import { type KontoAbruf, LoesungKnopf, type Zugang } from "./-bank-abruf.tsx";
 import type { Data } from "./-bank-daten.ts";
 
 /*
- * Tabellen der Seite Verbindungen (#1951): je Konto eine Zeile mit Weg und Kennung, Abruf, Saldo, offenen Umsätzen und
+ * Tabellen der Seite Verbindungen (#1951): je Konto eine Zeile mit Weg und Kennung, Abruf, offenen Umsätzen und
  * Status, danach die Knöpfe: der Knopf zum Status, „Jetzt abrufen“ als Symbol und `⋯` immer zuletzt (DESIGN.md, Tabellen).
  * Verbindungen ohne Konto in der Leiste stehen mit in ihrer Gruppe, sonst ließen sie sich weder sehen noch trennen.
  */
@@ -33,9 +33,6 @@ export type Zeile = {
   kontoId: string | null;
   kennung: string;
   abruf: string;
-  saldo: number | null;
-  /** Dienstleister ohne Anfangsbestand: Der Saldo zählt erst seit diesem Tag (#2503) */
-  saldoSeit: string | null;
   offen: number;
   status: KartenStatus | null;
   zugang: Zugang | null;
@@ -86,8 +83,6 @@ export function zeilenDerGruppe(data: Seite, gruppe: Kontokarte["gruppe"]): Zeil
         name: k.name,
         kontoId: k.id,
         ...weg(data, k, konto?.iban ?? null, konto?.provider ?? null),
-        saldo: k.saldo,
-        saldoSeit: k.saldoSeit,
         offen: k.offen,
         status: k.status,
         zugang: k.zugang,
@@ -106,8 +101,6 @@ export function zeilenDerGruppe(data: Seite, gruppe: Kontokarte["gruppe"]): Zeil
         kontoId: null,
         kennung: c.status === "wahl" ? "Abruf · Konten noch nicht gewählt" : "Abruf · kein Konto in Haben",
         abruf: "",
-        saldo: null,
-        saldoSeit: null,
         offen: 0,
         status: statusOhneKonto(c.status),
         zugang: { art: "enablebanking", verbindungId: c.id },
@@ -120,8 +113,6 @@ export function zeilenDerGruppe(data: Seite, gruppe: Kontokarte["gruppe"]): Zeil
         kontoId: null,
         kennung: "FinTS · kein Konto in Haben",
         abruf: "",
-        saldo: null,
-        saldoSeit: null,
         offen: 0,
         status: c.status === "fehler" ? fehlgeschlagen(c.lastError ?? "Fehler") : null,
         zugang: { art: "fints", verbindungId: c.id },
@@ -135,8 +126,6 @@ export function zeilenDerGruppe(data: Seite, gruppe: Kontokarte["gruppe"]): Zeil
         kontoId: null,
         kennung: kennungAus(data.zahlungsdienstleister.anbieter.find((a) => a.provider === v.provider)?.name ?? v.provider, "API", "kein Konto in Haben"),
         abruf: RHYTHMUS_LABELS[v.rhythmus],
-        saldo: null,
-        saldoSeit: null,
         offen: 0,
         status: fehlgeschlagen(v.lastError),
         zugang: { art: "psp", verbindungId: v.id },
@@ -146,7 +135,7 @@ export function zeilenDerGruppe(data: Seite, gruppe: Kontokarte["gruppe"]): Zeil
   return nachDringlichkeit(zeilen);
 }
 
-/** Menü `⋯` einer Zeile: Datei importieren, Name und Zweck, Bearbeiten oder Zugang, Quelle, Ausschließen, Trennen bzw. Entfernen */
+/** Menü `⋯` einer Zeile: Name und Zweck, Bearbeiten oder Zugang, Quelle, Ausschließen, Trennen bzw. Entfernen */
 export function zeilenMenue(
   zeile: Zeile,
   {
@@ -156,19 +145,14 @@ export function zeilenMenue(
     ausschliessen,
     kannQuelle,
     istBank,
-    gebunden,
-    dateiFuer,
     amazon,
   }: {
     abruf: KontoAbruf;
-    dateiFuer: (id: string) => void;
     nameUndZweck: (id: string) => void;
     quelleFreigeben: (id: string) => void;
     ausschliessen: (id: string) => void;
     kannQuelle: boolean;
     istBank: boolean;
-    /** Ein Abruf in Haben oder eine externe Quelle schreibt ins Konto */
-    gebunden: boolean;
     /** Amazon-Konten bekommen einen Menüpunkt für den SP-API-Abruf (#1947) */
     amazon?: { konten: Set<string>; starten: (wo: "abschnitt" | "seite") => void; laeuft: boolean } | null;
   },
@@ -180,8 +164,6 @@ export function zeilenMenue(
   // Grund steht in der Zeile (grundId)
   const f = z?.art === "fints" ? abruf.finde(z).fints : undefined;
   const grund = (mitTrennen: boolean) => (f && abruf.fints.grund(f, mitTrennen) ? grundId(f, zeile, abruf) : undefined);
-  // Konten ohne Abruf bekommen Dateien; in ein abgerufenes (auch Etsy) oder eines mit externer Quelle nicht, solange #1988 offen ist
-  if (id && !z && !gebunden) items.push({ key: "datei", label: "Datei importieren …", onSelect: () => dateiFuer(id) });
   if (id && amazon?.konten.has(id)) items.push(amazonMenuePunkt(amazon));
   if (id) items.push({ key: "name", label: "Name und Zweck …", onSelect: () => nameUndZweck(id) });
   if (z?.art === "enablebanking" && abruf.finde(z).eb?.kontenwahl)
@@ -213,14 +195,12 @@ function VerbindungsZeile({
   zeile,
   data,
   abruf,
-  dateiFuer,
   menue,
   onName,
 }: {
   zeile: Zeile;
   data: Seite;
   abruf: KontoAbruf;
-  dateiFuer: (id: string) => void;
   menue: ActionMenuItem[];
   onName: () => void;
 }) {
@@ -230,7 +210,6 @@ function VerbindungsZeile({
   // Der Grund nennt auch „Trennen“, wenn es gesperrt ist; ihn liest jeder gesperrte Knopf der Zeile
   const grund = f ? (abruf.fints.grund(f, true) ?? abruf.fints.grund(f)) : null;
   const beschreibung = f && grund ? grundId(f, zeile, abruf) : undefined;
-  const negativ = zeile.saldo !== null && zeile.saldo < 0;
   const status: ReactNode = zeile.status ? (
     <Status
       tone={zeile.status.tone}
@@ -265,10 +244,6 @@ function VerbindungsZeile({
           </span>
         )}
       </td>
-      <td className={`num spalte-saldo${negativ ? " betrag-negativ" : ""}`}>
-        {zeile.saldo === null ? "–" : formatEuro(zeile.saldo)}
-        {zeile.saldoSeit && <span className="verbindung-saldo-seit">{saldoSeitText(zeile.saldoSeit)}</span>}
-      </td>
       <td className="num spalte-offen">
         {zeile.kontoId && zeile.offen > 0 ? (
           <Link to="/bank" search={{ konto: zeile.kontoId }} aria-label={`${zeile.offen} offene Umsätze von ${zeile.name}`}>
@@ -286,7 +261,6 @@ function VerbindungsZeile({
               karte={{ id: zeile.kontoId, name: zeile.name, status: zeile.status, zugang: z }}
               data={data}
               abruf={abruf}
-              dateiFuer={dateiFuer}
               klein
               beschreibung={beschreibung}
             />
@@ -296,7 +270,7 @@ function VerbindungsZeile({
               {zeile.status.text === WAHL_OFFEN ? "Konten wählen" : z.art === "enablebanking" ? "Neu anmelden" : "Zugang ändern"}
             </button>
           )}
-          {/* Abruf und `⋯` zusammen: am Handy stehen sie rechts neben dem Namen, der Knopf zum Status unten (bank.css) */}
+          {/* Abruf und `⋯` zusammen: am Handy rechts neben dem Namen, der Knopf zum Status unten (bank.css) */}
           <span className="verbindung-symbole">
             {z && (
               <button
@@ -327,7 +301,6 @@ export function VerbindungsGruppe({
   zeilen,
   data,
   abruf,
-  dateiFuer,
   menue,
   onName,
   children,
@@ -338,7 +311,6 @@ export function VerbindungsGruppe({
   zeilen: Zeile[];
   data: Seite;
   abruf: KontoAbruf;
-  dateiFuer: (id: string) => void;
   menue: (zeile: Zeile) => ActionMenuItem[];
   onName: (zeile: Zeile) => void;
   children?: ReactNode;
@@ -360,7 +332,6 @@ export function VerbindungsGruppe({
             <tr>
               <th className="spalte-konto">Konto</th>
               <th className="spalte-abruf">Abruf</th>
-              <th className="num spalte-saldo">Saldo</th>
               <th className="num spalte-offen">Offen</th>
               <th className="spalte-status">Status</th>
               <th className="spalte-aktionen">
@@ -370,7 +341,7 @@ export function VerbindungsGruppe({
           </thead>
           <tbody>
             {zeilen.map((z) => (
-              <VerbindungsZeile key={z.key} zeile={z} data={data} abruf={abruf} dateiFuer={dateiFuer} menue={menue(z)} onName={() => onName(z)} />
+              <VerbindungsZeile key={z.key} zeile={z} data={data} abruf={abruf} menue={menue(z)} onName={() => onName(z)} />
             ))}
           </tbody>
         </table>

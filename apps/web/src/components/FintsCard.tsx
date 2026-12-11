@@ -21,7 +21,7 @@ export function FintsCard({ configured }: { configured: boolean }) {
       </p>
       {configured ? (
         <div className="banner banner-ok" role="status">
-          Eingerichtet. Unter Bank verbindest du deine Bank mit „Konto verbinden › Bank hinzufügen“.
+          Eingerichtet. Unter Verbindungen verbindest du deine Bank mit „Konten hinzufügen › Bank hinzufügen“.
         </div>
       ) : (
         <div className="banner banner-info" role="status">

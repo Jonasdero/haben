@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 
 // Die Server-Funktionen brauchen die Umgebung der App; geprüft werden hier nur die Zeilen der Tabelle
 vi.mock("@tanstack/react-router", () => ({ Link: () => null, useNavigate: () => () => {}, useRouter: () => ({ invalidate: async () => {} }) }));
@@ -15,7 +17,7 @@ const platzhalter = {
   HABEN_ENCRYPTION_KEY: Buffer.alloc(32, 1).toString("base64"),
 };
 for (const [name, wert] of Object.entries(platzhalter)) process.env[name] ??= wert;
-const { zeilenDerGruppe } = await import("./-verbindungen-zeilen.tsx");
+const { zeilenDerGruppe, VerbindungsGruppe } = await import("./-verbindungen-zeilen.tsx");
 type Seite = Parameters<typeof zeilenDerGruppe>[0];
 
 /** Eine Zustimmung bei Enable Banking ohne Konto in Haben, so wie listConnections sie liefert */
@@ -52,5 +54,25 @@ describe("Verbindungen: Zustimmung ohne Konto in Haben (#2168)", () => {
   it("nach Ablauf der Zustimmung steht sie auf „Abgelaufen“, nicht auf „Aktiv“", () => {
     // listConnections liefert eine abgelaufene offene Wahl mit status „abgelaufen“
     expect(zeilenDerGruppe(seite("abgelaufen"), "banken")[0]?.status?.text).toBe("Abgelaufen");
+  });
+});
+
+describe("Verbindungen ohne Kontostand und Dateiimport", () => {
+  it.each([null, { text: "Veraltet", tone: "warn", emphasis: "notice", detail: null }] as const)("zeigt auch bei Status %j keinen Importknopf", (status) => {
+    const html = renderToStaticMarkup(
+      createElement(VerbindungsGruppe, {
+        titel: "Banken",
+        hinzufuegen: null,
+        leer: "",
+        data: seite("aktiv"),
+        zeilen: [{ key: "konto", name: "Testbank", kontoId: "konto", kennung: "Datei", abruf: "", offen: 0, status, zugang: null, fehler: null }],
+        abruf: { abrufbar: () => ({ geht: true }), laeuft: () => false } as unknown as Parameters<typeof VerbindungsGruppe>[0]["abruf"],
+        menue: () => [],
+        onName: () => {},
+      }),
+    );
+    expect(html).toContain("Testbank");
+    expect(html).not.toContain("Saldo");
+    expect(html).not.toContain("importieren");
   });
 });

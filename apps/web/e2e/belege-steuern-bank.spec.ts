@@ -856,6 +856,7 @@ test("Steuerzahlung im Bankabgleich: Gewerbesteuerbescheid auf Steuer und Versp�
   await expect(panel.getByRole("heading", { name: "Stadtkasse Regensburg" })).toBeVisible();
 
   // „Buchen“ bleibt bedienbar; ohne Bezugsjahr steht der Fehler am Feld, der Fokus dort, gebucht wird nichts (DESIGN.md, Gesperrte Knöpfe)
+  await panel.getByRole("button", { name: "Direkt buchen", exact: true }).click();
   await panel.getByLabel("Buchen als").selectOption("steuer");
   await panel.getByLabel("Bezugsjahr").fill("");
   await panel.getByRole("button", { name: "Buchen", exact: true }).click();
@@ -1289,6 +1290,9 @@ test("Vorschlag aus früheren Direktbuchungen: Kategorie vorbelegt, mit Begründ
     .click();
   await warteAufSeite(page);
   await expect(panel.getByText("Prepaid-Aufladung Juli")).toBeVisible();
+  await expect(panel.getByLabel("Rechnung, Beleg oder Voranmeldung")).toBeVisible();
+  await expect(panel.getByLabel("Buchen als")).toHaveCount(0);
+  await panel.getByRole("button", { name: "Direkt buchen", exact: true }).click();
   await expect(panel.getByText("Vorschlag ohne Rechnung")).toBeVisible();
   await expect(panel.getByText(/Ausgabe: Telefon \([0-9]{4}\)/)).toBeVisible();
   await expect(panel.getByText(`2 von 2 Umsätzen von dieser Gegenpartei so gebucht, zuletzt am ${day(0).split("-").reverse().join(".")}`)).toBeVisible();
@@ -1354,6 +1358,7 @@ test("Gelernte Erlöse als Kleinunternehmer, § 19 inzwischen aufgegeben: das Fo
     .click();
   await warteAufSeite(page);
   await expect(panel.getByText("Fenster putzen 3")).toBeVisible();
+  await panel.getByRole("button", { name: "Direkt buchen", exact: true }).click();
   // Vorgeschlagen und vorbelegt sind Erlöse ohne Steuer; das Formular darf nicht „19 %“ zeigen
   await expect(panel.getByText("Einnahme: Erlöse (Kleinunternehmer)")).toBeVisible();
   await expect(panel.getByLabel("Buchen als")).toHaveValue("kategorie");
@@ -1581,8 +1586,8 @@ test("Unbekannte Bank-CSV: Spalten zuordnen, importieren, der nächste Export ge
   await neuesKonto.getByLabel("Name", { exact: true }).fill("Konto ohne Format");
   await neuesKonto.getByLabel("IBAN", { exact: true }).fill("DE75 5121 0800 1245 1261 99");
   await neuesKonto.getByRole("button", { name: "Konto anlegen" }).click();
-  await expect(page.getByText("Konto angelegt.")).toBeVisible();
-  // „Datei importieren“ im Kopf nimmt das Konto aus der Datei; sie nennt keine IBAN, gewählt wird es in der Zuordnung
+  await expect(page.getByRole("navigation", { name: "Konten" }).locator('[aria-current="page"]')).toContainText("Konto ohne Format");
+  // Der Import gehört zum neu angelegten Konto; die Datei nennt keine IBAN.
   const upload = page.locator('input[type=file][aria-label="Kontoauszugsdateien"]');
   await upload.setInputFiles([{ name: "umsaetze.csv", mimeType: "text/csv", buffer: datei }]);
   await expect(page.getByText("umsaetze.csv: Haben kennt diese Bank nicht. Ordne die Spalten einmal selbst zu.")).toBeVisible({ timeout: 30_000 });
@@ -1838,7 +1843,7 @@ test("Eigenes Sachkonto je Bankkonto: anlegen auf 1201 bzw. 1801, die Zahlung st
   await expect(neuesKonto.getByLabel("Sachkonto")).toHaveValue("");
   await neuesKonto.getByLabel("Sachkonto").selectOption({ label: `${sachkonto} Bank` });
   await neuesKonto.getByRole("button", { name: "Konto anlegen" }).click();
-  await expect(page.getByText("Konto angelegt.")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Konten" }).locator('[aria-current="page"]')).toContainText("Rücklagenkonto");
 
   const zeile = ["Buchungsdatum", "Wertstellung"]
     .map(() => dkb(day(0)))

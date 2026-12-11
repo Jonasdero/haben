@@ -13,7 +13,7 @@ import type { Data } from "./-bank-daten.ts";
 
 /*
  * „Konto verbinden ▾“ im Kopf der Bankseite (#1951): ein Menü für Bank, Zahlungsdienstleister und ein Konto ohne Abruf.
- * „Bank hinzufügen“ fragt im Dialog, wie (Enable Banking, FinTS oder Datei), „Zahlungsdienstleister hinzufügen“ nach dem
+ * „Bank hinzufügen“ fragt im Dialog, wie (Enable Banking, FinTS, Datei oder Vivid), „Zahlungsdienstleister hinzufügen“ nach dem
  * Anbieter in einer Combobox mit Suche und führt dann zur Einrichtung in Schritten, für jeden Anbieter (#2008). Was auf
  * dieser Installation nicht geht, steht ausgegraut mit Grund.
  */
@@ -30,8 +30,8 @@ const EINSTELLUNGEN_BANK = (
   </Link>
 );
 
-/** Die drei Wege zur Bank; FinTS wartet wie bisher auf einen offenen Schritt oder Abruf an einer Zeile (#1647, #1660) */
-export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<FintsZustand, "offen" | "busy">): Wahl<BankWeg>[] {
+/** Wege zur Bank; FinTS wartet wie bisher auf einen offenen Schritt oder Abruf an einer Zeile (#1647, #1660) */
+export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<FintsZustand, "offen" | "busy">): Wahl<BankWeg | "vivid">[] {
   const sobald = wartetAuf(data.fints.connections, fintsZustand);
   return [
     {
@@ -60,6 +60,12 @@ export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<
       wert: "datei",
       label: "Kontoauszüge als Datei (CSV/CAMT)",
       hint: "Geht immer: Du exportierst die Umsätze bei deiner Bank und importierst die Datei.",
+      gesperrt: null,
+    },
+    {
+      wert: "vivid",
+      label: "Vivid Business",
+      hint: "Haben holt die Umsätze deiner Vivid-Business-Konten direkt über die API. Du brauchst einen API-Schlüssel mit Leserechten.",
       gesperrt: null,
     },
   ];
@@ -217,6 +223,7 @@ export function KontoVerbinden({
   onBankWeg,
   onOhneAbruf,
   primary = false,
+  text = "Konto verbinden",
   dialog: gesteuert,
   setDialog: setGesteuert,
 }: {
@@ -225,6 +232,7 @@ export function KontoVerbinden({
   onBankWeg: (weg: BankWeg) => void;
   onOhneAbruf: () => void;
   primary?: boolean;
+  text?: string;
   /** Offener Dialog, wenn die Seite ihn auch von anderswo öffnet („Bank hinzufügen“ im Kopf einer Gruppe) */
   dialog?: VerbindenDialog;
   setDialog?: (d: VerbindenDialog) => void;
@@ -236,7 +244,7 @@ export function KontoVerbinden({
   return (
     <>
       <MoreActionsMenu
-        text="Konto verbinden"
+        text={text}
         primary={primary}
         items={[
           { key: "bank", label: "Bank hinzufügen", onSelect: () => setDialog("bank") },
@@ -245,7 +253,13 @@ export function KontoVerbinden({
         ]}
       />
       {dialog === "bank" && (
-        <WahlDialog titel="Wie verbinden?" legend="Weg zur Bank" wahlen={bankWege(data, fintsZustand)} onWeiter={onBankWeg} onClose={() => setDialog(null)} />
+        <WahlDialog
+          titel="Wie verbinden?"
+          legend="Weg zur Bank"
+          wahlen={bankWege(data, fintsZustand)}
+          onWeiter={(weg) => (weg === "vivid" ? void navigate({ to: "/bank/verbindungen", hash: "vivid" }) : onBankWeg(weg))}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog === "anbieter" && (
         <AnbieterDialog

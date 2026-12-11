@@ -15,9 +15,9 @@ const ruhig = { offen: null, busy: null };
 const gesperrt = (wege: ReturnType<typeof bankWege>) => Object.fromEntries(wege.map((w) => [w.wert, w.gesperrt !== null]));
 
 describe("„Wie verbinden?“ (#1951)", () => {
-  it("drei Wege; die Datei geht immer, Enable Banking und FinTS nur, wenn eingerichtet", () => {
-    expect(gesperrt(bankWege(daten(true, true), ruhig))).toEqual({ enablebanking: false, fints: false, datei: false });
-    expect(gesperrt(bankWege(daten(false, false), ruhig))).toEqual({ enablebanking: true, fints: true, datei: false });
+  it("vier Wege; Datei und Vivid gehen immer, Enable Banking und FinTS nur, wenn eingerichtet", () => {
+    expect(gesperrt(bankWege(daten(true, true), ruhig))).toEqual({ enablebanking: false, fints: false, datei: false, vivid: false });
+    expect(gesperrt(bankWege(daten(false, false), ruhig))).toEqual({ enablebanking: true, fints: true, datei: false, vivid: false });
   });
 
   it("FinTS wartet wie bisher auf einen offenen Schritt oder Abruf an einer Zeile, mit dem bisherigen Satz (#1647, #1660)", () => {

@@ -9,6 +9,96 @@ import { gehe } from "./warten.ts";
 
 test.use({ storageState: SESSION });
 
+test("Umsätze wechseln ohne Listenabruf; offene Details bleiben geladen, zugeordnete werden frisch abgefragt", async ({ page }) => {
+  await page.goto("/bank?filter=alle");
+  await page.waitForLoadState("networkidle");
+  // Der gemeinsame Beispieldatenbestand enthält einen offenen Vorschlag und bereits zugeordnete Umsätze.
+  const offen = page.locator(".tx-row").filter({ hasText: "Rheinpixel GmbH" });
+  const zugeordnet = page.locator(".tx-row").filter({ hasText: "Nordwerk Software GmbH" });
+  await expect(offen.locator(".status-text")).toHaveText("Vorschlag");
+  await expect(zugeordnet.locator(".status-text")).toHaveText("Zugeordnet");
+  const listenAbrufe: string[] = [];
+  await page.route(
+    (url) => url.pathname.startsWith("/_serverFn/") && Boolean(url.searchParams.get("payload")?.includes('"sort"')),
+    (route) => {
+      listenAbrufe.push(route.request().url());
+      return route.abort();
+    },
+  );
+  const details = page.getByRole("region", { name: "Umsatzdetails" });
+  // Tastaturauswahl vermeidet unbeabsichtigtes Hover-Vorladen anderer Links nach einem Layoutwechsel.
+  await offen.focus();
+  await offen.press("Enter");
+  await expect(details.getByRole("heading", { name: "Rheinpixel GmbH", exact: true })).toBeVisible();
+  await page.waitForLoadState("networkidle");
+  const neueAbfragen: string[] = [];
+  page.on("request", (request) => {
+    if (request.url().includes("/_serverFn/")) neueAbfragen.push(request.url());
+  });
+  for (let wechsel = 0; wechsel < 2; wechsel++) {
+    const vorher = neueAbfragen.length;
+    await zugeordnet.focus();
+    await zugeordnet.press("Enter");
+    await expect(details.getByRole("heading", { name: "Nordwerk Software GmbH", exact: true })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(neueAbfragen.length).toBeGreaterThan(vorher);
+    const nachZugeordnet = neueAbfragen.length;
+    await offen.focus();
+    await offen.press("Enter");
+    await expect(details.getByRole("heading", { name: "Rheinpixel GmbH", exact: true })).toBeVisible();
+    await page.waitForLoadState("networkidle");
+    expect(neueAbfragen).toHaveLength(nachZugeordnet);
+  }
+  expect(listenAbrufe).toEqual([]);
+});
+
+test("Schmale Umsatzliste scrollt nach Auswahl zu den Details, die Desktopliste nicht", async ({ page }) => {
+  for (const breite of [426, 1100, 1101]) {
+    await page.setViewportSize({ width: breite, height: 900 });
+    await page.goto("/bank?filter=alle");
+    const zeile = page.locator(".tx-row").filter({ hasText: "Nordwerk Software GmbH" });
+    const details = page.getByRole("region", { name: "Umsatzdetails" });
+    await zeile.click();
+    await expect(details.getByLabel("Sender", { exact: true })).toHaveValue("Nordwerk Software GmbH");
+    if (breite <= 1100) {
+      // Auch ein erneuter Klick auf denselben Umsatz führt wieder zu den Details.
+      for (const erneut of [false, true]) {
+        if (erneut) await zeile.click();
+        await expect
+          .poll(() =>
+            details.evaluate((element) => {
+              const top = element.getBoundingClientRect().top;
+              const leiste = document.querySelector(".konten-klein")!.getBoundingClientRect().bottom;
+              // Eine kurze Detailkarte kann am Seitenende nicht weiter nach oben scrollen.
+              const amEnde = window.scrollY + window.innerHeight >= document.documentElement.scrollHeight - 1;
+              return top >= leiste && top < window.innerHeight && (top < leiste + 100 || amEnde);
+            }),
+          )
+          .toBe(true);
+      }
+    } else {
+      await expect.poll(() => page.evaluate(() => window.scrollY)).toBe(0);
+    }
+  }
+});
+
+test("Ausgewählter Umsatz zeigt seine Angaben in deaktivierten Textfeldern", async ({ page }) => {
+  await page.goto("/bank?filter=alle");
+  const details = page.getByRole("region", { name: "Umsatzdetails" });
+  for (const umsatz of [
+    { name: "Nordwerk Software GmbH", rolle: "Sender", zweck: "Rechnung Softwareentwicklung" },
+    { name: "Funknetz Mobil GmbH", rolle: "Empfänger", zweck: "Mobilfunk MF-0815" },
+  ]) {
+    await page.locator(".tx-row").filter({ hasText: umsatz.name }).click();
+    await expect(details.getByLabel(umsatz.rolle, { exact: true })).toHaveValue(umsatz.name);
+    await expect(details.getByLabel("Verwendungszweck")).toHaveValue(umsatz.zweck);
+    await expect(details.getByLabel("IBAN der Gegenpartei")).toHaveValue("DE02 1001 0010 0006 8201 01");
+    for (const feld of [umsatz.rolle, "Verwendungszweck", "IBAN der Gegenpartei", "Buchungsdatum", "Wertstellung"]) {
+      await expect(details.getByLabel(feld, { exact: true })).toBeDisabled();
+    }
+  }
+});
+
 test("Spaltenköpfe sortieren die Umsatzliste, das Datum steht mit Jahr", async ({ page }) => {
   await gehe(page, "/bank?filter=alle");
   const zeilen = page.locator(".tx-row");
@@ -123,12 +213,16 @@ test("Filterleiste: Zugänge, Abgänge und Duplikatsverdacht stehen in der Adres
   await richtung.getByRole("link", { name: "Abgänge" }).click();
   await expect(page).toHaveURL(/bewegung=abgang/);
   await expect(richtung.getByRole("link", { name: "Abgänge" })).toHaveAttribute("aria-current", "page");
+  await expect(richtung.locator("a.active")).toHaveText(["Abgänge"]);
+  await expect(richtung.locator('a[aria-current="page"]')).toHaveText(["Abgänge"]);
   await expect.poll(() => zeilen.count()).toBeLessThan(alle);
   expect(await zeilen.count()).toBeGreaterThan(0);
   await expect(zeilen.filter({ hasText: zugang })).toHaveCount(0);
 
   await richtung.getByRole("link", { name: "Zugänge" }).click();
   await expect(page).toHaveURL(/bewegung=zugang/);
+  await expect(richtung.locator("a.active")).toHaveText(["Zugänge"]);
+  await expect(richtung.locator('a[aria-current="page"]')).toHaveText(["Zugänge"]);
   await expect(zeilen.first()).toContainText(zugang);
   await expect(zeilen.filter({ hasNotText: zugang })).toHaveCount(0);
 
@@ -138,6 +232,8 @@ test("Filterleiste: Zugänge, Abgänge und Duplikatsverdacht stehen in der Adres
   await expect(page.getByText("Keine Umsätze.")).toBeVisible();
   await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
   await expect(page).not.toHaveURL(/bewegung=|dublette=/);
+  await expect(richtung.locator("a.active")).toHaveText(["Alle"]);
+  await expect(richtung.locator('a[aria-current="page"]')).toHaveText(["Alle"]);
 });
 
 test("Eine Suche über 100 Zeichen in der Adresse kürzt der Loader, statt die Fehlerseite zu zeigen (#1974)", async ({ page }) => {

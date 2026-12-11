@@ -42,7 +42,8 @@ export function AllocationPanel({ detail, nextOpenId, gebuehr, ...optionen }: Op
   if (detail.privat)
     return (
       <aside ref={z.panel} className="card" aria-label="Umsatz" style={{ gap: 16 }}>
-        <PrivatUmsatz tx={tx} busy={busy} notice={notice} onAufheben={() => void run(() => aufrufe.unmarkPrivatFn({ data: { transactionId: tx.id } }))} />
+        <UmsatzKopf tx={tx} />
+        <PrivatUmsatz busy={busy} notice={notice} onAufheben={() => void run(() => aufrufe.unmarkPrivatFn({ data: { transactionId: tx.id } }))} />
         {duplicateNotice}
       </aside>
     );

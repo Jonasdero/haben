@@ -150,7 +150,7 @@ test("Einrichtung", async () => {
 test("Einstellungen › Bank zeigt, dass FinTS eingerichtet ist, ohne die Nummer", async () => {
   await gehe(page, "/einstellungen?bereich=bank");
   const karte = page.getByRole("region", { name: "Kontoabruf über FinTS" });
-  await expect(karte.getByRole("status")).toHaveText("Eingerichtet. Unter Bank verbindest du deine Bank mit „Konto verbinden › Bank hinzufügen“.");
+  await expect(karte.getByRole("status")).toHaveText("Eingerichtet. Unter Verbindungen verbindest du deine Bank mit „Konten hinzufügen › Bank hinzufügen“.");
   await expect(page.getByText(FINTS_PRODUKT_E2E)).toHaveCount(0);
 });
 

@@ -120,6 +120,8 @@ test("Einrichtung", async () => {
 
 test("Zugangsdaten speichern: Schlüssel gespeichert, Freigabe fehlt noch", async () => {
   await gehe(page, "/bank/verbindungen");
+  await expect(karte()).toHaveCount(0);
+  await gehe(page, "/bank/verbindungen#etsy");
   await expect(page.getByRole("heading", { name: "Etsy Payments" }).locator("..")).toContainText("nicht verbunden");
   await aufklappen();
   await expect(karte().getByText("Nicht eingerichtet.")).toBeVisible();
@@ -218,7 +220,8 @@ test("Trennen behält den Schlüssel, Zugang entfernen löscht ihn", async () =>
   await karte().getByRole("button", { name: "Zugang entfernen" }).click();
   const dialog = page.getByRole("dialog", { name: "Etsy-Zugang entfernen?" });
   await dialog.getByRole("button", { name: "Entfernen" }).click();
-  await expect(karte().getByText("Zugang entfernt. Übernommene Umsätze bleiben im Konto stehen.")).toBeVisible();
+  await expect(karte()).toHaveCount(0);
+  await gehe(page, "/bank/verbindungen#etsy");
   await expect(karte().getByText("Nicht eingerichtet.")).toBeVisible();
   await expect(karte().getByLabel("App-Schlüssel (keystring)")).toHaveValue("");
 });
