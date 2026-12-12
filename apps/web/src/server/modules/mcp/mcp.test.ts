@@ -152,10 +152,22 @@ describe.skipIf(!testDatabaseUrl)("MCP-Zugang für KI-Assistenten (Postgres)", (
 
     const list = (await (await rpc(token, "tools/list")).json()) as { result: { tools: { name: string; annotations: { readOnlyHint: boolean } }[] } };
     const names = list.result.tools.map((t) => t.name);
-    expect(names).toEqual(expect.arrayContaining(["uebersicht", "fristen", "offene_posten", "umsatzsteuer_voranmeldung", "euer", "belege"]));
+    expect(names).toEqual(expect.arrayContaining(["uebersicht", "fristen", "offene_posten", "umsatzsteuer_voranmeldung", "euer", "belege", "beleg", "konten"]));
     expect(names.length).toBeGreaterThanOrEqual(10);
     expect(list.result.tools.every((t) => t.annotations.readOnlyHint)).toBe(true);
     expect((await mcp.listMcpTokens())[0]!.lastUsedAt).not.toBeNull();
+  });
+
+  it("liest nur: ein Beleg mit abgebrochener Auslesung bleibt, wie er ist", async () => {
+    const token = await enabledToken();
+    const { uploadDocument } = await import("../belege/index.ts");
+    const { id } = await uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x4a, 0x46, 0x49, 0x46, 7]), filename: "abgebrochen.jpg" });
+    await sql`update documents set extraction_status = 'laeuft', extraction_queue_position = null where id = ${id}`;
+    const { result } = (await (await rpc(token, "tools/call", { name: "beleg", arguments: { id } })).json()) as { result: { isError?: boolean } };
+    expect(result.isError).toBeFalsy();
+    // getDocument gibt einen solchen Beleg beim Öffnen frei; über MCP bleibt das aus
+    const [row] = await sql`select extraction_status from documents where id = ${id}`;
+    expect(row).toEqual({ extraction_status: "laeuft" });
   });
 
   it("ruft Werkzeuge auf, protokolliert ohne Inhalte und meldet Eingabefehler", async () => {
@@ -212,6 +224,7 @@ describe.skipIf(!testDatabaseUrl)("MCP-Zugang für KI-Assistenten (Postgres)", (
       "euer",
       "jahreserklaerung",
       "lexoffice_abgleich",
+      "konten",
     ]) {
       expect((await call(name)).isError, name).toBeFalsy();
     }

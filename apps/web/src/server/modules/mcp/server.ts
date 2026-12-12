@@ -1,6 +1,7 @@
 import { McpServer } from "@modelcontextprotocol/server";
 import { createMcpEndpoint, type McpEndpoint, runTool, toolError } from "@speicherstadt/mcp";
 import { z } from "zod";
+import { runReadOnly } from "../../db/actor.ts";
 import { env } from "../../env.ts";
 import { reportInternalError, userMessage } from "../../errors.ts";
 import { withLogComponent } from "../../log-kontext.ts";
@@ -68,7 +69,8 @@ function createServer(access: McpAccess): McpServer {
           const started = performance.now();
           let ok = false;
           try {
-            const result = await tool.run(args as never, todayContext());
+            // Die Werkzeuge lesen nur; auch Aufräumarbeit beim Lesen (etwa getDocument) bleibt aus
+            const result = await runReadOnly(() => tool.run(args as never, todayContext()));
             ok = true;
             return result;
           } catch (error) {

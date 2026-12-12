@@ -1,0 +1,208 @@
+import type postgres from "postgres";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+
+/** Werkzeug beleg (#2657) */
+describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
+  let werkzeuge: typeof import("./belege.ts");
+  let documents: typeof import("../belege/documents.ts");
+  let eigeneKonten: typeof import("../eigene-konten/index.ts");
+  let sql: postgres.Sql;
+  const actor = "test-user";
+  const link = (path: string) => `https://haben.example${path}`;
+  let fileSeq = 0;
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    werkzeuge = await import("./belege.ts");
+    documents = await import("../belege/documents.ts");
+    eigeneKonten = await import("../eigene-konten/index.ts");
+  }, 30_000);
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  async function reset(kontenrahmen: "SKR03" | "SKR04", kleinunternehmer = false) {
+    await leeren(sql)`truncate own_accounts, journal_lines, journal_entries, document_splits, document_amounts, documents, company cascade`;
+    await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen, kleinunternehmer)
+      values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'ist', ${kontenrahmen}, ${kleinunternehmer})`;
+  }
+
+  async function upload() {
+    fileSeq++;
+    const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, fileSeq % 256, Math.floor(fileSeq / 256), 72]);
+    return (await documents.uploadDocument(actor, { bytes, filename: `beleg-${fileSeq}.jpg` })).id;
+  }
+
+  type Eingabe = Parameters<typeof documents.updateDocument>[2];
+  const felder = (extra: Partial<Eingabe>) =>
+    ({
+      supplierName: "Bürobedarf Weber",
+      supplierUstId: "",
+      invoiceNumber: `BW-${fileSeq}`,
+      documentDate: "2026-09-15",
+      dueDate: null,
+      category: "sonstiges",
+      payment: "bank",
+      note: "",
+      privateShare: 0,
+      reverseCharge: null,
+      currency: "EUR",
+      exchangeRate: null,
+      amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+      vorsteuerAnteil: 10_000,
+      ...extra,
+    }) as Eingabe;
+
+  for (const [kontenrahmen, eigenes] of [
+    ["SKR03", "4999"],
+    ["SKR04", "6999"],
+  ] as const) {
+    it(`${kontenrahmen}: liefert Positionen mit eigenem Konto, Beträge und Vorsteueranteil je Satz, Privatanteil und offene Punkte`, async () => {
+      await reset(kontenrahmen);
+      const konto = await eigeneKonten.createOwnAccount(actor, { account: eigenes, name: "Cloud-Dienste", parentCategory: "software" });
+      const id = await upload();
+      await documents.updateDocument(
+        actor,
+        id,
+        felder({
+          note: "Toner und Fachbuch",
+          dueDate: "2026-09-29",
+          amounts: [
+            { taxRate: 1900, net: 10_000, tax: 1_900, vorsteuerAnteil: 5_000 },
+            { taxRate: 700, net: 5_000, tax: 350 },
+          ],
+          splits: [
+            { category: "software", ownAccountId: konto, taxRate: 1900, net: 8_000, description: "Cloud-Speicher" },
+            { category: "privatentnahme", taxRate: 1900, net: 2_000 },
+            { category: "sonstiges", taxRate: 700, net: 5_000 },
+          ],
+        } as Partial<Eingabe>),
+      );
+
+      const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
+      expect(beleg).toMatchObject({
+        status: "zu prüfen",
+        auslesefehler: null,
+        datei: expect.any(String),
+        gebuchtAm: null,
+        lieferant: "Bürobedarf Weber",
+        datum: "2026-09-15",
+        faellig: "2026-09-29",
+        zahlweg: "bank",
+        notiz: "Toner und Fachbuch",
+        waehrung: "EUR",
+        brutto: 172.5,
+        kategorie: null,
+        betraegeJeSatz: [
+          { satz: 19, netto: 100, steuer: 19, vorsteueranteil: 50 },
+          { satz: 7, netto: 50, steuer: 3.5, vorsteueranteil: 100 },
+        ],
+        privatanteil: { betraegeJeSatz: [{ satz: 19, netto: 20, steuer: 3.8 }] },
+        link: `https://haben.example/belege/${id}`,
+      });
+      expect(beleg.positionen).toEqual([
+        { kategorie: "software", eigenesKonto: eigenes, beschreibung: "Cloud-Speicher", satz: 19, netto: 80, steuer: 15.2 },
+        { kategorie: "privatentnahme", eigenesKonto: null, beschreibung: null, satz: 19, netto: 20, steuer: 3.8 },
+        { kategorie: "sonstiges", eigenesKonto: null, beschreibung: null, satz: 7, netto: 50, steuer: 3.5 },
+      ]);
+      expect(beleg.offenePunkte).toEqual([]);
+    });
+  }
+
+  it("Altbestand: Privatanteil als Prozent am Beleg, ohne daraus Beträge zu machen", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    await sql`update documents set private_share = 25 where id = ${id}`;
+    expect((await werkzeuge.beleg({ id }, link, "2026-09-20")).privatanteil).toEqual({ prozent: 25 });
+  });
+
+  // § 19 Abs. 1 UStG: Vor dem Buchen steht am Beleg noch der Standard für den Abzug; maßgeblich ist die Firma wie beim Buchen
+  it("Kleinunternehmer: der offene Beleg nennt den Vorsteueranteil, mit dem Haben bucht", async () => {
+    await reset("SKR03", true);
+    const id = await upload();
+    await documents.updateDocument(actor, id, felder({}));
+    const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
+    expect(beleg).toMatchObject({ status: "zu prüfen", vorsteueranteil: 0, betraegeJeSatz: [{ satz: 19, vorsteueranteil: 0 }] });
+  });
+
+  // § 15 Abs. 1a UStG: Die Vorsteuer auf nicht abziehbare Geschenke bucht Haben nie, auch gegen die Angabe am Beleg
+  it("Geschenk: der Satz trägt den Vorsteueranteil 0, mit dem Haben bucht", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    await documents.updateDocument(
+      actor,
+      id,
+      felder({
+        amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900 }],
+        splits: [{ category: "geschenkeNichtAbziehbar", taxRate: 1900, net: 10_000 }],
+      } as Partial<Eingabe>),
+    );
+    const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
+    expect(beleg.betraegeJeSatz).toMatchObject([{ satz: 19, vorsteueranteil: 0 }]);
+  });
+
+  it("Fremdwährung ohne Kurs: Beträge in der Währung des Belegs, Euro erst mit Kurs", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    await documents.updateDocument(
+      actor,
+      id,
+      felder({
+        currency: "USD",
+        exchangeRate: null,
+        amounts: [{ taxRate: 0, net: 0, tax: 0, originalNet: 10_000, originalTax: 0 }],
+        // Bei Fremdwährung stehen die Positionen in der Währung des Belegs, Kategorie und Privatanteil nur dort
+        category: null,
+        positions: [
+          { category: "sonstiges", taxRate: 0, net: 8_000 },
+          { category: "privatentnahme", taxRate: 0, net: 2_000 },
+        ],
+        vorsteuerAnteil: null,
+      } as Partial<Eingabe>),
+    );
+    const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
+    expect(beleg).toMatchObject({ waehrung: "USD", netto: null, steuer: null, brutto: null });
+    expect(beleg.betraegeJeSatz).toEqual([{ satz: 0, netto: null, steuer: null, vorsteueranteil: 100, nettoWaehrung: 100, steuerWaehrung: 0 }]);
+    expect(beleg.positionen).toEqual([
+      expect.objectContaining({ kategorie: "sonstiges", netto: null, steuer: null, nettoWaehrung: 80 }),
+      expect.objectContaining({ kategorie: "privatentnahme", netto: null, steuer: null, nettoWaehrung: 20 }),
+    ]);
+    expect(beleg.privatanteil).toEqual({ betraegeJeSatz: [{ satz: 0, netto: null, steuer: null }] });
+  });
+
+  it("Euro: keine Beträge in Belegwährung; belege nennt die ID, die beleg erwartet", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    await documents.updateDocument(
+      actor,
+      id,
+      felder({ amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900, originalNet: 10_000, originalTax: 1_900 }] } as Partial<Eingabe>),
+    );
+    expect((await werkzeuge.beleg({ id }, link, "2026-09-20")).betraegeJeSatz[0]).not.toHaveProperty("nettoWaehrung");
+    expect((await werkzeuge.belege({ status: "alle", limit: 10, offset: 0 }, link)).belege).toEqual([expect.objectContaining({ id })]);
+  });
+
+  it("erfindet nichts: Felder, die am Beleg fehlen, sind null", async () => {
+    await reset("SKR03");
+    const beleg = await werkzeuge.beleg({ id: await upload() }, link, "2026-09-20");
+    expect(beleg).toMatchObject({ lieferant: null, rechnungsnummer: null, datum: null, faellig: null, brutto: null, kategorie: null, privatanteil: null });
+    expect(beleg.positionen).toEqual([]);
+    expect(beleg.offenePunkte).toEqual(["Lieferant fehlt", "Belegdatum fehlt", "Kategorie fehlt", "Beträge fehlen"]);
+  });
+
+  it("ein gebuchter Beleg hat keine offenen Punkte; eine unbekannte ID sagt, dass der Beleg fehlt", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    await documents.updateDocument(actor, id, felder({}));
+    await documents.bookDocument(actor, id);
+    expect(await werkzeuge.beleg({ id }, link, "2026-09-20")).toMatchObject({
+      status: "gebucht",
+      gebuchtAm: expect.any(String),
+      offenePunkte: [],
+      privatanteil: null,
+    });
+    await expect(werkzeuge.beleg({ id: crypto.randomUUID() }, link, "2026-09-20")).rejects.toThrow("Beleg nicht gefunden.");
+  });
+});
