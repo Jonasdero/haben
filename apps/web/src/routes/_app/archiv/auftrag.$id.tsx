@@ -7,6 +7,9 @@ import { errorMessage, formatDate, formatDateTime } from "../../../lib/format.ts
 import { getOrderDocument, uploadOrderPdf } from "../../../server/functions/archive.ts";
 import styles from "../../../styles/archiv.css?url";
 import { Field } from "../../../components/Field.tsx";
+import { nachPruefung } from "../../../lib/felder-pruefen.ts";
+import { FormDialog } from "../../../components/FormDialog.tsx";
+import { type HistoryEntry, HistoryList, outcomeStatus } from "../../../components/HistoryList.tsx";
 
 export const Route = createFileRoute("/_app/archiv/auftrag/$id")({
   loader: ({ params }) => getOrderDocument({ data: { id: params.id } }),
@@ -38,17 +41,10 @@ function OrderDocumentPage() {
         <OrderFacts document={document} />
       </div>
       {attempts.length > 0 && (
-        <section className="card stack" aria-label="PDF-Abrufprotokoll">
-          <h2>PDF-Abrufprotokoll</h2>
-          {attempts.map((attempt) => (
-            <details key={attempt.id}>
-              <summary>
-                {formatDateTime(attempt.createdAt)} · Buchhaltungsversion {attempt.bookkeepingVersion} · {attempt.error ? "Nicht übernommen" : "Erfolgreich"}
-              </summary>
-              {attempt.error && <p className="banner banner-info">{attempt.error}</p>}
-              <pre className="archive-proof">{attempt.states}</pre>
-            </details>
-          ))}
+        <section className="card" aria-labelledby="abrufprotokoll">
+          <h2 id="abrufprotokoll">PDF-Abrufprotokoll</h2>
+          {/* Wie jeder Verlauf (DESIGN.md, Verlauf): der neueste Versuch oben, der Rohzustand im Dialog */}
+          <HistoryList entries={[...attempts].reverse().map(abrufEintrag)} noun="Versuche" title="PDF-Abrufprotokoll" />
         </section>
       )}
     </>
@@ -77,7 +73,7 @@ function OrderPdfUpload({ id }: { id: string }) {
     }
   }
   return (
-    <form onSubmit={upload} className="stack">
+    <form noValidate onSubmit={nachPruefung(upload)} className="stack">
       <input type="hidden" name="id" value={id} />
       <fieldset className="fieldset-plain" disabled={busy}>
         <Field label="Original-PDF ergänzen">
@@ -170,12 +166,54 @@ function OrderFacts({ document }: { document: OrderDetail["document"] }) {
       ) : (
         <p className="muted">Keine Positionen geliefert.</p>
       )}
+      {/* Nachweis auf einer Nachweisseite: offen unter eigener Überschrift (#355) */}
       {relations !== "[]" && (
-        <details>
-          <summary>Verknüpfungen aus {document.sourceName}</summary>
+        <>
+          <h2>Verknüpfungen aus {document.sourceName}</h2>
           <pre className="archive-proof">{relations}</pre>
-        </details>
+        </>
       )}
     </section>
+  );
+}
+
+type Abrufversuch = OrderDetail["attempts"][number];
+
+/** Ein Versuch, das PDF abzurufen, als Zeile im Verlauf: Ausgang und Zeitpunkt rechts, eine Meldung darunter */
+function abrufEintrag(attempt: Abrufversuch): HistoryEntry {
+  return {
+    id: attempt.id,
+    title: <Abrufzustand attempt={attempt} />,
+    facts: [`Buchhaltungsversion ${attempt.bookkeepingVersion}`],
+    error: attempt.error ? { message: attempt.error } : undefined,
+    status: outcomeStatus(!attempt.error, attempt.createdAt),
+  };
+}
+
+/**
+ * Titel einer Zeile im Abrufprotokoll: öffnet den Rohzustand vorher und nachher im Dialog. Name und Titel nennen den
+ * Zeitpunkt, denn alle Versuche eines Kontos tragen dieselbe Buchhaltungsversion.
+ */
+function Abrufzustand({ attempt }: { attempt: Abrufversuch }) {
+  const [offen, setOffen] = useState(false);
+  const titel = `PDF-Abruf vom ${formatDateTime(attempt.createdAt)}`;
+  return (
+    <>
+      <button type="button" className="link-button" aria-haspopup="dialog" onClick={() => setOffen(true)}>
+        {titel}
+      </button>
+      <FormDialog open={offen} title={titel} onClose={() => setOffen(false)}>
+        <form noValidate method="dialog" className="stack">
+          <p className="small muted verlauf-dialog-kopf">Buchhaltungsversion {attempt.bookkeepingVersion}</p>
+          {attempt.error && <p className="small verlauf-dialog-fehler">{attempt.error}</p>}
+          <pre className="archive-proof">{attempt.states}</pre>
+          <div className="actions">
+            <button type="submit" className="btn">
+              Schließen
+            </button>
+          </div>
+        </form>
+      </FormDialog>
+    </>
   );
 }

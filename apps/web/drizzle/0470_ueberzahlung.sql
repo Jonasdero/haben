@@ -1,0 +1,5 @@
+ALTER TYPE "public"."allocation_kind" ADD VALUE 'ueberzahlung';--> statement-breakpoint
+ALTER TABLE "allocations" ADD COLUMN "overpayment_id" uuid;--> statement-breakpoint
+ALTER TABLE "allocations" ADD CONSTRAINT "allocations_overpayment_id_allocations_id_fk" FOREIGN KEY ("overpayment_id") REFERENCES "public"."allocations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "allocations_overpayment" ON "allocations" USING btree ("overpayment_id");--> statement-breakpoint
+ALTER TABLE "allocations" ADD CONSTRAINT "allocations_overpayment" CHECK (case when "allocations"."kind"::text = 'ueberzahlung' then "allocations"."reverses_id" is not null or ("allocations"."amount" > 0) = ("allocations"."overpayment_id" is null) else "allocations"."overpayment_id" is null end);

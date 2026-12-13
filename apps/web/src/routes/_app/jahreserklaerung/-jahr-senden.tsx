@@ -30,7 +30,7 @@ export function SubmitPanel({
 }: {
   form: Form;
   data: Data;
-  /** Was die Abgabe sperrt, mit Link zum Beheben; null, wenn nichts sperrt */
+  /** Was die Abgabe sperrt, mit Link zu den Warnungen; null, wenn nichts sperrt */
   sperrgrund: ReactNode;
   sent: boolean;
   submitted: Data["ust"]["submitted"];

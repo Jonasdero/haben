@@ -12,7 +12,7 @@ import { and, asc, eq, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import type { DraftInput, LineInput } from "./draft-schema.ts";
-import { invoiceTotalsById } from "./invoice-taxes.ts";
+import { invoiceDocumentTotalsById } from "./invoice-taxes.ts";
 
 /* Abschlagsrechnungen, die eine Schlussrechnung abzieht: offene Abschläge, Abzugspositionen und ihre Prüfung */
 
@@ -59,7 +59,8 @@ export async function openAbschlaege(exceptInvoiceId: string | null = null, q: D
     q,
   );
   const open = rows.filter((r) => !taken.has(r.id));
-  const totals = await invoiceTotalsById(
+  // Beträge in der Währung der Abschlagsrechnung: Die Schlussrechnung zieht sie in ihrer eigenen Währung ab (#516)
+  const totals = await invoiceDocumentTotalsById(
     open.map((r) => r.id),
     q,
   );
@@ -73,12 +74,13 @@ export async function openAbschlaege(exceptInvoiceId: string | null = null, q: D
     propertyRetention: r.propertyRetention,
     groupedNumbering: r.groupedNumbering,
     taxTreatment: r.taxTreatment,
+    currency: r.currency,
     exemptionReason: r.exemptionReason,
     taxDetails: r.taxDetails,
     priceMode: r.priceMode,
-    net: r.net,
-    tax: r.tax,
-    gross: r.gross,
+    net: totals.get(r.id)!.net,
+    tax: totals.get(r.id)!.tax,
+    gross: totals.get(r.id)!.gross,
     /** Netto und Steuer je Steuersatz, wie sie abgezogen werden */
     rates: totals.get(r.id)!.taxes,
   }));
@@ -90,8 +92,15 @@ export type OpenAbschlag = Awaited<ReturnType<typeof openAbschlaege>>[number];
  * Abzugspositionen der Schlussrechnung: je Abschlagsrechnung und Steuersatz eine negative Position,
  * bei Bruttopreisen über Netto und Umsatzsteuer der Abschlagsrechnung
  */
-export function deductionLinesFor(abschlaege: OpenAbschlag[], language: "de" | "en", taxTreatment: TaxTreatment, priceMode: PriceMode): LineInput[] {
-  const t = texts(language);
+export function deductionLinesFor(
+  abschlaege: OpenAbschlag[],
+  language: "de" | "en",
+  taxTreatment: TaxTreatment,
+  priceMode: PriceMode,
+  currency = "EUR",
+): LineInput[] {
+  // Beträge in der Währung der Schlussrechnung, in der die Abschläge stehen (#516)
+  const t = texts(language, currency);
   return abschlaege.flatMap((a) =>
     a.rates
       .filter((r) => r.base !== 0)
@@ -124,7 +133,7 @@ export async function abschlagLinks(invoiceId: string) {
 /** Prüft die gewählten Abschlagsrechnungen; leere Liste = in Ordnung */
 export async function deductionProblems(
   invoiceId: string | null,
-  input: Pick<DraftInput, "contactId" | "deducts" | "taxTreatment" | "taxDetails">,
+  input: Pick<DraftInput, "contactId" | "deducts" | "taxTreatment" | "taxDetails" | "currency">,
   q: Db | Tx = db,
 ) {
   const ids = [...new Set(input.deducts ?? [])];
@@ -142,6 +151,8 @@ export async function deductionProblems(
           : `Abschlagsrechnung ${row?.number ?? id} ist nicht festgeschrieben oder storniert`,
       );
     } else if (abschlag.contactId !== input.contactId) problems.push(`Abschlagsrechnung ${abschlag.number} gehört zu einem anderen Kunden`);
+    // Beträge in verschiedenen Währungen lassen sich nicht gegeneinander abziehen (#516)
+    else if (abschlag.currency !== (input.currency ?? "EUR")) problems.push(`Abschlagsrechnung ${abschlag.number} steht in einer anderen Währung`);
     else if (abschlag.taxTreatment !== (input.taxTreatment ?? "regulaer"))
       problems.push(`Abschlagsrechnung ${abschlag.number} hat eine andere Umsatzsteuer-Behandlung`);
     else {

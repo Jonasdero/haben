@@ -69,7 +69,7 @@ test.beforeAll(async () => {
   await lauschen(portalServer, PORTAL_PORT);
   (globalThis as { reviewSitzung?: string }).reviewSitzung = signieren(
     geladen.config.secret,
-    { typ: "sitzung", sitzung: { sub: "inhaberin", firmen: [0], liste: listenAbdruck(geladen.config.firmen) } },
+    { typ: "sitzung", sitzung: { sub: "inhaberin", anzeige: "", firmen: [0], liste: listenAbdruck(geladen.config.firmen) } },
     Date.now() + SITZUNG_MS,
   );
 });

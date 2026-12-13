@@ -61,6 +61,8 @@ export interface AbschlagOption {
   gross: number;
   rates: { rate: number; base: number; tax: number }[];
   taxTreatment: TaxTreatment;
+  /** Währung der Abschlagsrechnung; abziehen lässt sie sich nur in einer Schlussrechnung derselben Währung (#516) */
+  currency: string;
   taxDetails: OutgoingTaxDetails | null;
   exemptionReason: string;
   priceMode: PriceMode;

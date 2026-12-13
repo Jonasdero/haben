@@ -277,7 +277,7 @@ export function steuerKontierung(
 
   if (gruppe === "privat") {
     // Privates Konto: Von einem privaten Konto gezahlt ist die Steuer des Inhabers kein Geschäftsvorfall. Als Buchung
-    // „Privatsteuern an Privatentnahme“ meldete die Anlage EÜR dieselbe Summe als Entnahme und als Einlage (annual.ts).
+    // „Privatsteuern an Privatentnahme“ meldete die Anlage EÜR dieselbe Summe als Entnahme und als Einlage (entnahmen-einlagen.ts).
     if (privatesKonto) {
       return fehler(
         `${STEUERARTEN[art]} ist eine Steuer des Inhabers (§ 12 Nr. 3 EStG); von einem privaten Konto gezahlt ist das kein Geschäftsvorfall des Betriebs. Haben bucht sie deshalb nicht: Eine Entnahme entsteht nur, wenn die Zahlung vom Geschäftskonto abging.`,

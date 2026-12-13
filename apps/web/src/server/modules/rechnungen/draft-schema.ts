@@ -24,6 +24,9 @@ import { outgoingTaxDetailsSchema } from "./tax-details.ts";
 
 const isoDate = z.iso.date();
 
+/** Währung eines Belegs; Preise und Summen stehen in dieser Währung */
+export const currencyFieldSchema = z.string().trim().toUpperCase().regex(CURRENCY_CODE, "Währung als dreistelliger Code, z. B. USD").default("EUR");
+
 export const draftSchema = z
   .object({
     contactId: z.uuid().nullable(),
@@ -63,7 +66,7 @@ export const draftSchema = z
     /** Angebot, zu dem die Rechnung gehört (Abschlags- und Schlussrechnung, Rechnung aus dem Angebot) */
     quoteId: z.uuid().nullable().default(null),
     /** Währung der Rechnung; Preise und Summen in dieser Währung, gebucht wird in Euro mit dem Kurs */
-    currency: z.string().trim().toUpperCase().regex(CURRENCY_CODE, "Währung als dreistelliger Code, z. B. USD").default("EUR"),
+    currency: currencyFieldSchema,
     /** 1 EUR = Kurs; leer = USt-Umrechnungskurs des Leistungsmonats, sobald veröffentlicht */
     exchangeRate: z
       .string()

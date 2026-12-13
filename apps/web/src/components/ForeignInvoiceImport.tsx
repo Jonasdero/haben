@@ -14,6 +14,7 @@ import { ForeignInvoiceReferences, type ForeignReferences } from "./ForeignInvoi
 import { FOREIGN, nurNetto, startZeilen, TaxSection, type TaxRow } from "./ForeignInvoiceTax.tsx";
 import { NewContactDialog } from "./NewContactDialog.tsx";
 import { UmsatzgrenzeDialog } from "./UmsatzgrenzeDialog.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 export type Read = Awaited<ReturnType<typeof readForeignInvoice>>;
 
@@ -213,7 +214,7 @@ function ForeignInvoiceForm({
 
   return (
     <>
-      <form onSubmit={(e) => void submit(e)} aria-label="Angaben zur Rechnung" style={{ display: "flex", flexDirection: "column" }}>
+      <form noValidate onSubmit={nachPruefung((e) => void submit(e))} aria-label="Angaben zur Rechnung" style={{ display: "flex", flexDirection: "column" }}>
         <FormMessages warnings={p.warnings} error={error} />
         <BasicsSection value={basics} onChange={setBasics} />
         <CustomerSection

@@ -21,7 +21,7 @@ import { anteilHinweis } from "./anteil-hinweis.ts";
 import { ledgerRange, openBooks, post, saldenliste } from "../buchhaltung/index.ts";
 import { PRODUKT_VERSION, uebermitteln } from "../elster/index.ts";
 import { kapgErklaerungAngaben } from "../koerperschaft/index.ts";
-import { companyIssues, loadCompany, type Company } from "../stammdaten/index.ts";
+import { companyIssueSentences, loadCompany, type Company } from "../stammdaten/index.ts";
 
 /*
  * Gewinnausschüttungen einer GmbH oder UG: Gewinnverwendungsbeschluss buchen, Steuerabzug je Gesellschafter
@@ -310,8 +310,8 @@ export function submitKapESt(actor: string, dividendId: string, client: ElsterCl
       if (!d) throw new AusschuettungError("Diese Ausschüttung gibt es nicht.");
       if ((await reversedEntries([d.entryId], db)).size > 0) throw new AusschuettungError("Die Ausschüttung ist storniert.");
       const company = await loadCompany();
-      const problems = companyIssues(company);
-      if (problems.length > 0) throw new AusschuettungError(`Firmendaten: ${problems.join(", ")}`);
+      const problems = companyIssueSentences(company);
+      if (problems.length > 0) throw new AusschuettungError(problems.join(" "));
       const year = Number(d.zufluss.slice(0, 4));
       if (!(KAPESTA_JAHRE as readonly number[]).includes(year)) {
         throw new AusschuettungError(`Die Kapitalertragsteuer-Anmeldung kennt Haben für ${KAPESTA_JAHRE_TEXT}, nicht für ${year}.`);

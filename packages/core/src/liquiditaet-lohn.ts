@@ -1,4 +1,4 @@
-import { addDays, isNonWorkingDay } from "./holidays.ts";
+import { addDays, freieTageInFolge, naechsterWerktag, vorigerWerktag } from "./holidays.ts";
 import type { LiquiditaetsPosten, Sicherheit } from "./liquiditaet.ts";
 import { nachBankdatenBeginn } from "./liquiditaet-steuern.ts";
 import { monatsname } from "./lohnabrechnung/index.ts";
@@ -99,9 +99,7 @@ const monatsende = (datum: string) => addDays(addMonthsAnchored(`${datum.slice(0
 
 /** Nach dem Tag bis zum Monatsende nur Wochenende und Feiertage: Der Lohn geht am Monatsende */
 function letzterWerktag(datum: string, bundesland: Bundesland | null): boolean {
-  const ende = monatsende(datum);
-  for (let d = addDays(datum, 1); d <= ende; d = addDays(d, 1)) if (!isNonWorkingDay(d, bundesland)) return false;
-  return true;
+  return naechsterWerktag(addDays(datum, 1), bundesland) > monatsende(datum);
 }
 
 /**
@@ -109,11 +107,9 @@ function letzterWerktag(datum: string, bundesland: Bundesland | null): boolean {
  * Werktag davor), am letzten Werktag des Monats auch das Monatsende (31)
  */
 function moeglicheTage(zahltag: string, bundesland: Bundesland | null): Set<number> {
-  const tage = new Set([Number(zahltag.slice(8, 10))]);
   const ende = monatsende(zahltag);
-  for (let d = addDays(zahltag, 1); d <= ende && isNonWorkingDay(d, bundesland); d = addDays(d, 1)) tage.add(Number(d.slice(8, 10)));
-  if (letzterWerktag(zahltag, bundesland)) tage.add(31);
-  return tage;
+  const tage = [zahltag, ...freieTageInFolge(zahltag, bundesland, 1).filter((d) => d <= ende)].map((d) => Number(d.slice(8, 10)));
+  return new Set(letzterWerktag(zahltag, bundesland) ? [...tage, 31] : tage);
 }
 
 /** Termin eines Laufs: Abstand in Monaten zwischen dem Monat der Abrechnung und dem Zahltag, und der Tag */
@@ -132,9 +128,7 @@ const schluessel = (t: Termin) => `${t.versatz}|${t.tag}`;
  * (Lohn zum 1. am 30.10., weil der 01.11. ein Sonntag ist)
  */
 function termineDanach(lauf: LohnLauf, bundesland: Bundesland | null): Termin[] {
-  const termine = [termin(lauf.zahltag, lauf)];
-  for (let d = addDays(lauf.zahltag, 1); isNonWorkingDay(d, bundesland); d = addDays(d, 1)) termine.push(termin(d, lauf));
-  return termine;
+  return [lauf.zahltag, ...freieTageInFolge(lauf.zahltag, bundesland, 1)].map((d) => termin(d, lauf));
 }
 
 /**
@@ -170,9 +164,7 @@ function festerTermin(letzte: readonly LohnLauf[], bundesland: Bundesland | null
  */
 export function kuenftigerZahltag(laeufe: readonly LohnLauf[], jahr: number, monat: number, bundesland: Bundesland | null): string {
   const { versatz, tag } = festerTermin(laeufe.slice(0, 3), bundesland);
-  let datum = addMonthsAnchored(`${jahr}-${String(monat).padStart(2, "0")}-01`, versatz, tag);
-  while (isNonWorkingDay(datum, bundesland)) datum = addDays(datum, -1);
-  return datum;
+  return vorigerWerktag(addMonthsAnchored(`${jahr}-${String(monat).padStart(2, "0")}-01`, versatz, tag), bundesland);
 }
 
 /**

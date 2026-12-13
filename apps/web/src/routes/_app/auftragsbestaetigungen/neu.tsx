@@ -1,25 +1,31 @@
-import { computeInvoiceTotals, formatEuro, formatQuantity, groupedQuoteLineNumbers, lineAmount, lineSubtotals, type PriceMode } from "@haben/core";
+import { computeInvoiceTotals, formatCurrency, type PriceMode } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
-import { ContactCombobox, savedAsChoice } from "../../../components/ContactCombobox.tsx";
-import { DatumFeld } from "../../../components/DatumFeld.tsx";
-import { Field } from "../../../components/Field.tsx";
-import { Icon } from "../../../components/Icon.tsx";
+import { savedAsChoice } from "../../../components/ContactCombobox.tsx";
 import { NewContactDialog } from "../../../components/NewContactDialog.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { type LineState, newLine, parseLine, RecurringLineRow } from "../../../components/RecurringLines.tsx";
-import { PositionsZeilen } from "../../../components/PositionsZeilen.tsx";
-import { TextBlockField } from "../../../components/TextBlockField.tsx";
-import { positionenFehler, positionsSchluessel } from "../../../lib/editor-lines.ts";
-import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
+import { newLine, parseLine } from "../../../components/RecurringLines.tsx";
+import { useAbschnitte } from "../../../components/use-abschnitte.ts";
+import { positionenFehler } from "../../../lib/editor-lines.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { datumFehler, useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { finalizeOrderConfirmation, getNewOrderConfirmation } from "../../../server/functions/order-confirmations.ts";
+import {
+  CONFIRMATION_ABSCHNITT_ID,
+  CONFIRMATION_FELDER,
+  CONFIRMATION_FORM_ID,
+  ConfirmationAbschnitte,
+  ConfirmationDetails,
+  ConfirmationLines,
+  MAX_ISSUE_DATE,
+  MIN_ISSUE_DATE,
+  QuotePositions,
+} from "./-bestaetigung-karten.tsx";
 
 export const Route = createFileRoute("/_app/auftragsbestaetigungen/neu")({
   validateSearch: z.object({ angebot: z.uuid().optional() }),
@@ -29,9 +35,7 @@ export const Route = createFileRoute("/_app/auftragsbestaetigungen/neu")({
   component: OrderConfirmationPage,
 });
 
-type NewConfirmation = Awaited<ReturnType<typeof getNewOrderConfirmation>>;
-const MIN_ISSUE_DATE = `${ERSTES_JAHR}-01-01`;
-const MAX_ISSUE_DATE = `${LETZTES_JAHR}-12-31`;
+export type NewConfirmation = Awaited<ReturnType<typeof getNewOrderConfirmation>>;
 
 function OrderConfirmationPage() {
   const data = Route.useLoaderData();
@@ -108,8 +112,9 @@ function directInput(fields: DirectFields, issueDate: string) {
 function useConfirmation(data: NewConfirmation) {
   const navigate = Route.useNavigate();
   const finalize = useServerFn(finalizeOrderConfirmation);
-  const { busy, notice, run } = useAction();
+  const { busy, notice, run: runAction } = useAction();
   const { direct, quote } = data;
+  const abschnitte = useAbschnitte({ ids: CONFIRMATION_ABSCHNITT_ID, felder: CONFIRMATION_FELDER, formId: CONFIRMATION_FORM_ID, busy, runAction });
   // Nach dem Neuladen der Kundenauswahl bleibt der Schlüssel für einen erneuten Schreibversuch gleich.
   const requestId = useRef<string | null>(null);
   const fields = useDirectFields(direct);
@@ -118,31 +123,49 @@ function useConfirmation(data: NewConfirmation) {
   // Aus dem Angebot frühestens am Tag der Annahme, wie der Server prüft
   const minDate = quote?.decidedOn ?? MIN_ISSUE_DATE;
   const { contactId, serviceFrom, serviceTo, lines } = fields;
-  const check = useSubmitCheck<string>({
-    contact: direct && !contactId ? "Wähle einen Kunden." : null,
+  const fehler: Record<string, string | null> = {
+    contact: direct && !contactId ? "Kunde fehlt." : null,
     date: datumFehler(issueDate, minDate, MAX_ISSUE_DATE),
-    serviceTo: serviceFrom && serviceTo && serviceFrom > serviceTo ? "Das Ende liegt vor dem Beginn." : null,
+    serviceTo: serviceFrom && serviceTo && serviceFrom > serviceTo ? "Leistung bis darf nicht vor Leistung von liegen." : null,
     ...(direct ? positionenFehler(lines) : {}),
-  });
+  };
+  const check = useSubmitCheck<string>(fehler);
 
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (!busy && check.check()) setConfirming(true);
+    if (busy) return;
+    abschnitte.vorPruefung(fehler);
+    if (check.check()) setConfirming(true);
   }
 
   function save() {
     const input = quote ? { quoteId: quote.id, issueDate } : directInput(fields, issueDate);
-    void run(async () => {
+    void abschnitte.run(async () => {
       requestId.current ??= newRequestId();
       const confirmation = await finalize({ data: { requestId: requestId.current, input, selection: quote?.selection } });
       await navigate({ to: "/auftragsbestaetigungen", search: { suche: confirmation.number } });
     });
   }
 
-  return { ...fields, busy, notice, direct, quote, issueDate, setIssueDate, minDate, check, submit, save, confirming, setConfirming };
+  return {
+    ...fields,
+    busy,
+    notice,
+    direct,
+    quote,
+    issueDate,
+    setIssueDate,
+    minDate,
+    check,
+    submit,
+    save,
+    confirming,
+    setConfirming,
+    abschnitt: abschnitte.abschnitt,
+  };
 }
 
-type ConfirmationFormState = ReturnType<typeof useConfirmation>;
+export type ConfirmationFormState = ReturnType<typeof useConfirmation>;
 
 function ConfirmationForm({ data }: { data: NewConfirmation }) {
   const form = useConfirmation(data);
@@ -157,15 +180,8 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
           <div className="eyebrow">{menueGruppe("/auftragsbestaetigungen")}</div>
           <h1>Neue Auftragsbestätigung</h1>
         </div>
-      </div>
-      <NoticeBanner notice={notice} />
-      <form ref={check.form} className="stack" onSubmit={form.submit} noValidate>
-        <fieldset className="stack fieldset-plain" disabled={busy}>
-          <ConfirmationOrder form={form} />
-          {quote && <QuotePositions quote={quote} />}
-          {direct && <ConfirmationLines form={form} direct={direct} />}
-        </fieldset>
-        <div className="actions">
+        {/* Wie im Rechnungseditor oben statt unter dem Formular (DESIGN.md, Beleg-Editoren) */}
+        <div className="actions editor-actions">
           {quote ? (
             <Link to="/angebote/$id" params={{ id: quote.id }} className="btn">
               Abbrechen
@@ -175,10 +191,19 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
               Abbrechen
             </Link>
           )}
-          <button type="submit" className="btn btn-primary" disabled={busy}>
+          <button type="submit" form={CONFIRMATION_FORM_ID} className="btn btn-primary" disabled={busy}>
             Festschreiben
           </button>
         </div>
+      </div>
+      <NoticeBanner notice={notice} />
+      <form ref={check.form} id={CONFIRMATION_FORM_ID} className="stack" onSubmit={form.submit} noValidate>
+        <fieldset className="stack fieldset-plain" disabled={busy}>
+          <ConfirmationDetails form={form} />
+          {quote && <QuotePositions quote={quote} />}
+          {direct && <ConfirmationLines form={form} direct={direct} />}
+          {direct && <ConfirmationAbschnitte form={form} />}
+        </fieldset>
       </form>
       <ConfirmDialog
         open={form.confirming}
@@ -188,7 +213,7 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
         onConfirm={form.save}
         facts={[
           { label: "Kunde", value: buyer },
-          { label: "Brutto", value: formatEuro(total), strong: true },
+          { label: "Brutto", value: formatCurrency(total, quote?.currency ?? "EUR"), strong: true },
         ]}
       >
         {quote && quote.existing.length > 0 && (
@@ -210,144 +235,5 @@ function ConfirmationForm({ data }: { data: NewConfirmation }) {
         }}
       />
     </>
-  );
-}
-
-function ConfirmationOrder({ form }: { form: ConfirmationFormState }) {
-  const { quote, direct, check } = form;
-  return (
-    <section className="card" aria-labelledby="auftrag">
-      <h2 id="auftrag">Auftrag</h2>
-      {quote ? (
-        <p>
-          Aus Angebot{" "}
-          <Link to="/angebote/$id" params={{ id: quote.id }}>
-            {quote.number}
-          </Link>{" "}
-          für {quote.customer}
-        </p>
-      ) : (
-        <Field label="Kunde" error={check.error("contact")}>
-          {(control) => (
-            <ContactCombobox
-              {...control}
-              rolle="kunde"
-              contacts={form.allContacts}
-              contactId={form.contactId}
-              onChoose={form.setContactId}
-              onCreate={form.setNewName}
-              required
-            />
-          )}
-        </Field>
-      )}
-      <Field label="Belegdatum" error={check.error("date")}>
-        {(control) => (
-          <DatumFeld {...control} min={form.minDate} max={MAX_ISSUE_DATE} value={form.issueDate} onChange={(wert) => form.setIssueDate(wert)} required />
-        )}
-      </Field>
-      {direct && (
-        <>
-          <div className="form-grid">
-            <Field label="Leistung ab (optional)">{(control) => <DatumFeld {...control} value={form.serviceFrom} onChange={form.setServiceFrom} />}</Field>
-            <Field label="Leistung bis (optional)" error={check.error("serviceTo")}>
-              {(control) => <DatumFeld {...control} value={form.serviceTo} onChange={form.setServiceTo} />}
-            </Field>
-          </div>
-          <Field label="Bestellnummer (optional)">
-            {(control) => <input {...control} value={form.orderNumber} onChange={(e) => form.setOrderNumber(e.target.value)} maxLength={100} />}
-          </Field>
-          {!form.special && (
-            <Field label="Einzelpreise">
-              {(control) => (
-                <select {...control} value={form.priceMode} onChange={(e) => form.setPriceMode(e.target.value === "brutto" ? "brutto" : "netto")}>
-                  <option value="netto">Netto</option>
-                  <option value="brutto">Brutto</option>
-                </select>
-              )}
-            </Field>
-          )}
-        </>
-      )}
-    </section>
-  );
-}
-
-function QuotePositions({ quote }: { quote: NonNullable<NewConfirmation["quote"]> }) {
-  return (
-    <section className="card" aria-labelledby="auswahl">
-      <h2 id="auswahl">Bestätigte Positionen aus dem Angebot</h2>
-      <ul>
-        {quote.lines.map((line) => (
-          <li key={line.position}>
-            {formatQuantity(line.quantity)} {line.unit} · {line.description}
-          </li>
-        ))}
-      </ul>
-      <p>
-        <strong>{formatEuro(quote.gross)} brutto</strong>
-      </p>
-    </section>
-  );
-}
-
-function ConfirmationLines({ form, direct }: { form: ConfirmationFormState; direct: NonNullable<NewConfirmation["direct"]> }) {
-  const { lines, parsed, setLines, special, priceMode, contactId } = form;
-  const textBlocks = { blocks: direct.textBlocks, contactId: contactId || null };
-  const amountLabel = priceMode === "brutto" ? "Brutto" : "Netto";
-  const nummern = groupedQuoteLineNumbers(lines, false);
-  // Zwischensummen wie auf dem Blatt; eine unvollständige Position macht ihre Summe unbestimmt (NaN, angezeigt als „–“)
-  const subtotals = lineSubtotals(parsed, (p) => (p.valid ? lineAmount(p.quantity, p.unitPrice) : Number.NaN));
-  const updateLine = (key: number, patch: Partial<LineState>) =>
-    setLines((prev) => prev.map((current) => (current.key === key ? { ...current, ...patch } : current)));
-  return (
-    <section className="card" aria-labelledby="auftragspositionen">
-      <h2 id="auftragspositionen">Positionen</h2>
-      <TextBlockField {...textBlocks} kind="kopf" label="Einleitung (optional)" value={form.intro} onChange={form.setIntro} />
-      <div className="line-row head" aria-hidden="true">
-        <div className="num">Menge</div>
-        <div>Einheit</div>
-        <div className="num">Einzelpreis</div>
-        <div>USt</div>
-        <div className="num">{amountLabel}</div>
-        <div />
-      </div>
-      {/* Wie bei der wiederkehrenden Rechnung: Überschrift und Zwischensumme als eigene Zeilen (#2084), ohne gegliederte Nummern */}
-      <PositionsZeilen
-        lines={lines}
-        setLines={setLines}
-        nummern={nummern}
-        grouped={false}
-        subtotals={subtotals}
-        updateHeading={(key, heading) => updateLine(key, { heading })}
-        renderLine={(line, index, griff) => (
-          <RecurringLineRow
-            key={line.key}
-            line={line}
-            parsed={parsed[index]!}
-            index={index}
-            nummer={nummern[index]!}
-            griff={griff}
-            units={direct.units}
-            special={special}
-            arbeitskosten={false}
-            amountLabel={amountLabel}
-            descriptionPlaceholder={`Bezeichnung Position ${nummern[index]}`}
-            meldung={(field) => form.check.error(positionsSchluessel(line.key, field))}
-            removable={lines.length > 1}
-            update={(patch) => updateLine(line.key, patch)}
-            remove={() => setLines((prev) => prev.filter((current) => current.key !== line.key))}
-          />
-        )}
-      />
-      {lines.length < 200 && (
-        <div className="actions">
-          <button type="button" className="btn btn-dashed" onClick={() => setLines((prev) => [...prev, newLine(prev.at(-1))])}>
-            <Icon name="plus" size={16} /> Position hinzufügen
-          </button>
-        </div>
-      )}
-      <TextBlockField {...textBlocks} kind="fuss" label="Hinweis (optional)" value={form.note} onChange={form.setNote} />
-    </section>
   );
 }

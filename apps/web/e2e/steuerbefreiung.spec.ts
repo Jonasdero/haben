@@ -7,8 +7,12 @@ import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, einrichten, enterFreeText, kundeWaehlen, landWaehlen } from "./einrichtung.ts";
 import { HANDY, sichtbar } from "./kopfzeile.ts";
 import { pickOption, pickOptionByKeyboard } from "./pick-option.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
+
+/** Name der Befreiungsvorschrift in der Auswahl, nach ihrem Schlüssel */
+const BEFREIUNG = { "14a": "Heilbehandlung", "21": "Unterricht und Bildung" } as const;
 
 /** Ein Handy mit Touch und ohne Maus: `hover: none` wie auf echten Geräten */
 const MOBILE_CONTEXT = { viewport: HANDY, isMobile: true, hasTouch: true };
@@ -87,11 +91,20 @@ async function taxActionRejected(editor: Editor, existing = false, finalize = fa
   expect(after).toEqual(before);
 }
 
+/**
+ * Die Steuerangaben stehen in einem eingeklappten Abschnitt (#355): in Rechnung und Angebot „Steuer und Währung“, in der
+ * Serie „Steuer“. Nach jedem Laden ist der Abschnitt wieder zu.
+ */
+async function steuerOeffnen(editor: Editor, seite: Page = page) {
+  await editorAbschnittOeffnen(seite, editor.kind === "Serie" ? "Steuer" : "Steuer und Währung");
+}
+
 async function newDraft(editor: Editor) {
   await gehe(page, editor.route);
+  await steuerOeffnen(editor);
   await kundeWaehlen(page, `${customer} · Wien`);
   if (editor.kind === "Serie") {
-    await page.getByLabel("Bezeichnung", { exact: true }).fill(`Steuerprobe ${token}`);
+    await page.getByLabel("Name der Vorlage", { exact: true }).fill(`Steuerprobe ${token}`);
     await page.getByLabel("Nächste Rechnung am").fill(day(10));
   }
   await enterFreeText(bezeichnungFeld(page, 1), `Testleistung ${token}`);
@@ -108,6 +121,7 @@ async function saveAndReopen(editor: Editor) {
   const id = new URL(page.url()).pathname.split("/").at(-1)!;
   await page.reload();
   await warteAufHydrierung(page);
+  await steuerOeffnen(editor);
   return id;
 }
 
@@ -132,11 +146,11 @@ for (const editor of editors) {
         /§ 4 UStG.*Die Kleinunternehmerregelung lässt eine eigene Befreiung/,
       );
       await taxActionRejected(editor);
-      await page.getByLabel("Befreiungsvorschrift", { exact: true }).selectOption(provision);
+      await pickOption(page.getByLabel("Befreiungsvorschrift", { exact: true }), BEFREIUNG[provision]);
       await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveValue(`Steuerfreie Leistung nach ${note}.`);
       await saveAndReopen(editor);
       await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.steuerfrei.kurz);
-      await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toHaveValue(provision);
+      await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toContainText(BEFREIUNG[provision]);
       await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveAttribute("readonly", "");
       await preview(editor, note);
     });
@@ -172,6 +186,7 @@ test("Auswahl Umsatzsteuer: Gruppen, ein Satz je Behandlung, Ausgeschlossenes ge
   });
   await page.reload();
   await warteAufHydrierung(page);
+  await steuerOeffnen(editors[0]);
   const igLabel = TAX_TREATMENTS.ig_lieferung.label;
   const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
   const kuLabel = TAX_TREATMENTS.kleinunternehmer.label;
@@ -279,7 +294,7 @@ test("Auswahl Umsatzsteuer: Pfeile über Gruppen mit Umlauf, Bild, Pos1, Leertas
   const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
   const active = async () => page.locator(`[id="${await field.getAttribute("aria-activedescendant")}"]`);
   const expectActive = async (treatment: keyof typeof TAX_TREATMENTS) => expect(await active()).toHaveAccessibleName(TAX_TREATMENTS[treatment].label);
-  // Als Kleinunternehmer: Inland (kleinunternehmer, nicht_steuerbar, steuerfrei, gesperrt regulaer und bauleistung_13b),
+  // Als Kleinunternehmer: Inland (kleinunternehmer, nicht_steuerbar, steuerfrei, gesperrt regulaer, bauleistung_13b und steuerfrei_vorsteuer),
   // EU (reverse_charge, eu_sonstige, gesperrt ig_lieferung), außerhalb (drittland, gesperrt ausfuhr)
   await field.focus();
   await field.press("ArrowDown");
@@ -317,7 +332,7 @@ test("Auswahl Umsatzsteuer: Pfeile über Gruppen mit Umlauf, Bild, Pos1, Leertas
 
   // Über gesperrte Einträge und die Gruppengrenze hinweg
   await field.press("Enter");
-  for (const treatment of ["nicht_steuerbar", "steuerfrei", "regulaer", "bauleistung_13b", "reverse_charge"] as const) {
+  for (const treatment of ["nicht_steuerbar", "steuerfrei", "regulaer", "bauleistung_13b", "steuerfrei_vorsteuer", "reverse_charge"] as const) {
     await field.press("ArrowDown");
     await expectActive(treatment);
   }
@@ -554,6 +569,7 @@ test("Auswahl Umsatzsteuer: Am Handy bleibt keine getippte Zeile markiert, nur d
   try {
     const mobilePage = await mobile.newPage();
     await gehe(mobilePage, new URL(editors[0].route, page.url()).href);
+    await steuerOeffnen(editors[0], mobilePage);
     const field = mobilePage.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
     await field.click();
     const row = mobilePage
@@ -650,14 +666,14 @@ test("Auswahl Umsatzsteuer: denselben Eintrag noch einmal wählen behält die Be
   const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
   await pickOption(field, TAX_TREATMENTS.steuerfrei.label);
   const provisionField = page.getByLabel("Befreiungsvorschrift", { exact: true });
-  await provisionField.selectOption("21");
+  await pickOption(provisionField, "Unterricht und Bildung");
   // Wie bei <select> ist das keine Änderung: Vorschrift und Hinweis bleiben, per Maus und per Enter
   await pickOption(field, TAX_TREATMENTS.steuerfrei.label);
-  await expect(provisionField).toHaveValue("21");
+  await expect(provisionField).toContainText("Unterricht und Bildung");
   await field.press("Enter");
   await field.press("Enter");
   await expect(field).toHaveAttribute("aria-expanded", "false");
-  await expect(provisionField).toHaveValue("21");
+  await expect(provisionField).toContainText("Unterricht und Bildung");
   await pickOption(field, TAX_TREATMENTS.kleinunternehmer.label);
 });
 
@@ -672,7 +688,8 @@ test("Alte Befreiungstexte bleiben in Rechnung, Angebot und Serie ausdrücklich 
       });
       await page.reload();
       await warteAufHydrierung(page);
-      await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toHaveValue("");
+      await steuerOeffnen(editor);
+      await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toContainText("Nicht zugeordnet");
       await expect(page.getByLabel("Hinweis zur Steuerbefreiung", { exact: true })).toHaveValue("Alter Freitext: § 4 Nr. 14a UStG");
       await expect(page.getByText("Gesamtumsatz: Vorschrift ungeklärt. Ein bisheriger Befreiungstext wird nicht automatisch zugeordnet.")).toBeVisible();
       // Ein unveränderter Entwurf bietet nichts zu speichern; Festschreiben muss die alte Zuordnung trotzdem prüfen.
@@ -692,31 +709,20 @@ test("EU-Ausland verlangt Leistungsort und ausdrückliche Bestätigung ohne ausl
       await pickOption(page.getByLabel("Umsatzsteuer", { exact: true }), TAX_TREATMENTS.eu_sonstige.label);
       await taxActionRejected(editor);
       await page.getByLabel("Land des tatsächlichen Leistungsorts").fill("AT");
-      await expect(page.getByLabel("Ausländische Umsatzsteuer", { exact: true })).toHaveValue("");
+      await expect(page.getByLabel("Ausländische Umsatzsteuer", { exact: true })).toContainText("Noch nicht bestätigt");
       await taxActionRejected(editor);
-      await page.getByLabel("Ausländische Umsatzsteuer", { exact: true }).selectOption("bestaetigt");
+      await pickOption(page.getByLabel("Ausländische Umsatzsteuer", { exact: true }), "Geprüft");
       await saveAndReopen(editor);
       await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.eu_sonstige.kurz);
       await expect(page.getByLabel("Land des tatsächlichen Leistungsorts")).toHaveValue("AT");
-      await expect(page.getByLabel("Ausländische Umsatzsteuer", { exact: true })).toHaveValue("bestaetigt");
+      await expect(page.getByLabel("Ausländische Umsatzsteuer", { exact: true })).toContainText("Geprüft");
       await preview(editor, "Im Inland nicht steuerbare sonstige Leistung");
       await page.getByLabel("Land des tatsächlichen Leistungsorts").fill("FR");
-      await expect(page.getByLabel("Ausländische Umsatzsteuer", { exact: true })).toHaveValue("");
+      await expect(page.getByLabel("Ausländische Umsatzsteuer", { exact: true })).toContainText("Noch nicht bestätigt");
       await taxActionRejected(editor, true);
     });
   }
 });
-
-async function keyboardSelect(select: Locator, value: string) {
-  const values = await select.locator("option").evaluateAll((options) => options.map((option) => (option as HTMLOptionElement).value));
-  expect(values).toContain(value);
-  await select.focus();
-  await page.keyboard.press("Alt+ArrowDown");
-  await page.keyboard.press("Home");
-  for (let i = 0; i < values.indexOf(value); i++) await page.keyboard.press("ArrowDown");
-  await page.keyboard.press("Enter");
-  await expect(select).toHaveValue(value);
-}
 
 test("Handy: neue Steuerfelder per Tastatur, Speichern und Vorschau ohne horizontalen Überlauf", async () => {
   await page.setViewportSize(HANDY);
@@ -728,10 +734,10 @@ test("Handy: neue Steuerfelder per Tastatur, Speichern und Vorschau ohne horizon
         await page.keyboard.press("Tab");
         const provision = page.getByLabel("Befreiungsvorschrift", { exact: true });
         await expect(provision).toBeFocused();
-        await keyboardSelect(provision, "21");
+        await pickOptionByKeyboard(provision, "Unterricht und Bildung");
         await sichtbar(provision);
         await saveAndReopen(editor);
-        await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toHaveValue("21");
+        await expect(page.getByLabel("Befreiungsvorschrift", { exact: true })).toContainText("Unterricht und Bildung");
         await preview(editor, "§ 4 Nr. 21 UStG");
         expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
         if (editor.kind !== "Serie") await page.keyboard.press("Escape");
@@ -743,18 +749,18 @@ test("Handy: neue Steuerfelder per Tastatur, Speichern und Vorschau ohne horizon
 });
 
 test("Verkauf aus dem Anlagevermögen: sichtbar bei den Steuerangaben, gespeichert und auf dem Verkaufskonto gebucht (#2022)", async () => {
-  const [{ kontenrahmen }] = await sql`select kontenrahmen from company`;
+  const { kontenrahmen } = (await sql`select kontenrahmen from company`)[0]!;
   for (const editor of editors) {
     await test.step(editor.kind, async () => {
       await newDraft(editor);
       // Nicht mehr im eingeklappten Bereich „Angaben zum Gesamtumsatz“: ohne Aufklappen zu sehen
       const feld = page.getByLabel("Verkauf aus dem Anlagevermögen", { exact: true });
       await expect(feld).toBeVisible();
-      await expect(feld).toHaveValue("nein");
+      await expect(feld).toHaveText("Nein");
       await expect(feld).toHaveAccessibleDescription(/in der EÜR in Zeile 19 und nicht im Gesamtumsatz\. Den Abgang trägst du zusätzlich an der Anlage ein\./);
-      await feld.selectOption("ja");
+      await pickOption(feld, "Ja");
       const id = await saveAndReopen(editor);
-      await expect(page.getByLabel("Verkauf aus dem Anlagevermögen", { exact: true })).toHaveValue("ja");
+      await expect(page.getByLabel("Verkauf aus dem Anlagevermögen", { exact: true })).toContainText("Ja");
       const [stored] = await sql`select tax_details from ${sql(editor.table)} where id = ${id}`;
       expect(stored!.tax_details.assetDisposal).toBe(true);
       if (editor.kind !== "Rechnung") return;
@@ -785,10 +791,10 @@ test("Gesamtumsatz: bekannte Einnahme, eigene Befreiungen und unbekannter histor
     await bezeichnungFeld(page, 1).fill(`${label} ${token}`);
     await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill(formatDecimal(amount));
     await pickOption(page.getByLabel("Umsatzsteuer", { exact: true }), TAX_TREATMENTS[provision ? "steuerfrei" : "eu_sonstige"].label);
-    if (provision) await page.getByLabel("Befreiungsvorschrift", { exact: true }).selectOption(provision);
+    if (provision) await pickOption(page.getByLabel("Befreiungsvorschrift", { exact: true }), BEFREIUNG[provision]);
     else {
       await page.getByLabel("Land des tatsächlichen Leistungsorts").fill("AT");
-      await page.getByLabel("Ausländische Umsatzsteuer", { exact: true }).selectOption("bestaetigt");
+      await pickOption(page.getByLabel("Ausländische Umsatzsteuer", { exact: true }), "Geprüft");
     }
     const id = await saveAndReopen(editors[0]);
     await page.getByRole("button", { name: "Festschreiben", exact: true }).click();
@@ -818,7 +824,9 @@ test("Gesamtumsatz: bekannte Einnahme, eigene Befreiungen und unbekannter histor
   await expect(card.getByText("Bekannter Teilbetrag", { exact: true })).toBeVisible();
   await expect(card.locator(".kpi-value")).toHaveText(formatEuro(before + 12345));
   await expect(card.locator(".banner-warn")).toContainText("ungeklärt");
-  await card.getByText("Berechnungsgrundlage und ungeklärte Zuordnungen", { exact: true }).click();
+  // Mit Ungeklärtem steht die Berechnungsgrundlage offen, auf „Ungeklärt“ gefiltert (#355)
+  await expect(card.locator("summary", { hasText: "Berechnungsgrundlage" })).toContainText(/\d+ ungeklärt/);
+  await expect(card.getByLabel("Einordnung", { exact: true })).toBeVisible();
   const unknown = card.getByRole("row").filter({ hasText: `Ungeklärter Altbeleg ${token}` });
   await expect(unknown.getByRole("cell").nth(1)).toHaveText("Ungeklärt");
   await expect(unknown.getByRole("cell").nth(2)).toHaveText("Ungeklärt");

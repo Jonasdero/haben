@@ -294,34 +294,26 @@ function VermerktKarte({ art, year, vermerkt, abweichung }: { art: VermerkArt; y
           {abweichung}
         </p>
       )}
-      <details className="est-block">
-        <summary>
-          <span className="est-block-title">Begründung und Protokoll</span>
-          <span className="small muted">aufklappen</span>
-        </summary>
-        <div className="stack" style={{ gap: 12, paddingTop: 12 }}>
-          {/* Tabelle wie in #876: Die Begründung ist ein Satz, kein Wert, und bricht hier in ihrer
-              Spalte um. Tag, Ticket und Betrag stehen schon im Kopf, deshalb nur die zwei Zeilen. */}
-          <table className="report-table stack-table">
-            <tbody>
-              <tr>
-                <th scope="row">Begründung</th>
-                <td>{vermerkt.note ?? "–"}</td>
-              </tr>
-              {vermerkt.hasPdf && (
-                <tr>
-                  <th scope="row">Protokoll</th>
-                  <td>
-                    <a href={`/api/protokoll/${vermerkt.id}`} target="_blank" rel="noreferrer">
-                      Übermittlungsprotokoll (PDF)
-                    </a>
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </details>
+      {/* Offen, nicht eingeklappt (#355): zwei kurze Zeilen. Tabelle wie in #876: Die Begründung ist ein Satz, kein Wert, und
+          bricht hier in ihrer Spalte um. Tag, Ticket und Betrag stehen schon im Kopf, deshalb nur die zwei Zeilen. */}
+      <table className="report-table stack-table">
+        <tbody>
+          <tr>
+            <th scope="row">Begründung</th>
+            <td>{vermerkt.note ?? "–"}</td>
+          </tr>
+          {vermerkt.hasPdf && (
+            <tr>
+              <th scope="row">Protokoll</th>
+              <td>
+                <a href={`/api/protokoll/${vermerkt.id}`} target="_blank" rel="noreferrer">
+                  Übermittlungsprotokoll (PDF)
+                </a>
+              </td>
+            </tr>
+          )}
+        </tbody>
+      </table>
     </section>
   );
 }

@@ -2,6 +2,7 @@ import { useState, type FormEvent } from "react";
 import type { getMcpSettings } from "../server/functions/mcp.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Data = Awaited<ReturnType<typeof getMcpSettings>>;
 
@@ -26,9 +27,10 @@ export function TokenAnlegen({
   useFokusNachSperre(busy);
   return (
     <form
-      onSubmit={async (event) => {
+      noValidate
+      onSubmit={nachPruefung(async (event) => {
         if (await onCreate(event)) setFestschreiben(false);
-      }}
+      })}
       aria-label="Neues Token"
     >
       <fieldset className="form-grid fieldset-plain" disabled={busy}>

@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
+import { freieZeile } from "./delivery-notes-frei.ts";
 
 /*
  * Storno und Korrektur eines festgeschriebenen Lieferscheins (#2711). Der Beleg selbst bleibt unverändert: Ein Storno ist
@@ -55,21 +56,36 @@ export async function correctDeliveryNote(actor: string, id: string, today: stri
     const note = await changeableNote(tx, id);
     const [existing] = await tx.select({ id: drafts.id }).from(drafts).where(eq(drafts.replacesId, id));
     if (existing) return existing;
+    const frei = note.orderConfirmationId === null;
+    const { buyer } = note.document;
     const [row] = await tx
       .insert(drafts)
       .values({
         orderConfirmationId: note.orderConfirmationId,
+        // Ohne Bestätigung (#390): derselbe Kunde, sonst der eingetippte Empfänger, wie er auf dem alten steht
+        ...(frei
+          ? note.contactId
+            ? { contactId: note.contactId }
+            : {
+                recipient: {
+                  name: buyer.name,
+                  ...(buyer.adresszusatz ? { adresszusatz: buyer.adresszusatz } : {}),
+                  strasse: buyer.strasse,
+                  plz: buyer.plz,
+                  ort: buyer.ort,
+                  land: buyer.land,
+                },
+              }
+          : {}),
         replacesId: id,
         issueDate: today,
         deliveryDate: note.document.deliveryDate,
         note: note.document.note ?? "",
         deliveryAddress: note.document.deliveryAddress ?? null,
         // Angehängter Text aus der REST-API (#2433) gehört zur Lieferung und bleibt an der Position
-        lines: note.document.lines.map((line) => ({
-          position: line.position,
-          quantity: line.quantity,
-          ...(line.addedDetail ? { detail: line.addedDetail } : {}),
-        })),
+        lines: note.document.lines.map((line) =>
+          frei ? freieZeile(line) : { position: line.position, quantity: line.quantity, ...(line.addedDetail ? { detail: line.addedDetail } : {}) },
+        ),
       })
       .returning({ id: drafts.id });
     return row!;

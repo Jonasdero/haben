@@ -33,6 +33,7 @@ import { cancellationProposal } from "./fremdstorno.ts";
 import { isCancellation } from "./fremdstorno-pruefung.ts";
 import { foreignInvoiceAngabenSchema, mitAngaben } from "./fremdrechnung-angaben.ts";
 import { fremdReferenzFelder, KEINE_REFERENZEN, referenzenDerDatei, type FremdReferenzen } from "./fremdrechnung-referenzen.ts";
+import { passtZumKaeufer } from "./passt-zum-kaeufer.ts";
 
 /*
  * Ausgangsrechnung aus einem Fremdsystem übernehmen (#660): Die Rechnung ist dort geschrieben und verschickt worden und
@@ -327,12 +328,9 @@ async function proposalOfFile(read: ForeignRead): Promise<ForeignInvoiceProposal
       "Kategorie O darf nach EN 16931 nicht mit anderen Steuerkategorien kombiniert werden (BR-O-11 bis BR-O-14). Lass dir dafür eine eigene Rechnung ausstellen.",
     );
   }
-  const buyerUst = invoice.buyer?.vatId?.replace(/\s/g, "").toUpperCase();
   const buyerName = invoice.buyer?.name?.trim() ?? null;
   const contacts = await db.select({ id: schema.contacts.id, name: schema.contacts.name, ustId: schema.contacts.ustId }).from(schema.contacts);
-  const matches = contacts.filter((c) =>
-    buyerUst ? c.ustId.replace(/\s/g, "").toUpperCase() === buyerUst : buyerName ? c.name.trim().toLowerCase() === buyerName.toLowerCase() : false,
-  );
+  const matches = contacts.filter((c) => passtZumKaeufer(invoice, c));
   return {
     from: source,
     number: invoice.number,

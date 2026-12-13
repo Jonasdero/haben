@@ -138,8 +138,14 @@ test("Buchung ohne Beleg-GUID lässt sich in der Belegansicht bestätigen", asyn
   expect(zeile?.state).toBe("bestaetigt_ohne_datei");
   expect(zeile?.message).toContain("Arbeitszimmeranteil");
 
-  // #1317: Die Bestätigung lässt sich mit Grund zurücknehmen; der Beleg steht danach wieder offen, der Knopf ist zurück
-  await karte.getByLabel("Grund der Rücknahme").fill("Falsche Zeile geprüft");
+  // #1317: Die Bestätigung lässt sich mit Grund zurücknehmen; der Beleg steht danach wieder offen, der Knopf ist zurück.
+  // Ohne Grund meldet sich das Feld, der Knopf ist dafür nicht gesperrt (DESIGN.md, Gesperrte Knöpfe)
+  const grund = karte.getByLabel("Grund der Rücknahme");
+  await karte.getByRole("button", { name: "Bestätigung zurücknehmen" }).click();
+  await expect(grund).toBeFocused();
+  await expect(grund).toHaveAccessibleDescription(/Grund der Rücknahme fehlt\./);
+  await expect(page.getByRole("dialog", { name: "Bestätigung zurücknehmen?" })).toHaveCount(0);
+  await grund.fill("Falsche Zeile geprüft");
   await karte.getByRole("button", { name: "Bestätigung zurücknehmen" }).click();
   const ruecknahme = page.getByRole("dialog", { name: "Bestätigung zurücknehmen?" });
   // #1317: Im Stapel gilt der Beleg danach nur wieder als offen; der Abgleich zählt ihn weiter nicht als fehlende Datei (#1235)

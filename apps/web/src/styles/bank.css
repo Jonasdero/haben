@@ -41,24 +41,42 @@
 .konto-hinweis { margin: 0; }
 
 /* Kopf der Liste: erste Zeile Stand des gewählten Kontos und sein Abruf, darunter die Filterleiste (`.tx-filter-zeile`) */
-.tx-stand { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; min-height: 40px; padding: 4px 12px 0 20px; }
+.tx-stand { display: flex; align-items: center; justify-content: space-between; gap: 4px 12px; flex-wrap: wrap; min-height: 40px; padding: 4px 12px 0 var(--card-pad); }
 .tx-stand > .small { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
 .tx-stand > .btn { margin-left: auto; }
+/* „Umsatz eintragen“ und „Datei importieren“ stehen rechts beieinander, nicht über die Zeile verteilt */
+.tx-stand > .btn + .btn { margin-left: 0; }
+/* Wird es eng, kürzt erst die Quelle links („…“), statt die Knöpfe in eine zweite Zeile zu schieben */
+.tx-stand > .small:not(.tx-stand-grund) { flex: 1 1 0; }
 .tx-stand > .tx-stand-grund { order: 3; flex-basis: 100%; white-space: normal; }
 /* Filter über Listen in der Karte der Umsätze (DESIGN.md › Kartenleiste der Konten); am Handy rollen die Chips bis an ihren Rand */
-.tx-filter-zeile { padding: 8px 20px 12px; }
+.tx-filter-zeile { padding: 8px var(--card-pad) 12px; }
 /* Richtung und Duplikatsverdacht (#2589) stehen ab 641px in einer eigenen Zeile unter den Chips des Status; am Handy gilt die Regel darunter */
 @media (min-width: 641px) {
-  .tx-filter-zeile .filter-leiste > .chip-row + .chip-row { flex-basis: 100%; }
+  .tx-filter-zeile .filter-leiste > .chip-row + .chip-row { flex-basis: calc(100% + 8px); }
 }
 @media (max-width: 640px) {
-  .tx-filter-zeile .filter-leiste > .chip-row { flex-basis: calc(100% + 40px); margin: 0 -20px; padding: 0 20px; }
+  .tx-filter-zeile .filter-leiste > .chip-row { flex-basis: calc(100% + 2 * var(--card-pad)); margin-inline: calc(-1 * var(--card-pad)); padding-inline: var(--card-pad); }
 }
 .nur-schmal { display: none; }
+
+/* Breit rollt die Seite nicht: Liste und Zuordnung reichen bis an den Fensterrand (--bank-rest misst useRestHoehe in
+   bank.tsx) und rollen je für sich; in der Liste bleibt der Spaltenkopf oben stehen. Schmal rollt die ganze Seite, weil
+   die Auswahl dort zu den Details darunter springt. */
+@media (min-width: 1101px) {
+  .bank-grid { height: var(--bank-rest, calc(100dvh - var(--below-head) - 32px)); align-items: stretch; }
+  .bank-grid > * { min-height: 0; overflow-y: auto; overscroll-behavior: contain; }
+  .bank-grid > :first-child { scroll-padding-top: 56px; }
+  /* Die Karten sind Flex-Spalten mit fester Höhe: Ohne das stauchten sie ihren Inhalt, statt zu rollen */
+  .bank-grid > * > * { flex-shrink: 0; }
+  .bank-grid .tx-cols.head { position: sticky; top: -8px; z-index: 2; background: var(--surface); }
+}
 
 /* Schmal (Liste und Zuordnung untereinander) und am Handy: eine Zeile kleiner Karten, die unter dem Seitenkopf stehen bleibt */
 .konten-klein { display: none; }
 @media (max-width: 1100px) {
+  /* Zusätzlich zum Seitenkopf Platz für die angeheftete Kontenleiste lassen. */
+  .grid-main [aria-label="Umsatzdetails"] { scroll-margin-top: 64px; }
   .konten-leiste { display: none; }
   .nur-schmal { display: contents; }
   .konten-klein {
@@ -83,20 +101,20 @@
 .konten-klein-trenner { flex: none; width: 1px; margin: 8px 0; background: var(--line); }
 
 /* Seite Verbindungen: je Gruppe eine Karte mit Tabelle; Knöpfe am Ende der Zeile, `⋯` zuletzt */
-.verbindungen-gruppe { padding: 0; overflow: hidden; }
-.verbindungen-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px 20px 12px; }
+.verbindungen-gruppe { padding: 0; overflow: hidden; container-type: inline-size; }
+.verbindungen-kopf { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 16px var(--card-pad) 12px; }
 .verbindungen-kopf > h2 { margin: 0; }
+.verbindungen-bereich-kopf { padding: 0; }
 /* Feste Spalten, damit die Tabellen der Gruppen untereinander bündig stehen */
 .verbindungen-tabelle { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: fixed; }
 .verbindungen-tabelle .spalte-konto { width: 22%; }
 .verbindungen-tabelle .spalte-abruf { width: 18%; }
-.verbindungen-tabelle .spalte-saldo { width: 11%; }
 .verbindungen-tabelle .spalte-offen { width: 6%; }
 .verbindungen-tabelle .spalte-aktionen { width: 212px; }
 .verbindungen-tabelle th { padding: 8px 12px; font-size: 12px; font-weight: 500; color: var(--muted); text-align: left; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }
 .verbindungen-tabelle td { padding: 12px; border-bottom: 1px solid var(--line-soft); vertical-align: baseline; }
 .verbindungen-tabelle tr:last-child > td { border-bottom: 0; }
-.verbindungen-tabelle :is(th, td):first-child { padding-left: 20px; }
+.verbindungen-tabelle :is(th, td):first-child { padding-left: var(--card-pad); }
 .verbindungen-tabelle :is(th, td):last-child { padding-right: 16px; }
 .verbindungen-tabelle .num { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
 .verbindungen-tabelle .nw { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; }
@@ -112,13 +130,12 @@
 .verbindung-kennung { font-size: 12px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .verbindung-aktionen { display: flex; gap: 4px; justify-content: flex-end; align-items: center; margin: -8px 0; padding-left: 12px; }
 .verbindung-aktionen > .btn:not(.btn-icon) { margin-right: 4px; white-space: nowrap; }
-/* Saldo eines Dienstleisters ohne Anfangsbestand (#2503): leise unter dem Betrag, auch wenn er rot steht */
-.verbindung-saldo-seit { display: block; font-size: 12px; color: var(--muted); white-space: nowrap; }
 .verbindung-grund { display: block; font-size: 12px; color: var(--muted); white-space: normal; max-width: 280px; }
 .verbindung-symbole { display: inline-flex; gap: 4px; align-items: center; }
-/* Schmal und am Handy: jede Zeile als Liste. Oben Name und rechts Abruf und `⋯`, darunter Weg und Saldo, unten Status und
-   rechts der Knopf, der ihn löst; ohne Status bleibt die letzte Zeile leer und nimmt keinen Platz */
-@media (max-width: 1100px) {
+/* Schmal und am Handy: jede Zeile als Liste. Oben Name und rechts Abruf und `⋯`, darunter Weg, unten Status und
+   rechts der Knopf, der ihn löst; ohne Status bleibt die letzte Zeile leer und nimmt keinen Platz. Maßgeblich ist die
+   Breite der Karte, weil die Einstellungen neben ihrer Liste der Bereiche weniger Platz lassen als das Fenster (#2910) */
+@container (max-width: 860px) {
   /* Der Knopf zum Hinzufügen bricht nie um; passt er nicht neben die Überschrift, steht er darunter */
   .verbindungen-kopf { flex-wrap: wrap; justify-content: flex-start; column-gap: 16px; }
   .verbindungen-kopf > h2 { flex: 1 1 auto; }
@@ -126,17 +143,16 @@
   .verbindungen-tabelle thead { display: none; }
   .verbindungen-tabelle, .verbindungen-tabelle tbody { display: block; }
   .verbindungen-tabelle tr {
-    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px 16px; border-bottom: 1px solid var(--line-soft);
-    grid-template-areas: "konto symbole" "abruf saldo" "status knopf";
+    display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; padding: 12px var(--card-pad); border-bottom: 1px solid var(--line-soft);
+    grid-template-areas: "konto symbole" "abruf abruf" "status knopf";
   }
   .verbindungen-tabelle tr:last-child { border-bottom: 0; }
   .verbindungen-tabelle td { padding: 0; border: 0; }
   .verbindungen-tabelle :is(th, td):first-child { padding-left: 0; }
   .verbindungen-tabelle :is(th, td):last-child { padding-right: 0; }
-  .verbindungen-tabelle :is(.spalte-konto, .spalte-abruf, .spalte-saldo, .spalte-offen, .spalte-aktionen) { width: auto; }
+  .verbindungen-tabelle :is(.spalte-konto, .spalte-abruf, .spalte-offen, .spalte-aktionen) { width: auto; }
   .verbindungen-tabelle .spalte-konto { grid-area: konto; }
   .verbindungen-tabelle .spalte-abruf { grid-area: abruf; padding-left: 44px; }
-  .verbindungen-tabelle .spalte-saldo { grid-area: saldo; }
   .verbindungen-tabelle .spalte-status { grid-area: status; padding-left: 44px; }
   .verbindungen-tabelle .spalte-status:empty { display: none; }
   .verbindungen-tabelle .spalte-offen { display: none; }

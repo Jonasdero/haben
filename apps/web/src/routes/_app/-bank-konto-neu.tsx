@@ -40,7 +40,7 @@ export function NeuesKontoForm({
   const [iban, setIban] = useState("");
   // Wie im Kontakt- und Firmenformular geprüft, nicht erst vom Server zurückgewiesen: Der Dialog bleibt offen, und
   // eine Meldung hinter ihm sähe niemand (DESIGN.md, Gesperrte Knöpfe: Ein Druck prüft die Angaben)
-  const pruefung = useSubmitCheck({ iban: ibanProblem(iban) });
+  const pruefung = useSubmitCheck({ iban: ibanProblem(iban) }, { feldregeln: true });
 
   async function anlegen(name: string, iban: string) {
     setBusy(true);
@@ -67,7 +67,7 @@ export function NeuesKontoForm({
   return (
     // Als Dialog, damit das Formular den Seitenkopf nicht aufschiebt (DESIGN.md, Dialoge)
     <FormDialog open title={datei ? "Konto für Kontoauszüge anlegen" : "Konto ohne Abruf anlegen"} onClose={onClose}>
-      <form onSubmit={onSubmit} ref={pruefung.form} aria-label="Konto hinzufügen">
+      <form noValidate onSubmit={onSubmit} ref={pruefung.form} aria-label="Konto hinzufügen">
         {datei && (
           <p className="small muted" style={{ marginBottom: 0 }}>
             Danach importierst du die Kontoauszüge mit „Datei importieren“. DKB-Dateien und CAMT nennen die IBAN; dafür legt der Import das Konto auch selbst

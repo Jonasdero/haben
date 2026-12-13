@@ -1,0 +1,1 @@
+ALTER TABLE "quotes" ADD COLUMN "currency" text DEFAULT 'EUR' NOT NULL;

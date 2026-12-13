@@ -215,6 +215,15 @@ describe.skipIf(!testDatabaseUrl)("Lieferantenvorschlag und IBAN als Vorschlag (
     });
   });
 
+  it.each([
+    { quelle: "ki", daten: { ...answer(null, null), lieferant: 17 } },
+    { quelle: "xrechnung", daten: { isCreditNote: false, seller: { name: "Lieferant", vatId: [] } } },
+  ])("liefert bei beschädigter Auslesung ($quelle) keinen Vorschlag", async ({ quelle, daten }) => {
+    const id = await photo(null, null);
+    await sql`update documents set extracted_by = ${quelle}, extraction = ${JSON.stringify(daten)}::jsonb where id = ${id}`;
+    expect(await suggestion.supplierSuggestion(id)).toEqual({ contact: {}, iban: null });
+  });
+
   it("ein von Hand angelegter Beleg hat keinen Vorschlag", async () => {
     service.reply(() => ({ status: 500, body: "kaputt" }));
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, ++counter]), filename: "x.jpg" });

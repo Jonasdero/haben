@@ -8,19 +8,13 @@ export {
   callbackUrl,
   chooseConnectionAccounts,
   completeConnection,
-  deleteEnableBankingSettings,
-  enableBankingConfigured,
-  enableBankingSettingsSchema,
   enableBankingSettingsSummary,
-  listBanks,
-  listConnections,
-  removeConnection,
-  RENEW_WARNING_DAYS,
   runDueBankSyncs,
-  saveEnableBankingSettings,
   startConnection,
   syncConnection,
 } from "./bank-sync.ts";
+export { deleteEnableBankingSettings, enableBankingConfigured, enableBankingSettingsSchema, listBanks, saveEnableBankingSettings } from "./eb-zugang.ts";
+export { listConnections, removeConnection, RENEW_WARNING_DAYS } from "./eb-verbindungen.ts";
 export { kontenwahlLaden } from "./eb-kontenwahl.ts";
 export { fintsVerbinden, fintsVerbindenSchema, listFintsConnections, removeFintsConnection } from "./fints.ts";
 export { fintsAbrufen, runDueFintsSyncs } from "./fints-abruf.ts";
@@ -120,6 +114,7 @@ export {
   type ImportedCashEntry,
 } from "./cash.ts";
 export { createLoan, DarlehenError, darlehenZahlungen, listLoans, loanSchema } from "./darlehen.ts";
+export { type OffeneUeberzahlung, offeneUeberzahlungen } from "./ueberzahlung.ts";
 export {
   searchBank,
   type BankTransactionHit,

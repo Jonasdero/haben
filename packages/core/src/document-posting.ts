@@ -118,13 +118,9 @@ export function documentPosting(
       reverseCharge,
     );
   const expense = account ?? EXPENSE_CATEGORIES[category][kontenrahmen];
-  const lines: PostingLine[] = [];
-  let privatePart = 0;
-  for (const row of totals.taxes) {
-    const result = documentRatePosting(row, { expense, kontenrahmen, vorsteuerAbzug, privateShare, reverseCharge, parken });
-    lines.push(...result.lines.map((line) => (line.account === expense ? { ...line, ...kostenstellen } : line)));
-    privatePart += result.privatePart;
-  }
+  const rates = totals.taxes.map((row) => documentRatePosting(row, { expense, kontenrahmen, vorsteuerAbzug, privateShare, reverseCharge, parken }));
+  const lines: PostingLine[] = rates.flatMap((result) => result.lines.map((line) => (line.account === expense ? { ...line, ...kostenstellen } : line)));
+  const privatePart = rates.reduce((sum, result) => sum + result.privatePart, 0);
   // Der private Teil ist eine Entnahme; privat bezahlt heben sich Einlage und Entnahme insoweit auf
   if (privatePart !== 0) lines.push(side(accounts.privatentnahmen, privatePart, true, null));
   const counter = gegenkonto(payment, kontenrahmen, rechtsform);
@@ -165,17 +161,18 @@ function documentRatePosting(
   const { expense, kontenrahmen, vorsteuerAbzug, privateShare, reverseCharge, parken } = options;
   const accounts = ACCOUNTS[kontenrahmen];
   const lines: PostingLine[] = [];
-  let privatePart = 0;
   const baseSplit = satzAnteile(row.base, privateShare, row.rate, "base");
   const taxSplit = satzAnteile(row.tax, privateShare, row.rate, "tax");
-  if (reverseCharge && row.rate !== 0) {
+  const selbstGeschuldet = reverseCharge && row.rate !== 0;
+  if (selbstGeschuldet) {
     // § 13b und Erwerb: Die Bemessungsgrundlage zählt in Kz 46/84 bzw. 89/93 voll, auch der private Teil. Er steht
     // deshalb mit dem Steuerschlüssel auf den Entnahmen, damit das Journal die ganze Bemessungsgrundlage trägt (#542).
     // Geparkt (#2181) ohne: Die Bemessungsgrundlage trägt dann die Umbuchung (steuer13bUmbuchung).
     const code = reverseCharge === "ig_erwerb" ? IG_ERWERB.code[vatRate(row.rate)] : REVERSE_CHARGE_IN[reverseCharge].code;
     if (baseSplit.private !== 0) lines.push(side(accounts.privatentnahmen, baseSplit.private, true, parken ? null : code));
-    privatePart += taxSplit.private;
-  } else privatePart += baseSplit.private + taxSplit.private;
+  }
+  // Was nicht mit dem Steuerschlüssel auf den Entnahmen steht, bucht documentPosting in einer Summe darauf
+  const privatePart = selbstGeschuldet ? taxSplit.private : baseSplit.private + taxSplit.private;
   const { rate } = row;
   const base = baseSplit.business;
   const tax = taxSplit.business;

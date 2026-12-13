@@ -84,7 +84,12 @@ describe("antwortenAus", () => {
   });
 
   it("lässt eine Frage offen, wenn nur ein Teil ihrer Menüpunkte ausgeblendet ist", () => {
-    const stand: Stand = { ...neu, eingerichtet: true, firmendatenGespeichert: true, ausgeblendet: ["/darlehen", "/angebote", "/auftragsbestaetigungen"] };
+    const stand: Stand = {
+      ...neu,
+      eingerichtet: true,
+      firmendatenGespeichert: true,
+      ausgeblendet: ["/darlehen", "/angebote", "/auftragsbestaetigungen", "/lieferscheine"],
+    };
     const { bereiche } = antwortenAus(stand);
     expect(bereiche.angebote).toBe(false);
     expect(bereiche).not.toHaveProperty("anlagen");

@@ -21,11 +21,10 @@ const feiertageCache = new Map<number, Set<string>>();
 
 /** Feiertage, die in mindestens einem Land gelten */
 function feiertageIrgendwo(jahr: number): Set<string> {
-  let tage = feiertageCache.get(jahr);
-  if (!tage) {
-    tage = new Set(LAENDER.flatMap((land) => [...publicHolidays(jahr, land).keys()]));
-    feiertageCache.set(jahr, tage);
-  }
+  const bekannt = feiertageCache.get(jahr);
+  if (bekannt) return bekannt;
+  const tage = new Set(LAENDER.flatMap((land) => [...publicHolidays(jahr, land).keys()]));
+  feiertageCache.set(jahr, tage);
   return tage;
 }
 

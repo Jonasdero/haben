@@ -12,7 +12,8 @@ import { belegZahlungStornieren } from "./belegzahlung.ts";
 import { freigabeStornieren, PARKKONTEN } from "../umsatzsteuer/index.ts";
 
 export { vatPeriodsOf } from "../buchhaltung/index.ts";
-import { DocumentError, type Document } from "./documents.ts";
+import { DocumentError } from "./document-error.ts";
+import type { Document } from "./documents.ts";
 import {
   belegKategorie,
   hatGespeichertePositionen,

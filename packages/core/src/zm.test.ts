@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import {
   aggregateZm,
+  deutscheUstIdFehler,
   gemeldeterStand,
+  eigeneUstIdFehler,
+  formatiereUstId,
   isValidGermanUstId,
   normalizeUstId,
   ustIdAufbauProblem,
@@ -121,6 +124,35 @@ describe("isValidGermanUstId (ISO 7064 MOD 11,10)", () => {
     expect(isValidGermanUstId("DE123456789")).toBe(false);
     expect(isValidGermanUstId("DE12345678")).toBe(false);
     expect(isValidGermanUstId("ATU12345678")).toBe(false);
+  });
+
+  it("nimmt das Beispiel der Konstruktionsregeln und keine 0 nach DE, auch mit passender Prüfsumme", () => {
+    expect(isValidGermanUstId("DE111111125")).toBe(true);
+    expect(isValidGermanUstId("DE012345679")).toBe(false);
+  });
+});
+
+describe("USt-IdNr. im Formular: Firmendaten und Kontakt", () => {
+  it("schreibt sie wie das BZSt: groß, ohne Trennzeichen, DE vor neun Ziffern", () => {
+    expect(formatiereUstId("de 136 695 976")).toBe("DE136695976");
+    expect(formatiereUstId("136.695.976")).toBe("DE136695976");
+    expect(formatiereUstId("13669597")).toBe("13669597");
+  });
+
+  it("nennt, was nicht stimmt", () => {
+    expect(eigeneUstIdFehler("")).toBeNull();
+    expect(eigeneUstIdFehler("136695976")).toBeNull();
+    expect(eigeneUstIdFehler("DE136695977")).toMatch(/Prüfziffer/);
+    expect(eigeneUstIdFehler("DE13669597")).toBe("Nach DE folgen neun Ziffern, hier 8.");
+    expect(eigeneUstIdFehler("DE012345679")).toMatch(/keine 0/);
+    expect(eigeneUstIdFehler("ATU12345678")).toMatch(/beginnt mit DE/);
+  });
+
+  it("am Kontakt prüft sie nur deutsche Nummern, fremde lässt sie durch", () => {
+    expect(deutscheUstIdFehler("ATU12345678")).toBeNull();
+    expect(deutscheUstIdFehler("")).toBeNull();
+    expect(deutscheUstIdFehler("de 136 695 977")).toMatch(/Prüfziffer/);
+    expect(deutscheUstIdFehler("136695977")).toMatch(/Prüfziffer/);
   });
 });
 

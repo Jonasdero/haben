@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import type { PageData } from "./-zeitraum-quellen.tsx";
+import { FirmendatenFehlen } from "../../../components/FirmendatenFehlen.tsx";
 
 const ELSTER_ABGABE_DOCS = "https://haben.app/elster-abgabe.html";
 
@@ -70,10 +71,7 @@ export function ZeitraumHinweise({ data }: { data: PageData }) {
         <div className="banner" role="status">
           <Icon name="alert" />
           <span>
-            Firmendaten unvollständig: {data.companyIssues.join(", ")}.{" "}
-            <Link to="/einstellungen" search={{ bereich: "firma" }}>
-              In den Einstellungen ergänzen
-            </Link>
+            <FirmendatenFehlen saetze={data.companyIssues} />
           </span>
         </div>
       )}

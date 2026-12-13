@@ -18,8 +18,9 @@ function dkbCsv(rows: string[][]) {
   return new TextEncoder().encode(`${header + columns + rows.map((r) => r.map((c) => `"${c}"`).join(";")).join("\n")}\n`);
 }
 
-type Behandlung = "steuerfrei" | "ausfuhr";
-const KZ = { steuerfrei: "kz48", ausfuhr: "kz43" } as const;
+// steuerfrei_vorsteuer: § 4 Nr. 2 bis 7 UStG, Kz 43 wie die Ausfuhr (#2883)
+type Behandlung = "steuerfrei" | "ausfuhr" | "steuerfrei_vorsteuer";
+const KZ = { steuerfrei: "kz48", ausfuhr: "kz43", steuerfrei_vorsteuer: "kz43" } as const;
 const SEP = { year: 2026, month: 9 };
 const OKT = { year: 2026, month: 10 };
 const NOV = { year: 2026, month: 11 };
@@ -79,7 +80,11 @@ describe.skipIf(!testDatabaseUrl)("Kz 43 und 48 bei Ist im Zeitraum der Leistung
       format: "zugferd",
       note: "",
       taxTreatment: behandlung,
-      exemptionReason: behandlung === "steuerfrei" ? "Steuerfrei nach § 4 Nr. 14 UStG" : "Steuerfreie Ausfuhrlieferung nach § 4 Nr. 1 Buchst. a UStG",
+      exemptionReason: {
+        steuerfrei: "Steuerfrei nach § 4 Nr. 14 UStG",
+        ausfuhr: "Steuerfreie Ausfuhrlieferung nach § 4 Nr. 1 Buchst. a UStG",
+        steuerfrei_vorsteuer: "Steuerfrei nach § 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG.",
+      }[behandlung],
       lines: [{ description: "Leistung", quantity: 1000, unit: "Psch." as const, unitPrice: net, taxRate: 0 }],
       serviceTo: null,
       ...felder,
@@ -124,8 +129,8 @@ describe.skipIf(!testDatabaseUrl)("Kz 43 und 48 bei Ist im Zeitraum der Leistung
   }
 
   for (const kontenrahmen of ["SKR03", "SKR04"] as const)
-    for (const behandlung of ["steuerfrei", "ausfuhr"] as const)
-      it(`${kontenrahmen}/ist: ${KZ[behandlung]} mit Anzahlung im September, Leistung im Oktober, Rest im November`, async () => {
+    for (const behandlung of ["steuerfrei", "ausfuhr", "steuerfrei_vorsteuer"] as const)
+      it(`${kontenrahmen}/ist: ${behandlung}, ${KZ[behandlung]} mit Anzahlung im September, Leistung im Oktober, Rest im November`, async () => {
         await firma(kontenrahmen, "ist");
         await anzahlungUndSchluss(behandlung);
         expect(await kennzahl(behandlung, SEP)).toBe(0);
@@ -137,8 +142,9 @@ describe.skipIf(!testDatabaseUrl)("Kz 43 und 48 bei Ist im Zeitraum der Leistung
   for (const [kontenrahmen, behandlung] of [
     ["SKR03", "steuerfrei"],
     ["SKR04", "ausfuhr"],
+    ["SKR03", "steuerfrei_vorsteuer"],
   ] as const)
-    it(`${kontenrahmen}/soll: ${KZ[behandlung]} mit Anzahlung ebenso im Monat der Leistung, die Anzahlung nicht`, async () => {
+    it(`${kontenrahmen}/soll: ${behandlung}, ${KZ[behandlung]} mit Anzahlung ebenso im Monat der Leistung, die Anzahlung nicht`, async () => {
       await firma(kontenrahmen, "soll");
       await anzahlungUndSchluss(behandlung);
       expect([await kennzahl(behandlung, SEP), await kennzahl(behandlung, OKT), await kennzahl(behandlung, NOV)]).toEqual([0, 100_000, 0]);

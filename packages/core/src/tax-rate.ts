@@ -112,9 +112,9 @@ export function customRateProblem(doc: {
   if (custom.some((r) => !Number.isInteger(r) || r < CUSTOM_RATE_MIN || r > CUSTOM_RATE_MAX)) return "Ein eigener Satz liegt zwischen 0,01 und 25 %.";
   if (custom.length > 1) return "Höchstens ein eigener Satz je Beleg.";
   if (doc.reverseCharge) return "Bei § 13b und innergemeinschaftlichem Erwerb gelten nur der Regelsatz und der ermäßigte Satz.";
-  if (doc.currency !== "EUR") return "Einen eigenen Satz gibt es nur bei Belegen in Euro; ausländische Umsatzsteuer ist keine Vorsteuer.";
+  if (doc.currency !== "EUR") return "Einen eigenen Satz gibt es nur bei Belegen in Euro. Ausländische Umsatzsteuer ist keine Vorsteuer.";
   if (doc.category === "einfuhrumsatzsteuer") return "Die Einfuhrumsatzsteuer steht als ein Betrag zu 0 % im Beleg.";
   if (doc.vorsteuerAbzug && !doc.averageTaxRateApplies)
-    return `${formatTaxRate(custom[0]!)}: Bestätige den Durchschnittssatz nach § 24 UStG. Ausländische Umsatzsteuer ist keine Vorsteuer: dort 0 % wählen und die Steuer im Aufwand lassen.`;
+    return `${formatTaxRate(custom[0]!)}: Bestätige den Durchschnittssatz nach § 24 UStG. Ausländische Umsatzsteuer ist keine Vorsteuer. Wähle dort 0 % und lass die Steuer im Aufwand.`;
   return null;
 }

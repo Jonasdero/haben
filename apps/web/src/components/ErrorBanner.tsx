@@ -8,7 +8,10 @@ export function errorKind(detail: string): string {
   return "Fehler";
 }
 
-/** Gespeicherter Fehler als roter Hinweis: verständliche Überschrift, technischer Text aufklappbar. Kein role="alert", er ist beim Laden schon da. */
+/**
+ * Gespeicherter Fehler als roter Hinweis: verständliche Überschrift, darunter klein der technische Text, offen statt zum
+ * Aufklappen (#355): Er ist selten da und wird für den Support gebraucht. Kein role="alert", er ist beim Laden schon da.
+ */
 export function ErrorBanner({ title, detail, children }: { title: string; detail: string; children?: ReactNode }) {
   return (
     <div className="banner banner-danger error-banner">
@@ -17,10 +20,9 @@ export function ErrorBanner({ title, detail, children }: { title: string; detail
           {title}: {errorKind(detail)}.
         </strong>
         {children && <> {children}</>}
-        <details>
-          <summary>Technische Details</summary>
-          <code>{detail}</code>
-        </details>
+        <p className="error-banner-detail">
+          Technische Details: <code>{detail}</code>
+        </p>
       </div>
     </div>
   );

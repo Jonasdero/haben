@@ -12,7 +12,9 @@ import { Field } from "../Field.tsx";
 import { FilePicker } from "../FilePicker.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { KonsolenWarnung } from "./KonsolenWarnung.tsx";
+import { PunkteListe } from "./PunkteListe.tsx";
 import { ScriptCopy } from "./ScriptCopy.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Receipt = Awaited<ReturnType<typeof getMigration>>["fastbillReceipts"][number];
 
@@ -110,7 +112,7 @@ function ReceiptUpload({ waitingCount, running }: { waitingCount: number; runnin
 
   return (
     <>
-      <form className="stack" onSubmit={onUpload} style={{ gap: 12 }}>
+      <form noValidate className="stack" onSubmit={nachPruefung(onUpload)} style={{ gap: 12 }}>
         <Field label="Belege aus dem Skript (ZIP)">
           {(control) => <FilePicker {...control} inputRef={fileInput} multiple accept=".zip,application/zip" />}
         </Field>
@@ -143,18 +145,13 @@ function ReceiptUpload({ waitingCount, running }: { waitingCount: number; runnin
 
 function WaitingList({ waiting }: { waiting: Receipt[] }) {
   return (
-    <details>
-      <summary className="small">
-        {waiting.length} {waiting.length === 1 ? "Eintrag" : "Einträge"} ohne Beleg
-      </summary>
-      <ul className="small" style={{ margin: "8px 0 0", paddingLeft: 20 }}>
-        {waiting.slice(0, 200).map((r) => (
-          <li key={r.expenseId}>
-            {r.kind === "einnahme" ? "Einnahme" : "Ausgabe"} · {r.date ? formatDate(r.date) : "ohne Datum"} · {r.number || `ID ${r.expenseId}`} ·{" "}
-            {r.supplier || "ohne Name"} · {formatEuro(r.gross)}
-          </li>
-        ))}
-      </ul>
-    </details>
+    <PunkteListe
+      titel={`${waiting.length} ${waiting.length === 1 ? "Eintrag" : "Einträge"} ohne Beleg`}
+      noun="Einträge"
+      punkte={waiting.map((r) => ({
+        key: r.expenseId,
+        text: `${r.kind === "einnahme" ? "Einnahme" : "Ausgabe"} · ${r.date ? formatDate(r.date) : "ohne Datum"} · ${r.number || `ID ${r.expenseId}`} · ${r.supplier || "ohne Name"} · ${formatEuro(r.gross)}`,
+      }))}
+    />
   );
 }

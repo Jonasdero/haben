@@ -68,6 +68,10 @@ export const ACCOUNTABLE_CATEGORY_BY_CODE: Readonly<Record<string, ExpenseCatego
   "4670": "fahrtkosten", // Öffentliche Verkehrsmittel
   "4806": "edv", // Hosting
   "4909": "fremdleistung", // Fremdleistungen
+  "4710": "verpackung", // Verpackungsmaterial (#2918)
+  "4730": "ausgangsfrachten", // Ausgangsfrachten, Versand an Kunden (#2918)
+  "6710": "verpackung", // SKR04 Verpackungsmaterial (#2918)
+  "6740": "ausgangsfrachten", // SKR04 Ausgangsfrachten (#2918)
   "4910": "porto", // Briefmarken & Porto
   "4920": "telefon", // Telefon
   "4925": "internet", // Internet

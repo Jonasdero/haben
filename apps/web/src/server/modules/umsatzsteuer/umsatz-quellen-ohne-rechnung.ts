@@ -1,15 +1,16 @@
-import { bareinnahmeAnteil, istNichtSteuerbareDirekteinnahme, kategorieAnteil, kategorieArt } from "@haben/core";
+import { bareinnahmeAnteil, istNichtSteuerbareDirekteinnahme, kategorieAnteil, kategorieArt, section4Note } from "@haben/core";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import type { RevenueSource } from "./vat-figures.ts";
 
 /**
- * Direkt auf eine Einnahmekategorie gebuchte Bankumsätze (#324): ohne Rechnung am Tag der Zahlung, bei Ist wie bei Soll
- * (packages/core/src/direkt-kategorie.ts); die Gegenzeile einer aufgehobenen Zuordnung mit umgekehrtem Vorzeichen
+ * Direkt gebuchte Erlöse am Zahlungstag; steuerfreie Erlöse nach § 4 am Leistungstag (USt 1 E 2026, Zeile 23).
+ * Die Gegenzeile einer aufgehobenen Zuordnung wirkt mit umgekehrtem Vorzeichen am Tag der Aufhebung (#782).
  */
 export async function direktKategorieQuellen(q: Db | Tx, start: string, end: string): Promise<RevenueSource[]> {
   const revenue: RevenueSource[] = [];
-  const direktTag = sql<string>`coalesce(${schema.allocations.date}, ${schema.bankTransactions.bookingDate})`;
+  const direkterLeistungstag = sql<string | null>`case when ${schema.allocations.reversesId} is null then ${schema.allocations.serviceDate} end`;
+  const direktTag = sql<string>`coalesce(${direkterLeistungstag}, ${schema.allocations.date}, ${schema.bankTransactions.bookingDate})`;
   const rows = await q
     .select({
       date: direktTag,
@@ -17,6 +18,7 @@ export async function direktKategorieQuellen(q: Db | Tx, start: string, end: str
       amount: schema.allocations.amount,
       category: schema.allocations.category,
       taxRate: schema.allocations.taxRate,
+      taxExemption: schema.allocations.taxExemption,
       counterparty: schema.bankTransactions.counterpartyName,
     })
     .from(schema.allocations)
@@ -33,7 +35,8 @@ export async function direktKategorieQuellen(q: Db | Tx, start: string, end: str
       transactionId: r.transactionId,
       number: "Direkt gebucht",
       customer: r.counterparty,
-      treatment: r.taxRate === 0 ? "kleinunternehmer" : "regulaer",
+      treatment: r.category === "steuerfrei" ? "steuerfrei" : r.taxRate === 0 ? "kleinunternehmer" : "regulaer",
+      ...(r.taxExemption && { exemptionProvision: r.taxExemption.provision, exemptionReason: section4Note(r.taxExemption.provision) ?? undefined }),
       rate: r.taxRate,
       base,
       tax,

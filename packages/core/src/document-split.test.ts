@@ -9,6 +9,7 @@ import {
   type DocumentSplitLine,
 } from "./document-split.ts";
 import { istPrivatentnahme, PRIVATENTNAHME, type ExpenseCategory } from "./posting.ts";
+import { documentEuer } from "./euer-beleg.ts";
 import { computeEuer } from "./euer.ts";
 import { totalsFromTaxes } from "./invoice.ts";
 import { documentPosting, paidTaxShares } from "./posting.ts";
@@ -503,10 +504,23 @@ describe("privatanteilAbspalten (#1975)", () => {
     expect([betrieblich.net, privat.net, privat.tax]).toEqual([-251, -83, -16]);
   });
 
-  it("weist 0 und 100 Prozent, Bruchteile und das Abspalten von einer Privatentnahme ab", () => {
+  it("zerlegt einen Satz mit zwei Nachkommastellen centgenau, wie ihn der Flächenweg liefert (#2391)", () => {
+    // Miete 1.000,00 € netto, 190,00 € Steuer, 14,77 von 80,42 qm betrieblich: 81,63 % privat
+    const miete: AbspaltbarePosition = { category: "miete", taxRate: 1900, net: 100_000, tax: 19_000, account: "4210" };
+    expect(privatanteilAbspalten([miete], 1, 81.63)).toEqual([
+      { category: "miete", taxRate: 1900, net: 18_370, tax: 3_490, account: "4210" },
+      { category: entnahmeKategorie, taxRate: 1900, net: 81_630, tax: 15_510, parentId: 1 },
+    ]);
+  });
+
+  it("weist 0 und 100 Prozent, Rechenwerte ohne Betrag und das Abspalten von einer Privatentnahme ab", () => {
     expect(() => abspalten(internet, 0)).toThrow(RangeError);
     expect(() => abspalten(internet, 100)).toThrow(RangeError);
-    expect(() => abspalten(internet, 2.5)).toThrow(RangeError);
+    // Nachkommastellen sind seit #2391 erlaubt (der Flächenweg liefert 81,63); ein Wert außerhalb der Skala bleibt es nicht
+    expect(() => abspalten(internet, Number.NaN)).toThrow(RangeError);
+    expect(() => abspalten(internet, Number.POSITIVE_INFINITY)).toThrow(RangeError);
+    // 0,01 % von 39,98 € brutto sind gerundet 0 Cent privat; die Sperre gegen die 0-Cent-Zeile greift
+    expect(() => abspalten(internet, 0.01)).toThrow(/0 Cent/);
     expect(() => abspalten({ category: entnahmeKategorie, taxRate: 1900, net: 840, tax: 160 }, 25)).toThrow(/Privatentnahme/);
   });
 
@@ -538,4 +552,53 @@ describe("privatanteilAbspalten (#1975)", () => {
     expect(sumOf(allocated.filter((line) => istPrivat(line)).map((line) => line.tax))).toBe(225);
     expect(splitIssues(allocated, betraege)).toEqual([]);
   });
+});
+
+describe("Buchung der auf der Position gespeicherten Steuer (#2859)", () => {
+  for (const [steuer1, steuer2] of [
+    [237, 675],
+    [238, 674],
+  ] as const) {
+    for (const abzug of [9995, 10_000]) {
+      it.each(["SKR03", "SKR04"] as const)(`bucht bei ${abzug} Basispunkten und Zeilensteuern ${steuer1}/${steuer2} nur den Nettoaufwand (%s)`, (rahmen) => {
+        for (const vorzeichen of [1, -1]) {
+          const totals = totalsFromTaxes([{ base: vorzeichen * 4800, tax: vorzeichen * 912, rate: 1900 }]);
+          const splits = [
+            { category: "buero" as const, taxRate: 1900, net: vorzeichen * 1250, tax: vorzeichen * steuer1 },
+            { category: "software" as const, taxRate: 1900, net: vorzeichen * 3550, tax: vorzeichen * steuer2 },
+          ];
+          const buchung = documentSplitPosting(totals, splits, rahmen, "einzelunternehmen", "bank", abzug);
+          expect(buchung.filter((l) => l.taxCode === "keineVSt")).toEqual([]);
+          const euer = documentEuer(
+            { kind: "document", date: "2026-01-05", paid: totals.gross, category: "buero", splits, totals, vorsteuerAnteil: abzug },
+            totals.gross,
+          );
+          expect(euer.vorsteuer).toBe(vorzeichen * 912);
+          expect(euer.expenses).toEqual([
+            { category: "buero", amount: vorzeichen * 1250 },
+            { category: "software", amount: vorzeichen * 3550 },
+          ]);
+        }
+      });
+    }
+  }
+});
+
+it("ordnet bei einem Beleg mit Entnahme den nicht abziehbaren Teil in Journal und EÜR derselben Kategorie zu", () => {
+  const totals = totalsFromTaxes([{ base: 14800, tax: 2812, rate: 1900 }]);
+  const splits = [
+    { category: "buero" as const, net: 1250, tax: 237, taxRate: 1900 },
+    { category: "software" as const, net: 3550, tax: 675, taxRate: 1900 },
+    { category: "privatentnahme" as const, net: 10000, tax: 1900, taxRate: 1900 },
+  ];
+  const buchung = documentSplitPosting(totals, splits, "SKR03", "einzelunternehmen", "bank", 5000);
+  expect(buchung.filter((l) => l.account === "4930").reduce((n, l) => n + l.debit - l.credit, 0)).toEqual(1368);
+  const euer = documentEuer(
+    { kind: "document", date: "2026-01-05", paid: totals.gross, category: "buero", splits, totals, vorsteuerAnteil: 5000 },
+    totals.gross,
+  );
+  expect(euer.expenses).toEqual([
+    { category: "buero", amount: 1368 },
+    { category: "software", amount: 3888 },
+  ]);
 });

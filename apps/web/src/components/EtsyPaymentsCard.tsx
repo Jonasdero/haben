@@ -8,6 +8,7 @@ import { Field } from "./Field.tsx";
 import { KonfliktKlaeren } from "./ImportKonflikt.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { connectEtsyFn, disconnectEtsyFn, type getEtsySettings, removeEtsyConnectionFn, saveEtsyConnectionFn, syncEtsyNow } from "../server/functions/etsy.ts";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Data = Awaited<ReturnType<typeof getEtsySettings>>;
 
@@ -76,7 +77,7 @@ export function EtsyPaymentsCard({ data }: { data: Data }) {
         </div>
       )}
 
-      <form className="stack" onSubmit={onSubmit}>
+      <form noValidate className="stack" onSubmit={nachPruefung(onSubmit)}>
         <Field label="App-Schlüssel (keystring)" hint="Steht in der Etsy-App unter „Keystring“">
           {(control) => <input {...control} name="keystring" value={keystring} onChange={(event) => setKeystring(event.target.value)} autoComplete="off" />}
         </Field>

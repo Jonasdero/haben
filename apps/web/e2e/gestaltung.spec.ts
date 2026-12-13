@@ -1,13 +1,14 @@
 import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { type Browser, expect, type Page, test } from "@playwright/test";
-import { optionList } from "./pick-option.ts";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { optionList, pickOption } from "./pick-option.ts";
 import { SESSION } from "./daten.ts";
 
 import { HANDY, ziehen } from "./kopfzeile.ts";
 import { abgearbeitet, gehe, mitServerAufrufen, serverAufrufe, warteAufHydrierung } from "./warten.ts";
 import { bezeichnungFeld } from "./positionen.ts";
+import { belegTextFeld } from "./editor-abschnitte.ts";
 
 /**
  * Gestaltung der Belege (#113): Zahnrad in der Vorschau, Spalte neben dem Blatt, Speichern für alle künftigen Belege.
@@ -20,6 +21,13 @@ test.describe.configure({ mode: "default" });
 const WCAG = ["wcag2a", "wcag2aa", "wcag21a", "wcag21aa", "wcag22aa", "best-practice"];
 const SCHMAL = { width: 1400, height: 800 };
 const BREIT = { width: 1920, height: 1080 };
+
+/** Platzhalter über den Knopf am Feld einer Spalte einsetzen: Gruppe, dann Platzhalter (DESIGN.md: Platzhalter am Feld) */
+async function platzhalter(karte: Locator, spalte: number, gruppe: string, name: string): Promise<void> {
+  await karte.getByRole("button", { name: `Platzhalter für Spalte ${spalte}` }).click();
+  await karte.getByRole("menuitem", { name: new RegExp(`^${gruppe}`) }).click();
+  await karte.getByRole("menuitem", { name: new RegExp(`^\\{${name}\\}`) }).click();
+}
 
 async function editor(
   browser: Browser,
@@ -237,11 +245,11 @@ test("Die Spalte USt entfällt nur bei einem einzigen Steuersatz, sonst sagt das
   await bezeichnungFeld(page, 1).fill("Beratung");
   await page.getByLabel("Menge Position 1").fill("2");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("10,00");
-  await page.getByRole("button", { name: "Position hinzufügen" }).click();
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
   await bezeichnungFeld(page, 2).fill("Fachbuch");
   await page.getByLabel("Menge Position 2").fill("1");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 2/).fill("39,00");
-  await page.getByLabel("Steuersatz Position 2").selectOption("700");
+  await pickOption(page.getByLabel("Steuersatz Position 2", { exact: true }), "7 %");
   await gestaltungOeffnen(page);
   const positionen = blatt(page).locator('[data-teil="positionen"]');
   await panel(page).getByLabel("Spalte USt je Position").uncheck();
@@ -517,13 +525,13 @@ test("Eine gespeicherte Fußzeile steht nach dem Wechsel des Bereichs noch da", 
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByRole("button", { name: "4", exact: true }).click();
-  await karte.getByLabel("Spalte 4").fill("Sprechzeiten Mo bis Fr");
+  await karte.getByLabel("Spalte 4", { exact: true }).fill("Sprechzeiten Mo bis Fr");
   await karte.getByRole("button", { name: "Fußzeile speichern" }).click();
   await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert");
   await bereichHinUndZurueck(page);
   try {
     await expect(karte.getByLabel("Eigene Fußzeile")).toBeChecked();
-    await expect(karte.getByLabel("Spalte 4")).toHaveValue("Sprechzeiten Mo bis Fr");
+    await expect(karte.getByLabel("Spalte 4", { exact: true })).toHaveValue("Sprechzeiten Mo bis Fr");
   } finally {
     await page.goto("/einstellungen?bereich=gestaltung");
     await warteAufHydrierung(page);
@@ -542,22 +550,25 @@ test("Eigene Fußzeile: Platzhalter, Prüfung und Übernahme aufs Blatt", async 
   await karte.getByLabel("Eigene Fußzeile").check();
   // Einzelunternehmen: keine Registerangaben, weder Einstellung noch Platzhalter (#1651)
   await expect(karte.getByRole("group", { name: "Stelle der Registerangaben" })).toHaveCount(0);
-  await expect(karte.getByRole("button", { name: "{sitz}" })).toHaveCount(0);
+  await karte.getByRole("button", { name: "Platzhalter für Spalte 1" }).click();
+  await expect(karte.getByRole("menuitem", { name: /^Anschrift und Kontakt/ })).toBeVisible();
+  await expect(karte.getByRole("menuitem", { name: /^Registerangaben/ })).toHaveCount(0);
+  await page.keyboard.press("Escape");
   await karte.getByRole("button", { name: "4", exact: true }).click();
 
-  await karte.getByLabel("Spalte 3").fill("");
+  await karte.getByLabel("Spalte 3", { exact: true }).fill("");
   await expect(karte.getByRole("alert")).toContainText("Steuernummer oder USt-IdNr.");
   await expect(karte.getByRole("button", { name: "Fußzeile speichern" })).toBeDisabled();
-  await karte.getByLabel("Spalte 3").fill("{steuernummer}");
+  await karte.getByLabel("Spalte 3", { exact: true }).fill("{steuernummer}");
   await expect(karte.getByRole("alert")).toHaveCount(0);
 
-  await karte.getByLabel("Spalte 4").fill("{fax}");
+  await karte.getByLabel("Spalte 4", { exact: true }).fill("{fax}");
   await expect(karte.getByRole("alert")).toContainText("{fax}");
   await expect(karte.getByRole("button", { name: "Fußzeile speichern" })).toBeDisabled();
 
-  await karte.getByLabel("Spalte 4").fill("Sprechzeiten Mo bis Fr ");
-  await karte.getByRole("button", { name: "{email}" }).click();
-  await expect(karte.getByLabel("Spalte 4")).toHaveValue(/\{email\}/);
+  await karte.getByLabel("Spalte 4", { exact: true }).fill("Sprechzeiten Mo bis Fr ");
+  await platzhalter(karte, 4, "Anschrift und Kontakt", "email");
+  await expect(karte.getByLabel("Spalte 4", { exact: true })).toHaveValue(/\{email\}/);
   await karte.getByRole("button", { name: "Fußzeile speichern" }).click();
   await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert");
 
@@ -585,9 +596,9 @@ test("Spalten der Fußzeile unten bündig, leere Zeilen bleiben in der Vorschau 
   await expect(ausrichtung.getByRole("button", { name: "Oben", exact: true })).toHaveAttribute("aria-pressed", "true");
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByRole("button", { name: "3", exact: true }).click();
-  await karte.getByLabel("Spalte 1").fill("{firma}\n{strasse}\n{plz} {ort}\n{email}");
-  await karte.getByLabel("Spalte 2").fill("\nBankverbindung");
-  await karte.getByLabel("Spalte 3").fill("{steuernummer}");
+  await karte.getByLabel("Spalte 1", { exact: true }).fill("{firma}\n{strasse}\n{plz} {ort}\n{email}");
+  await karte.getByLabel("Spalte 2", { exact: true }).fill("\nBankverbindung");
+  await karte.getByLabel("Spalte 3", { exact: true }).fill("{steuernummer}");
   const spalten = karte.locator(".footer-preview .footer-columns > div");
   const zeile = (spalte: number, nr: number) => spalten.nth(spalte).locator(":scope > div").nth(nr);
   const box = async (spalte: number, nr: number) => (await zeile(spalte, nr).boundingBox())!;
@@ -606,7 +617,7 @@ test("Spalten der Fußzeile unten bündig, leere Zeilen bleiben in der Vorschau 
   await bereichHinUndZurueck(page);
   try {
     await expect(ausrichtung.getByRole("button", { name: "Unten", exact: true })).toHaveAttribute("aria-pressed", "true");
-    await expect(karte.getByLabel("Spalte 2")).toHaveValue("\nBankverbindung");
+    await expect(karte.getByLabel("Spalte 2", { exact: true })).toHaveValue("\nBankverbindung");
   } finally {
     await page.goto("/einstellungen?bereich=gestaltung");
     await warteAufHydrierung(page);
@@ -624,11 +635,15 @@ test("Eine Fußzeile über 400 Zeichen meldet das verständlich auf Deutsch", as
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
-  await karte.getByLabel("Spalte 1").fill(`{steuernummer} ${"x".repeat(380)}`);
-  await karte.getByLabel("Spalte 1").focus();
-  // Das maxLength des Felds wirkt nur beim Tippen: Die Platzhalter-Knöpfe kommen darüber hinweg
-  await karte.getByRole("button", { name: "{kontoinhaber}" }).click();
-  await karte.getByRole("button", { name: "{kontoinhaber}" }).click();
+  // Tippen und der Platzhalter-Knopf halten maxLength; ein Wert von außen (Skript, ältere Daten) nicht. Den setzt der Test
+  // am Feld vorbei, wie ihn React als Eingabe sieht, damit die Meldung des Servers geprüft bleibt.
+  await karte.getByLabel("Spalte 1", { exact: true }).evaluate(
+    (feld: HTMLTextAreaElement, text) => {
+      Object.getOwnPropertyDescriptor(HTMLTextAreaElement.prototype, "value")!.set!.call(feld, text);
+      feld.dispatchEvent(new Event("input", { bubbles: true }));
+    },
+    `{steuernummer} ${"x".repeat(400)}`,
+  );
   const speichern = karte.getByRole("button", { name: "Fußzeile speichern" });
   if (await speichern.isEnabled()) await speichern.click();
   const meldung = karte.locator(".banner-danger, [role=alert]").first();
@@ -859,19 +874,19 @@ test("Briefpapier: hochladen, auf dem Blatt sehen, entfernen", async ({ browser 
   await page.context().close();
 });
 
-test("Nach dem Verringern der Spalten fügt ein Platzhalter-Knopf in eine sichtbare Spalte ein", async ({ browser }) => {
+test("Nach dem Verringern der Spalten fügt der Platzhalter-Knopf einer sichtbaren Spalte in sie ein", async ({ browser }) => {
   const page = await editor(browser, BREIT);
   await page.goto("/einstellungen?bereich=gestaltung");
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByRole("button", { name: "4", exact: true }).click();
-  await karte.getByLabel("Spalte 4").click();
+  await karte.getByLabel("Spalte 4", { exact: true }).click();
   await karte.getByRole("button", { name: "2", exact: true }).click();
 
-  await karte.getByRole("button", { name: "{email}" }).click();
+  await platzhalter(karte, 2, "Anschrift und Kontakt", "email");
 
-  const sichtbar = `${await karte.getByLabel("Spalte 1").inputValue()}\n${await karte.getByLabel("Spalte 2").inputValue()}`;
+  const sichtbar = `${await karte.getByLabel("Spalte 1", { exact: true }).inputValue()}\n${await karte.getByLabel("Spalte 2", { exact: true }).inputValue()}`;
   await page.context().close();
   // Die Vorgabe in Spalte 1 hat schon ein {email}; der Klick muss ein zweites bringen
   expect((sichtbar.match(/\{email\}/g) ?? []).length).toBe(2);
@@ -945,14 +960,14 @@ test("Vorschau: Ein hoher Fuß deckt den Hinweis auf einem vollen Blatt nicht zu
   const spalte = Array.from({ length: 5 }, () => zeile).join("\n");
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByRole("button", { name: "4", exact: true }).click();
-  for (const nummer of [1, 2, 3]) await karte.getByLabel(`Spalte ${nummer}`).fill(spalte);
-  await karte.getByLabel("Spalte 4").fill("{steuernummer}");
+  for (const nummer of [1, 2, 3]) await karte.getByLabel(`Spalte ${nummer}`, { exact: true }).fill(spalte);
+  await karte.getByLabel("Spalte 4", { exact: true }).fill("{steuernummer}");
   await karte.getByRole("button", { name: "Fußzeile speichern" }).click();
   await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert");
   try {
     await page.goto("/rechnungen/neu");
     await warteAufHydrierung(page);
-    await page.getByLabel("Hinweis auf der Rechnung (optional)").fill(Array.from({ length: 90 }, (_, i) => `Hinweiszeile ${i + 1}`).join("\n"));
+    await (await belegTextFeld(page, "Fußtext")).fill(Array.from({ length: 90 }, (_, i) => `Hinweiszeile ${i + 1}`).join("\n"));
     await vorschauKnopf(page).click();
     // Typst bricht um; dass nichts in den Fuß läuft, prüft fusszeile-platz.test.ts am PDF
     await expect(blatt(page)).toContainText("Hinweiszeile 90");
@@ -1016,7 +1031,7 @@ test("Vorschau: Das Briefpapier bleibt auf einem langen Blatt so groß wie im PD
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.goto("/rechnungen/neu");
     await warteAufHydrierung(page);
-    await page.getByLabel("Hinweis auf der Rechnung (optional)").fill(Array.from({ length: 90 }, (_, i) => `Hinweiszeile ${i + 1}`).join("\n"));
+    await (await belegTextFeld(page, "Fußtext")).fill(Array.from({ length: 90 }, (_, i) => `Hinweiszeile ${i + 1}`).join("\n"));
     await vorschauKnopf(page).click();
     await expect.poll(() => svg(page)).toContain("<image");
     const seiten = blatt(page).locator(".sheet-page img");
@@ -1074,7 +1089,7 @@ test("Die Meldung „Fußzeile gespeichert“ bleibt stehen, wenn sich die Spalt
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
-  await karte.getByLabel("Spalte 1").fill("Sprechzeiten Mo bis Fr");
+  await karte.getByLabel("Spalte 1", { exact: true }).fill("Sprechzeiten Mo bis Fr");
   const speichern = serverAufrufe(page);
   await karte.getByRole("button", { name: "Fußzeile speichern" }).click();
   await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert");
@@ -1129,7 +1144,7 @@ test("Eigene Fußzeile: Auszeichnungen stehen fett auf dem Blatt, die Zeichen ni
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
-  await karte.getByLabel("Spalte 1").fill("*Fettzeile*");
+  await karte.getByLabel("Spalte 1", { exact: true }).fill("*Fettzeile*");
   await expect(karte.locator(".footer-preview strong")).toHaveText("Fettzeile");
   await karte.getByRole("button", { name: "Fußzeile speichern" }).click();
   await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert");
@@ -1155,15 +1170,15 @@ test("Zwei Platzhalter nacheinander landen beide an der Schreibmarke", async ({ 
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
-  const feld = karte.getByLabel("Spalte 1");
+  const feld = karte.getByLabel("Spalte 1", { exact: true });
   await feld.fill("Tel. \nEnde");
   await feld.evaluate((el: HTMLTextAreaElement) => {
     el.focus();
     el.setSelectionRange(5, 5);
   });
 
-  await karte.getByRole("button", { name: "{plz}" }).click();
-  await karte.getByRole("button", { name: "{ort}" }).click();
+  await platzhalter(karte, 1, "Anschrift und Kontakt", "plz");
+  await platzhalter(karte, 1, "Anschrift und Kontakt", "ort");
 
   const wert = await feld.inputValue();
   await page.context().close();
@@ -1175,11 +1190,11 @@ test("Vorschau: Die Steuerzeile bricht auch in einer breiten Schrift nicht um", 
   await bezeichnungFeld(page, 1).fill("Workshop");
   await page.getByLabel("Menge Position 1").fill("400");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("12345,67");
-  await page.getByRole("button", { name: "Position hinzufügen" }).click();
+  await page.getByRole("button", { name: "Position hinzufügen", exact: true }).click();
   await bezeichnungFeld(page, 2).fill("Fachbuch");
   await page.getByLabel("Menge Position 2").fill("400");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 2/).fill("4990,00");
-  await page.getByLabel("Steuersatz Position 2").selectOption({ index: 1 });
+  await pickOption(page.getByLabel("Steuersatz Position 2", { exact: true }), "7 %");
   await gestaltungOeffnen(page);
   await pickFont(page, "Inter");
   // Dass die Zeile nicht umbricht, prüft das PDF (gestaltung.test.ts); hier nur, dass sie im gesetzten Blatt ankommt
@@ -1193,10 +1208,10 @@ test("Ein Platzhalter-Knopf ohne Klick ins Feld lässt den vorhandenen Text vorn
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
-  const feld = karte.getByLabel("Spalte 1");
+  const feld = karte.getByLabel("Spalte 1", { exact: true });
   const vorher = await feld.inputValue();
 
-  await karte.getByRole("button", { name: "{telefon}" }).click();
+  await platzhalter(karte, 1, "Anschrift und Kontakt", "telefon");
 
   const nachher = await feld.inputValue();
   await page.context().close();
@@ -1210,13 +1225,13 @@ test("Ein Platzhalter-Knopf lässt den Text auch nach Aus- und Einschalten der e
   const karte = page.getByRole("region", { name: "Fußzeile" });
   const schalter = karte.getByLabel("Eigene Fußzeile");
   await schalter.check();
-  await karte.getByLabel("Spalte 1").click();
+  await karte.getByLabel("Spalte 1", { exact: true }).click();
   await schalter.uncheck();
   await schalter.check();
-  const feld = karte.getByLabel("Spalte 1");
+  const feld = karte.getByLabel("Spalte 1", { exact: true });
   const vorher = await feld.inputValue();
 
-  await karte.getByRole("button", { name: "{telefon}" }).click();
+  await platzhalter(karte, 1, "Anschrift und Kontakt", "telefon");
 
   const nachher = await feld.inputValue();
   await page.context().close();
@@ -1229,13 +1244,13 @@ test("Ein Platzhalter-Knopf lässt den Text vorne stehen, wenn eine Spalte wiede
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
-  await karte.getByLabel("Spalte 3").click();
+  await karte.getByLabel("Spalte 3", { exact: true }).click();
   await karte.getByRole("button", { name: "2", exact: true }).click();
   await karte.getByRole("button", { name: "3", exact: true }).click();
-  const feld = karte.getByLabel("Spalte 3");
+  const feld = karte.getByLabel("Spalte 3", { exact: true });
   const vorher = await feld.inputValue();
 
-  await karte.getByRole("button", { name: "{telefon}" }).click();
+  await platzhalter(karte, 3, "Anschrift und Kontakt", "telefon");
 
   const nachher = await feld.inputValue();
   await page.context().close();
@@ -1248,14 +1263,14 @@ test("Eigene Fußzeile: Die Knöpfe zeichnen den markierten Text aus", async ({ 
   await warteAufHydrierung(page);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
-  const spalte = karte.getByLabel("Spalte 1");
+  const spalte = karte.getByLabel("Spalte 1", { exact: true });
   await spalte.fill("Sprechzeiten nach Vereinbarung");
   await spalte.focus();
   await spalte.evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(0, 12));
   await karte.getByRole("button", { name: "Fett" }).click();
   await expect(spalte).toHaveValue("*Sprechzeiten* nach Vereinbarung");
   await expect(karte.locator(".footer-preview strong")).toHaveText("Sprechzeiten");
-  await karte.getByRole("button", { name: "{firma}" }).click();
+  await platzhalter(karte, 1, "Anschrift und Kontakt", "firma");
   await expect(spalte).toHaveValue(/\{firma\}/);
   await page.context().close();
 });
@@ -1270,8 +1285,8 @@ test("Eigene Fußzeile richtet Werte aus und lädt die Einstellung nach dem Spei
   const align = card.getByRole("checkbox", { name: "Werte bündig" });
   const save = card.getByRole("button", { name: "Fußzeile speichern" });
   const notice = card.getByText("Fußzeile gespeichert.", { exact: false });
-  const first = card.getByLabel("Spalte 1");
-  const second = card.getByLabel("Spalte 2");
+  const first = card.getByLabel("Spalte 1", { exact: true });
+  const second = card.getByLabel("Spalte 2", { exact: true });
   const originalFirst = await first.inputValue();
   const originalSecond = await second.inputValue();
   const preview = card.locator(".footer-preview");
@@ -1282,10 +1297,22 @@ test("Eigene Fußzeile richtet Werte aus und lädt die Einstellung nach dem Spei
       range.selectNodeContents(element);
       return range.getBoundingClientRect().left;
     });
+  // Beide Werte beginnen an derselben Stelle. Gewartet, bis die Vorschau steht: Gleich nach dem Laden lag ein Wert noch
+  // bei 0, ohne Layout (lokal unter Last)
+  const buendig = () =>
+    expect
+      .poll(async () => {
+        const [web, zeiten] = [await valueX("studio.example"), await valueX("Nur nach Vereinbarung")];
+        return web > 0 && Math.abs(web - zeiten) < 0.05;
+      })
+      .toBe(true);
 
   try {
     await first.fill(input);
+    // Zwischen den Spalten steht der Knopf „{ }“ von Spalte 2 in der Zeile ihres Namens
     await first.press("Tab");
+    await expect(card.getByRole("button", { name: "Platzhalter für Spalte 2" })).toBeFocused();
+    await page.keyboard.press("Tab");
     await expect(second).toBeFocused();
     await second.fill("IBAN | {iban}\nSteuernummer: | {steuernummer}\nBüro \\| Werkstatt");
     await expect(preview).toContainText("| studio.example");
@@ -1294,14 +1321,14 @@ test("Eigene Fußzeile richtet Werte aus und lädt die Einstellung nach dem Spei
     await expect(preview.getByText("E-Mail:", { exact: true })).toHaveJSProperty("tagName", "STRONG");
     await expect(preview).toContainText("Büro | Werkstatt");
     await expect(preview).not.toContainText("| studio.example");
-    expect(await valueX("studio.example")).toBeCloseTo(await valueX("Nur nach Vereinbarung"), 1);
+    await buendig();
     await save.click();
     await expect(notice).toBeVisible();
 
     await page.reload();
     await expect(align).toBeChecked();
     await expect(first).toHaveValue(input);
-    expect(await valueX("studio.example")).toBeCloseTo(await valueX("Nur nach Vereinbarung"), 1);
+    await buendig();
 
     await expect(preview).not.toHaveAttribute("data-stelle", "rand");
     // Wie auf dem Blatt stehen die Spalten auch auf schmalen Bildschirmen nebeneinander
@@ -1311,7 +1338,7 @@ test("Eigene Fußzeile richtet Werte aus und lädt die Einstellung nach dem Spei
       const firstColumn = (await columns.nth(0).boundingBox())!;
       const secondColumn = (await columns.nth(1).boundingBox())!;
       expect(secondColumn.x).toBeGreaterThanOrEqual(firstColumn.x + firstColumn.width);
-      expect(await valueX("studio.example")).toBeCloseTo(await valueX("Nur nach Vereinbarung"), 1);
+      await buendig();
     }
     await page.setViewportSize(BREIT);
 

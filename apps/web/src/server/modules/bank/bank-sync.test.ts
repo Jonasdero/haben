@@ -109,6 +109,9 @@ function fakeApi() {
 
 describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   let sync: typeof import("./bank-sync.ts");
+  let zugang: typeof import("./eb-zugang.ts");
+  let beginn: typeof import("./abruf-beginn.ts");
+  let verbindungen: typeof import("./eb-verbindungen.ts");
   let bank: typeof import("./index.ts");
   let db: typeof import("../../db/index.ts");
   let sql: postgres.Sql;
@@ -124,10 +127,13 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     });
     Object.assign(process.env, { ENABLE_BANKING_APP_ID: "app-1", ENABLE_BANKING_KEY: privateKey.replace(/\n/g, "\\n") });
     sync = await import("./bank-sync.ts");
+    zugang = await import("./eb-zugang.ts");
+    beginn = await import("./abruf-beginn.ts");
+    verbindungen = await import("./eb-verbindungen.ts");
     bank = await import("./index.ts");
     db = await import("../../db/index.ts");
     const { EnableBankingClient } = await import("@haben/import");
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
 
     // Konto A wurde vorher per CSV importiert, bis zum 05.09.
     await db.db.transaction((t) =>
@@ -193,7 +199,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     expect(imports).toHaveLength(2);
     expect(imports[0]!.closing_balance).toBe(150000);
 
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     expect(connection).toMatchObject({ aspspName: "Testbank", status: "aktiv", lastError: null, psuType: "business" });
     expect(connection!.accounts.map((a) => a.syncedTo)).toEqual([expect.any(String), expect.any(String)]);
     const [secret] = await sql`select ciphertext from bank_connections`;
@@ -201,19 +207,19 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   });
 
   it("überlappt Folgeabrufe um sieben Tage und überspringt Bekanntes", async () => {
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     api.calls.length = 0;
     const result = await sync.syncConnection(actor, connection!.id, "2026-10-09");
     expect(result).toMatchObject({ added: 0, error: null });
     const syncedTo = connection!.accounts[0]!.syncedTo!;
     const expected = new Date(Date.parse(`${syncedTo}T00:00:00Z`) - 7 * 86_400_000).toISOString().slice(0, 10);
     expect(api.calls.find((c) => c.path.endsWith("/transactions"))!.query.get("date_from")).toBe(expected);
-    const [after] = await sync.listConnections();
+    const [after] = await verbindungen.listConnections();
     expect(after!.accounts.map((a) => a.syncedTo)).toEqual(["2026-10-09", "2026-10-09"]);
   });
 
   it("ruft ein ausgeschlossenes Konto nicht mehr ab, die Verbindung und das andere Konto laufen weiter (#462)", async () => {
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     const fremd = connection!.accounts.find((a) => a.iban === IBAN_B)!;
     const exclude = await import("./konto-ausschliessen.ts");
     await exclude.excludeAccount(actor, fremd.bankAccountId);
@@ -222,7 +228,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     expect(result.error).toBeNull();
     expect(api.calls.filter((c) => c.path.endsWith("/transactions")).map((c) => c.path)).toEqual([expect.stringContaining("uid-a")]);
     expect(api.calls.some((c) => c.path.includes("uid-b"))).toBe(false);
-    const [after] = await sync.listConnections();
+    const [after] = await verbindungen.listConnections();
     expect(after!.accounts.find((a) => a.iban === IBAN_B)).toMatchObject({ excluded: true, syncedTo: "2026-10-09" });
     expect(after!.accounts.find((a) => a.iban === IBAN_A)).toMatchObject({ excluded: false, syncedTo: "2026-10-09" });
     // Wieder aufgenommen, wird es mit dem nächsten Abruf nachgeholt
@@ -233,14 +239,14 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   });
 
   it("followUpStart: überlappt sieben Tage, aber nicht in die Tage einer Datei", () => {
-    expect(sync.followUpStart("2026-11-01", null, "2026-11-02")).toBe("2026-10-25");
+    expect(beginn.followUpStart("2026-11-01", null, "2026-11-02")).toBe("2026-10-25");
     // Finom: camt-Datei bis 31.10., erster Abruf am 01.11.
-    expect(sync.followUpStart("2026-11-01", "2026-10-31", "2026-11-02")).toBe("2026-11-01");
-    expect(sync.followUpStart("2026-11-01", "2026-09-30", "2026-11-02")).toBe("2026-10-25");
-    expect(sync.followUpStart("2026-11-01", "2026-11-05", "2026-11-02")).toBe("2026-11-02");
+    expect(beginn.followUpStart("2026-11-01", "2026-10-31", "2026-11-02")).toBe("2026-11-01");
+    expect(beginn.followUpStart("2026-11-01", "2026-09-30", "2026-11-02")).toBe("2026-10-25");
+    expect(beginn.followUpStart("2026-11-01", "2026-11-05", "2026-11-02")).toBe("2026-11-02");
     // Umzug unter dem Jahr: erster Abruf ab 01.11., der zweite am 02.11. geht nicht bis 26.10. zurück
-    expect(sync.followUpStart("2026-11-02", null, "2026-11-03", "2026-11-01")).toBe("2026-11-01");
-    expect(sync.followUpStart("2026-11-20", null, "2026-11-21", "2026-11-01")).toBe("2026-11-13");
+    expect(beginn.followUpStart("2026-11-02", null, "2026-11-03", "2026-11-01")).toBe("2026-11-01");
+    expect(beginn.followUpStart("2026-11-20", null, "2026-11-21", "2026-11-01")).toBe("2026-11-13");
   });
 
   it("überlappt nicht in Tage, die schon eine Datei abdeckt", async () => {
@@ -259,7 +265,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
         null,
       ),
     );
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     api.calls.length = 0;
     await sync.syncConnection(actor, connection!.id, "2026-10-12");
     const from = (uid: string) => api.calls.find((c) => c.path === `/accounts/${uid}/transactions`)!.query.get("date_from");
@@ -279,22 +285,22 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   });
 
   it("markiert die Verbindung als abgelaufen, wenn die Bank den Zugriff ablehnt", async () => {
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     api.state.expired = true;
     const result = await sync.syncConnection(actor, connection!.id);
     api.state.expired = false;
     expect(result.error).toMatch(/Zugriff abgelehnt: Session expired/);
-    const [after] = await sync.listConnections();
+    const [after] = await verbindungen.listConnections();
     expect(after!.status).toBe("abgelaufen");
     await expect(sync.syncConnection(actor, connection!.id)).rejects.toThrow(/nicht aktiv/);
   });
 
   it("löst beim Erneuern die alte Zustimmung ab und übernimmt den Abrufstand", async () => {
-    const [old] = await sync.listConnections();
+    const [old] = await verbindungen.listConnections();
     api.calls.length = 0;
     const result = await connect("code-2");
     expect(result.ok).toBe(true);
-    const connections = await sync.listConnections();
+    const connections = await verbindungen.listConnections();
     expect(connections).toHaveLength(1);
     expect(connections[0]!.id).not.toBe(old!.id);
     expect(connections[0]!.accounts.map((a) => a.uid)).toEqual(["uid-a-2", "uid-b-2"]);
@@ -310,7 +316,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     const result = await sync.completeConnection(actor, { state: auth.state, error: "access_denied", errorDescription: "Abgebrochen" });
     expect(result).toMatchObject({ ok: false, message: "Abgebrochen" });
     await expect(sync.completeConnection(actor, { state: auth.state, code: "x" })).rejects.toThrow(/Unbekannte/);
-    expect((await sync.listConnections()).map((c) => c.status).sort()).toEqual(["aktiv", "fehler"]);
+    expect((await verbindungen.listConnections()).map((c) => c.status).sort()).toEqual(["aktiv", "fehler"]);
   });
 
   it("lehnt eine Rückleitung nach mehr als einer Stunde ab", async () => {
@@ -323,28 +329,28 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
 
   it("firstSyncStart: gewählter Tag statt Jahresbeginn, aber nie in Tage mit vorhandenen Umsätzen", () => {
     // Heute 02.11.2026, die letzten 89 Tage beginnen am 05.08.
-    expect(sync.firstSyncStart(null, undefined, "2026-11-02")).toEqual({ from: "2026-01-01", fallback: "2026-08-05" });
+    expect(beginn.firstSyncStart(null, undefined, "2026-11-02")).toEqual({ from: "2026-01-01", fallback: "2026-08-05" });
     // Vorgabe im Formular: Jahresbeginn; lehnt die Bank ab, die letzten 89 Tage wie ohne gewählten Tag
-    expect(sync.firstSyncStart(null, "2026-01-01", "2026-11-02")).toEqual({ from: "2026-01-01", fallback: "2026-08-05" });
+    expect(beginn.firstSyncStart(null, "2026-01-01", "2026-11-02")).toEqual({ from: "2026-01-01", fallback: "2026-08-05" });
     // Umzug unter dem Jahr: Buchhaltung in Haben ab 01.11.
-    expect(sync.firstSyncStart(null, "2026-11-01", "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
-    expect(sync.firstSyncStart(null, "2026-07-01", "2026-11-02")).toEqual({ from: "2026-07-01", fallback: "2026-08-05" });
-    expect(sync.firstSyncStart(null, "2026-08-05", "2026-11-02")).toEqual({ from: "2026-08-05", fallback: null });
+    expect(beginn.firstSyncStart(null, "2026-11-01", "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
+    expect(beginn.firstSyncStart(null, "2026-07-01", "2026-11-02")).toEqual({ from: "2026-07-01", fallback: "2026-08-05" });
+    expect(beginn.firstSyncStart(null, "2026-08-05", "2026-11-02")).toEqual({ from: "2026-08-05", fallback: null });
     // Vorhandene Umsätze: weiter am Tag danach, ohne Rückfall
-    expect(sync.firstSyncStart("2026-10-31", "2026-10-01", "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
-    expect(sync.firstSyncStart("2026-10-31", undefined, "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
+    expect(beginn.firstSyncStart("2026-10-31", "2026-10-01", "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
+    expect(beginn.firstSyncStart("2026-10-31", undefined, "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
     // Umsätze vor dem gewählten Tag: der gewählte Tag gilt
-    expect(sync.firstSyncStart("2026-09-30", "2026-11-01", "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
-    expect(sync.firstSyncStart("2025-06-30", "2026-01-01", "2026-11-02")).toEqual({ from: "2026-01-01", fallback: "2026-08-05" });
+    expect(beginn.firstSyncStart("2026-09-30", "2026-11-01", "2026-11-02")).toEqual({ from: "2026-11-01", fallback: null });
+    expect(beginn.firstSyncStart("2025-06-30", "2026-01-01", "2026-11-02")).toEqual({ from: "2026-01-01", fallback: "2026-08-05" });
     // Verbindung ohne gewählten Tag (vor Migration 0087): nahtlos an die Datei, auch aus dem Vorjahr
-    expect(sync.firstSyncStart("2025-06-30", undefined, "2026-11-02")).toEqual({ from: "2025-07-01", fallback: null });
+    expect(beginn.firstSyncStart("2025-06-30", undefined, "2026-11-02")).toEqual({ from: "2025-07-01", fallback: null });
   });
 
   it("firstSyncStart: kein Rückfall, wenn die Datei lückenlos bis vor den gewählten Tag reicht", () => {
     // Umzug zum Jahreswechsel: Kontoauszug als Datei bis 31.12., Formular-Vorgabe 01.01. Lehnt die Bank den Zeitraum ab,
     // ließe der Rückfall auf die letzten 89 Tage still eine Lücke vom 01.01. bis 04.08.; auf main kam dann eine Fehlermeldung.
-    expect(sync.firstSyncStart("2025-12-31", "2026-01-01", "2026-11-02")).toEqual({ from: "2026-01-01", fallback: null });
-    expect(sync.firstSyncStart("2026-06-30", "2026-07-01", "2026-11-02")).toEqual({ from: "2026-07-01", fallback: null });
+    expect(beginn.firstSyncStart("2025-12-31", "2026-01-01", "2026-11-02")).toEqual({ from: "2026-01-01", fallback: null });
+    expect(beginn.firstSyncStart("2026-06-30", "2026-07-01", "2026-11-02")).toEqual({ from: "2026-07-01", fallback: null });
   });
 
   it("merkt sich den gewählten Abrufbeginn, gibt ihn aber nicht an schon abgerufene Konten weiter", async () => {
@@ -371,7 +377,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
       api.calls.find((c) => c.path.startsWith(`/accounts/${prefix}`) && c.path.endsWith("/transactions"))!.query.get("date_from");
     expect(from("uid-c")).toBe("2026-10-15");
     expect(from("uid-a")).not.toBe("2026-10-15");
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     const yearStart = `${today().slice(0, 4)}-01-01`;
     expect(connection!.accounts.map((a) => [a.iban, a.fetchFrom])).toEqual([
       [IBAN_A, yearStart],
@@ -382,21 +388,21 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
 
   it("geht auch bei Folgeabrufen nicht vor den gewählten Tag zurück", async () => {
     // Erster Abruf des neuen Kontos C ab 15.10. am 16.10.; der Folgeabruf am 17.10. überlappt sonst bis 09.10.
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     const accounts = connection!.accounts.map((a) => (a.iban === IBAN_C ? { ...a, syncedTo: "2026-10-16" } : a));
     await sql`update bank_connections set accounts = ${JSON.stringify(accounts)}::jsonb where id = ${connection!.id}`;
     api.calls.length = 0;
     await sync.syncConnection(actor, connection!.id, "2026-10-17");
     const fromC = api.calls.find((c) => c.path.startsWith("/accounts/uid-c") && c.path.endsWith("/transactions"))!.query.get("date_from");
     expect(fromC).toBe("2026-10-15");
-    const [after] = await sync.listConnections();
+    const [after] = await verbindungen.listConnections();
     expect(after!.accounts.find((a) => a.iban === IBAN_C)).toMatchObject({ fetchFrom: "2026-10-15", syncedTo: "2026-10-17" });
   });
 
   it("behält den gewählten Tag beim Erneuern der Zustimmung", async () => {
     // Konto C zuletzt am 17.10. abgerufen, gewählter Tag 15.10. Wird die Zustimmung kurz darauf erneuert, ginge der
     // Folgeabruf sonst sieben Tage vor den letzten Abruf zurück, also wieder vor den 15.10.
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     const accounts = connection!.accounts.map((a) => (a.iban === IBAN_C ? { ...a, syncedTo: "2026-10-17" } : a));
     await sql`update bank_connections set accounts = ${JSON.stringify(accounts)}::jsonb where id = ${connection!.id}`;
     api.state.newAccount = true;
@@ -404,14 +410,14 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     const result = await connect("code-5");
     api.state.newAccount = false;
     expect(result.ok).toBe(true);
-    const [after] = await sync.listConnections();
+    const [after] = await verbindungen.listConnections();
     expect(after!.accounts.find((a) => a.iban === IBAN_C)).toMatchObject({ fetchFrom: "2026-10-15" });
     const fromC = api.calls.find((c) => c.path.startsWith("/accounts/uid-c") && c.path.endsWith("/transactions"))!.query.get("date_from");
     expect(fromC! >= "2026-10-15").toBe(true);
   });
 
   it("prüft den Abruf nach dem Importvertrag: ein Umsatz ohne entry_reference wird wie bisher gespeichert, genannt, aber nicht ins Importprotokoll geschrieben (#306)", async () => {
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     api.state.ohneReferenz = true;
     const result = await sync.syncConnection(actor, connection!.id);
     api.state.ohneReferenz = false;
@@ -429,7 +435,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   });
 
   it("bindet die Konten an ihren identification_hash, auch nach erneuerter Zustimmung nur einmal (#306)", async () => {
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     // Konto C nennt keinen Hash und bleibt beim bisherigen Weg
     expect(connection!.accounts.map((a) => a.identificationHash)).toEqual(["hash-a", "hash-b", null]);
     const result = await sync.syncConnection(actor, connection!.id);
@@ -443,17 +449,17 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   });
 
   it("hält bei einem Konflikt nur dieses Konto an und speichert von ihm nichts (#306)", async () => {
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     api.state.aktuell = "normal";
     await sync.syncConnection(actor, connection!.id);
-    const [mitte] = await sync.listConnections();
+    const [mitte] = await verbindungen.listConnections();
     const vorher = mitte!.accounts.map((a) => a.syncedTo);
     api.state.aktuell = "anders";
     const result = await sync.syncConnection(actor, connection!.id);
     api.state.aktuell = "";
     expect(result.error).toContain("a4/main: Betrag -5,00 € → -6,00 €; nichts überschrieben.");
     expect(result.accounts.map((a) => a.iban)).toEqual([IBAN_B, IBAN_C]);
-    const [after] = await sync.listConnections();
+    const [after] = await verbindungen.listConnections();
     expect(after!.accounts[0]!.syncedTo).toBe(vorher[0]);
     expect(after!.accounts[1]!.syncedTo).toBe(today());
     expect(after!.lastError).toContain("Konflikt mit schon übernommenen Umsätzen");
@@ -462,7 +468,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
   });
 
   it("übernimmt einen Abruf mit mehrfach vergebener Referenz und meldet die Inhaltsprüfung (#865)", async () => {
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     api.state.doppelt = true;
     const result = await sync.syncConnection(actor, connection!.id);
     api.state.doppelt = false;
@@ -479,13 +485,13 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     const result = await connect("code-3");
     api.state.detailsFehler = false;
     expect(result.ok).toBe(true);
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     expect(connection!.accounts.find((a) => a.iban === IBAN_B)!.identificationHash).toBe("hash-b");
   });
 
   it("trennt eine Verbindung, die Umsätze bleiben", async () => {
-    for (const c of await sync.listConnections()) await sync.removeConnection(actor, c.id);
-    expect(await sync.listConnections()).toEqual([]);
+    for (const c of await verbindungen.listConnections()) await verbindungen.removeConnection(actor, c.id);
+    expect(await verbindungen.listConnections()).toEqual([]);
     const [count] = await sql`select count(*)::int as n from bank_transactions`;
     // vier abgerufene bzw. per CSV importierte, der Umsatz aus der Datei für Konto B, der ohne entry_reference und die
     // Gebühr aus dem Konflikttest (#306) sowie zwei Umsätze mit mehrfach vergebener Referenz (#865)
@@ -501,36 +507,38 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     expect(result.ok).toBe(false);
     expect(result.message).toContain("1 Konten in Fremdwährung (USD) werden nicht abgerufen");
     expect(result.message).not.toContain("kein Konto mit IBAN");
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     expect(connection!.status).toBe("fehler");
     expect(connection!.lastError).not.toContain("kein Konto mit IBAN");
-    for (const c of await sync.listConnections()) await sync.removeConnection(actor, c.id);
+    for (const c of await verbindungen.listConnections()) await verbindungen.removeConnection(actor, c.id);
   });
 
   it("nimmt den Zugang aus den Einstellungen vor der Umgebung und prüft ihn beim Speichern", async () => {
     const used: string[] = [];
     const { EnableBankingClient } = await import("@haben/import");
-    sync.setEnableBankingClientFactory((o) => {
+    zugang.setEnableBankingClientFactory((o) => {
       used.push(o.applicationId);
       return new EnableBankingClient({ ...o, fetch: api.fetchFn });
     });
     expect(await sync.enableBankingSettingsSummary()).toMatchObject({ source: "umgebung", applicationId: "app-1" });
 
-    await expect(sync.saveEnableBankingSettings(actor, { applicationId: "app-2", privateKey: "kein Schlüssel" })).rejects.toThrow(/keine gültige \.pem-Datei/);
+    await expect(zugang.saveEnableBankingSettings(actor, { applicationId: "app-2", privateKey: "kein Schlüssel" })).rejects.toThrow(
+      /keine gültige \.pem-Datei/,
+    );
     const { privateKey } = generateKeyPairSync("rsa", {
       modulusLength: 2048,
       privateKeyEncoding: { type: "pkcs8", format: "pem" },
       publicKeyEncoding: { type: "spki", format: "pem" },
     });
-    await expect(sync.saveEnableBankingSettings(actor, { applicationId: "app-2" })).rejects.toThrow(/Schlüssel \(\.pem\) fehlt/);
-    await sync.saveEnableBankingSettings(actor, { applicationId: "app-2", privateKey });
+    await expect(zugang.saveEnableBankingSettings(actor, { applicationId: "app-2" })).rejects.toThrow(/Schlüssel \(\.pem\) fehlt/);
+    await zugang.saveEnableBankingSettings(actor, { applicationId: "app-2", privateKey });
     expect(used).toEqual(["app-2"]);
     expect(await sync.enableBankingSettingsSummary()).toMatchObject({ source: "einstellungen", applicationId: "app-2" });
 
     // Ohne neuen Schlüssel bleibt der gespeicherte; die neue ID wird wieder geprüft
-    await sync.saveEnableBankingSettings(actor, { applicationId: "app-3" });
+    await zugang.saveEnableBankingSettings(actor, { applicationId: "app-3" });
     used.length = 0;
-    await sync.listBanks("DE");
+    await zugang.listBanks("DE");
     expect(used).toEqual(["app-3"]);
 
     const [row] = await sql`select ciphertext from enable_banking_settings`;
@@ -539,7 +547,7 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     expect(audit.length).toBeGreaterThan(0);
     for (const a of audit) expect(a.new_value).not.toHaveProperty("ciphertext");
 
-    await sync.deleteEnableBankingSettings(actor);
+    await zugang.deleteEnableBankingSettings(actor);
     expect(await sync.enableBankingSettingsSummary()).toMatchObject({ source: "umgebung", applicationId: "app-1" });
   });
 
@@ -547,16 +555,16 @@ describe.skipIf(!testDatabaseUrl)("Automatischer Kontoabruf (Postgres)", () => {
     const { EnableBankingClient } = await import("@haben/import");
     const reject = (async () =>
       new Response(JSON.stringify({ message: "Invalid JWT" }), { status: 401, headers: { "content-type": "application/json" } })) as typeof fetch;
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: reject }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: reject }));
     const { privateKey } = generateKeyPairSync("rsa", {
       modulusLength: 2048,
       privateKeyEncoding: { type: "pkcs8", format: "pem" },
       publicKeyEncoding: { type: "spki", format: "pem" },
     });
-    await expect(sync.saveEnableBankingSettings(actor, { applicationId: "falsch", privateKey })).rejects.toThrow(/lehnt den Zugang ab/);
+    await expect(zugang.saveEnableBankingSettings(actor, { applicationId: "falsch", privateKey })).rejects.toThrow(/lehnt den Zugang ab/);
     const [count] = await sql`select count(*)::int as n from enable_banking_settings`;
     expect(count!.n).toBe(0);
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
   });
 
   it("nimmt ein Konto aus einer FinTS-Verbindung, wenn Enable Banking es verbindet: ein Konto, ein Abruf (#654)", async () => {

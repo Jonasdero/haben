@@ -24,10 +24,12 @@ import { datumFehler, useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import reportStyles from "../../../styles/auswertungen.css?url";
 import { finalizeDeliveryNoteDraft, getDeliveryNoteDetail, removeDeliveryNote, saveDeliveryNote } from "../../../server/functions/delivery-notes.ts";
 import { DatumFeld } from "../../../components/DatumFeld.tsx";
+import { FreierEntwurf } from "./-freier-entwurf.tsx";
 import { LieferscheinKorrigieren } from "./-lieferschein-korrigieren.tsx";
 
 /**
- * Lieferschein zur Auftragsbestätigung (#2479): Entwurf mit Mengen je Position, festgeschrieben mit eigener Nummer.
+ * Lieferschein zur Auftragsbestätigung (#2479): Entwurf mit Mengen je Position, festgeschrieben mit eigener Nummer. Ohne
+ * Bestätigung (#390) trägt der Entwurf Empfänger und Positionen selbst (-freier-entwurf.tsx).
  * Festgeschriebene lassen sich stornieren oder durch eine Korrektur ersetzen (#2711).
  */
 export const Route = createFileRoute("/_app/lieferscheine/$id")({
@@ -54,10 +56,17 @@ function DeliveryNotePage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">
-            <Link to="/auftragsbestaetigungen/$id" params={{ id: data.confirmation.id }}>
-              Auftragsbestätigung {data.confirmation.number}
-            </Link>{" "}
-            › Lieferschein
+            {data.confirmation ? (
+              <>
+                <Link to="/auftragsbestaetigungen/$id" params={{ id: data.confirmation.id }}>
+                  Auftragsbestätigung {data.confirmation.number}
+                </Link>{" "}
+                › Lieferschein
+              </>
+            ) : (
+              // Freier Lieferschein ohne Auftragsbestätigung (#390)
+              <Link to="/lieferscheine">Lieferscheine</Link>
+            )}
           </div>
           <div className="title-with-status">
             {/* Nach dem Festschreiben ersetzt die Seite das Formular; der Fokus geht auf die Überschrift mit der neuen Nummer */}
@@ -81,16 +90,31 @@ function DeliveryNotePage() {
       </div>
       <div className="grid-main">
         {/* Der Entwurf setzt das PDF bei jedem Speichern neu; der Schlüssel lädt den Rahmen dann neu */}
-        <PdfVorschau key={JSON.stringify(data)} src={pdf} title={`PDF des Lieferscheins ${data.number ?? "(Entwurf)"}`} />
+        {data.status === "draft" && data.frei && !data.contactId && !data.recipient ? (
+          <section className="card" aria-label="PDF des Lieferscheins (Entwurf)">
+            <p className="muted" style={{ margin: 0 }}>
+              Das PDF erscheint, sobald der Entwurf mit Empfänger gespeichert ist.
+            </p>
+          </section>
+        ) : (
+          <PdfVorschau key={JSON.stringify(data)} src={pdf} title={`PDF des Lieferscheins ${data.number ?? "(Entwurf)"}`} />
+        )}
         <div className="stack">
           {data.status === "draft" ? (
-            <DraftForm data={data} />
+            data.confirmation ? (
+              <DraftForm data={data} confirmation={data.confirmation} />
+            ) : (
+              data.frei && <FreierEntwurf data={data} frei={data.frei} />
+            )
           ) : (
             <>
               {data.cancelled && (
                 <div className="banner banner-danger" role="status">
                   <Icon name="alert" />
-                  <span>Storniert am {formatDate(data.cancelled)}. Der Lieferschein bleibt erhalten; seine Mengen zählen nicht mehr als geliefert.</span>
+                  <span>
+                    Storniert am {formatDate(data.cancelled)}. Der Lieferschein bleibt erhalten
+                    {data.confirmation ? "; seine Mengen zählen nicht mehr als geliefert." : "."}
+                  </span>
                 </div>
               )}
               {data.replacedBy && (
@@ -101,7 +125,7 @@ function DeliveryNotePage() {
                     <Link to="/lieferscheine/$id" params={{ id: data.replacedBy.id }}>
                       Lieferschein {data.replacedBy.number}
                     </Link>
-                    . Seine Mengen zählen nicht mehr als geliefert.
+                    .{data.confirmation && " Seine Mengen zählen nicht mehr als geliefert."}
                   </span>
                 </div>
               )}
@@ -109,7 +133,7 @@ function DeliveryNotePage() {
                 <h2 id="facts-heading">Angaben</h2>
                 <dl className="facts">
                   <dt>Kunde</dt>
-                  <dd>{data.confirmation.customer}</dd>
+                  <dd>{data.customer}</dd>
                   <dt>Datum</dt>
                   <dd>{formatDate(data.issueDate)}</dd>
                   <dt>Lieferdatum</dt>
@@ -126,9 +150,11 @@ function DeliveryNotePage() {
                   )}
                 </dl>
                 <p className="small muted" style={{ margin: 0 }}>
-                  {data.cancelled || data.replacedBy
-                    ? "Das PDF bleibt unverändert. Seine Mengen zählen bei der Auftragsbestätigung nicht mehr als geliefert."
-                    : "Festgeschrieben: Das PDF bleibt unverändert. Die Mengen zählen bei der Auftragsbestätigung als geliefert."}
+                  {!data.confirmation
+                    ? "Festgeschrieben: Das PDF bleibt unverändert."
+                    : data.cancelled || data.replacedBy
+                      ? "Das PDF bleibt unverändert. Seine Mengen zählen bei der Auftragsbestätigung nicht mehr als geliefert."
+                      : "Festgeschrieben: Das PDF bleibt unverändert. Die Mengen zählen bei der Auftragsbestätigung als geliefert."}
                 </p>
               </section>
               {!data.cancelled && !data.replacedBy && <LieferscheinKorrigieren data={data} />}
@@ -158,7 +184,8 @@ function entwurfFehler(
   ]) as Record<Feld, string | null>;
 }
 
-function DraftForm({ data }: { data: Detail }) {
+/** Entwurf zur Auftragsbestätigung: Mengen je Position der Bestätigung */
+function DraftForm({ data, confirmation }: { data: Detail; confirmation: NonNullable<Detail["confirmation"]> }) {
   const router = useRouter();
   const navigate = useNavigate();
   const save = useServerFn(saveDeliveryNote);
@@ -204,7 +231,7 @@ function DraftForm({ data }: { data: Detail }) {
     run(async () => {
       setConfirm(null);
       await remove({ data: data.id });
-      await navigate({ to: "/auftragsbestaetigungen/$id", params: { id: data.confirmation.id } });
+      await navigate({ to: "/auftragsbestaetigungen/$id", params: { id: confirmation.id } });
     });
 
   return (
@@ -243,7 +270,7 @@ function DraftForm({ data }: { data: Detail }) {
         <DeliveryAddressFields
           value={delivery}
           onChange={setDelivery}
-          customerLand={data.confirmation.land}
+          customerLand={confirmation.land}
           saved={data.lieferanschriften}
           error={(key) => check.error(key)}
         />
@@ -310,7 +337,7 @@ function Rueckfragen({
         title="Lieferschein festschreiben?"
         confirmLabel="Festschreiben"
         facts={[
-          { label: "Kunde", value: data.confirmation.customer },
+          { label: "Kunde", value: data.customer },
           { label: "Lieferdatum", value: formatDate(deliveryDate) },
           ...data.lines
             .map((line, i) => ({ line, menge: mengen[i] ?? 0 }))

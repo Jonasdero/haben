@@ -18,7 +18,7 @@ import { einlagekontoJahr } from "../ausschuettung/index.ts";
 import { iabAnlagenGewinn, iabEuerWerte } from "../buchhaltung/index.ts";
 import { jahresabschluss } from "../jahresabschluss/index.ts";
 import { PRODUKT_VERSION, uebermitteln } from "../elster/index.ts";
-import { companyIssues, loadCompany, type Company } from "../stammdaten/index.ts";
+import { companyIssuesWithField, loadCompany, missingAnnualFields, type Company, type CompanyField } from "../stammdaten/index.ts";
 import { kapgErklaerungAngaben, kapgSteuernJahr, KoerperschaftError, type KapgErklaerungAngaben } from "../koerperschaft/index.ts";
 import { jahresvermerke } from "./vermerk.ts";
 
@@ -37,6 +37,8 @@ export interface KapgHinweis {
   link?: "/einstellungen" | "/abschluss";
   /** Bereich der Einstellungen für den Link; am Handy zeigt /einstellungen ohne Bereich nur die Liste */
   bereich?: "firma";
+  /** Feld der Firmendaten, in das der Link springt */
+  feld?: CompanyField;
 }
 
 const FORM_NAME: Record<KapgForm, string> = { kst: "Körperschaftsteuererklärung", gewst: "Gewerbesteuererklärung" };
@@ -92,20 +94,19 @@ function issuesFor(form: KapgForm, year: number, g: Grundlagen): KapgHinweis[] {
     ...(JAHRE[form].includes(year)
       ? []
       : [{ tone: "fehler" as const, text: `Die ${FORM_NAME[form]} kennt Haben für ${JAHRE[form].join(" und ")}, nicht für ${year}.` }]),
-    ...companyIssues(g.company).map((text) => ({
+    // Die Gewerbesteuererklärung nennt den Gegenstand des Unternehmens (Art des Betriebs) im selben Satz
+    ...companyIssuesWithField(g.company, form === "gewst" ? missingAnnualFields(g.company) : []).map(({ text, feld }) => ({
       tone: "fehler" as const,
-      text: `Firmendaten: ${text}`,
+      text,
       link: "/einstellungen" as const,
       bereich: "firma" as const,
+      feld,
     })),
     ...g.abschlussFehler.map((text) => ({ tone: g.closed ? ("hinweis" as const) : ("fehler" as const), text, link: "/abschluss" as const })),
   ];
   if (g.iabOffen) issues.push({ tone: "fehler", text: "Offene IAB-Pr\u00fcfungen oder abgelaufene Restbetr\u00e4ge sind zu kl\u00e4ren." });
   if (!g.steuern) issues.push({ tone: "fehler", text: "Hebesatz und Verlustvorträge fehlen; sie stehen beim Jahresabschluss.", link: "/abschluss" });
   if (form === "kst" && g.erklaerung.anteilseigner.length === 0) issues.push({ tone: "fehler", text: "Die Anteilseigner fehlen." });
-  if (form === "gewst" && !g.company.taetigkeit.trim()) {
-    issues.push({ tone: "fehler", text: "Der Gegenstand des Unternehmens (Art des Betriebs) fehlt.", link: "/einstellungen", bereich: "firma" });
-  }
   if (!g.closed) issues.push({ tone: "hinweis", text: `Echt senden lässt sich die Erklärung erst, wenn ${year} abgeschlossen ist.`, link: "/abschluss" });
   return issues;
 }

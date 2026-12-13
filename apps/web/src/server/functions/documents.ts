@@ -163,7 +163,7 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       // Positionen des Belegs (#1975), `parentId` als Platz (ab 1) der Ausgangsposition; bei festgeschriebenem Altbestand
       // eine je Satz mit Kategorie und Konto des Belegs (positionenJeBeleg), sein Privatanteil steht dann am Beleg
       positionen: result.positionen,
-      // Je Hinweis das Feld, an dem er liegt: Die Seite klappt „Weitere Angaben“ dafür auf
+      // Je Hinweis das Feld, an dem er liegt: Die Seite klappt dessen Abschnitt dafür auf (abschnittVon)
       issues: result.document.lockedAt ? [] : pageBookingIssues(result.document, result.amounts, today(), result.positionen, company),
       // Wartend: Monat, auf dessen USt-Umrechnungskurs der Beleg wartet
       kursMonat,

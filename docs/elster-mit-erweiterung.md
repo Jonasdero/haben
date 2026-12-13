@@ -31,7 +31,7 @@ Nach einem Update von Haben lädst du das neue ZIP, entpackst es in denselben Or
 
 ## Abgeben
 
-1. In Haben bei der Voranmeldung bzw. Jahreserklärung auf **Werte für Mein ELSTER kopieren** klicken. Der Knopf erscheint ohne eigene Hersteller-ID, solange die Erklärung offen ist; ist er gesperrt, steht der Grund darüber.
+1. In Haben bei der Voranmeldung bzw. Jahreserklärung auf **Werte für Mein ELSTER kopieren** klicken. Der Knopf erscheint ohne eigene Hersteller-ID, solange die Erklärung offen ist; ist er gesperrt, steht darüber, warum, oder ein Link zu den Warnungen der Jahreserklärung.
 2. Auf das Symbol der Erweiterung (das grüne „H“) klicken, die Werte einfügen und **Werte übernehmen**.
 3. In Mein ELSTER das Formular für denselben Zeitraum öffnen (Formulare und Leistungen › Formular › Jahr), „Ohne Datenübernahme fortfahren“, bei Jahreserklärungen die Anlagen wählen.
 4. Seite für Seite durchgehen. Auf jeder Seite trägt die Erweiterung ein, was dorthin gehört, rahmt die Felder grün und zeigt unten rechts eine Leiste (siehe [unten](#was-die-leiste-zeigt)).

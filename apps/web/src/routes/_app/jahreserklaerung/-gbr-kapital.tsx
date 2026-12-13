@@ -2,7 +2,9 @@ import { formatDecimal, formatEuro, parseEuro } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useState } from "react";
+import { Accordion } from "../../../components/Accordion.tsx";
 import { Field } from "../../../components/Field.tsx";
+import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { ScrollTable } from "../../../components/ScrollTable.tsx";
 import type { Data } from "../../../components/jahreserklaerung/typen.ts";
@@ -60,7 +62,11 @@ export function GbrKapitalSection({ kapital }: { kapital: Kapital }) {
           Noch keine Gesellschafter. Erfasse sie unter <a href="#feststellung">Feststellung</a>.
         </p>
       )}
-      {kapital.konten.length > 0 && <AnfangsstandForm kapital={kapital} />}
+      {kapital.konten.length > 0 && (
+        <Accordion inKarte>
+          <AnfangsstandForm key={kapital.year} kapital={kapital} />
+        </Accordion>
+      )}
     </section>
   );
 }
@@ -114,6 +120,7 @@ function AnfangsstandForm({ kapital }: { kapital: Kapital }) {
   const save = useServerFn(saveGbrCapitalOpeningsFn);
   const { run, notice, busy, setNotice } = useAction();
   const [fehler, setFehler] = useState<Record<number, string>>({});
+  const [offen, setOffen] = useState(false);
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const values = new FormData(event.currentTarget);
@@ -133,8 +140,13 @@ function AnfangsstandForm({ kapital }: { kapital: Kapital }) {
     });
   }
   return (
-    <details className="form-section">
-      <summary>Anfangsstand am 1. Januar {kapital.year} eintragen</summary>
+    <EinklappAbschnitt
+      id="gbr-anfangsstand"
+      titel={`Anfangsstand am 1. Januar ${kapital.year}`}
+      kurz={kapital.konten.some((k) => k.anfangGespeichert) ? "eingetragen" : "nicht eingetragen"}
+      offen={offen}
+      onOffen={setOffen}
+    >
       <form className="stack" aria-label="Anfangsstand speichern" onSubmit={submit} noValidate>
         <p className="small muted" style={{ margin: 0 }}>
           Etwa beim Umstieg auf Haben: der Stand laut letzter Feststellung oder Kapitalkontenentwicklung. Leer rechnet Haben vom Vorjahr weiter.
@@ -153,6 +165,6 @@ function AnfangsstandForm({ kapital }: { kapital: Kapital }) {
         </button>
         <NoticeBanner notice={notice} />
       </form>
-    </details>
+    </EinklappAbschnitt>
   );
 }

@@ -20,6 +20,9 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
   let notes: typeof import("./delivery-notes.ts") & typeof import("./delivery-notes-read.ts") & typeof import("./delivery-note-error.ts");
   let changes: typeof import("./delivery-note-changes.ts");
   let quotes: typeof import("./quotes.ts");
+  let quoteDrafts: typeof import("./quote-drafts.ts");
+  let quotesRead: typeof import("./quotes-read.ts");
+  let quoteDecision: typeof import("./quote-decision.ts");
   let confirmations: typeof import("./order-confirmations.ts");
   let contacts: typeof import("../stammdaten/contacts.ts");
   let sql: postgres.Sql;
@@ -40,6 +43,9 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
     };
     changes = await import("./delivery-note-changes.ts");
     quotes = await import("./quotes.ts");
+    quoteDrafts = await import("./quote-drafts.ts");
+    quotesRead = await import("./quotes-read.ts");
+    quoteDecision = await import("./quote-decision.ts");
     confirmations = await import("./order-confirmations.ts");
     contacts = await import("../stammdaten/contacts.ts");
   }, 30_000);
@@ -87,7 +93,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
 
   /** Bestätigung aus einem angenommenen Angebot mit abweichender Lieferanschrift und nicht gewählter optionaler Position */
   async function ausAngebot() {
-    const draft = await quotes.createQuoteDraft(actor, {
+    const draft = await quoteDrafts.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-10-01",
       validUntil: "2026-10-31",
@@ -98,7 +104,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
       lines: [...lines, { description: "Wartungsvertrag", quantity: 1_000, unit: "Psch.", unitPrice: 50_000, taxRate: 1900, kind: "optional" }],
     } as never);
     const quote = await quotes.finalizeQuote(actor, draft.id);
-    await quotes.setQuoteDecision(actor, quote.id, "angenommen");
+    await quoteDecision.setQuoteDecision(actor, quote.id, "angenommen");
     // Die Bestätigung liegt frühestens am Tag der Annahme (#2499)
     await sql`update quotes set decided_at = '2026-10-01T10:00:00+02:00' where id = ${quote.id}`;
     const { confirmation } = await confirmations.createOrderConfirmation(actor, { quoteId: quote.id }, "2026-10-02", { id: crypto.randomUUID() });
@@ -192,19 +198,19 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
     const { quote, confirmation } = await ausAngebot();
     const { id } = await notes.createDeliveryNoteDraft(actor, confirmation.id, "2026-10-05");
     // Ein Entwurf hält die Antwort nicht fest
-    await quotes.setQuoteDecision(actor, quote.id, "angenommen");
+    await quoteDecision.setQuoteDecision(actor, quote.id, "angenommen");
     await notes.finalizeDeliveryNote(actor, id);
     for (const decision of [null, "abgelehnt"] as const) {
-      await expect(quotes.setQuoteDecision(actor, quote.id, decision)).rejects.toThrow(/Lieferschein LS-2026-001/);
+      await expect(quoteDecision.setQuoteDecision(actor, quote.id, decision)).rejects.toThrow(/Lieferschein LS-2026-001/);
     }
-    expect((await quotes.getQuote(quote.id))!.quote.decision).toBe("angenommen");
+    expect((await quotesRead.getQuote(quote.id))!.quote.decision).toBe("angenommen");
   });
 
   it("schreibt keinen Lieferschein fest, wenn die Annahme des Angebots zurückgenommen ist", async () => {
     const { quote, confirmation } = await ausAngebot();
     const { id } = await notes.createDeliveryNoteDraft(actor, confirmation.id, "2026-10-05");
     // Mit nur einem Entwurf lässt sich die Antwort noch zurücknehmen
-    await quotes.setQuoteDecision(actor, quote.id, null);
+    await quoteDecision.setQuoteDecision(actor, quote.id, null);
     await expect(notes.finalizeDeliveryNote(actor, id)).rejects.toThrow(/angenommen/);
     expect(await sql`select 1 from delivery_notes`).toHaveLength(0);
   });
@@ -445,7 +451,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
       [0, 4_000],
     ]);
     // Der neue hält die Antwort des Angebots fest, der ersetzte lässt sich nicht mehr ändern
-    await expect(quotes.setQuoteDecision(actor, quote.id, null)).rejects.toThrow(/Lieferschein LS-2026-002/);
+    await expect(quoteDecision.setQuoteDecision(actor, quote.id, null)).rejects.toThrow(/Lieferschein LS-2026-002/);
     await expect(changes.cancelDeliveryNote(actor, first.id, "2026-10-12")).rejects.toThrow(/ersetzt/);
     await expect(changes.correctDeliveryNote(actor, first.id, "2026-10-12")).rejects.toThrow(/ersetzt/);
     // Der neue lässt sich selbst korrigieren
@@ -484,10 +490,10 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
     const { quote, confirmation } = await ausAngebot();
     const { id } = await notes.createDeliveryNoteDraft(actor, confirmation.id, "2026-10-05");
     await notes.finalizeDeliveryNote(actor, id);
-    await expect(quotes.setQuoteDecision(actor, quote.id, null)).rejects.toThrow(/Lieferschein LS-2026-001/);
+    await expect(quoteDecision.setQuoteDecision(actor, quote.id, null)).rejects.toThrow(/Lieferschein LS-2026-001/);
     await changes.cancelDeliveryNote(actor, id, "2026-10-10");
-    await quotes.setQuoteDecision(actor, quote.id, null);
-    expect((await quotes.getQuote(quote.id))!.quote.decision).toBeNull();
+    await quoteDecision.setQuoteDecision(actor, quote.id, null);
+    expect((await quotesRead.getQuote(quote.id))!.quote.decision).toBeNull();
   });
 
   it("Storno der Korrektur reaktiviert den ersetzten Lieferschein nicht", async () => {

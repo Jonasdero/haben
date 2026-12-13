@@ -9,7 +9,8 @@ export interface DeliveryNoteHit {
   number: string;
   issueDate: string;
   customer: string;
-  confirmationNumber: string;
+  /** null beim freien Lieferschein ohne Auftragsbestätigung (#390) */
+  confirmationNumber: string | null;
 }
 
 /**
@@ -22,7 +23,7 @@ export function deliveryNotesPart(query: string, limit: number) {
   const queryDate = parseDateSearch(query);
   // Dieselben Ausdrücke wie die Indizes im Schema
   const customer = sql<string>`${notes.document} #>> '{buyer,name}'`;
-  const confirmation = sql<string>`${notes.document} #>> '{reference,number}'`;
+  const confirmation = sql<string | null>`${notes.document} #>> '{reference,number}'`;
   return searchPart(
     { id: notes.id, number: notes.number, issueDate: notes.issueDate, customer, confirmationNumber: confirmation },
     (fields) =>

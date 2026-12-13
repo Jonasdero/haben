@@ -2,6 +2,7 @@ import { ACCOUNTS } from "@haben/core";
 import { readEInvoice } from "@haben/dokumente";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { pdfWithXml } from "../../test-pdf.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
@@ -739,6 +740,31 @@ describe.skipIf(!testDatabaseUrl)("Fremde Ausgangsrechnung übernehmen (Postgres
     expect(await vat.computeVatFigures({ year: 2026, month: 9 })).toMatchObject({ kz48: 10_000 });
   }, 30_000);
 
+  it("übernimmt eine E-Rechnung mit Kategorie E als steuerfrei mit Vorsteuerabzug nach § 4 Nr. 2 mit Kz 43 (#2883)", async () => {
+    // Haben selbst schreibt für § 4 Nr. 2 bis 7 Kategorie E (treatment.ts); dieselbe Rechnung aus dem Fremdsystem muss so übernommen werden
+    const hinweis = "Steuerfrei nach § 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG.";
+    await company("SKR04", "soll");
+    const own = await invoices.finalizeInvoice(
+      actor,
+      (
+        await invoices.createDraft(actor, {
+          ...(await invoices.newDraftDefaults("2026-09-26")),
+          contactId: await customer(),
+          taxTreatment: "steuerfrei_vorsteuer",
+          exemptionReason: hinweis,
+          lines: [{ description: "Bordmagazin, Druck", quantity: 1000, unit: "Psch.", unitPrice: 12_000, taxRate: 0 }],
+        })
+      ).id,
+      kleinunternehmerStand,
+    );
+    await company("SKR04", "soll");
+    const contactId = await customer();
+    const file = { bytes: new Uint8Array(own.pdf!), filename: "re.pdf", mimeType: "application/pdf" };
+    const base = { number: own.number!, issueDate: "2026-09-26", dueDate: "2026-10-10", contactId, taxes: [{ rate: 0, net: 12_000, tax: 0 }] };
+    await foreign.adoptForeignInvoiceFile(actor, { ...base, taxTreatment: "steuerfrei_vorsteuer", exemptionReason: hinweis }, file, kleinunternehmerStand);
+    expect(await vat.computeVatFigures({ year: 2026, month: 9 })).toMatchObject({ kz43: 12_000, kz48: 0 });
+  }, 30_000);
+
   it("lehnt eine E-Rechnung mit steuerpflichtigen und steuerfreien Zeilen (S und E) ab, statt den steuerfreien Teil ohne Kennzahl zu buchen", async () => {
     await company("SKR03", "soll");
     const contactId = await customer("DE", "DE811128135");
@@ -826,42 +852,3 @@ describe.skipIf(!testDatabaseUrl)("Fremde Ausgangsrechnung übernehmen (Postgres
     expect(await sql`select tax_treatment from invoices`).toEqual([{ tax_treatment: "kleinunternehmer" }]);
   }, 30_000);
 });
-
-/** Kleinstes PDF mit eingebetteter Rechnungs-XML (unkomprimiert, mit Querverweistabelle) */
-function pdfWithXml(xml: string): Uint8Array {
-  const enc = new TextEncoder();
-  const data = enc.encode(xml);
-  const objects = [
-    "<< /Type /Catalog /Pages 2 0 R /Names << /EmbeddedFiles << /Names [(factur-x.xml) 4 0 R] >> >> >>",
-    "<< /Type /Pages /Kids [3 0 R] /Count 1 >>",
-    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] >>",
-    "<< /Type /Filespec /F (factur-x.xml) /UF (factur-x.xml) /AFRelationship /Data /EF << /F 5 0 R >> >>",
-  ];
-  const parts: Uint8Array[] = [];
-  const offsets: number[] = [];
-  let length = 0;
-  const push = (chunk: string | Uint8Array) => {
-    const bytes = typeof chunk === "string" ? enc.encode(chunk) : chunk;
-    parts.push(bytes);
-    length += bytes.length;
-  };
-  push("%PDF-1.7\n");
-  objects.forEach((body, i) => {
-    offsets.push(length);
-    push(`${i + 1} 0 obj\n${body}\nendobj\n`);
-  });
-  offsets.push(length);
-  push(`5 0 obj\n<< /Type /EmbeddedFile /Subtype /text#2Fxml /Length ${data.length} >>\nstream\n`);
-  push(data);
-  push("\nendstream\nendobj\n");
-  const xref = length;
-  push(`xref\n0 6\n0000000000 65535 f \n${offsets.map((o) => `${String(o).padStart(10, "0")} 00000 n \n`).join("")}`);
-  push(`trailer\n<< /Size 6 /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`);
-  const out = new Uint8Array(length);
-  let at = 0;
-  for (const part of parts) {
-    out.set(part, at);
-    at += part.length;
-  }
-  return out;
-}

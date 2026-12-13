@@ -10,7 +10,7 @@ describe.skipIf(!testDatabaseUrl)("Dauerfristverlängerung (Postgres)", () => {
   let vat: typeof import("./vat.ts");
   let zeitraum: typeof import("./zeitraum.ts");
   let fristen: typeof import("../finanzamt/fristen.ts");
-  let annual: typeof import("../jahreserklaerung/annual.ts");
+  let ustErklaerung: typeof import("../jahreserklaerung/ust-erklaerung.ts");
   let reports: typeof import("../auswertungen/reports.ts");
   let bank: typeof import("../bank/index.ts");
   let crypto: typeof import("../../crypto.ts");
@@ -23,7 +23,7 @@ describe.skipIf(!testDatabaseUrl)("Dauerfristverlängerung (Postgres)", () => {
     vat = await import("./vat.ts");
     zeitraum = await import("./zeitraum.ts");
     fristen = await import("../finanzamt/fristen.ts");
-    annual = await import("../jahreserklaerung/annual.ts");
+    ustErklaerung = await import("../jahreserklaerung/ust-erklaerung.ts");
     reports = await import("../auswertungen/reports.ts");
     bank = await import("../bank/index.ts");
     crypto = await import("../../crypto.ts");
@@ -153,7 +153,7 @@ describe.skipIf(!testDatabaseUrl)("Dauerfristverlängerung (Postgres)", () => {
 
     // Vorauszahlungssoll der Jahreserklärung: gesendete Kz 83 plus Sondervorauszahlung
     await sql`update vat_returns set status = 'sent', sent_at = now(), locked_at = now() where id = ${december.id}`;
-    expect((await annual.ustYear(2026)).figures.vorauszahlungen).toBe(-400_000 + 400_000);
+    expect((await ustErklaerung.ustYear(2026)).figures.vorauszahlungen).toBe(-400_000 + 400_000);
   }, 30_000);
 
   it("vierteljährlich: Antrag ohne Sondervorauszahlung, gilt auch in den Folgejahren", async () => {

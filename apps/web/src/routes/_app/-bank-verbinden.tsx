@@ -10,10 +10,11 @@ import { searchOptions } from "../../lib/combobox.ts";
 import { kontenText, verbundenText, zugangArt } from "../../lib/psp-einrichtung.ts";
 import { wegText, wegeVon } from "../../lib/psp-wege.ts";
 import type { Data } from "./-bank-daten.ts";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 /*
  * „Konto verbinden ▾“ im Kopf der Bankseite (#1951): ein Menü für Bank, Zahlungsdienstleister und ein Konto ohne Abruf.
- * „Bank hinzufügen“ fragt im Dialog, wie (Enable Banking, FinTS oder Datei), „Zahlungsdienstleister hinzufügen“ nach dem
+ * „Bank hinzufügen“ fragt im Dialog, wie (Enable Banking, FinTS, Datei oder Vivid), „Zahlungsdienstleister hinzufügen“ nach dem
  * Anbieter in einer Combobox mit Suche und führt dann zur Einrichtung in Schritten, für jeden Anbieter (#2008). Was auf
  * dieser Installation nicht geht, steht ausgegraut mit Grund.
  */
@@ -24,14 +25,15 @@ export type VerbindenDialog = "bank" | "anbieter" | null;
 /** Eine Wahl im Dialog: Name, wann sie passt, und, wenn sie gerade nicht geht, warum (mit Link, wo es sich beheben lässt) */
 type Wahl<T extends string> = { wert: T; label: string; hint: string; gesperrt: ReactNode | null };
 
+/** Führt zur Karte „Automatischer Kontoabruf“, die der Anker aufklappt und hervorhebt (EinklappKarte.tsx) */
 const EINSTELLUNGEN_BANK = (
-  <Link to="/einstellungen" search={{ bereich: "bank" }}>
+  <Link to="/einstellungen" search={{ bereich: "bank" }} hash="enablebanking">
     Einstellungen › Bank
   </Link>
 );
 
-/** Die drei Wege zur Bank; FinTS wartet wie bisher auf einen offenen Schritt oder Abruf an einer Zeile (#1647, #1660) */
-export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<FintsZustand, "offen" | "busy">): Wahl<BankWeg>[] {
+/** Wege zur Bank; FinTS wartet wie bisher auf einen offenen Schritt oder Abruf an einer Zeile (#1647, #1660) */
+export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<FintsZustand, "offen" | "busy">): Wahl<BankWeg | "vivid">[] {
   const sobald = wartetAuf(data.fints.connections, fintsZustand);
   return [
     {
@@ -60,6 +62,12 @@ export function bankWege(data: Pick<Data, "sync" | "fints">, fintsZustand: Pick<
       wert: "datei",
       label: "Kontoauszüge als Datei (CSV/CAMT)",
       hint: "Geht immer: Du exportierst die Umsätze bei deiner Bank und importierst die Datei.",
+      gesperrt: null,
+    },
+    {
+      wert: "vivid",
+      label: "Vivid Business",
+      hint: "Haben holt die Umsätze deiner Vivid-Business-Konten direkt über die API. Du brauchst einen API-Schlüssel mit Leserechten.",
       gesperrt: null,
     },
   ];
@@ -157,7 +165,8 @@ function WahlDialog<T extends string>({
   }
   return (
     <FormDialog open title={titel} onClose={onClose}>
-      <form onSubmit={onSubmit}>
+      {/* Ein Link im Grund führt aus dem Dialog; neue Tabs (Anleitung) lassen ihn offen */}
+      <form noValidate onSubmit={nachPruefung(onSubmit)} onClick={(event) => (event.target as Element).closest("a[href]:not([target])") && onClose()}>
         <Auswahl legend={legend} wahlen={wahlen} wert={gewaehlt} setWert={setWert} />
         <div className="actions">
           <button type="button" className="btn" onClick={onClose}>
@@ -182,7 +191,7 @@ function AnbieterDialog({ wahlen, onWeiter, onClose }: { wahlen: AnbieterEintrag
   const [suche, setSuche] = useState("");
   return (
     <FormDialog open title="Zahlungsdienstleister hinzufügen" onClose={onClose}>
-      <form onSubmit={(event) => event.preventDefault()}>
+      <form noValidate onSubmit={nachPruefung((event) => event.preventDefault())}>
         <Field label="Anbieter">
           {(control) => (
             <Combobox
@@ -217,6 +226,7 @@ export function KontoVerbinden({
   onBankWeg,
   onOhneAbruf,
   primary = false,
+  text = "Konto verbinden",
   dialog: gesteuert,
   setDialog: setGesteuert,
 }: {
@@ -225,6 +235,7 @@ export function KontoVerbinden({
   onBankWeg: (weg: BankWeg) => void;
   onOhneAbruf: () => void;
   primary?: boolean;
+  text?: string;
   /** Offener Dialog, wenn die Seite ihn auch von anderswo öffnet („Bank hinzufügen“ im Kopf einer Gruppe) */
   dialog?: VerbindenDialog;
   setDialog?: (d: VerbindenDialog) => void;
@@ -236,7 +247,7 @@ export function KontoVerbinden({
   return (
     <>
       <MoreActionsMenu
-        text="Konto verbinden"
+        text={text}
         primary={primary}
         items={[
           { key: "bank", label: "Bank hinzufügen", onSelect: () => setDialog("bank") },
@@ -245,7 +256,13 @@ export function KontoVerbinden({
         ]}
       />
       {dialog === "bank" && (
-        <WahlDialog titel="Wie verbinden?" legend="Weg zur Bank" wahlen={bankWege(data, fintsZustand)} onWeiter={onBankWeg} onClose={() => setDialog(null)} />
+        <WahlDialog
+          titel="Wie verbinden?"
+          legend="Weg zur Bank"
+          wahlen={bankWege(data, fintsZustand)}
+          onWeiter={(weg) => (weg === "vivid" ? void navigate({ to: "/einstellungen", search: { bereich: "bank" }, hash: "vivid" }) : onBankWeg(weg))}
+          onClose={() => setDialog(null)}
+        />
       )}
       {dialog === "anbieter" && (
         <AnbieterDialog

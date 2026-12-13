@@ -92,7 +92,7 @@ const UMSATZSTEUER = {
   eu: "§ 13b, EU-Leistung",
   drittland: "§ 13b, Drittland-Leistung",
   bau: "§ 13b, Bauleistung im Inland",
-  ig_erwerb: "Erwerb aus der EU (§ 1a)",
+  ig_erwerb: "§ 1a, Erwerb aus der EU",
 } as const;
 
 export const umsatzsteuerFeld = (page: Page): Locator => page.getByLabel("Umsatzsteuer", { exact: true });

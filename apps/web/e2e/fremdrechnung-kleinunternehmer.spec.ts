@@ -47,7 +47,7 @@ test("Kleinunternehmer: § 19 oder Auslandsleistung mit Pflicht-Leistungsort; ü
   // Für eine Auslandsleistung sind Land und Bestätigung Pflicht (§ 19 Abs. 2 UStG zählt nur steuerbare Umsätze)
   await behandlung.selectOption("drittland");
   await expect(page.getByLabel("Land des tatsächlichen Leistungsorts")).toHaveJSProperty("required", true);
-  await expect(page.getByLabel("Ausländische Umsatzsteuer")).toHaveJSProperty("required", true);
+  await expect(page.getByLabel("Ausländische Umsatzsteuer")).toHaveAttribute("aria-required", "true");
   await behandlung.selectOption("kleinunternehmer");
   await expect(page.getByLabel("Land des tatsächlichen Leistungsorts")).toHaveCount(0);
 

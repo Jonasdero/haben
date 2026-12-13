@@ -65,8 +65,18 @@ const deductedNumbers = new Set([
   "28",
   "29",
 ]);
-const includedNumbers = new Set(["1", "2", "3", "4", "4b", "4c", "5", "6", "7"]);
+const includedNumbers = new Set(["1", "2", "3", "4", "4a", "4b", "4c", "5", "6", "7"]);
 const outcome = (decision: TurnoverDecision, reason: string): TurnoverOutcome => ({ decision, reason });
+
+/** Die Befreiungen, bei denen § 19 Abs. 2 Satz 1 Nr. 2 UStG Haupt- und Hilfsumsatz unterscheidet. */
+export function section4NeedsAncillary(provision: Section4Provision | null | undefined): boolean {
+  const letter = provision?.letter?.trim().toLowerCase() ?? "";
+  return (
+    (provision?.number === "8" && /^[a-h]$/.test(letter)) ||
+    (provision?.number === "9" && letter === "a") ||
+    (provision?.number === "10" && ["", "a", "b"].includes(letter))
+  );
+}
 
 /**
  * Zählregel für tatsächlich befreite Umsätze, keine Prüfung der persönlichen/sachlichen Befreiungsvoraussetzungen.
@@ -80,7 +90,7 @@ function section4Outcome(provision: Section4Provision | null, ancillary: boolean
   if (deductedNumbers.has(number) || (number === "8" && letter === "i") || (number === "9" && letter === "b")) {
     return outcome("excluded", "Diese Steuerbefreiung wird nach § 19 Abs. 2 Satz 1 Nr. 1 abgezogen.");
   }
-  if ((number === "8" && /^[a-h]$/.test(letter)) || (number === "9" && letter === "a") || (number === "10" && ["", "a", "b"].includes(letter))) {
+  if (section4NeedsAncillary(provision)) {
     if (typeof ancillary !== "boolean") return outcome("unknown", "Die Einordnung als Hilfsumsatz fehlt.");
     return ancillary
       ? outcome("excluded", "Dieser steuerfreie Hilfsumsatz wird nach § 19 Abs. 2 Satz 1 Nr. 2 abgezogen.")
@@ -145,11 +155,11 @@ export function turnoverForYear(year: number, sourceItems: readonly TurnoverItem
     seen.add(key);
     return { ...item, ...evaluate(item, year, throughDate) };
   });
-  let included = 0;
-  for (const item of items) {
-    if (item.decision !== "included") continue;
-    included += item.net!;
-    if (!Number.isSafeInteger(included)) throw new RangeError("Der Gesamtumsatz überschreitet den sicheren ganzzahligen Centbereich.");
-  }
+  const included = items.reduce((sum, item) => {
+    if (item.decision !== "included") return sum;
+    const next = sum + item.net!;
+    if (!Number.isSafeInteger(next)) throw new RangeError("Der Gesamtumsatz überschreitet den sicheren ganzzahligen Centbereich.");
+    return next;
+  }, 0);
   return { year, included, complete: items.every((item) => item.decision !== "unknown"), items };
 }

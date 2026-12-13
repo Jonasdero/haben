@@ -9,6 +9,7 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
 import { Status, type StatusLook } from "./Status.tsx";
 import { type Aktion, ZugangZeile } from "./ZugangZeile.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Data = Extract<Awaited<ReturnType<typeof getZugaenge>>, { mode: "lokal" }>;
 
@@ -152,7 +153,7 @@ function Einladungen({ data, busy, run }: { data: Data; busy: boolean; run: Retu
           </button>
         </div>
       ))}
-      <form className="form-grid" onSubmit={onInvite} aria-label="Neue Einladung">
+      <form noValidate className="form-grid" onSubmit={nachPruefung(onInvite)} aria-label="Neue Einladung">
         <Field label="Bezeichnung">{(control) => <input {...control} name="label" required maxLength={80} placeholder="Kanzlei Muster" />}</Field>
         <div className="actions" style={{ alignSelf: "end" }}>
           <button type="submit" className="btn btn-primary" disabled={busy}>

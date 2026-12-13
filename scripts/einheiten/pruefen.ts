@@ -15,8 +15,10 @@ const SCHEMA = fileURLToPath(new URL("../../apps/web/src/server/db/schema.ts", i
 type Knoten = {
   type: string;
   start: number;
+  end: number;
   name?: string;
-  value?: unknown;
+  /** Bei einer Eigenschaft der Knoten des Werts, bei einem Literal der Wert selbst */
+  value?: Knoten | string | number | boolean | null;
   callee?: Knoten;
   object?: Knoten;
   property?: Knoten;
@@ -28,21 +30,20 @@ type Knoten = {
 
 /** Der Aufruf, mit dem die Kette beginnt: `integer("x").notNull().$type<Cents>()` → `integer("x")` */
 function wurzelAufruf(knoten: Knoten): Knoten | null {
-  let aktuell: Knoten = knoten;
-  while (aktuell.type === "CallExpression") {
-    const callee = aktuell.callee;
-    if (callee?.type === "Identifier") return aktuell;
-    if (callee?.type !== "MemberExpression" || !callee.object) return null;
-    aktuell = callee.object;
-  }
-  return null;
+  if (knoten.type !== "CallExpression") return null;
+  const callee = knoten.callee;
+  if (callee?.type === "Identifier") return knoten;
+  if (callee?.type !== "MemberExpression" || !callee.object) return null;
+  return wurzelAufruf(callee.object);
 }
 
 /** `{ mode: "number" }` im Optionsobjekt des Spaltenaufrufs? */
 function hatModeNumber(wurzel: Knoten): boolean {
   return (
     wurzel.arguments?.some(
-      (argument) => argument.type === "ObjectExpression" && argument.properties?.some((p) => p.key?.name === "mode" && p.value?.value === "number"),
+      (argument) =>
+        argument.type === "ObjectExpression" &&
+        argument.properties?.some((p) => p.key?.name === "mode" && typeof p.value === "object" && p.value?.value === "number"),
     ) ?? false
   );
 }

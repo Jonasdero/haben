@@ -10,6 +10,7 @@ import { day } from "./daten.ts";
 import { axeVerstoesse, CUSTOMERS, durchlaufSeite, einrichten, INVOICES, kontaktAnlegen, kundeWaehlen, rechnungFestschreiben } from "./einrichtung.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { datei, formularOeffnen, fremdesPdf } from "./fremdrechnung-formular.ts";
+import { pickOption } from "./pick-option.ts";
 import { gehe, serverAufrufe } from "./warten.ts";
 
 /**
@@ -19,7 +20,7 @@ import { gehe, serverAufrufe } from "./warten.ts";
  * Nummer ablehnen und die Angaben aus einer E-Rechnung (ZUGFeRD aus Haben selbst) vorbelegen. Buchung, Zahlung und
  * die Steuerfälle (SKR03/SKR04 × Ist/Soll) prüft fremdrechnung.test.ts. Dazu die Karte „Zu übernehmen“: PDFs, die der
  * Abruf aus dem Ordner für Ausgangsrechnungen geholt oder ein Fremdsystem über die REST-API eingeliefert hat (inbox.test.ts,
- * fremdrechnungen.test.ts), prüfen, verwerfen und übernehmen.
+ * fremdrechnungen.test.ts), prüfen, verwerfen und übernehmen, eindeutige gesammelt nach einer Rückfrage (#2628).
  */
 test.describe.configure({ mode: "serial" });
 
@@ -222,7 +223,8 @@ test("Auslandsleistung: Leistungsort wie im Rechnungseditor, bei der sonstigen E
   await datei(page, "FS-1005.pdf", await fremdesPdf(page, "FS-1005"));
   const behandlung = page.getByLabel("Steuerbehandlung");
   const land = page.getByLabel("Land des tatsächlichen Leistungsorts");
-  const auslandsSteuer = page.getByLabel("Ausländische Umsatzsteuer");
+  // Die Auswahl, nicht ihre offene Liste („… Einträge“)
+  const auslandsSteuer = page.getByRole("combobox", { name: "Ausländische Umsatzsteuer", exact: true });
   await expect(land).toHaveCount(0);
   await behandlung.selectOption("drittland");
   await expect(land).toHaveValue("");
@@ -230,13 +232,14 @@ test("Auslandsleistung: Leistungsort wie im Rechnungseditor, bei der sonstigen E
   await expect(page.getByText("Gesamtumsatz: Leistungsort ungeklärt.")).toBeVisible();
   await land.fill("ch");
   await expect(land).toHaveValue("CH");
-  await auslandsSteuer.selectOption("bestaetigt");
+  await pickOption(auslandsSteuer, "Geprüft");
   await expect(page.getByText("Gesamtumsatz: Leistungsort ungeklärt.")).toHaveCount(0);
   // Eine andere Behandlung verlangt eine neue Bestätigung
   await behandlung.selectOption("eu_sonstige");
   await expect(land).toHaveValue("");
   await expect(land).toHaveJSProperty("required", true);
-  await expect(auslandsSteuer).toHaveJSProperty("required", true);
+  // Eine Auswahl wie die übrigen Felder der Steuer (#355): Pflicht über aria-required
+  await expect(auslandsSteuer).toHaveAttribute("aria-required", "true");
   await behandlung.selectOption("regulaer");
   await expect(land).toHaveCount(0);
 });
@@ -519,6 +522,60 @@ test("Zu übernehmen: ein Fremdsystem liefert über die REST-API ein, die Angabe
     };
     expect(stand.status).toBe("uebernommen");
     expect(page.url()).toContain(stand.invoiceId);
+  });
+});
+
+test("Zu übernehmen: „Alle eindeutigen übernehmen“ übernimmt nach der Rückfrage die eindeutigen, das PDF ohne E-Rechnung öffnet im Formular (#2628)", async () => {
+  await mitDatenbank(async (sql) => {
+    await sql`delete from inbox_outgoing`;
+    // ZUGFeRD aus einem Shop an den Kunden aus der Einrichtung: 25,13 € netto, 19 % USt 4,77 €, brutto 29,90 €
+    const kunde = CUSTOMERS[0]!;
+    const kaeufer = { name: kunde.name, strasse: kunde.street, plz: kunde.zip, ort: kunde.city, land: "DE" };
+    const bestellung = async (nummer: string) =>
+      Buffer.from(
+        (
+          await buildEInvoice({
+            ...sampleDocument({
+              number: nummer,
+              buyer: kaeufer,
+              lines: [{ description: "Bestellung", quantity: 1000, unit: "Stk.", unitPrice: 2_513, taxRate: 1900 }],
+            }),
+            issueDate: day(-3),
+            dueDate: day(11),
+            serviceFrom: day(-3),
+            serviceTo: day(-3),
+          })
+        ).pdf,
+      );
+    await imPostfachAblegen(sql, "EI-1", await bestellung("EI-1"));
+    await imPostfachAblegen(sql, "EI-2", await bestellung("EI-2"));
+    await imPostfachAblegen(sql, "EI-3");
+
+    await gehe(page, "/rechnungen");
+    const karte = page.getByRole("region", { name: "Zu übernehmen" });
+    await karte.getByRole("button", { name: "Alle eindeutigen übernehmen" }).click();
+    // Wie beim Festschreiben: Anzahl, Summe und je Rechnung Nummer, Kunde und Betrag; gebucht ist noch nichts
+    const dialog = page.getByRole("dialog", { name: "2 Ausgangsrechnungen übernehmen?" });
+    await expect(dialog).toContainText("59,80 €");
+    await expect(dialog).toContainText(`EI-1 · ${kunde.name} · 19 % USt · 29,90 €`);
+    await expect(dialog).toContainText("Eine weitere braucht das Formular");
+    expect(await axeVerstoesse(page)).toEqual([]);
+    expect(await sql`select count(*)::int as n from invoices where number like 'EI-%'`).toEqual([{ n: 0 }]);
+    await dialog.getByRole("button", { name: "Übernehmen" }).click();
+
+    // Danach öffnet nur das PDF ohne E-Rechnung im Formular
+    await expect(page.getByRole("form", { name: "Angaben zur Rechnung" })).toBeVisible();
+    await expect(page.getByText("Per E-Mail von Webshop:")).toContainText("Rechnung-EI-3.pdf");
+    const rechnungen = await sql`select number, status, payment_reference from invoices where number like 'EI-%' order by number`;
+    expect(rechnungen.map((r) => ({ ...r }))).toEqual([
+      { number: "EI-1", status: "final", payment_reference: "EI-1" },
+      { number: "EI-2", status: "final", payment_reference: "EI-2" },
+    ]);
+    await page.getByRole("button", { name: "Abbrechen" }).click();
+    await expect(karte.getByRole("status")).toContainText("2 Ausgangsrechnungen übernommen. Im Formular:");
+    await expect(karte.getByRole("status")).toContainText("EI-3: Das PDF enthält keine E-Rechnung.");
+    await expect(karte.getByText("1 offen")).toBeVisible();
+    expect(pageErrors).toEqual([]);
   });
 });
 

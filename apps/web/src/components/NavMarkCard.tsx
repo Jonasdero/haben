@@ -8,6 +8,7 @@ import { saveNavMarkSetting } from "../server/functions/company.ts";
 import { Field } from "./Field.tsx";
 import { NavMarkSymbol } from "./NavMarkSymbol.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Art = "standard" | "farbe" | "logo";
 
@@ -56,7 +57,7 @@ export function NavMarkCard({ color, logo, logoSha256 }: { color: string | null;
   );
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="nav-mark-heading">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="nav-mark-heading">
       <h2 id="nav-mark-heading">Zeichen in der Navigation</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Daran erkennst du die Firma in der Navigation, etwa wenn du mehrere Firmen als eigene Instanzen führst. Es gilt für alle Zugänge dieser Instanz und

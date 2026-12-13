@@ -1,4 +1,4 @@
-import { keepLayout } from "@haben/core";
+import { countsInTotal, keepLayout, TAX_TREATMENTS } from "@haben/core";
 import { deliveryAddressInput } from "./DeliveryAddressFields.tsx";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -188,7 +188,6 @@ export function quoteDraftInput(editor: InvoiceEditorFigures) {
     paymentTermDays: _term,
     skonto: _skonto,
     format: _format,
-    currency: _currency,
     exchangeRate: _rate,
     exchangeRateDate: _rateDate,
     quoteId: _quote,
@@ -200,5 +199,11 @@ export function quoteDraftInput(editor: InvoiceEditorFigures) {
     ...common
   } = draftInput(editor);
   const quoteLines = keepLayout(parsed, (l) => l.valid).map(({ valid: _valid, discountError: _error, ...line }) => line);
-  return { ...common, lines: quoteLines, validUntil, paymentPlan: plan.rows, paymentPlanInConfirmation: plan.rows.length > 0 && planInConfirmation };
+  // Aus jeder Zeile des Plans entsteht eine Abschlagsrechnung; eine Anzahlung mit deutscher Umsatzsteuer gibt es in
+  // Fremdwährung nicht (#516). Ohne deutsche Steuer bleibt der Plan.
+  const germanVat =
+    TAX_TREATMENTS[common.taxTreatment ?? "regulaer"].vatPayable &&
+    parsed.some((line) => line.valid && countsInTotal({ kind: line.kind ?? null }) && line.taxRate > 0);
+  const rows = common.currency === "EUR" || !germanVat ? plan.rows : [];
+  return { ...common, lines: quoteLines, validUntil, paymentPlan: rows, paymentPlanInConfirmation: rows.length > 0 && planInConfirmation };
 }

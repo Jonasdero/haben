@@ -13,6 +13,7 @@ import { Field } from "./Field.tsx";
 import { IbanInput } from "./IbanInput.tsx";
 import { UploadButton } from "./UploadButton.tsx";
 import { Status } from "./Status.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 /** Mandate eines Kunden für SEPA-Lastschriften (#445): anlegen, PDF hinterlegen, widerrufen; nichts wird überschrieben */
 
@@ -152,7 +153,7 @@ export function MandateCard({ contactId, contactName, contactIban, isCustomer, m
         </div>
       )}
       {adding && (
-        <form className="stack" onSubmit={onSubmit} aria-label="Neues Mandat">
+        <form noValidate className="stack" onSubmit={nachPruefung(onSubmit)} aria-label="Neues Mandat">
           <Field label="Mandatsreferenz" hint={<>Steht auf dem Mandat; bis 35 Zeichen, nur A–Z, a–z, 0–9, Leerzeichen und + ? / - : ( ) . , &apos;</>}>
             {(control) => <input {...control} name="reference" required maxLength={35} className="mono" />}
           </Field>

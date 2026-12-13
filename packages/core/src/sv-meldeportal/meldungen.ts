@@ -1,8 +1,9 @@
 import { addDays } from "../holidays.ts";
 import type { Cents } from "../money.ts";
+import { monthOfDate, monthsBetween } from "../period.ts";
 import { einzugsstelle, schluesselHinweise } from "./beitragsnachweis.ts";
 import { abmeldungFrist, anmeldungFrist, jahresmeldungFrist } from "./termine.ts";
-import { type Abschnitt, datumText, type Feld, monatsschluessel, type SvAbrechnung, type SvPerson } from "./typen.ts";
+import { type Abschnitt, datumText, type Feld, type SvAbrechnung, type SvPerson } from "./typen.ts";
 
 /*
  * DEÜV-Meldungen je Person zum Abtippen im SV-Meldeportal, Bereich „SV-Meldungen (Allgemein, Knappschaft, See)“
@@ -86,14 +87,7 @@ function empfaengerAbschnitt(p: SvPerson): Abschnitt {
 
 /** Monate von `von` bis `bis` (JJJJ-MM-TT), je als [jahr, monat] */
 function monate(von: string, bis: string): [number, number][] {
-  const liste: [number, number][] = [];
-  let [j, m] = [Number(von.slice(0, 4)), Number(von.slice(5, 7))];
-  const ende = bis.slice(0, 7);
-  while (monatsschluessel(j, m) <= ende) {
-    liste.push([j, m]);
-    [j, m] = m === 12 ? [j + 1, 1] : [j, m + 1];
-  }
-  return liste;
+  return monthsBetween(monthOfDate(von), monthOfDate(bis)).map(({ year, month }): [number, number] => [year, month]);
 }
 
 /**
@@ -299,11 +293,8 @@ export function meldungen(e: MeldungenEingabe, bisJahr: number): DeuevMeldung[] 
   const liste = [anmeldung(e), sofortmeldung(e)];
   const ab = abmeldung(e);
   const erstes = Number(lohn.eintritt.slice(0, 4));
-  for (let jahr = erstes; jahr <= bisJahr; jahr++) {
-    const silvester = `${jahr}-12-31`;
-    if (lohn.austritt !== null && lohn.austritt <= silvester) break;
-    liste.push(jahresmeldung(e, jahr));
-  }
-  if (ab) liste.push(ab);
-  return liste;
+  const jahre = Array.from({ length: bisJahr - erstes + 1 }, (_, i) => erstes + i);
+  const abgemeldet = jahre.findIndex((jahr) => lohn.austritt !== null && lohn.austritt <= `${jahr}-12-31`);
+  const gemeldet = abgemeldet === -1 ? jahre : jahre.slice(0, abgemeldet);
+  return [...liste, ...gemeldet.map((jahr) => jahresmeldung(e, jahr)), ...(ab ? [ab] : [])];
 }

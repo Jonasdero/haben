@@ -75,7 +75,7 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
   }, 60_000);
 
   it("löst sie beim Festschreiben eines Angebots auf, mit {gueltig}", async () => {
-    const entwurf = await quotes.createQuoteDraft(actor, {
+    const entwurf = await invoices.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-11-02",
       validUntil: "2026-11-30",
@@ -108,7 +108,7 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
     const kopie = await invoices.copyInvoice(actor, rechnung.id, "2026-12-01");
     expect({ intro: kopie.intro, note: kopie.note }).toEqual({ intro: "Ohne Platzhalter.", note: hinweis });
 
-    const angebotsEntwurf = await quotes.createQuoteDraft(actor, {
+    const angebotsEntwurf = await invoices.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-11-02",
       validUntil: "2026-11-30",
@@ -120,7 +120,7 @@ describe.skipIf(!testDatabaseUrl)("Platzhalter in Einleitung und Hinweis (Postgr
     });
     const angebot = await quotes.finalizeQuote(actor, angebotsEntwurf.id);
     expect((await quotes.copyQuote(actor, angebot.id, "2026-12-01")).intro).toBe("Gemäß {art} {nummer}:");
-    await quotes.setQuoteDecision(actor, angebot.id, "angenommen");
+    await invoices.setQuoteDecision(actor, angebot.id, "angenommen");
     const ausAngebot = await quotes.quoteToInvoice(actor, angebot.id, "2026-12-01");
     expect((await sql`select intro from invoices where id = ${ausAngebot.id}`)[0]?.intro).toBe("Gemäß {art} {nummer}:");
   }, 60_000);

@@ -58,7 +58,7 @@ async function reihenfolge(status: Locator, zeile: Locator) {
 
 /** Zeile des Kontos auf der Seite Verbindungen (#1951): der Status steht in seiner Spalte vor den Knöpfen */
 async function bankZeile(page: Page) {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   const zeile = page.getByRole("region", { name: "Banken", exact: true }).locator("tbody tr", { hasText: KONTO });
   return { zeile, status: zeile.locator(".status") };
 }

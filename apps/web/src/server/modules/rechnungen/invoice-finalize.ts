@@ -8,6 +8,7 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { openBooks } from "../buchhaltung/index.ts";
 import { ansprechpartnerSnapshot, type Contact, loadCompany, loadUnitCodes, sellerIssues } from "../stammdaten/index.ts";
+import { advanceCurrencyIssue } from "./advance-currency.ts";
 import { deductedRefs, deductionIds, deductionProblems, openAbschlaege } from "./advance-deductions.ts";
 import { advanceProcedure } from "./advance-procedure.ts";
 import { withAdvanceVatChange } from "./advance-vat.ts";
@@ -88,8 +89,13 @@ export async function finalizeIssues(id: string, q: Db | Tx = db): Promise<strin
     const deducts = deductionIds(lines);
     if (deducts.length === 0) issues.push("Keine Abschlagsrechnung abgezogen");
     issues.push(
-      ...(await deductionProblems(id, { contactId: invoice.contactId, deducts, taxTreatment: invoice.taxTreatment, taxDetails: invoice.taxDetails }, q))
-        .problems,
+      ...(
+        await deductionProblems(
+          id,
+          { contactId: invoice.contactId, deducts, taxTreatment: invoice.taxTreatment, taxDetails: invoice.taxDetails, currency: invoice.currency },
+          q,
+        )
+      ).problems,
     );
     if (invoice.gross < 0) issues.push("Die Abschläge übersteigen die Gesamtleistung");
   } else if (invoice.kind === "rechnung" && invoice.gross <= 0) issues.push("Gesamtbetrag muss positiv sein");
@@ -163,7 +169,8 @@ async function quoteIssues(invoice: Invoice, quoteId: string, lines: InvoiceLine
 /** Was gegen eine Rechnung in Fremdwährung spricht */
 function currencyIssues(invoice: Invoice, lines: InvoiceLine[], company: Company): string[] {
   const issues: string[] = [];
-  if (invoice.variant) issues.push("Abschlags- und Schlussrechnungen gibt es nur in Euro");
+  const advanceIssue = advanceCurrencyIssue(invoice, lines);
+  if (advanceIssue) issues.push(advanceIssue);
   // Bei Ist-Versteuerung ist das Entgelt mit dem Kurs des Monats umzurechnen, in dem es vereinnahmt wird (Abschn. 16.4
   // UStAE); Haben rechnet mit dem Kurs der Rechnung. Ohne deutsche Umsatzsteuer (Leistung an ein Unternehmen im Ausland,
   // § 13b, steuerfrei) spielt das keine Rolle, mit deutscher Steuer wäre die Voranmeldung um die Kursänderung falsch.
@@ -365,7 +372,7 @@ async function prepareReferences(tx: Tx, invoice: Invoice, lines: InvoiceLine[],
   if (invoice.kind === "rechnung" && deducts.length > 0) {
     const { problems } = await deductionProblems(
       invoice.id,
-      { contactId: invoice.contactId, deducts, taxTreatment: invoice.taxTreatment, taxDetails: invoice.taxDetails },
+      { contactId: invoice.contactId, deducts, taxTreatment: invoice.taxTreatment, taxDetails: invoice.taxDetails, currency: invoice.currency },
       tx,
     );
     if (problems.length > 0) throw new InvoiceError(`${problems.join(", ")}.`);

@@ -11,7 +11,9 @@ import { checkTriggerIntegrity } from "./trigger-inventory.ts";
  * dann auch kein Trigger auf audit_log läuft, bleiben Kette und Kopf in sich stimmig. Haben selbst legt keine Regeln an.
  * Zusätzliche Trigger: BEFORE-Trigger einer Tabelle feuern in der Reihenfolge ihrer Namen; einer vor audit_log_chain kann
  * den Eintrag verwerfen oder ändern, bevor er gehasht wird. Standardwerte: Die Zeitpunkte von Einträgen und Siegeln setzen
- * haben_audit_chain und haben_seal selbst; ein geänderter Standardwert wirkt nicht und ist ein Befund.
+ * haben_audit_chain und haben_seal selbst; ein geänderter Standardwert wirkt nicht und ist ein Befund. Auf den Siegeln kann ein
+ * zusätzlicher Trigger ebenso ein Siegel verwerfen oder ändern. Darf eine andere Rolle als der Eigentümer eine Triggerfunktion mit
+ * SECURITY DEFINER ausführen, hängt sie sie an eine eigene Tabelle und schreibt mit den Rechten des Eigentümers (0455).
  * https://www.postgresql.org/docs/18/rules-update.html  https://www.postgresql.org/docs/18/trigger-definition.html
  */
 describe.skipIf(!testDatabaseUrl)("Regeln und Trigger am Audit-Log (Postgres)", () => {
@@ -114,6 +116,33 @@ describe.skipIf(!testDatabaseUrl)("Regeln und Trigger am Audit-Log (Postgres)", 
       expect((await checkTriggerIntegrity(tx)).problems).toEqual([
         befund("seals", "Standardwert von seals.created_at wurde verändert"),
         befund("seals", "Standardwert von seals.genesis wurde verändert"),
+      ]);
+    });
+  });
+
+  it("meldet einen zusätzlichen Trigger auf den Siegeln", async () => {
+    await rolledBack(async (tx) => {
+      await tx.execute(query.raw("create function fremd_siegel() returns trigger language plpgsql as $$ begin return null; end $$"));
+      await tx.execute(query.raw("create trigger seals_a before insert on public.seals for each row execute function fremd_siegel()"));
+      expect((await checkTriggerIntegrity(tx)).problems).toEqual([befund("seals", "Zusätzlicher Trigger public.seals.seals_a auf den Siegeln")]);
+    });
+  });
+
+  it("meldet eine Triggerfunktion mit den Rechten des Eigentümers, die jede Rolle ausführen darf", async () => {
+    await rolledBack(async (tx) => {
+      expect((await checkTriggerIntegrity(tx)).problems).toEqual([]);
+      await tx.execute(query.raw("grant execute on function public.haben_audit() to public"));
+      expect((await checkTriggerIntegrity(tx)).problems).toEqual([
+        befund("Funktionen", "Triggerfunktion public.haben_audit() mit den Rechten des Eigentümers ist für jede Rolle (PUBLIC) ausführbar"),
+      ]);
+    });
+  });
+
+  it("nennt die Rolle, der eine Triggerfunktion mit den Rechten des Eigentümers ausführbar gegeben wurde", async () => {
+    await rolledBack(async (tx) => {
+      await tx.execute(query.raw("grant execute on function public.haben_seal() to pg_monitor"));
+      expect((await checkTriggerIntegrity(tx)).problems).toEqual([
+        befund("Funktionen", "Triggerfunktion public.haben_seal() mit den Rechten des Eigentümers ist für Rolle pg_monitor ausführbar"),
       ]);
     });
   });

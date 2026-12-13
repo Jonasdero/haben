@@ -2,13 +2,13 @@ import { deliveryRemainder, inMillis, LINE_DETAIL_MAX } from "@haben/core";
 import { buildDeliveryNotePdf } from "@haben/dokumente";
 import { and, eq, sql } from "drizzle-orm";
 import { z } from "zod";
-import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { deliveryAddressSchema, loadLetterhead, standardTexte, withCustomLayout } from "../stammdaten/index.ts";
 import { activeDeliveryNote, changeableNote } from "./delivery-note-changes.ts";
 import { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
 import { deliveryNoteNumber } from "./delivery-note-number.ts";
+import { datum, type FreeDeliveryNoteDraftInput, freeDeliveryNoteDraftSchema, freeDraftContent, freieZeilen } from "./delivery-notes-frei.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { deliveryNoteContent } from "./order-documents.ts";
 
@@ -24,11 +24,6 @@ import { deliveryNoteContent } from "./order-documents.ts";
  * nicht mehr zählen. Geliefert zählt nur ein Lieferschein ohne Storno und ohne festgeschriebene Korrektur.
  */
 
-const date = z.iso.date().refine((value) => {
-  const year = Number(value.slice(0, 4));
-  return year >= ERSTES_JAHR && year <= LETZTES_JAHR;
-}, `Das Datum muss zwischen ${ERSTES_JAHR} und ${LETZTES_JAHR} liegen.`);
-
 const lineSchema = z.strictObject({
   position: z.int().min(1).max(10_000).describe("Nummer der Position in der Auftragsbestätigung"),
   quantity: inMillis(z.number().int().min(0).max(1_000_000_000)).describe("Menge dieser Lieferung in Tausendsteln: 1 Stück = 1000"),
@@ -36,8 +31,8 @@ const lineSchema = z.strictObject({
 });
 
 export const deliveryNoteDraftSchema = z.strictObject({
-  issueDate: date,
-  deliveryDate: date,
+  issueDate: datum,
+  deliveryDate: datum,
   note: z.string().max(5000),
   /** fehlt = bleibt, null = die des Kunden */
   deliveryAddress: deliveryAddressSchema.nullable().optional(),
@@ -184,11 +179,38 @@ export async function updateDeliveryNoteDraft(actor: string, id: string, input: 
   const values = deliveryNoteDraftSchema.parse(input);
   await withActor(actor, async (tx) => {
     const draft = await lockDraft(tx, id);
+    if (!draft.orderConfirmationId) throw new DeliveryNoteError("Der Lieferschein hat keine Auftragsbestätigung; seine Positionen stehen im Entwurf selbst.");
     const { order } = await orderState(tx, draft.orderConfirmationId);
     checkLines(order, values.lines);
     await tx
       .update(drafts)
       .set({ ...values, updatedAt: new Date() })
+      .where(eq(drafts.id, id));
+  });
+}
+
+/** Freier Entwurf ohne Bestätigung (#390): heute geliefert, ohne Empfänger und Positionen, mit dem Standard-Hinweis */
+export async function createFreeDeliveryNoteDraft(actor: string, today: string): Promise<{ id: string }> {
+  return withActor(actor, async (tx) => {
+    const { fuss } = await standardTexte("lieferschein", tx);
+    const [row] = await tx.insert(drafts).values({ issueDate: today, deliveryDate: today, note: fuss, lines: [] }).returning({ id: drafts.id });
+    return row!;
+  });
+}
+
+/** Freien Entwurf speichern (#390): Empfänger, Positionen und Angaben; ein Kontakt muss es geben */
+export async function updateFreeDeliveryNoteDraft(actor: string, id: string, input: FreeDeliveryNoteDraftInput): Promise<void> {
+  const { lines, ...values } = freeDeliveryNoteDraftSchema.parse(input);
+  await withActor(actor, async (tx) => {
+    const draft = await lockDraft(tx, id);
+    if (draft.orderConfirmationId) throw new DeliveryNoteError("Der Lieferschein gehört zu einer Auftragsbestätigung; ihre Positionen bleiben.");
+    if (values.contactId) {
+      const [contact] = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.id, values.contactId));
+      if (!contact) throw new DeliveryNoteError("Kontakt nicht gefunden.", { felder: ["contactId"] });
+    }
+    await tx
+      .update(drafts)
+      .set({ ...values, lines: await freieZeilen(tx, lines), updatedAt: new Date() })
       .where(eq(drafts.id, id));
   });
 }
@@ -202,11 +224,17 @@ export async function deleteDeliveryNoteDraft(actor: string, id: string): Promis
 
 type Draft = typeof drafts.$inferSelect;
 
-/** Inhalt des Lieferscheins aus dem Entwurf: Positionen der Bestätigung mit ihrer Nummer, ohne die ohne Menge */
+/** Inhalt des Lieferscheins aus dem Entwurf: Positionen der Bestätigung mit ihrer Nummer bzw. die eigenen (#390), ohne die ohne Menge */
 export async function draftContent(q: Db | Tx, draft: Draft) {
+  const replaces = await noteReference(q, draft.replacesId);
+  const ersetzt = replaces ? { replaces: { number: replaces.number, date: replaces.issueDate } } : {};
+  if (!draft.orderConfirmationId) {
+    const content = await freeDraftContent(q, draft);
+    if (!content) throw new DeliveryNoteError("Wähle einen Kontakt oder trage den Empfänger ein.");
+    return { confirmation: null, content: { ...content, ...ersetzt } };
+  }
   // Die offenen Mengen eines Korrekturentwurfs zeigt erst das Lesen (delivery-notes-read.ts); der Inhalt hier braucht sie nicht
   const { confirmation, order } = await orderState(q, draft.orderConfirmationId);
-  const replaces = await noteReference(q, draft.replacesId);
   const quantities = new Map(draft.lines.map((line) => [line.position, line.quantity]));
   const added = new Map(draft.lines.map((line) => [line.position, line.detail]));
   const doc = confirmation.document;
@@ -248,7 +276,7 @@ export async function draftContent(q: Db | Tx, draft: Draft) {
     confirmation,
     content: {
       ...content,
-      ...(replaces ? { replaces: { number: replaces.number, date: replaces.issueDate } } : {}),
+      ...ersetzt,
       lines: content.lines.map((line, i) => ({ ...line, ...lineOf(i) })),
     },
   };
@@ -268,7 +296,7 @@ export async function finalizeDeliveryNote(actor: string, id: string): Promise<{
     const { confirmation, content } = await draftContent(tx, draft);
     // Mit dem Lieferschein bleibt die Annahme des Angebots fest (setQuoteDecision); bis zum Commit ändert sie niemand
     // Nach zurückgenommener Annahme entsteht kein Lieferschein mehr, sonst hielte er eine Antwort fest, die es nicht mehr gibt
-    if (confirmation.quoteId) {
+    if (confirmation?.quoteId) {
       const [quote] = await tx.select({ decision: schema.quotes.decision }).from(schema.quotes).where(eq(schema.quotes.id, confirmation.quoteId)).for("share");
       if (quote?.decision !== "angenommen") throw new DeliveryNoteError("Das Angebot zur Auftragsbestätigung ist nicht mehr angenommen.");
     }
@@ -282,8 +310,8 @@ export async function finalizeDeliveryNote(actor: string, id: string): Promise<{
       numberYear,
       numberCounter,
       issueDate: draft.issueDate,
-      contactId: confirmation.contactId,
-      orderConfirmationId: confirmation.id,
+      contactId: confirmation ? confirmation.contactId : draft.contactId,
+      orderConfirmationId: confirmation?.id ?? null,
       replacesId: draft.replacesId,
       document,
       pdf: Buffer.from(pdf),

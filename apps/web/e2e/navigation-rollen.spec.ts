@@ -80,7 +80,7 @@ test("die eingeklappte Desktop-Navigation zeigt nur die senkrechte Bildlaufleist
   try {
     const page = await browser.newPage({ viewport: { width: 1280, height: 600 } });
     await navigationLaden(page, "wald", "light", true);
-    const leisten = await page.locator(".nav-body").evaluate((body) => ({
+    const leisten = await page.locator(".nav-body").evaluate((body: HTMLElement) => ({
       senkrecht: body.offsetWidth - body.clientWidth,
       waagrecht: body.offsetHeight - body.clientHeight,
     }));

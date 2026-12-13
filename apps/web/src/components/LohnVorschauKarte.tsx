@@ -6,6 +6,7 @@ import { saveLiquiditaetLohn } from "../server/functions/liquiditaet.ts";
 import type { LohnSchalter } from "../server/modules/liquiditaet/index.ts";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 export type Wahl = "auto" | "an" | "aus";
 
@@ -60,7 +61,7 @@ function LohnForm({ schalter }: { schalter: LohnSchalter }) {
   }
 
   return (
-    <form className="stack" style={{ gap: 12 }} onSubmit={(e) => void onSubmit(e)}>
+    <form noValidate className="stack" style={{ gap: 12 }} onSubmit={nachPruefung((e) => void onSubmit(e))}>
       <div className="form-row liq-lohn">
         <Field label="Lohn in der Vorschau">
           {(control) => (

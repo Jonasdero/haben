@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 /*
  * Am Handy (<= 640px) rollen beide Chip-Reihen der Bank-Filterleiste bis an den Rand der Karte
  * (DESIGN.md › Kartenleiste der Konten, bank.css). Eine Regel höherer Spezifität für `.chip-row + .chip-row`
- * außerhalb einer passenden Medienabfrage überschriebe dort `flex-basis: calc(100% + 40px)` mit `100%`.
+ * außerhalb einer passenden Medienabfrage überschriebe dort `flex-basis: calc(100% + 2 * var(--card-pad))` mit `100%`.
  */
 const css = readFileSync(new URL("../../styles/bank.css", import.meta.url), "utf8").replace(/\/\*[\s\S]*?\*\//g, "");
 
@@ -69,10 +69,10 @@ function wirksameFlexBasis(breite: number): string | undefined {
 
 describe("Bank-Filterleiste CSS (#2589)", () => {
   it("lässt am Handy (<= 640px) auch die zweite Chip-Reihe bis an den Kartenrand laufen", () => {
-    expect(wirksameFlexBasis(375)).toBe("calc(100% + 40px)");
+    expect(wirksameFlexBasis(375)).toBe("calc(100% + 2 * var(--card-pad))");
   });
 
-  it("stellt die zweite Chip-Reihe ab 641px in eine eigene Zeile", () => {
-    expect(wirksameFlexBasis(1024)).toBe("100%");
+  it("stellt die zweite Chip-Reihe ab 641px in eine eigene Zeile, so breit wie die Leiste samt ihrem Rand für den Fokusring", () => {
+    expect(wirksameFlexBasis(1024)).toBe("calc(100% + 8px)");
   });
 });

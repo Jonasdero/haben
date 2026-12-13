@@ -51,7 +51,7 @@ describe.skipIf(!testDatabaseUrl)("Positionen zu 0,00 € (Postgres, #2430)", ()
   const lieferung = { description: "Lieferung frei Haus", quantity: 2000, unit: "Stk." as const, unitPrice: 0, taxRate: 700 as const };
   const kopf = { issueDate: "2026-11-02", serviceFrom: null, serviceTo: null, note: "" };
   const rechnung = (lines: object[]) => invoices.createDraft(actor, { ...kopf, contactId, paymentTermDays: 14, format: "zugferd", lines: lines as never });
-  const angebot = (lines: object[]) => quotes.createQuoteDraft(actor, { ...kopf, contactId, validUntil: "2026-11-30", intro: "", lines: lines as never });
+  const angebot = (lines: object[]) => invoices.createQuoteDraft(actor, { ...kopf, contactId, validUntil: "2026-11-30", intro: "", lines: lines as never });
   /** Betrag und Währung trennt ein geschütztes Leerzeichen (formatEuro) */
   const ohneNbsp = (text: string | null | undefined) => (text ?? "").replace(/[  ]/g, " ");
 

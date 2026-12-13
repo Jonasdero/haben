@@ -1,5 +1,6 @@
 // Gliederung der Positionen auf dem Blatt (#2084): Überschrift über einer Position, Zwischensumme danach
 import { alternativeMain, chosenLines, type QuoteLineKind } from "./angebotspositionen.ts";
+import { listBlocks } from "./reihenfolge.ts";
 
 /** Was eine Position zur Gliederung trägt; ausgeblendete Preise brauchen hier nichts */
 export interface LineLayout {
@@ -10,6 +11,9 @@ export interface LineLayout {
   /** Art im Angebot; die Überschrift einer Alternative beginnt keine Gruppe, sie gehört zu ihrer Hauptposition (2.1a) */
   kind?: string | null;
 }
+
+/** Eine Überschrift beginnt eine Gruppe, die einer Alternative nicht: Die gehört zur Gruppe ihrer Hauptposition (2.1a) */
+const startsGroup = (line: LineLayout): boolean => Boolean(line.heading?.trim()) && line.kind !== "alternative";
 
 /**
  * Zwischensummen: nach jeder Position mit subtotalAfter die Summe ihrer Beträge seit der vorigen Zwischensumme, sonst
@@ -23,14 +27,12 @@ export function lineSubtotals<L extends LineLayout>(
   counts: (line: L) => boolean = () => true,
   grouped = false,
 ): (number | null)[] {
-  let sum = 0;
-  return lines.map((line) => {
-    if (grouped && line.heading?.trim() && line.kind !== "alternative") sum = 0;
-    if (counts(line)) sum += amount(line);
-    if (!line.subtotalAfter) return null;
-    const subtotal = sum;
-    sum = 0;
-    return subtotal;
+  // Ein Block endet mit seiner Zwischensumme, gegliedert beginnt auch eine Überschrift einen neuen
+  const blocks = listBlocks(lines.length, (i) => !lines[i - 1]!.subtotalAfter && !(grouped && startsGroup(lines[i]!)));
+  return blocks.flatMap(({ start, length }) => {
+    const block = lines.slice(start, start + length);
+    const sum = block.reduce((total, line) => (counts(line) ? total + amount(line) : total), 0);
+    return block.map((line) => (line.subtotalAfter ? sum : null));
   });
 }
 

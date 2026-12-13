@@ -34,6 +34,7 @@ const confirmationSchema = z
     externalSource: z.string().nullable(),
     externalId: z.string().nullable(),
     customer: z.string().describe("Name des Kunden beim Festschreiben"),
+    currency: z.string().length(3).describe("Währung der Beträge, etwa CHF; Vorgabe EUR"),
     net: inCents(z.number().int()).describe(CENTS),
     gross: inCents(z.number().int()).describe(CENTS),
     createdAt: timestamp,

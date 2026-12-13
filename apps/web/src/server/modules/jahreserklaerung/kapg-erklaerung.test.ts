@@ -340,6 +340,17 @@ describe.skipIf(!testDatabaseUrl)("Erklärungen der GmbH (Postgres)", () => {
     );
   });
 
+  it("fehlende Firmendaten in einem Satz, die Gewerbesteuer mit dem Gegenstand des Unternehmens", async () => {
+    await setup("SKR04", "ist");
+    await sql`update company set steuernummer = '', taetigkeit = ''`;
+    const stand = await erklaerung.kapgErklaerungen(2025, today);
+    const firma = (issues: { bereich?: string; text: string }[] = []) => issues.filter((i) => i.bereich === "firma").map((i) => i.text);
+    expect(firma(stand?.kst.issues)).toEqual(["In den Firmendaten fehlt Steuernummer."]);
+    expect(firma(stand?.gewst.issues)).toEqual(["In den Firmendaten fehlen Steuernummer und Art des Betriebs."]);
+    // „Zu den Firmendaten“ springt ins erste leere Feld
+    expect(stand?.gewst.issues.find((i) => i.bereich === "firma")?.feld).toBe("steuernummer");
+  });
+
   it("Einzelunternehmen haben diese Erklärungen nicht", async () => {
     await setup("SKR04", "ist");
     await sql`update company set rechtsform = 'einzelunternehmen'`;

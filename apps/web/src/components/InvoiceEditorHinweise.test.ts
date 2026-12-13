@@ -9,24 +9,34 @@ import {
   FORMAT_HINT,
   ForeignCurrencyHint,
   FOREIGN_CURRENCY_DOCS,
-  SERVICE_HINT_TEXT,
   ServiceHint,
   serviceHintIds,
   serviceHintState,
+  serviceHintText,
   vorFestschreibenText,
 } from "./InvoiceEditorHinweise.tsx";
 
 describe("Hinweise im Rechnungseditor (#1253)", () => {
-  it("Leistungszeitraum: der Hinweis sagt, dass leer das Rechnungsdatum gilt, und das gilt tatsächlich", () => {
-    const html = renderToStaticMarkup(createElement(ServiceHint, { state: "normal" }));
+  it("Leistungszeitraum: der Hinweis nennt das Datum, das gerade gilt, statt der Regel (#355)", () => {
+    const leer = { issueDate: "2026-12-11", serviceFrom: "", serviceTo: "" };
+    const html = renderToStaticMarkup(createElement(ServiceHint, { state: "normal", dates: leer }));
     expect(html).toContain(`id="${serviceHintIds("rechnung").von}"`);
-    expect(html).toContain("Beide leer: Auf der Rechnung steht das Rechnungsdatum; eine Zahlung vor der Leistung erkennt Haben dann nicht als Vorauszahlung.");
-    // advanceProcedure: Das Verfahren greift bei jedem eingetragenen Tag, auch am Rechnungsdatum
-    expect(html).toContain("Eingetragen, auch am Rechnungsdatum:");
-    expect(html).toContain(`href="${ADVANCE_DOCS}"`);
+    expect(html).toContain("Leer gilt das Rechnungsdatum (11.12.2026).");
+    // advanceProcedure: Erst ein eingetragener Tag macht eine frühere Zahlung zur Vorauszahlung; das Wort führt in die Doku
+    expect(html).toContain(`Erst mit Leistungstag erkennt Haben eine <a href="${ADVANCE_DOCS}" target="_blank" rel="noreferrer">Vorauszahlung</a>.`);
+    expect(serviceHintText("normal", { ...leer, serviceFrom: "2026-12-18" }).von).toBe(
+      "Leistungsdatum 18.12.2026. Zahlungen vor dem 18.12.2026 gelten als Vorauszahlung.",
+    );
+    // Bei einem Zeitraum zählt sein Ende, wie in advanceProcedure (`performanceDate`)
+    expect(serviceHintText("normal", { ...leer, serviceFrom: "2026-12-18", serviceTo: "2027-08-19" }).von).toBe(
+      "Leistungszeitraum 18.12.2026 bis 19.08.2027. Zahlungen vor dem 19.08.2027 gelten als Vorauszahlung.",
+    );
+    expect(serviceHintText("rechnung", { ...leer, serviceTo: "2027-01-31" }).von).toBe("Leistungsdatum 31.01.2027.");
+    // Ohne gültiges Rechnungsdatum nur die Regel
+    expect(serviceHintText("rechnung", { ...leer, issueDate: "" }).von).toBe("Leer gilt das Rechnungsdatum.");
     expect(leistungsdatum({ belegdatum: "2026-11-19" })).toBe("2026-11-19");
     // Im Angebot gibt es kein Rechnungsdatum, und ohne Angabe steht keine Zeile im PDF
-    expect(renderToStaticMarkup(createElement(ServiceHint, { state: "angebot" }))).not.toContain("Rechnungsdatum");
+    expect(renderToStaticMarkup(createElement(ServiceHint, { state: "angebot", dates: leer }))).not.toContain("Rechnungsdatum");
   });
 
   it("Fremdwährung: kurz, drei Sätze, Währung und Kurs, die Folgen und ein Link in die Doku", () => {
@@ -37,7 +47,7 @@ describe("Hinweise im Rechnungseditor (#1253)", () => {
     // Server (`resolveExchangeRate` in `stammdaten/exchange-rates.ts`): Ein leerer Kurs ist der Umsatzsteuer-Umrechnungskurs des Leistungsmonats nur, sobald er
     // veröffentlicht ist; sonst bleibt der Entwurf ohne Kurs und lässt sich nicht festschreiben
     expect(html).toContain("Gebucht wird in Euro; leerer Kurs = Umsatzsteuer-Umrechnungskurs des Leistungsmonats, sobald veröffentlicht.");
-    expect(html).toContain("Kein GiroCode, keine Abschlags- oder Schlussrechnung, keine Mahnung aus Haben.");
+    expect(html).toContain("Kein GiroCode, keine Mahnung; Abschläge nur ohne deutsche Steuer oder als Teilleistung.");
     expect(html).toContain(`href="${FOREIGN_CURRENCY_DOCS}"`);
     expect(html).toContain(">Rechnungen in Fremdwährung</a>");
     // Ohne den Link und die Kursangabe höchstens drei Viertel des früheren Texts (334 Zeichen); Einzelheiten stehen in der Doku
@@ -60,7 +70,7 @@ describe("Hinweise im Rechnungseditor (#1253)", () => {
  * Server gelesen: Nur eine Abschlagsrechnung mit erbrachter Teilleistung verlangt „Leistung von“ (`finalizeIssues` in `invoice-finalize.ts`, „Leistungsdatum
  * der erbrachten Teilleistung fehlt“), „Leistung bis“ ist nie Pflicht. Die Schlussrechnung nimmt ohne Angabe ihr Rechnungsdatum (`leistungsdatum`),
  * ebenso Storno und Korrektur, die das Leistungsdatum des Originals übernehmen (`stornoOf` in `invoice-cancellation.ts`, auch für die Korrektur); das Angebot speichert
- * `null` (`quotes.ts`, `serviceFrom` nullable) und zeigt dann keine Zeile. Nur an einer normalen Rechnung (kein Abschlag, EUR, regulär) löst ein eingetragener Tag das
+ * `null` (`quote-draft-schema.ts`, `serviceFrom` nullable) und zeigt dann keine Zeile. Nur an einer normalen Rechnung (kein Abschlag, EUR, regulär) löst ein eingetragener Tag das
  * Vorauszahlungsverfahren aus (`advanceProcedure` in `advance-procedure.ts`): Nur dort nennt der Hinweis die Steuerfolge der Zahlung vor der Leistung.
  */
 const EUR = { currency: "EUR", taxTreatment: "regulaer" };
@@ -100,9 +110,9 @@ describe("Hinweis zu „Leistung von“ und „Leistung bis“ in jedem Zustand 
   it.each(ZUSTAENDE)("$name", ({ editor, zustand, vonLeerErlaubt }) => {
     const state = serviceHintState(editor);
     expect(state).toBe(zustand);
-    const { von, bis } = SERVICE_HINT_TEXT[state];
-    // „Leistung von“: „Leer: …“ genau dann, wenn leer bleiben darf, sonst Pflicht
-    expect(/[Ll]eer:/.test(von)).toBe(vonLeerErlaubt);
+    const { von, bis } = serviceHintText(state, { issueDate: "2026-12-11", serviceFrom: "", serviceTo: "" });
+    // „Leistung von“: was für leer gilt genau dann, wenn leer bleiben darf, sonst Pflicht
+    expect(/^Leer\b/.test(von)).toBe(vonLeerErlaubt);
     expect(von.includes("Pflicht")).toBe(!vonLeerErlaubt);
     // „Leistung bis“ ist nie Pflicht, und was für leer gilt, steht dort wie bei „von“
     expect(bis).not.toContain("Pflicht");
@@ -111,11 +121,10 @@ describe("Hinweis zu „Leistung von“ und „Leistung bis“ in jedem Zustand 
     const aufRechnung = zustand === "rechnung" || zustand === "normal";
     expect(von.includes("Rechnungsdatum")).toBe(aufRechnung);
     expect(bis.includes("Rechnungsdatum")).toBe(aufRechnung);
-    // Der Verweis auf die Zahlung vor der Leistung steht nur dort, wo ein eingetragener Tag das Vorauszahlungsverfahren auslöst
-    expect(von.includes("Zahlung vor der Leistung")).toBe(zustand === "normal");
-    expect(bis.includes("Zahlung vor der Leistung")).toBe(zustand === "normal");
-    // Die Steuerfolge der Vorauszahlung (im Voranmeldungszeitraum der Zahlung, bei Soll wie Ist) steht nur dort, ohne Soll und Ist zu unterscheiden
-    expect(/entsteht im Voranmeldungszeitraum der Zahlung/.test(von)).toBe(zustand === "normal");
+    // Die Vorauszahlung nennt der Hinweis nur dort, wo ein eingetragener Tag das Vorauszahlungsverfahren auslöst; ihre Steuerfolge
+    // (im Voranmeldungszeitraum der Zahlung) steht in der Doku hinter dem Link, ohne Soll und Ist zu unterscheiden
+    expect(von.includes("Vorauszahlung")).toBe(zustand === "normal");
+    expect(bis.includes("Vorauszahlung")).toBe(zustand === "normal");
     expect(`${von} ${bis}`).not.toMatch(/Soll|Ist-/);
     // Ein eigener Hinweis je Feld nur, wenn die Texte sich unterscheiden
     const ids = serviceHintIds(state);
@@ -134,14 +143,15 @@ describe("Rückfrage beim Festschreiben einer Rechnung (#1253)", () => {
 });
 
 describe("Ein Feld leer, das andere gefüllt (#1253)", () => {
-  it("Ein einzelner Tag gilt als Leistungsdatum, nur ohne beide gilt das Rechnungsdatum; der Hinweis an jedem Feld sagt deshalb „Beide leer“", () => {
+  it("Ein einzelner Tag gilt als Leistungsdatum, nur ohne beide gilt das Rechnungsdatum; der Hinweis nennt dann diesen Tag", () => {
     const belegdatum = "2026-11-19";
     expect(leistungsdatum({ belegdatum, leistungVon: "2026-11-01", leistungBis: null })).toBe("2026-11-01");
     expect(leistungsdatum({ belegdatum, leistungVon: null, leistungBis: "2026-11-30" })).toBe("2026-11-30");
     expect(leistungsdatum({ belegdatum, leistungVon: null, leistungBis: null })).toBe(belegdatum);
     for (const state of ["normal", "rechnung"] as const) {
-      expect(SERVICE_HINT_TEXT[state].bis).toMatch(/Beide leer: /);
-      expect(SERVICE_HINT_TEXT[state].von).toMatch(/Beide leer: /);
+      const { von, bis } = serviceHintText(state, { issueDate: belegdatum, serviceFrom: "", serviceTo: "2026-11-30" });
+      expect(von).toMatch(/^Leistungsdatum 30\.11\.2026\./);
+      expect(bis).toBe(von);
     }
   });
 });

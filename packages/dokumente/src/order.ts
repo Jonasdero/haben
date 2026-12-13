@@ -65,8 +65,8 @@ export function buildNumberedConfirmationPdf(doc: NumberedConfirmationDocument):
 export interface DeliveryNoteDocument extends Letterhead {
   /** Eigene Nummer des Lieferscheins (#2479); fehlt beim Lieferschein zur Rechnung, der auf Abruf entsteht */
   number?: string;
-  /** Auftragsbestätigung (#2479), Angebot oder Rechnung, auf die sich der Lieferschein bezieht */
-  reference: { kind: "auftragsbestaetigung" | "angebot" | "rechnung"; number: string; issueDate: string };
+  /** Auftragsbestätigung (#2479), Angebot oder Rechnung, auf die sich der Lieferschein bezieht; fehlt beim freien (#390) */
+  reference?: { kind: "auftragsbestaetigung" | "angebot" | "rechnung"; number: string; issueDate: string };
   /** ISO-Datum der Lieferung bzw. Leistung */
   deliveryDate: string;
   /** ISO-Datum des Beginns, wenn die Leistung über mehrere Tage geht (das Ende ist `deliveryDate`) */
@@ -94,7 +94,6 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
   const { seller, buyer } = doc;
   const t = texts(doc.language);
   const numbers = lineNumbers(doc.lines, doc.groupedNumbering);
-  const refLabel = { auftragsbestaetigung: t.confirmationRef, angebot: t.quoteRef, rechnung: t.invoiceRef }[doc.reference.kind];
   const meta: MetaZeile[] = [
     ...(doc.number ? [{ label: t.deliveryNoteNumber, value: doc.number }] : []),
     { label: t.date_, value: t.date(doc.date) },
@@ -102,7 +101,14 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
     doc.serviceFrom && doc.serviceFrom < doc.deliveryDate
       ? { label: t.servicePeriod, value: t.period(doc.serviceFrom, doc.deliveryDate) }
       : { label: t.deliveryDate, value: t.date(doc.deliveryDate) },
-    { label: refLabel, value: `${doc.reference.number} (${t.date(doc.reference.issueDate)})` },
+    ...(doc.reference
+      ? [
+          {
+            label: { auftragsbestaetigung: t.confirmationRef, angebot: t.quoteRef, rechnung: t.invoiceRef }[doc.reference.kind],
+            value: `${doc.reference.number} (${t.date(doc.reference.issueDate)})`,
+          },
+        ]
+      : []),
     // Korrektur: Sie ersetzt einen früheren Lieferschein; der Bezug steht wie die übrigen Referenzen im Infoblock (#2711)
     ...(doc.replaces
       ? [{ label: t.correctionRef, value: `${t.deliveryNote} ${doc.replaces.number} (${t.date(doc.replaces.date)})`, group: "referenz" as const }]
@@ -113,7 +119,7 @@ export function deliveryNotePdfData(doc: DeliveryNoteDocument) {
   const delivery = deliveryAddressData(doc.deliveryAddress, t);
   meta.push(...delivery.meta);
   return {
-    docTitle: `${t.deliveryNote} ${doc.number ?? doc.reference.number}`,
+    docTitle: [t.deliveryNote, doc.number ?? doc.reference?.number].filter(Boolean).join(" "),
     author: seller.name,
     title: t.deliveryNote,
     labels: templateLabels(t),

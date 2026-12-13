@@ -2,9 +2,3 @@
 # They may grow; split them in a pull request of their own. `checks file-size --clean` removes the
 # ones that are gone or small again.
 apps/web/src/server/db/schema.ts
-apps/web/src/server/modules/bank/bank-sync.ts
-apps/web/src/server/modules/belege/documents.ts
-apps/web/src/server/modules/jahreserklaerung/annual.ts
-apps/web/src/server/modules/mcp/tools.ts
-apps/web/src/server/modules/rechnungen/quotes.ts
-packages/import/src/sevdesk/client.ts

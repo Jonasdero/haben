@@ -25,7 +25,7 @@ describe.skipIf(!testDatabaseUrl)("Monat im Nummernformat und durchlaufender Zä
       lines: [{ description: "Beratung", quantity: 1000, unit: "Std.", unitPrice: 10_000, taxRate: 1900 }],
     });
   const quoteDraft = (issueDate = "2026-03-02") =>
-    quotes.createQuoteDraft(actor, {
+    invoices.createQuoteDraft(actor, {
       contactId,
       issueDate,
       validUntil: issueDate,

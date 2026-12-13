@@ -40,7 +40,7 @@ describe("Vorsteueranteil im Beleg", () => {
     const html = render();
     expect(html).toContain("9,50 €");
     expect(html).toContain("109,50 €");
-    expect(html).toContain("Wirtschaftlich zugeordneter Anteil, unabhängig vom Privatanteil.");
+    expect(html).toContain("Der Anteil folgt der wirtschaftlichen Zuordnung, nicht dem Privatanteil.");
   });
   it("übernimmt die Firmenvorgabe und lässt den Satz den Beleg überschreiben", () => {
     expect(render({ value: "", company: { kleinunternehmer: false, ohneVorsteuerabzug: true } })).toContain("119,00 €");
@@ -143,8 +143,8 @@ describe("Beschriftung der Steuerspalte (#978)", () => {
 
 describe("Hinweis am Privatanteil (#1261)", () => {
   const beleg = { value: "", company: { kleinunternehmer: false, ohneVorsteuerabzug: false }, booked: false, storedDeduction: true };
-  const mitVorsteuer = "Z. B. beim Handyvertrag: nur der betriebliche Teil wird Ausgabe und Vorsteuer.";
-  const ohneVorsteuer = "Z. B. beim Handyvertrag: nur der betriebliche Teil wird Ausgabe.";
+  const mitVorsteuer = "Etwa beim Handyvertrag: Nur der betriebliche Teil wird Ausgabe und Vorsteuer.";
+  const ohneVorsteuer = "Etwa beim Handyvertrag: Nur der betriebliche Teil wird Ausgabe.";
 
   const saetze = (...anteile: string[]) => anteile.map((vorsteuerAnteil) => ({ vorsteuerAnteil }));
 
@@ -191,7 +191,7 @@ describe("Vorschau mit Privatanteil (#1975)", () => {
   });
 });
 
-describe("Weitere Angaben offen, wenn ein Anteil abweicht (#1975)", () => {
+describe("„Steuer und Währung“ offen, wenn ein Anteil abweicht (#1975)", () => {
   it("volle 100 % eines gebuchten Belegs zählen nicht, weniger oder ohne Abzug schon", () => {
     expect(vorsteuerAnteilWeichtAb(false, [null, null])).toBe(false);
     expect(vorsteuerAnteilWeichtAb(false, [10_000, 10_000])).toBe(false);

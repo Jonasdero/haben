@@ -7,8 +7,8 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import type { LstbAngaben } from "../../db/schema.ts";
 import { ericKennt, PRODUKT_VERSION, uebermitteln, type ElsterVorgang } from "../elster/index.ts";
-import { companyIssues, loadCompany } from "../stammdaten/index.ts";
-import { ausdruckQuelle, type LstbMitarbeiter, lstbMitarbeiter, uebermittelt } from "./bescheinigung-stand.ts";
+import { loadCompany } from "../stammdaten/index.ts";
+import { ausdruckQuelle, firmenfehler, type LstbMitarbeiter, lstbMitarbeiter, uebermittelt } from "./bescheinigung-stand.ts";
 import { LohnError } from "./employees.ts";
 
 export { type LstbMitarbeiter, type LstbStatus, lstbJahre, lstbMitarbeiter, lstbUebersicht } from "./bescheinigung-stand.ts";
@@ -38,9 +38,8 @@ export const lstbVermerkSchema = z.object({
 
 async function angaben(employeeId: string, year: number, q: Db | Tx): Promise<LstbAngaben> {
   const company = await loadCompany(q);
-  const fehler = companyIssues(company);
-  if (!company.finanzamt.trim()) fehler.push("Name des Finanzamts fehlt");
-  if (fehler.length > 0) throw new LohnError(`Firmendaten: ${fehler.join(", ")}.`);
+  const fehler = firmenfehler(company);
+  if (fehler.length > 0) throw new LohnError(fehler.join(" "));
   // Die Angaben zur Person aus der letzten festgeschriebenen Abrechnung des Jahres, wie im Lohnkonto
   const p = schema.payslips;
   const [letzte] = await q

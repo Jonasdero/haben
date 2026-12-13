@@ -6,6 +6,7 @@ import { saveContactPerson, setContactPersonActiveFn } from "../server/functions
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Tag } from "./Status.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 /**
  * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar;
@@ -107,9 +108,10 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
       )}
       {editing !== null && (
         <form
+          noValidate
           key={editing === "neu" ? "neu" : editing.id}
           className="stack"
-          onSubmit={onSubmit}
+          onSubmit={nachPruefung(onSubmit)}
           aria-label={editing === "neu" ? "Neuer Ansprechpartner" : "Ansprechpartner ändern"}
         >
           <Field label="Name">

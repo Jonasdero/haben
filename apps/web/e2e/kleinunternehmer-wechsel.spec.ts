@@ -45,13 +45,13 @@ test("Einrichtung als Kleinunternehmer, Regelbesteuerung ab 1. Januar", async ()
   await expect(page.getByText("Firmendaten gespeichert.")).toBeVisible();
 });
 
-/** Rechnungseditor mit Kunde und Leistungszeitraum */
+/** Rechnungseditor mit Kunde und Leistungszeitraum (oben in den Rechnungsdaten), die Umsatzsteuer aufgeklappt (#355) */
 async function editorMitLeistung(von: string, bis: string): Promise<void> {
   await gehe(page, "/rechnungen/neu");
   await kundeWaehlen(page, KUNDE);
-  await editorAbschnittOeffnen(page, "Weitere Angaben");
   await page.getByLabel("Leistung von").fill(von);
   await page.getByLabel("Leistung bis").fill(bis);
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
 }
 
 const KU = TAX_TREATMENTS.kleinunternehmer.label;

@@ -8,6 +8,7 @@ import { useAction } from "../lib/use-action.ts";
 import { resolveBankConflict } from "../server/functions/bank.ts";
 import { FormDialog } from "./FormDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 /*
  * Konflikt im Abruf klären (#306, 3b): Die Bank oder Etsy liefert einen schon übernommenen Umsatz mit anderem Betrag,
@@ -125,7 +126,7 @@ export function KonfliktKlaeren({
         onClose={() => !busy && setOpen(false)}
       >
         {konflikt && (
-          <form onSubmit={(event) => void absenden(event)}>
+          <form noValidate onSubmit={nachPruefung((event) => void absenden(event))}>
             <p style={{ margin: 0 }}>
               {wer} liefert diesen Umsatz ({konflikt.sourceEventId}) jetzt anders als beim ersten Abruf. Bis du entscheidest, übernimmt Haben {abruf} nichts.
               Die Entscheidung lässt sich nicht zurücknehmen.

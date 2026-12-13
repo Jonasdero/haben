@@ -86,12 +86,9 @@ export function stepSchedule(
     specialEntries.delete(year);
     if (specialDepreciation > 0 && specialDepreciation > available - depreciation - memo)
       throw new AssetError("Sonder-AfA überschreitet den verfügbaren Buchwert");
-    let closing = available - depreciation - specialDepreciation;
-    let disposal = 0;
-    if (disposalYear === year) {
-      disposal = closing;
-      closing = 0;
-    }
+    const remaining = available - depreciation - specialDepreciation;
+    const disposal = disposalYear === year ? remaining : 0;
+    const closing = remaining - disposal;
     rows.push({ year, opening, addition, depreciation, disposal, closing, ...(hasSpecialDepreciation ? { specialDepreciation } : {}) });
     bookValue = closing;
     if (planEnds(closing, memo, year, disposalYear, untilYear)) break;

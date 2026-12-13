@@ -3,6 +3,7 @@ import { getRouteApi } from "@tanstack/react-router";
 import { useRef, useState } from "react";
 import { vorschlagTitel } from "../../components/DirektVorschlag.ts";
 import { useGbrPartnerFeld } from "../../components/GbrPartnerSelect.tsx";
+import { Field } from "../../components/Field.tsx";
 import { Icon } from "../../components/Icon.tsx";
 import { BuchungLinks, VorgangLink, vorgangZumBeleg } from "../../components/Ledger.tsx";
 import { formatDate } from "../../lib/format.ts";
@@ -21,19 +22,38 @@ type Counterpart = NonNullable<Direct["counterpart"]>;
 
 export function UmsatzKopf({ tx }: { tx: Detail["transaction"] }) {
   return (
-    <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-      <div className="small muted">Ausgewählter Umsatz · {formatDate(tx.bookingDate)}</div>
+    <section aria-label="Umsatzdetails" style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+      <div className="small muted">Ausgewählter Umsatz</div>
       <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{tx.counterpartyName || "–"}</h2>
       <div className="amount" style={{ fontSize: 24, fontWeight: 600, color: tx.amount > 0 ? "var(--accent-ink)" : undefined }}>
         {tx.amount > 0 ? "+" : "−"}
         {formatEuro(Math.abs(tx.amount))}
       </div>
-      <div className="small muted" style={{ overflowWrap: "anywhere" }}>
-        {tx.purpose}
-        {tx.counterpartyIban ? ` · ${tx.counterpartyIban.replace(/(.{4})/g, "$1 ").trim()}` : ""}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 12 }}>
+        <Field label="Buchungsdatum">{(control) => <input {...control} disabled value={formatDate(tx.bookingDate)} />}</Field>
+        <Field label="Wertstellung">{(control) => <input {...control} disabled value={tx.valueDate ? formatDate(tx.valueDate) : "–"} />}</Field>
       </div>
+      <Field label={tx.amount > 0 ? "Sender" : "Empfänger"}>{(control) => <input {...control} disabled value={tx.counterpartyName || "–"} />}</Field>
+      <Field label="IBAN der Gegenpartei">
+        {(control) => (
+          <input
+            {...control}
+            className="mono"
+            spellCheck={false}
+            autoCapitalize="off"
+            disabled
+            value={tx.counterpartyIban?.replace(/(.{4})/g, "$1 ").trim() || "–"}
+          />
+        )}
+      </Field>
+      <Field label="Verwendungszweck">
+        {(control) => (
+          <textarea {...control} className="autogrow" rows={1} style={{ minHeight: 0, maxHeight: "none", resize: "none" }} disabled value={tx.purpose || "–"} />
+        )}
+      </Field>
+      {tx.bankReference && <Field label="Bankreferenz">{(control) => <input {...control} disabled value={tx.bankReference ?? ""} />}</Field>}
       {tx.open !== 0 && tx.open !== tx.amount && <div className="small">Noch offen: {formatEuro(Math.abs(tx.open))}</div>}
-    </div>
+    </section>
   );
 }
 

@@ -15,7 +15,7 @@ import type { InvoiceEditorState } from "./use-invoice-editor-state.ts";
 // Aus dem Eingabestand abgeleitet: Summen, Nummer, Fälligkeit, Prüfung der Felder; dazu die Auswahl, die weitere Felder mitsetzt
 
 export function useInvoiceEditorFigures(state: InvoiceEditorState) {
-  const { aufklappen, contactId, contacts, markTouched, setAttempted } = state;
+  const { aufklappen, contactId, contacts, setAttempted } = state;
   const contact = contacts.find((c) => c.id === contactId) ?? null;
   const contactChoices: ContactChoice[] = useMemo(
     () =>
@@ -48,10 +48,9 @@ export function useInvoiceEditorFigures(state: InvoiceEditorState) {
   };
   /** Nur die Felder einer Position, etwa vor „Als Artikel speichern“; Fehler anderer Felder bleiben, wie sie sind */
   const pruefePosition = (key: number) => {
-    markTouched(key);
     if (checkNur(POSITIONS_FELDER.map((feld) => positionsSchluessel(key, feld)))) return true;
     // Das erste Feld mit Fehler dieser Position, nicht das des Formulars: Andere Positionen können schon markiert sein
-    document.querySelector<HTMLElement>(`[aria-describedby^="pos-fehler-${key}-"]`)?.focus();
+    document.querySelector<HTMLElement>(`[data-line-key="${key}"] [aria-invalid="true"]`)?.focus();
     return false;
   };
   const choices = editorChoices(state, lineFigures.schluss, payment.lastschrift, number);

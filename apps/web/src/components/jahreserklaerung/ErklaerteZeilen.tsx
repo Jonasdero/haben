@@ -9,6 +9,7 @@ import { ERKLAERTE_ZEILEN, type ErklaerteZeile, type ZeilenForm } from "../../li
 import { Field } from "../Field.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { Status } from "../Status.tsx";
+import { Block } from "./Block.tsx";
 import { erklaerteZeilen } from "./erklaerte-zeilen-pruefung.ts";
 
 /** Zeilen, die ohne Aufklappen sichtbar sind: das Ergebnis der Erklärung */
@@ -21,7 +22,7 @@ const KERN: Record<ZeilenForm, readonly string[]> = {
  * Zeilenwerte einer außerhalb von Haben abgegebenen Erklärung (#997).
  *
  * Liegen Zeilen vor, zeigt ihre Tabelle, was beim Finanzamt liegt: Das ist die Wahrheit, nicht was Haben aus
- * unvollständigen Buchungen rechnet. Die Kernzeilen stehen offen, der Rest klappt auf. Nicht erfasste Zeilen
+ * unvollständigen Buchungen rechnet. Die Kernzeilen stehen offen, der Rest steht in einer Zeile zum Aufklappen. Nicht erfasste Zeilen
  * bleiben Habens Rechnung, die darunter stehen bleibt.
  *
  * Fehlende Zeilen lassen sich nachtragen, auch wenn schon welche gespeichert sind: Gespeicherte Zeilen sind
@@ -85,11 +86,7 @@ function Tabelle({ form, vorhanden, zeilen }: { form: ZeilenForm; vorhanden: rea
         {rows(zuKern, true)}
       </table>
       {rest.length > 0 && (
-        <details className="est-block">
-          <summary>
-            <span className="est-block-title">Alle erklärten Zeilen</span>
-            <span className="small muted">{rest.length} weitere</span>
-          </summary>
+        <Block id={`${form}-erklaerte-zeilen`} title="Alle erklärten Zeilen" summary={`${rest.length} weitere`}>
           <table className="report-table stack-table">
             <thead>
               <tr>
@@ -101,7 +98,7 @@ function Tabelle({ form, vorhanden, zeilen }: { form: ZeilenForm; vorhanden: rea
             </thead>
             {rows(rest, false)}
           </table>
-        </details>
+        </Block>
       )}
       <p className="small muted" style={{ margin: 0 }}>
         Diese Zahlen stammen aus dem Übermittlungsprotokoll, nicht aus den Buchungen. Sie erscheinen, weil die Erklärung außerhalb von Haben abgegeben wurde.
@@ -146,14 +143,14 @@ function Erfassen({
   }
 
   return (
-    <details className="est-block">
-      <summary>
-        <span className="est-block-title">Zeilenwerte aus dem Übermittlungsprotokoll</span>
-        <span className="small muted">{nachtragen ? `${felder.length} Zeilen offen` : "noch nicht erfasst"}</span>
-      </summary>
+    <Block
+      id={`${form}-zeilenwerte`}
+      title="Zeilenwerte aus dem Übermittlungsprotokoll"
+      summary={nachtragen ? `${felder.length} Zeilen offen` : "noch nicht erfasst"}
+    >
       <div
         ref={pruefung.form}
-        style={{ display: "grid", gap: 8, paddingTop: 12 }}
+        style={{ display: "grid", gap: 8 }}
         onKeyDown={(event) => {
           // Enter speichert wie in einem Formular
           if (event.key !== "Enter") return;
@@ -162,8 +159,8 @@ function Erfassen({
         }}
       >
         <p className="small muted" style={{ margin: 0 }}>
-          Trag die Zeilen ein, die beim Finanzamt abgegeben wurden. Leere Felder werden nicht gespeichert; sie bleiben Habens Rechnung. Ein bewusst
-          eingetragenes Feld mit 0 wird gespeichert.
+          Erfasse die Zeilen, die beim Finanzamt abgegeben wurden. Leere Felder werden nicht gespeichert; sie bleiben Habens Rechnung. Ein bewusst eingetragenes
+          Feld mit 0 wird gespeichert.
         </p>
         <NoticeBanner notice={notice} />
         <div className="form-row cols-2">
@@ -181,7 +178,8 @@ function Erfassen({
             </Field>
           ))}
         </div>
-        <div style={{ display: "flex", gap: 12, alignItems: "center" }}>
+        {/* Am Handy rückt der Status unter den Knopf, statt die Zeile breiter als den Bildschirm zu machen (WCAG 1.4.10) */}
+        <div className="zeilenwerte-aktion">
           <button type="button" className="btn btn-primary" disabled={busy || leer} onClick={() => void absenden()}>
             Zeilenwerte speichern
           </button>
@@ -193,6 +191,6 @@ function Erfassen({
           Gespeicherte Zeilen lassen sich nicht ändern; sie stehen im Änderungsprotokoll.
         </p>
       </div>
-    </details>
+    </Block>
   );
 }

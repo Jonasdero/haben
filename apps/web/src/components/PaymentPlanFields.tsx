@@ -1,6 +1,6 @@
 import {
   formatDecimal,
-  formatEuro,
+  formatCurrency,
   formatPercent,
   parseEuro,
   parsePercent,
@@ -12,8 +12,11 @@ import {
   type PlanTemplate,
   type PriceMode,
 } from "@haben/core";
+import { ComboField } from "./ComboField.tsx";
 import { Field } from "./Field.tsx";
 import { Icon } from "./Icon.tsx";
+import { Select } from "./Select.tsx";
+import { AddButton } from "./AddButton.tsx";
 
 /** Zeile im Formular: Anteil als Text, damit Zwischenstände wie „30,“ stehen bleiben */
 export interface PlanRowState {
@@ -54,6 +57,14 @@ export function parsePlanRows(rows: PlanRowState[]): { rows: PaymentPlanRow[]; v
   return { rows: parsed, valid };
 }
 
+/** Betrag einer Zeile: „1.000,00 CHF netto · 1.190,00 CHF brutto“ oder nur brutto */
+function scheduledText(scheduled: { net: number; gross: number } | undefined, taxed: boolean, currency: string) {
+  if (!scheduled) return "";
+  return taxed
+    ? `${formatCurrency(scheduled.net, currency)} netto · ${formatCurrency(scheduled.gross, currency)} brutto`
+    : formatCurrency(scheduled.gross, currency);
+}
+
 /** Neuer Plan ohne Vorlage: Anzahlung und Rest */
 const STARTER: PaymentPlanRow[] = [
   { label: "Anzahlung", share: { kind: "prozent", value: 3000 }, due: "Auftragserteilung" },
@@ -72,6 +83,7 @@ export function PaymentPlanFields({
   amounts = null,
   priceMode = "netto",
   taxed = true,
+  currency = "EUR",
 }: {
   id: string;
   rows: PlanRowState[];
@@ -81,6 +93,8 @@ export function PaymentPlanFields({
   priceMode?: PriceMode;
   /** Mit Steuerausweis: Netto und Brutto, sonst ein Betrag */
   taxed?: boolean;
+  /** Währung der Beträge, etwa CHF im Angebot (#516) */
+  currency?: string;
 }) {
   const parsed = parsePlanRows(rows);
   const total = amounts?.reduce((s, a) => s + a.amount, 0) ?? null;
@@ -101,28 +115,26 @@ export function PaymentPlanFields({
       {templates.length > 0 && (
         <Field label="Vorlage übernehmen">
           {(control) => (
-            <select
+            // Wählen übernimmt die Vorlage; das Feld bleibt danach leer, die Zahlungen stehen darunter
+            <Select
               {...control}
-              value=""
-              onChange={(e) => {
-                const template = templates.find((t) => t.name === e.target.value);
+              value={null}
+              placeholder="Vorlage wählen …"
+              options={templates.map((t) => ({ value: t.name, label: t.name }))}
+              onChange={(name) => {
+                const template = templates.find((t) => t.name === name);
                 if (template) onChange(toPlanRows(template.rows));
               }}
-            >
-              <option value="">Vorlage wählen …</option>
-              {templates.map((t) => (
-                <option key={t.name} value={t.name}>
-                  {t.name}
-                </option>
-              ))}
-            </select>
+            />
           )}
         </Field>
       )}
       {rows.length === 0 ? (
         <div className="actions">
-          <button type="button" className="btn btn-dashed" onClick={() => onChange(toPlanRows(STARTER))}>
-            + Zahlungsplan anlegen
+          {/* Kein gestrichelter Rand: Der wirkt im Editor gesperrt (DESIGN.md, Knöpfe) */}
+          <button type="button" className="btn" onClick={() => onChange(toPlanRows(STARTER))}>
+            <Icon name="plus" size={16} />
+            Zahlungsplan anlegen
           </button>
         </div>
       ) : (
@@ -135,40 +147,33 @@ export function PaymentPlanFields({
               <fieldset key={row.key} className="plan-row">
                 <legend className="visually-hidden">Zahlung {n}</legend>
                 <Field label="Bezeichnung">
-                  {(control) => (
-                    <input
-                      {...control}
-                      value={row.label}
-                      maxLength={100}
-                      onChange={(e) => update(row.key, { label: e.target.value })}
-                      aria-invalid={!row.label.trim()}
-                    />
-                  )}
+                  {(control) => <input {...control} value={row.label} maxLength={100} onChange={(e) => update(row.key, { label: e.target.value })} />}
                 </Field>
-                {/* Ein Feldname für den Wert; die Auswahl „%“ oder „€“ daneben hat ihren eigenen aria-label */}
+                {/* Die Auswahl der Einheit daneben hat ihren eigenen zugänglichen Namen */}
                 <Field label="Anteil" describedBy={rest ? `${id}-rest` : undefined}>
                   {(control) =>
                     rest ? (
                       <input {...control} value="Rest" readOnly />
                     ) : (
-                      <span className="plan-share">
+                      <ComboField name={`Anteil Zahlung ${n}`}>
                         <input
                           {...control}
                           className="amount"
                           inputMode="decimal"
                           value={row.value}
-                          aria-label={`Anteil Zahlung ${n} in ${row.kind === "prozent" ? "Prozent" : "Euro"}`}
+                          aria-label={`Anteil Zahlung ${n} in ${row.kind === "prozent" ? "Prozent" : currency === "EUR" ? "Euro" : currency}`}
                           onChange={(e) => update(row.key, { value: e.target.value })}
                         />
-                        <select
-                          aria-label={`Art des Anteils Zahlung ${n}`}
+                        <Select
+                          label={`Art des Anteils Zahlung ${n}`}
                           value={row.kind}
-                          onChange={(e) => update(row.key, { kind: e.target.value as "prozent" | "betrag" })}
-                        >
-                          <option value="prozent">%</option>
-                          <option value="betrag">€ {priceMode}</option>
-                        </select>
-                      </span>
+                          options={[
+                            { value: "prozent", label: "%" },
+                            { value: "betrag", label: `${currency === "EUR" ? "€" : currency} ${priceMode}` },
+                          ]}
+                          onChange={(kind) => update(row.key, { kind: kind as "prozent" | "betrag" })}
+                        />
+                      </ComboField>
                     )
                   }
                 </Field>
@@ -183,9 +188,7 @@ export function PaymentPlanFields({
                     />
                   )}
                 </Field>
-                <div className="plan-amount small">
-                  {scheduled ? (taxed ? `${formatEuro(scheduled.net)} netto · ${formatEuro(scheduled.gross)} brutto` : formatEuro(scheduled.gross)) : ""}
-                </div>
+                <div className="plan-amount small">{scheduledText(scheduled, taxed, currency)}</div>
                 {!rest && (
                   <button
                     type="button"
@@ -214,12 +217,12 @@ export function PaymentPlanFields({
               Höchstens {PLAN_ROWS_MAX} Zahlungen.
             </p>
           )}
+          {rows.length < PLAN_ROWS_MAX && (
+            <AddButton flush onClick={addRow}>
+              Zahlung hinzufügen
+            </AddButton>
+          )}
           <div className="actions">
-            {rows.length < PLAN_ROWS_MAX && (
-              <button type="button" className="btn btn-dashed" onClick={addRow}>
-                + Zahlung hinzufügen
-              </button>
-            )}
             <button type="button" className="btn" onClick={() => onChange([])}>
               Zahlungsplan entfernen
             </button>

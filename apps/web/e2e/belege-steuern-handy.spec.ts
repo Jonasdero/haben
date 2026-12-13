@@ -67,7 +67,9 @@ async function axeHellUndDunkel(zustand: string, vorher?: () => Promise<void>): 
   for (const modus of ["hell", "dunkel"] as const) {
     await handyLaden(modus);
     if (vorher) await vorher();
-    // Erst nach den Übergängen der Farben (--fade) messen
+    // Erst nach den Übergängen der Farben (--fade) messen. Ganz unten wie in ohneAxeVerstoesse: Der Router stellt nach dem
+    // Neuladen die alte Lage wieder her, und was dann halb unter dem Seitenkopf liegt, meldet axe als zu kleines Ziel
+    await handy.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
     await handy.evaluate(() => Promise.all(document.getAnimations().map((animation) => animation.finished)));
     expect(await axeVerstoesse(handy), `${zustand}, ${modus}`).toEqual([]);
   }
@@ -107,7 +109,7 @@ test("Handy: Positionen als Knöpfe mit Kategorie, Betrag und Privatanteil, Bear
   await bruttoFeld(page, 1).fill("34,99");
   await karte.getByRole("button", { name: "Mehr zu Position 1", exact: true }).click();
   await page.getByRole("menuitem", { name: "Privatanteil abspalten", exact: true }).click();
-  await karte.getByLabel("Privatanteil Position 1 in Prozent", { exact: true }).fill("40");
+  await karte.getByLabel("Prozent privat Position 1", { exact: true }).fill("40");
   await positionHinzufuegen(page);
   await waehleKategorie(kategorieFeld(page, 2), "internet");
   await beschreibungFeld(page, 2).fill("Datenoption 10 GB");
@@ -139,7 +141,7 @@ test("Handy: Positionen als Knöpfe mit Kategorie, Betrag und Privatanteil, Bear
   // Die Seite dahinter rollt nicht mit
   expect(await handy.evaluate(() => getComputedStyle(document.documentElement).overflowY)).toBe("hidden");
   await expect(kategorieFeld(handy, 1)).toHaveValue(kategorieName("telefon"));
-  await expect(handy.getByLabel("Privatanteil Position 1 in Prozent", { exact: true })).toHaveValue("40");
+  await expect(handy.getByLabel("Prozent privat Position 1", { exact: true })).toHaveValue("40");
   // Die Symbolknöpfe im Blatt haben 44 px Tippfläche
   for (const name of ["Position 1 entfernen", "Mehr zu Position 1"])
     expect(await hoehe(blatt.getByRole("button", { name, exact: true })), name).toBeGreaterThanOrEqual(44);
@@ -150,15 +152,15 @@ test("Handy: Positionen als Knöpfe mit Kategorie, Betrag und Privatanteil, Bear
       const r = b.querySelector(sel)!.getBoundingClientRect();
       return { links: Math.round(r.left), rechts: Math.round(r.right) };
     };
-    const position = ".position-row[data-position]:not(.position-anteil)";
+    const position = ".position-row[data-position]";
     const prozent = rand(".position-anteil .prozent-feld");
     const entnahme = rand(".position-anteil .anteil-betrag input");
-    const satz = rand(`${position} > .position-satz input`);
+    const satz = rand(`${position} .position-satz input`);
     const text = document.createRange();
     text.selectNodeContents(b.querySelector(".position-anteil .anteil-name > :first-child")!);
     return {
       prozentLinks: prozent.links - Math.round(text.getBoundingClientRect().left),
-      prozentRechts: prozent.rechts - rand(`${position} > .position-betrag input`).rechts,
+      prozentRechts: prozent.rechts - rand(`${position} .position-betrag input`).rechts,
       entnahme: [entnahme.links - satz.links, entnahme.rechts - satz.rechts],
     };
   });
@@ -239,8 +241,8 @@ test("Handy: „Buchen“ springt an die Position mit Fehler, „Rest als Positi
 
 test("Handy: Fremdwährung und § 13b zeigen die Beträge in der Währung und netto", async () => {
   await weitereAngabenOeffnen(page);
-  await page.getByLabel("Währung").fill("USD");
-  await page.getByLabel("Währung").press("Tab");
+  await page.getByLabel("Währung", { exact: true }).fill("USD");
+  await page.getByLabel("Währung", { exact: true }).press("Tab");
   await speichern();
   await handyLaden();
   // Der Knopf zeigt den Betrag wie das Feld, mit dem Code der Währung statt €
@@ -250,8 +252,8 @@ test("Handy: Fremdwährung und § 13b zeigen die Beträge in der Währung und ne
   await expect(bruttoFeld(handy, 1, "USD")).toHaveValue(imKnopf!);
   await blattFertig(handy);
   await axeHellUndDunkel("Fremdwährung");
-  await page.getByLabel("Währung").fill("EUR");
-  await page.getByLabel("Währung").press("Tab");
+  await page.getByLabel("Währung", { exact: true }).fill("EUR");
+  await page.getByLabel("Währung", { exact: true }).press("Tab");
   await speichern();
 
   await umsatzsteuerWaehlen(page, "eu");

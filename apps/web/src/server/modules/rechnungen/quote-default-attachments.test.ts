@@ -11,6 +11,7 @@ describe.skipIf(!testDatabaseUrl)("Standardanhänge für Angebote (Postgres, #41
   let defaults: typeof import("./quote-default-attachments.ts");
   let attachments: typeof import("./quote-attachments.ts");
   let quotes: typeof import("./quotes.ts");
+  let quoteDrafts: typeof import("./quote-drafts.ts");
   let invoiceMail: typeof import("./invoice-mail.ts");
   let mail: typeof import("../mail/mail.ts");
   let storage: typeof import("../../storage.ts");
@@ -23,6 +24,7 @@ describe.skipIf(!testDatabaseUrl)("Standardanhänge für Angebote (Postgres, #41
     defaults = await import("./quote-default-attachments.ts");
     attachments = await import("./quote-attachments.ts");
     quotes = await import("./quotes.ts");
+    quoteDrafts = await import("./quote-drafts.ts");
     invoiceMail = await import("./invoice-mail.ts");
     mail = await import("../mail/mail.ts");
     storage = await import("../../storage.ts");
@@ -56,7 +58,7 @@ describe.skipIf(!testDatabaseUrl)("Standardanhänge für Angebote (Postgres, #41
   });
 
   const draft = () =>
-    quotes.createQuoteDraft(actor, {
+    quoteDrafts.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-10-01",
       validUntil: "2026-10-31",
@@ -145,7 +147,7 @@ describe.skipIf(!testDatabaseUrl)("Standardanhänge für Angebote (Postgres, #41
   it("die Datei eines Standardanhangs bleibt, wenn ein Angebot mit ihr gelöscht wird", async () => {
     await defaults.addQuoteDefaultAttachment(actor, { bytes: pdf("AGB"), filename: "agb.pdf" });
     const { id } = await draft();
-    await quotes.deleteQuoteDraft(actor, id);
+    await quoteDrafts.deleteQuoteDraft(actor, id);
     expect(new TextDecoder().decode(await storage.loadFile(storage.sha256Of(pdf("AGB"))))).toContain("AGB");
   });
 });

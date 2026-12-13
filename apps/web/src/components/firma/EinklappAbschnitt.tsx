@@ -45,7 +45,7 @@ export type Aufklappen = { offen: boolean; onOffen: (offen: boolean) => void };
  * Abschnitt aufklappen kann, wenn ein Feld darin einen Fehler hat oder ein Link es anspringt: Ein Fehler im zugeklappten
  * Abschnitt fände weder Fokus noch Auge. Die Felder bleiben auch zugeklappt im Formular und gehen beim Speichern mit. Gesetztes
  * steht als `kurz` in der Überschrift. `ebene` 2 für einen Bereich direkt unter der Seitenüberschrift (Belegseite, #1967), damit
- * die Folge der Überschriften keine Stufe überspringt. `name` benennt den Bereich statt der Überschrift, wenn diese auf der Seite
+ * die Folge der Überschriften keine Stufe überspringt, 4 in einer Karte, deren Überschrift schon `h3` ist (Jahre im Umzug). `name` benennt den Bereich statt der Überschrift, wenn diese auf der Seite
  * mehrfach vorkommt („Über ERiC senden“ je Erklärung): Zwei Bereiche mit demselben Namen sind für Screenreader nicht zu unterscheiden.
  */
 export function EinklappAbschnitt({
@@ -63,7 +63,7 @@ export function EinklappAbschnitt({
   kurz?: string;
   offen: boolean;
   onOffen: (offen: boolean) => void;
-  ebene?: 2 | 3;
+  ebene?: 2 | 3 | 4;
   name?: string;
   children: ReactNode;
 }) {
@@ -77,7 +77,7 @@ export function EinklappAbschnitt({
             onOffen(!offen);
           }}
         >
-          {ebene === 2 ? <h2 id={id}>{titel}</h2> : <h3 id={id}>{titel}</h3>}
+          {ebene === 2 ? <h2 id={id}>{titel}</h2> : ebene === 4 ? <h4 id={id}>{titel}</h4> : <h3 id={id}>{titel}</h3>}
           {kurz && <span className="form-section-kurz">{kurz}</span>}
         </summary>
         <div className="form-section-inhalt">{children}</div>

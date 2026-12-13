@@ -1,31 +1,32 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import type { PositionsFeld } from "../lib/editor-lines.ts";
 import { positionsFehler } from "../lib/editor-lines.ts";
-import { lineState, parseLine, RecurringLineRow } from "./RecurringLines.tsx";
+import { type LineState, lineState, parseLine, RecurringLineRow } from "./RecurringLines.tsx";
 
 /*
- * Zeile einer Vorlage (#1277): Die Zellen stehen ohne `Field`; jede trägt bei ihrem Fehler selbst `aria-invalid` und zeigt per
- * `aria-describedby` auf ihre eigene Meldung unter der Zeile. Vor dem ersten Speichern ist nichts markiert.
+ * Zeile einer Vorlage wie im Rechnungseditor (#355): Jedes Feld steht in `Field` mit seinem Namen darüber, trägt bei
+ * seinem Fehler `aria-invalid` und zeigt per `aria-describedby` auf seine Meldung darunter. Vor dem ersten Speichern ist
+ * nichts markiert.
  */
 
 const line = lineState({ description: "", detail: "", quantity: 0, unit: "Psch.", unitPrice: 9500, taxRate: 1900 });
 
-function render(nachDemSpeichern: boolean, removable = false) {
-  const fehler = positionsFehler(line);
+function zeile(l: LineState, meldung: (feld: PositionsFeld) => string | undefined = () => undefined, removable = false) {
   return renderToStaticMarkup(
     createElement(() =>
       RecurringLineRow({
-        line,
-        parsed: parseLine(line, false),
-        index: 0,
+        line: l,
+        parsed: parseLine(l, false),
+        nummer: "1",
         special: false,
-        amountLabel: "Netto",
+        grossPrices: false,
+        amountLabel: "Gesamt netto",
         units: [],
-        meldung: (feld) => (nachDemSpeichern ? (fehler[feld] ?? undefined) : undefined),
+        meldung,
         removable,
         griff: null,
-        nummer: "1",
         arbeitskosten: false,
         update: () => undefined,
         remove: () => undefined,
@@ -34,8 +35,19 @@ function render(nachDemSpeichern: boolean, removable = false) {
   );
 }
 
+function render(nachDemSpeichern: boolean, removable = false) {
+  const fehler = positionsFehler(line);
+  return zeile(line, (feld) => (nachDemSpeichern ? (fehler[feld] ?? undefined) : undefined), removable);
+}
+
 /** Das Eingabefeld mit diesem aria-label */
 const eingabe = (html: string, label: string) => html.match(new RegExp(`<input[^>]*aria-label="${label}"[^>]*>`))?.[0] ?? "";
+/** Die Meldung, auf die das Feld per aria-describedby zeigt */
+const meldungZu = (html: string, label: string) => {
+  const id = eingabe(html, label).match(/aria-describedby="([^"]+)"/)?.[1] ?? "-";
+  return html.match(new RegExp(`<span id="${id}" class="field-error">([^<]*)</span>`))?.[1];
+};
+const PREIS = "Einzelpreis netto Position 1 in Euro";
 
 describe("RecurringLineRow", () => {
   it("markiert vor dem ersten Speichern nichts", () => {
@@ -46,16 +58,12 @@ describe("RecurringLineRow", () => {
 
   it("markiert nach dem Speichern genau die Felder mit Fehler, jedes mit seiner Meldung", () => {
     const html = render(true);
-    const id = (feld: string) => `pos-fehler-${line.key}-${feld}`;
     expect(eingabe(html, "Bezeichnung Position 1")).toContain(`aria-invalid="true"`);
-    expect(eingabe(html, "Bezeichnung Position 1")).toContain(`aria-describedby="${id("beschreibung")}"`);
+    expect(meldungZu(html, "Bezeichnung Position 1")).toBe("Bezeichnung fehlt.");
     expect(eingabe(html, "Menge Position 1")).toContain(`aria-invalid="true"`);
-    expect(eingabe(html, "Menge Position 1")).toContain(`aria-describedby="${id("menge")}"`);
-    expect(eingabe(html, "Einzelpreis Position 1 in Euro")).not.toContain("aria-invalid");
-    expect(eingabe(html, "Einzelpreis Position 1 in Euro")).not.toContain("aria-describedby");
-    expect(html).toContain(`<span id="${id("beschreibung")}" class="field-error">Trag die Beschreibung ein.</span>`);
-    expect(html).toContain(`<span id="${id("menge")}" class="field-error">Trag eine Menge über 0 ein, etwa 2 oder 1,5.</span>`);
-    expect(html.indexOf(`<span id="${id("beschreibung")}"`)).toBeLessThan(html.indexOf(`<span id="${id("menge")}"`));
+    expect(meldungZu(html, "Menge Position 1")).toBe("Menge muss eine Zahl über 0 sein.");
+    expect(eingabe(html, PREIS)).not.toContain("aria-invalid");
+    expect(eingabe(html, PREIS)).not.toContain("aria-describedby");
   });
 
   it("zeigt „Entfernen“ nur, wenn die Position nicht die einzige ist (#2199)", () => {
@@ -67,28 +75,9 @@ describe("RecurringLineRow", () => {
 describe("Position zu 0,00 € in der Vorlage (#2430)", () => {
   const vorlage = { description: "Anfahrt", detail: "", quantity: 1000, unit: "Psch.", unitPrice: 0, taxRate: 1900 as const };
 
-  function zeile(unitPrice: number) {
+  function nullZeile(unitPrice: number) {
     const l = lineState({ ...vorlage, unitPrice });
-    const html = renderToStaticMarkup(
-      createElement(() =>
-        RecurringLineRow({
-          line: l,
-          parsed: parseLine(l, false),
-          index: 0,
-          special: false,
-          amountLabel: "Netto",
-          units: [],
-          meldung: () => undefined,
-          removable: false,
-          griff: null,
-          nummer: "1",
-          arbeitskosten: false,
-          update: () => undefined,
-          remove: () => undefined,
-        }),
-      ),
-    );
-    return { l, html };
+    return { l, html: zeile(l) };
   }
 
   it("steht nach dem Öffnen mit 0,00 da, die leere neue Zeile bleibt leer", () => {
@@ -98,52 +87,32 @@ describe("Position zu 0,00 € in der Vorlage (#2430)", () => {
   });
 
   it("zeigt unter der Position den Hinweis, der Einzelpreis verweist darauf, ohne Fehler", () => {
-    const { l, html } = zeile(0);
+    const { l, html } = nullZeile(0);
     const id = `pos-null-${l.key}`;
     expect(html).toContain(`<p id="${id}" class="line-note small muted">Position zu 0,00 €: So steht sie auf dem Beleg. Fehlt der Preis, trag ihn ein.</p>`);
-    expect(eingabe(html, "Einzelpreis Position 1 in Euro")).toContain(`aria-describedby="${id}"`);
-    expect(eingabe(html, "Einzelpreis Position 1 in Euro")).not.toContain("aria-invalid");
+    expect(eingabe(html, PREIS)).toContain(`aria-describedby="${id}"`);
+    expect(eingabe(html, PREIS)).not.toContain("aria-invalid");
   });
 
   it("mit Preis kein Hinweis", () => {
-    const { html } = zeile(9500);
+    const { html } = nullZeile(9500);
     expect(html).not.toContain("pos-null-");
-    expect(eingabe(html, "Einzelpreis Position 1 in Euro")).not.toContain("aria-describedby");
+    expect(eingabe(html, PREIS)).not.toContain("aria-describedby");
   });
 });
 
 describe("Beschreibung der Position in der Vorlage wie im Rechnungseditor (#2642)", () => {
-  function zeile(detail: string) {
-    const l = lineState({ description: "Wartung {monat}", detail, quantity: 1000, unit: "Psch.", unitPrice: 9500, taxRate: 1900 });
-    return renderToStaticMarkup(
-      createElement(() =>
-        RecurringLineRow({
-          line: l,
-          parsed: parseLine(l, false),
-          index: 0,
-          special: false,
-          amountLabel: "Netto",
-          units: [],
-          meldung: () => undefined,
-          removable: false,
-          griff: null,
-          nummer: "1",
-          arbeitskosten: false,
-          update: () => undefined,
-          remove: () => undefined,
-        }),
-      ),
-    );
-  }
+  const mitDetail = (detail: string) =>
+    zeile(lineState({ description: "Wartung {monat}", detail, quantity: 1000, unit: "Psch.", unitPrice: 9500, taxRate: 1900 }));
 
   it("leer steht sie hinter „Beschreibung ergänzen“", () => {
-    const html = zeile("");
+    const html = mitDetail("");
     expect(html).toContain(`aria-label="Beschreibung ergänzen zu Position 1"`);
     expect(html).not.toContain("<textarea");
   });
 
   it("mit Inhalt steht das Feld offen, mit Namen und Platzhalter wie im Rechnungseditor", () => {
-    const html = zeile("Updates im {monat}");
+    const html = mitDetail("Updates im {monat}");
     const feld = html.match(/<textarea[^>]*>/)?.[0] ?? "";
     expect(feld).toContain(`aria-label="Beschreibung zu Position 1 (optional)"`);
     expect(feld).toContain(`placeholder="Beschreibung zu Position 1"`);

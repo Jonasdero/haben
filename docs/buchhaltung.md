@@ -73,7 +73,7 @@ Einen aufbewahrten Prüfwert fügst du unter „Änderungsprotokoll prüfen“ e
 | Befund | Was du tust |
 | --- | --- |
 | Kette, Siegel oder nur anhängbare Zeilen | Schreibende Zugriffe stoppen, mit dem Betreiber klären, was passiert ist, einen außerhalb aufbewahrten Prüfwert vergleichen, im Zweifel aus einem geprüften [Backup wiederherstellen](installation-backup.md#wiederherstellen) und mit der Steuerberatung sprechen |
-| Sperren abgeschaltet, verändert oder umgangen | Als Betreiber schreibende Zugriffe stoppen und die gemeldeten Objekte mit der Eigentümerverbindung zurücksetzen: Trigger wieder einschalten, gemeldete Vorgaben, Regeln, Zeilensicherheit und fremde Objekte entfernen, fehlende Trigger und Funktionen aus den Migrationen der passenden Version wiederherstellen. Veränderte eingebaute Funktionen von PostgreSQL bringt nur die Wiederherstellung eines frischen Backups zurück. Danach neu verbinden, erneut prüfen und einen außerhalb aufbewahrten Prüfwert vergleichen |
+| Sperren abgeschaltet, verändert oder umgangen | Als Betreiber schreibende Zugriffe stoppen und die gemeldeten Objekte mit der Eigentümerverbindung zurücksetzen: Trigger wieder einschalten, gemeldete Vorgaben, Regeln, Zeilensicherheit und fremde Objekte entfernen, gemeldeten Rollen das Ausführen von Triggerfunktionen entziehen (`REVOKE EXECUTE`), fehlende Trigger und Funktionen aus den Migrationen der passenden Version wiederherstellen. Veränderte eingebaute Funktionen von PostgreSQL bringt nur die Wiederherstellung eines frischen Backups zurück. Danach neu verbinden, erneut prüfen und einen außerhalb aufbewahrten Prüfwert vergleichen |
 | Datei fehlt oder ist verändert | Die Datei aus dem [Backup](installation-backup.md#wiederherstellen) zurückholen |
 | Prüfung abgebrochen | Über Kette und Siegel sagt der Bericht dann nichts; die Ursache steht in der Meldung und im Log |
 
@@ -95,6 +95,7 @@ Voranmeldung und EÜR rechnen aus dem Journal. Statt sie ein zweites Mal aus Rec
 | Vorgang gegen Buchung | Je gebuchtem Beleg die Buchung Konto für Konto gegen die Zeilen, die Haben aus den Angaben des Belegs bucht; je Zuordnung im Bankabgleich, Zeile im Kassenbuch und Pauschale der Betrag gegen das Bank-, Kassen- bzw. Aufwandskonto. Bei Ist zusätzlich: Auf eine ganz erledigte Rechnung steht auf „Umsatzsteuer nicht fällig“ nichts mehr, und ihre Zahlungen melden zusammen die Bemessungsgrundlagen der Rechnung (Kz 81, 86, 43, 48, 0 %). So fällt auch ein Rest auf, den die Verprobung mit ihrer Toleranz nicht sieht. |
 | Bank | Je Bankkonto: Anfangssaldo des ersten Kontoauszugs mit Salden, die im Journal gebuchten Zahlungen und der noch offene Teil der Umsätze bis zum Ende des letzten Auszugs mit Salden gegen dessen Endsaldo. Umsätze von Hand in diesem Zeitraum zählen mit; ein als Umsatz eingetragener Kontostand zählt deshalb doppelt ([Anfangsbestand](bank-von-hand.md#anfangsbestand)). |
 | EÜR, je Jahr | AfA, GWG, Sammelposten, Restbuchwert, Entnahme von Anlagen, private Kfz-Nutzung und die Umsatzsteuer darauf gegen das Anlagenverzeichnis, sobald die AfA des Jahres gebucht ist. Im Einzelunternehmen und in der GbR: der Gewinn nach der DATEV-Formel (negativer Saldo der Erfolgskonten, der [Umsatz- und Vorsteuerkonten und der Konten, über die die Umsatzsteuer mit dem Finanzamt verrechnet wird](umsatzsteuer.md#umbuchung-der-steuerkonten-im-abschluss), Forderungen und Verbindlichkeiten im Jahr, dazu die nicht abziehbaren Beträge) gegen den Gewinn aus den Zeilen der EÜR |
+| Übernommene Buchungen ohne Zeile der EÜR | Je Jahr die Buchungen aus dem [Datenimport](belegimport.md#zahlungen-journal-und-eür) auf Erfolgskonten ohne Zeile der EÜR, ohne Ausbuchungen mit Skonto oder Forderungsverlust. Im Einzelunternehmen und in der GbR je Buchung und Konto der Betrag mit der Quellbuchung als Abweichung gegen null, denn er fehlt in der EÜR; derselbe Betrag weicht deshalb auch beim Gewinn nach der DATEV-Formel ab, bei einer Buchung auf Forderungen oder Verbindlichkeiten erst im Jahr der Zahlung. Bei GmbH und UG ein Hinweis mit den Konten, die in den Auswertungen als sonstige Einnahme bzw. Ausgabe zählen, und der Zahl ihrer Buchungen ([Konten ohne eigene Zeile](auswertungen.md#was-zählt)) |
 | Anzahlungsbestände | Forderungen und erhaltene Anzahlungen neuer Belegketten gegen die offenen Posten ([Anzahlungen vor Leistung](#anzahlungen-vor-leistung)) |
 
 Nicht verglichen werden:
@@ -203,6 +204,7 @@ Hintergrund: [Entscheidung zum Kontenrahmen je Jahr](adr/kontenrahmen-ausgaben.m
 | Erlöse aus im Drittland steuerbaren Leistungen | 8338 | 4338 |
 | Steuerfreie innergemeinschaftliche Lieferungen § 4 Nr. 1b UStG | 8125 | 4125 |
 | Steuerfreie Umsätze § 4 Nr. 1a UStG (Ausfuhr) | 8120 | 4120 |
+| Sonstige steuerfreie Umsätze (z. B. § 4 Nr. 2 bis 7 UStG), mit Vorsteuerabzug | [8150](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11174%20SKR03%20BilrUg.pdf#page=26) | [4150](https://www.datev.de/content/dam/markenassets/themen-und-produktgruppen/zielgruppen/mandant/unternehmer/branche/bau/11175%20SKR04%20BilrUg.pdf#page=14) |
 | Steuerfreie Umsätze § 4 Nr. 8 ff. UStG | 8100 | 4100 |
 | Erlöse als Kleinunternehmer § 19 UStG | 8192 | 4184 |
 | Erlöse aus Verkäufen Sachanlagevermögen (bei Buchgewinn): 19 %, Ausfuhr, innergemeinschaftliche Lieferung, Kleinunternehmer ([Verkauf einer Anlage](anlagen.md#verkauf)) | 8820, 8827, 8828, 8829 | 4845, 4844, 4848, 4849 |
@@ -267,6 +269,8 @@ Jeder Beleg bekommt eine Kategorie. Sie bestimmt das Aufwandskonto und die Zeile
 | Buchführung und Steuerberatung | 4955 | 6830 |
 | Wareneinkauf (Handelsware) | 3200 | 5200 |
 | Fremdleistungen | 3100 | 5900 |
+| Verpackungsmaterial | 4710 | 6710 |
+| Ausgangsfrachten (Versand an Kunden) | 4730 | 6740 |
 | Kontoführung und Gebühren | 4970 | 6855 |
 | Kfz: Laden, Tanken, Wartung | 4530 | 6530 |
 | Kfz: Versicherung | 4520 | 6520 |
@@ -361,6 +365,7 @@ Erlös-, Aufwands- und Steuerzeilen tragen einen Steuerschlüssel. Forderungen, 
 | `keineVSt` | 0 % | – | Ohne Vorsteuer, auch für Belege ohne Vorsteuerabzug |
 | `IGL` | 0 % | 41 | Steuerfreie innergemeinschaftliche Lieferung |
 | `Ausfuhr` | 0 % | 43 (wie Kz 48) | Steuerfreie Ausfuhrlieferung |
+| `SteuerfreiVSt` | 0 % | 43 (wie Kz 48) | Steuerfrei mit Vorsteuerabzug nach § 4 Nr. 2 bis 7 UStG |
 | `RC13bEU` | 19 % / 7 % | 46 / 47 | Steuerschuld als Leistungsempfänger, Leistung eines Unternehmers aus dem EU-Ausland (§ 13b Abs. 1 UStG) |
 | `RC13bDrittland` | 19 % / 7 % | 84 / 85 | Steuerschuld als Leistungsempfänger, Leistung eines Unternehmers aus dem Drittland (§ 13b Abs. 2 Nr. 1 UStG) |
 | `RC13bInland` | 19 % / 7 % | 84 / 85 | Steuerschuld als Leistungsempfänger, Bauleistung eines Unternehmers im Inland (§ 13b Abs. 2 Nr. 4 UStG) |

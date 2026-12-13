@@ -46,13 +46,14 @@ export function LieferscheinKorrigieren({ data }: { data: FinalDeliveryNote }) {
         danger
         facts={[
           { label: "Nummer", value: data.number ?? "–" },
-          { label: "Kunde", value: data.confirmation.customer },
+          { label: "Kunde", value: data.customer },
           { label: "Lieferdatum", value: formatDate(data.deliveryDate) },
         ]}
         onConfirm={onCancel}
         onClose={() => setConfirming(false)}
       >
-        Der Lieferschein bleibt mit seinem PDF erhalten und ist danach als storniert erkennbar. Seine Mengen zählen nicht mehr als geliefert.
+        Der Lieferschein bleibt mit seinem PDF erhalten und ist danach als storniert erkennbar.
+        {data.confirmation && " Seine Mengen zählen nicht mehr als geliefert."}
       </ConfirmDialog>
       <div className="actions">
         <div className="korrektur-aktion">
@@ -60,7 +61,8 @@ export function LieferscheinKorrigieren({ data }: { data: FinalDeliveryNote }) {
             Stornieren
           </button>
           <p id="lieferschein-storno-hinweis" className="field-hint">
-            Hebt die Lieferung ganz auf: Der Lieferschein bleibt, seine Mengen zählen wieder als offen.
+            Hebt die Lieferung ganz auf: Der Lieferschein bleibt
+            {data.confirmation ? ", seine Mengen zählen wieder als offen." : " und ist als storniert erkennbar."}
           </p>
         </div>
         <div className="korrektur-aktion">

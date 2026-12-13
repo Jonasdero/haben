@@ -112,7 +112,7 @@ function zurBox(nr: number) {
 }
 
 /**
- * Zum Feld im Formular (aus „Weitere Angaben“ klappt es auf). Aus der Überblendung (Handy, „Vergrößern“) wie neben dem
+ * Zum Feld im Formular (aus einem zugeklappten Abschnitt wie „Steuer und Währung“ klappt es auf). Aus der Überblendung (Handy, „Vergrößern“) wie neben dem
  * Formular: Sie schließt sich, dahinter steht das Feld
  */
 function zumFeld(start: Element, fund: Fundstelle) {

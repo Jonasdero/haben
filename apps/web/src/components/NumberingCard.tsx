@@ -5,6 +5,7 @@ import { useAction } from "../lib/use-action.ts";
 import { saveNextNumber } from "../server/functions/invoices.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 export interface Numbering {
   kind: "rechnung" | "angebot";
@@ -37,7 +38,7 @@ export function NumberingCard({ numbering, contactId }: { numbering: Numbering; 
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby={`${id}-heading`}>
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`}>{title}</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Nächste Nummer: <span className="mono">{numbering.next}</span>. Nummern werden erst beim Festschreiben vergeben und laufen lückenlos. Um nach Lexoffice

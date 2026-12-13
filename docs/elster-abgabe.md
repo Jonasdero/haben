@@ -86,10 +86,10 @@ Eine echte Übermittlung lehnt Haben ab, solange kein ERiC eingerichtet ist; der
 
 | Meldung | Was du tust |
 | --- | --- |
-| „Firmendaten unvollständig: …“ | Name, Anschrift, Bundesland und eine zum Bundesland passende Steuernummer in den [Firmendaten](einrichtung.md) ergänzen; bis dahin sind Prüfen und Senden gesperrt. |
+| „In den Firmendaten fehlen …“ oder „Steuernummer in den Firmendaten: …“ | Die genannten Angaben unter **Einstellungen › Firmendaten** ergänzen ([Firmendaten](einrichtung.md)), auf den meisten Seiten führt **Zu den Firmendaten** direkt hin: Firmenname, Anschrift, Bundesland und eine zum Bundesland passende Steuernummer. Bis dahin sind Prüfen und Senden gesperrt. |
 | **Fehler** mit Code im Verlauf, „Antwort des ELSTER-Servers: …“ | Hinter dem Text von ERiC steht, was der Server bemängelt. Daten korrigieren, erneut **Nur prüfen**. |
 | ERiC meldet ein unbekanntes Feld oder eine verletzte Regel | Die Vordrucke ändern sich jedes Jahr ein wenig. Die Meldung aus dem Verlauf [als Issue melden](https://github.com/Speicherstadt/haben/issues); bis dahin über Mein ELSTER abgeben. |
-| „Der Server wurde während der Übermittlung neu gestartet …“ oder „Die Übermittlung vom … brach mit einem Neustart des Servers ab …“ | Haben wiederholt eine abgebrochene Übermittlung nie von selbst: ERiC kann die Daten schon an ELSTER gegeben haben. Frag beim Finanzamt nach, ob sie angekommen ist. Wenn nicht, sende erneut; der erste Versuch danach zeigt nur diesen Hinweis, erst der nächste sendet. Prüfen, Testübermittlung und Postfachabruf kannst du einfach wiederholen. |
+| „Der Server wurde während der Übermittlung neu gestartet …“ oder „Die Übermittlung vom … brach mit einem Neustart des Servers ab …“ | Haben wiederholt eine abgebrochene Übermittlung nie von selbst: ERiC kann die Daten schon an ELSTER gegeben haben. Frag beim Finanzamt nach, ob sie angekommen ist. Wenn nicht, sende erneut; der erste Versuch danach zeigt nur diesen Hinweis, erst der nächste sendet. Im Änderungsprotokoll steht, wer den Hinweis beim Sendeversuch erhalten hat. Prüfen, Testübermittlung und Postfachabruf kannst du einfach wiederholen. |
 | Zertifikat abgelaufen | Neues Zertifikat unter **Einstellungen › ELSTER** hochladen ([ELSTER einrichten](einrichtung-elster.md#schritte)). |
 
 ## Über Mein ELSTER
@@ -122,7 +122,7 @@ Ein Assistent wie Claude Code holt die Werte über das [Haben-MCP](ki-assistente
 
 ### Von Hand
 
-Geht immer: Haben zeigt auf der Seite der Voranmeldung jede Kennzahl und bei Umsatzsteuererklärung und Anlage EÜR jede Zeile mit Kennzahl bzw. Feldkennung (hinter **Zeilen anzeigen**). Die Steuer zu Kz 81 und 86 und die Zahllast Kz 83 rechnet Mein ELSTER selbst; vergleiche sie mit Haben.
+Geht immer: Haben zeigt auf der Seite der Voranmeldung jede Kennzahl und bei Umsatzsteuererklärung und Anlage EÜR jede Zeile mit Kennzahl bzw. Feldkennung (hinter **Zeilen mit Kennzahl** bzw. **Zeilen mit Feldkennung**). Die Steuer zu Kz 81 und 86 und die Zahllast Kz 83 rechnet Mein ELSTER selbst; vergleiche sie mit Haben.
 
 ## Abgabe außerhalb von Haben vermerken
 

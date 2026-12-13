@@ -321,6 +321,13 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuer-Anmeldung (Postgres)", () => {
     expect((await lohn.lstaOverview(oktober, "2026-12-05")).issues.filter((i) => i.tone === "error")).toEqual([]);
     // Sonst stünde die schon gemeldete Oktober-Lohnsteuer ein zweites Mal im Quartal oder Kalenderjahr
     expect((await lohn.lstaZeitraeume("2026-12-05")).map((z) => z.key)).toEqual(["2026-10", "2026-11"]);
+    // Fehlende Firmendaten: ein Satz wie auf der Jahreserklärung, die Seite verlinkt die Firmendaten
+    await sql`update company set steuernummer = ''`;
+    expect((await lohn.lstaOverview(oktober, "2026-12-05")).issues).toContainEqual({
+      tone: "error",
+      text: "In den Firmendaten fehlt Steuernummer.",
+      companyData: true,
+    });
   }, 60_000);
 
   it("nicht unterstützt: alt-katholische Kirchensteuer in Sachsen (keine Kz 63)", async () => {

@@ -14,6 +14,8 @@ describe("sevAccountCategory: Standardkonten ohne eigene Kategorie", () => {
     ["4985", "6845", "betriebsbedarf"],
     ["3000", "5100", "wareneinkauf"],
     ["4550", "6550", "kfzSonstige"],
+    // Kosten der Warenabgabe (#2918)
+    ["4730", "6740", "ausgangsfrachten"],
   ] as const)("SKR03 %s / SKR04 %s ist die Ausgabenkategorie %s", (skr03, skr04, kategorie) => {
     expect(kat(skr03, skr04)).toMatchObject({ art: "ausgabe", kategorie });
     expect(kat(skr03, null)).toMatchObject({ art: "ausgabe", kategorie });
@@ -25,7 +27,6 @@ describe("sevAccountCategory: Standardkonten ohne eigene Kategorie", () => {
     ["2120", "7320", "Zinsaufwendungen für langfristige Verbindlichkeiten"],
     ["4194", "6036", "Pauschale Steuer für Minijobber"],
     ["4195", "6035", "Löhne für Minijobs"],
-    ["4730", "6740", "Ausgangsfrachten"],
     ["4390", "6430", "Sonstige Abgaben"],
   ] as const)("SKR03 %s / SKR04 %s ist Ausgabe „%s“, ohne eigene Kategorie in Haben", (skr03, skr04, name) => {
     expect(kat(skr03, skr04)).toEqual({ art: "ausgabe", kategorie: "sonstiges", name });

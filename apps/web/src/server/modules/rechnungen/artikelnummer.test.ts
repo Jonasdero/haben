@@ -133,11 +133,11 @@ describe.skipIf(!testDatabaseUrl)("Artikelnummer in Positionen (Postgres)", () =
   });
 
   it("übernimmt die Artikelnummer aus dem Angebot in Rechnung und Kopie, im Angebot und Lieferschein steht sie", async () => {
-    const quote = await quotes.finalizeQuote(actor, (await quotes.createQuoteDraft(actor, quoteDraft())).id);
+    const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteDraft())).id);
     const quoteText = pdfText(quote.pdf!);
     if (quoteText !== null) expect(quoteText).toMatch(/1\s+ET-1042\s+Dichtungssatz/);
     const copy = await quotes.copyQuote(actor, quote.id, "2026-10-01");
-    expect((await quotes.getQuote(copy.id))!.lines.map((l) => l.itemNumber)).toEqual(["ET-1042", ""]);
+    expect((await invoices.getQuote(copy.id))!.lines.map((l) => l.itemNumber)).toEqual(["ET-1042", ""]);
     const invoice = await quotes.quoteToInvoice(actor, quote.id, "2026-10-01");
     expect(await storedNumbers(invoice.id)).toEqual(["ET-1042", ""]);
     const note = pdfText((await lieferscheinZumAngebot(quote.id)).pdf);

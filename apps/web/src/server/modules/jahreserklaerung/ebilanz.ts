@@ -32,7 +32,7 @@ import { jahresabschluss } from "../jahresabschluss/index.ts";
 import { abschlussVermerke } from "./abschluss-vermerke.ts";
 import { ebilanzDavon } from "./restlaufzeiten.ts";
 import { ericKennt, PRODUKT_VERSION, uebermitteln } from "../elster/index.ts";
-import { companyIssues, loadCompany, type Company } from "../stammdaten/index.ts";
+import { companyIssuesWithField, loadCompany, type Company, type CompanyField } from "../stammdaten/index.ts";
 
 /*
  * E-Bilanz (§ 5b EStG) einer GmbH oder UG: Bilanz und GuV in der HGB-Taxonomie des Wirtschaftsjahres (6.9 bis 2026, 6.10
@@ -48,6 +48,10 @@ export class EbilanzSubmitError extends UserError {}
 export interface EbilanzHinweis {
   tone: "fehler" | "hinweis";
   text: string;
+  /** Fehlende Firmendaten führen in die Einstellungen, Bereich Firma */
+  companyData?: true;
+  /** Feld der Firmendaten, in das der Link springt */
+  feld?: CompanyField;
 }
 
 export interface EbilanzDaten {
@@ -218,7 +222,7 @@ async function ebilanzIssues(year: number, today: string, company: Company): Pro
   const abschluss = await jahresabschluss(year, today);
   const taxonomie = ebilanzTaxonomie(year);
   const base: EbilanzHinweis[] = [
-    ...companyIssues(company).map((text) => ({ tone: "fehler" as const, text: `Firmendaten: ${text}` })),
+    ...companyIssuesWithField(company).map(({ text, feld }) => ({ tone: "fehler" as const, text, companyData: true as const, feld })),
     ...(ericKennt(`Bilanz_${taxonomie}`)
       ? []
       : [

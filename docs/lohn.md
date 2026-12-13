@@ -278,7 +278,7 @@ Meldungen früherer Monate mit Frist, die noch nicht als abgegeben vermerkt sind
 Hast du einen Nachweis oder eine Meldung im Portal abgegeben, trägst du das mit **Im Portal abgegeben** ein: Tag der Abgabe, auf Wunsch das Protokoll aus dem Portal (PDF, PNG oder JPEG) und eine Notiz. Mit dem Vermerk ist die Frist unter [Fristen](fristen.md) erledigt.
 
 - Der Vermerk hält die Werte der Liste fest. Ändern sie sich danach, etwa durch ein Storno, zeigt Haben „geändert seit Abgabe“; du korrigierst im Portal und vermerkst **Erneut abgegeben**.
-- Vermerke lassen sich nicht ändern oder löschen, nur mit Grund **zurücknehmen**; der alte bleibt sichtbar und steht im Änderungsprotokoll.
+- Vermerke lassen sich nicht ändern oder löschen, nur mit **Vermerk zurücknehmen** und einem Grund; der alte bleibt sichtbar und steht im Änderungsprotokoll.
 - Fristen nennt Haben ab dem ersten Lohnlauf in Haben; was davor liegt, hat die bisherige Lohnabrechnung gemeldet.
 
 ## Lohnsteuerbescheinigung

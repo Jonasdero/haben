@@ -163,12 +163,12 @@ Eine Vorlage für wiederkehrende Belege wird ein [Dauerbeleg](belege.md#dauerbel
 
 ### Wiederkehrende Rechnungen
 
-Jede Vorlage kommt als [wiederkehrende Rechnung](rechnungen.md#wiederkehrende-rechnungen), **pausiert**, mit „Entwurf anlegen“, ohne E-Mail und mit Zahlungsart Überweisung, gleich welchen Status sie in sevDesk hatte. Vor dem Aktivieren:
+Jede Vorlage kommt als [wiederkehrende Rechnung](rechnungen.md#wiederkehrende-rechnungen), **pausiert**, mit „Als Entwurf anlegen“, ohne E-Mail und mit Zahlungsart Überweisung, gleich welchen Status sie in sevDesk hatte. Vor dem Aktivieren:
 
 1. **Platzhalter** wie `[%KONTAKTPERSON%]` ersetzen: Haben übernimmt sie als Text und listet sie auf der Seite der Vorlage; nimm die [Platzhalter von Haben](rechnungen.md#wiederkehrende-rechnungen) oder festen Text.
 2. **Leistungszeitraum** prüfen: Haben liest an den erzeugten Rechnungen ab, ob vorschüssig oder nachfällig. Ist es unklar, setze ihn selbst.
 3. **Nächste Rechnung am** prüfen: Ein Termin in der Vergangenheit holt die verpassten Termine nach.
-4. Die Vorlage in sevDesk deaktivieren, dann in Haben **Aktiv** setzen.
+4. Die Vorlage in sevDesk deaktivieren, dann in Haben unter **Am Termin** **Vorlage aktiv** anhaken.
 
 Nicht übernommen und als offener Punkt genannt werden Vorlagen mit anderem Intervall, in Fremdwährung, mit anderem Steuersatz, Rabatt an einer Position, ohne Positionen, mit anderer Steuerart oder ohne übernommenen Kunden; Skonto nennt Haben. Ein neuer Abruf überspringt übernommene Vorlagen, auch gelöschte.
 

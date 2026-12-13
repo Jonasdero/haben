@@ -1,0 +1,8 @@
+{
+  // Die Specs und beide Playwright-Konfigurationen laufen unter Bun, was sie im Browser ausführen, in Chromium oder
+  // WebKit von Playwright; alle kennen ES2024 (Promise.withResolvers). Die App selbst bleibt bei lib ES2023 aus
+  // tsconfig.base.json
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "lib": ["ES2024", "DOM", "DOM.Iterable"] },
+  "include": [".", "../playwright.config.ts", "../playwright.sso-only.config.ts"]
+}

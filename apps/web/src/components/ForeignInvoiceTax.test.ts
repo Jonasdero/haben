@@ -154,3 +154,11 @@ describe("Fremdrechnung nach dem Wechsel zur Regelbesteuerung (#2014)", () => {
     expect(html).toContain("Abschn. 19.7 Abs. 1 UStAE");
   });
 });
+
+// #2883: Die Übernahme verlangt bei „Steuerfrei mit Vorsteuerabzug“ den Hinweis (treatmentIssues); ohne Feld ließe sie sich nicht abschließen
+describe("hochgeladene Ausgangsrechnung, steuerfrei mit Vorsteuerabzug (#2883)", () => {
+  it("fragt die Befreiungsvorschrift ab, als Pflichtfeld", () => {
+    const html = render("steuerfrei_vorsteuer", [{ rate: "0", net: "500,00", tax: "0,00" }]);
+    expect(html).toMatch(/Befreiungsvorschrift<\/label><input[^>]*required/);
+  });
+});

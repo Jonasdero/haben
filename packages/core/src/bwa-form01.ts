@@ -1,5 +1,6 @@
 import type { BwaZeileDefinition } from "./bwa.ts";
 import { kostenartOf, type Kostenart } from "./bwa-kostenart.ts";
+import { istErgebnisverwendung } from "./ergebnisverwendung.ts";
 import type { Cents } from "./money.ts";
 import type { Kontenrahmen } from "./posting.ts";
 import { carriesForward } from "./vortrag.ts";
@@ -150,34 +151,12 @@ export const FORM01_KOSTEN: readonly Form01Zeile[] = [
 ];
 
 /**
- * Konten der Ergebnisverwendung nach dem Jahresergebnis (§ 158 AktG; § 275 Abs. 4 HGB: Veränderungen der Gewinnrücklagen erst
- * nach dem Posten „Jahresüberschuss/Jahresfehlbetrag“), ohne GuV-Posten (hgb.ts); DATEV-Kontenrahmen 2026.
- * Einstellungen in und Entnahmen aus Rücklagen, Gewinn- und Verlustvortrag, Vorabausschüttung und Ertrag aus der
- * Kapitalherabsetzung ändern das Ergebnis nicht, sie verteilen es.
- */
-const ERGEBNISVERWENDUNG: Record<Kontenrahmen, readonly (readonly [von: string, bis: string])[]> = {
-  SKR03: [
-    ["2480", "2489"], // S. 15, Einstellungen in Rücklagen, Änderung steuerlicher Ausgleichsposten
-    ["2495", "2499"], // S. 16, Einstellungen in Kapital- und Gewinnrücklagen
-    ["2745", "2745"], // S. 17, „Ertrag aus der Kapitalherabsetzung“
-    ["2795", "2799"], // S. 18, Entnahmen aus Kapital- und Gewinnrücklagen
-    ["2840", "2870"], // S. 18, Entnahmen aus Rücklagen, Gewinn- und Verlustvortrag, 2870 „Vorabausschüttung“
-  ],
-  SKR04: [
-    ["7700", "7790"], // S. 29, Gewinn- und Verlustvortrag, Entnahmen und Einstellungen, 7790 „Vorabausschüttung“
-  ],
-};
-
-const ergebnisverwendung = (kontenrahmen: Kontenrahmen, account: string) =>
-  ERGEBNISVERWENDUNG[kontenrahmen].some(([von, bis]) => account >= von && account <= bis);
-
-/**
  * Zeile der Form 01 für ein Konto; null für Bestandskonten, Vortragskonten der Klasse 9, Personenkonten und die Konten der
- * Ergebnisverwendung. Ein eigenes
- * Sachkonto (#270) löst der Aufrufer vorher auf das Konto seiner Elternkategorie auf, wie bei `kostenartOf`.
+ * Ergebnisverwendung. Ein eigenes Sachkonto (#270) löst der Aufrufer vorher auf das Konto seiner Elternkategorie auf, wie
+ * bei `kostenartOf`.
  */
 export function form01Zeile(kontenrahmen: Kontenrahmen, account: string): Form01Zeile | null {
-  if (!/^\d{4}$/.test(account) || carriesForward(kontenrahmen, account) || ergebnisverwendung(kontenrahmen, account)) return null;
+  if (!/^\d{4}$/.test(account) || carriesForward(kontenrahmen, account) || istErgebnisverwendung(kontenrahmen, account)) return null;
   const kostenart = kostenartOf(kontenrahmen, account);
   return kostenart ? JE_KOSTENART[kostenart] : "unbesetzt";
 }

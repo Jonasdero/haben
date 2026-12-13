@@ -2,6 +2,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
 import { SCHLIESSEN_NACH } from "../src/lib/flyout-zeiten.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
+import { belegTextFeld } from "./editor-abschnitte.ts";
 import { abgearbeitet, gehe, warteAufHydrierung } from "./warten.ts";
 
 /**
@@ -341,7 +342,7 @@ test("Strg+B klappt die Seitenleiste am Desktop ein und aus, nicht in Eingabefel
 
   // In einem Feld bleibt Strg+B beim Feld: Fett in den Textfeldern der Belege, außerhalb eines Dialogs
   await gehe(page, "/rechnungen/neu");
-  const feld = page.locator(".format-field textarea").first();
+  const feld = await belegTextFeld(page, "Kopftext");
   await feld.fill("Bitte zahlen");
   await feld.evaluate((element: HTMLTextAreaElement) => element.setSelectionRange(6, 12));
   await page.keyboard.press("Control+b");

@@ -47,7 +47,7 @@ describe.skipIf(!testDatabaseUrl)("Nummernkreis je Kunde (Postgres, #1426)", () 
       lines: [{ description: "Beratung", quantity: 1000, unit: "Std.", unitPrice: 10_000, taxRate: 1900 }],
     });
   const quoteDraft = (contact = contactId) =>
-    quotes.createQuoteDraft(actor, {
+    invoices.createQuoteDraft(actor, {
       contactId: contact,
       issueDate: "2026-03-02",
       validUntil: "2026-03-31",

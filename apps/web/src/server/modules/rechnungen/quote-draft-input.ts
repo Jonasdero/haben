@@ -1,6 +1,6 @@
 import { discountFromColumns, type UnitLabel } from "@haben/core";
 import { lineLayout } from "./draft-line.ts";
-import type { Quote, QuoteDraftInput, QuoteLine } from "./quotes.ts";
+import type { Quote, QuoteDraftInput, QuoteLine } from "./quote-draft-schema.ts";
 
 /**
  * Eingabe des Editors aus einem gespeicherten Angebotsentwurf, wie die Seite /angebote/$id sie aufbaut. Grundlage für
@@ -28,6 +28,7 @@ export function quoteDraftInputOf(quote: Quote, lines: QuoteLine[]): QuoteDraftI
     groupedNumbering: quote.groupedNumbering,
     deliveryAddress: quote.deliveryAddress,
     language: quote.language,
+    currency: quote.currency,
     discount: discountFromColumns(quote.discountPercent, quote.discountAmount),
     paymentPlan: quote.paymentPlan,
     paymentPlanInConfirmation: quote.paymentPlanInConfirmation,

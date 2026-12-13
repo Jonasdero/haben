@@ -51,19 +51,16 @@ function ab(abschnitte: readonly KleinunternehmerAbschnitt[], von: string | null
  * demselben Stand begann, auf den anderen: So verschiebt eine Berichtigung den Wechsel nach vorn wie nach hinten.
  */
 export function kleinunternehmerVerlauf(stand: KleinunternehmerStand): KleinunternehmerAbschnitt[] {
-  let abschnitte: KleinunternehmerAbschnitt[] = [];
-  for (const { date, value, ab: angegeben } of stand.aenderungen) {
-    if (abschnitte.length === 0) {
-      abschnitte = angegeben ? ab([{ von: null, value: !value }], date, value) : [{ von: null, value }];
-      continue;
-    }
-    if (angegeben) {
-      const vorher = standIn(abschnitte, vortag(date));
-      if (vorher.value === value) abschnitte = ab(abschnitte, vorher.von, !value);
-    }
-    abschnitte = ab(abschnitte, date, value);
-  }
+  const abschnitte = stand.aenderungen.reduce<KleinunternehmerAbschnitt[]>(mitAenderung, []);
   return abschnitte.length > 0 ? abschnitte : [{ von: null, value: stand.aktuell }];
+}
+
+/** Die Abschnitte nach einer weiteren Änderung aus dem Protokoll */
+function mitAenderung(abschnitte: KleinunternehmerAbschnitt[], { date, value, ab: angegeben }: KleinunternehmerAenderung): KleinunternehmerAbschnitt[] {
+  if (abschnitte.length === 0) return angegeben ? ab([{ von: null, value: !value }], date, value) : [{ von: null, value }];
+  const vorher = angegeben ? standIn(abschnitte, vortag(date)) : undefined;
+  const berichtigt = vorher && vorher.value === value ? ab(abschnitte, vorher.von, !value) : abschnitte;
+  return ab(berichtigt, date, value);
 }
 
 /** Status am Ende des Tages */

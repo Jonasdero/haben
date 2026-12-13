@@ -558,8 +558,8 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus Buchungen (Postgres)", () =>
     expect(euer.ausgaben.filter((l) => l.amount !== 0).map((l) => [l.key, l.amount])).toEqual([["ausgabe:software", 5_000]]);
     expect(euer.monthly.ausgaben[9]).toBe(5_000);
     // Die Jahreserklärung summiert § 13b über die Monate und übermittelt ihn
-    const annual = await import("../jahreserklaerung/annual.ts");
-    expect((await annual.ustYear(2026)).figures).toMatchObject({ kz46: 10_000, kz47: 1_900, kz84: 5_000, kz85: 950, kz67: 2_850 });
+    const ustErklaerung = await import("../jahreserklaerung/ust-erklaerung.ts");
+    expect((await ustErklaerung.ustYear(2026)).figures).toMatchObject({ kz46: 10_000, kz47: 1_900, kz84: 5_000, kz85: 950, kz67: 2_850 });
   }, 30_000);
 
   // #1934: Bauleistung eines Unternehmers im Inland an einen Bauleister (§ 13b Abs. 2 Nr. 4, Abs. 5 Satz 2 UStG); Anleitung
@@ -610,6 +610,7 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus Buchungen (Postgres)", () =>
   it("Versteuerung des Jahres: nach einem Wechsel zum Jahreswechsel rechnet das Vorjahr weiter wie gebucht", async () => {
     const company = await import("../stammdaten/company.ts");
     const annual = await import("../jahreserklaerung/annual.ts");
+    const ustErklaerung = await import("../jahreserklaerung/ust-erklaerung.ts");
     // 2025 nach Soll gebucht, bezahlt ist alles (sonst sperrt Haben den Wechsel)
     await sql`update company set versteuerung = 'soll'`;
     const nov = await invoice([{ net: 100_000, rate: 1900 }], "2025-11-10");
@@ -632,7 +633,7 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung aus Buchungen (Postgres)", () =>
     expect(await figures.computeVatFigures({ year: 2026, month: 1 })).toMatchObject({ versteuerung: "ist", kz81: 0 });
 
     // Die Umsatzsteuererklärung 2025 entsteht 2026, rechnet und meldet aber nach Soll
-    expect((await annual.ustYear(2025)).figures).toMatchObject({ base19: 100_000, tax19: 19_000 });
+    expect((await ustErklaerung.ustYear(2025)).figures).toMatchObject({ base19: 100_000, tax19: 19_000 });
     expect((await annual.annualOverview(2025, "2026-03-01")).versteuerung).toBe("soll");
     expect((await annual.annualOverview(2026, "2026-03-01")).versteuerung).toBe("ist");
 

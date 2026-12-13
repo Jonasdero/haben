@@ -18,7 +18,7 @@ Den Menüpunkt **Artikel** blendest du unter [Einstellungen › Bereiche](einric
 - **Aus dem Katalog einfügen** im Editor sucht nach Bezeichnung und Artikelnummer und fügt den Artikel mit Menge 1 ein.
 - Ein Klick in die Bezeichnung einer Position zeigt den Katalog. Wählst du einen Treffer, übernimmt die Position Text, Artikelnummer, Einheit, Preis und Steuersatz; die Menge bleibt. Ohne Auswahl bleibt die Bezeichnung freier Text.
 - Unten in der Liste legst du mit **Neuen Artikel anlegen** bzw. **„…“ als neuen Artikel anlegen** einen Artikel an, ohne den Entwurf zu verlassen.
-- Das Lesezeichen-Symbol neben einer Position speichert sie als Artikel.
+- **Als Artikel speichern** im Menü `⋯` einer Position legt sie im Katalog an.
 - **CSV importieren** übernimmt Artikel aus einer Datei, etwa aus Lexware Office ([CSV-Import](csv-import.md#artikel)).
 - Änderungen am Katalog wirken nur auf neue Positionen. Nicht mehr gebrauchte Artikel archivierst du. Über der Liste suchst du nach Bezeichnung, Nummer oder Text. **Archiviert** zeigt die abgelegten Artikel.
 
@@ -36,7 +36,7 @@ Unter **Einstellungen › Rechnungen › Einheiten** legst du weitere Einheiten 
 
 ## Fett, kursiv, unterstrichen und Listen
 
-In der Einleitung, im Text zu einer Position und im Hinweis, ebenso bei Artikeln, Textbausteinen und in Einleitung und Schluss einer Mahnung, gibt es einfache Auszeichnungen:
+Im Kopftext, im Text zu einer Position und im Fußtext, ebenso bei Artikeln, Textbausteinen und in Einleitung und Schluss einer Mahnung, gibt es einfache Auszeichnungen:
 
 | Eingabe | Darstellung |
 | --- | --- |
@@ -69,9 +69,9 @@ Unter **Standard für** machst du einen Baustein zum Standard einer Belegart. Er
 
 | Belegart | Kopftext | Fußtext |
 | --- | --- | --- |
-| Rechnung, Angebot | Einleitung des neuen Entwurfs | Hinweis des neuen Entwurfs |
+| Rechnung, Angebot | Kopftext des neuen Entwurfs | Fußtext des neuen Entwurfs |
 | Mahnung, je Stufe (Zahlungserinnerung, 1. Mahnung, letzte Mahnung) | Einleitung der Stufe | Schluss der Stufe |
-| Auftragsbestätigung | Einleitung im Formular; aus einem Angebot, wenn es keine hat | Hinweis im Formular; aus einem Angebot, wenn es keinen hat |
+| Auftragsbestätigung | Kopftext im Formular; aus einem Angebot, wenn es keinen hat | Fußtext im Formular; aus einem Angebot, wenn es keinen hat |
 | Lieferschein | – | Hinweis |
 
 - Je Belegart und Art gibt es einen Standard, bei der Mahnung je Stufe. Ein neuer Standard löst den bisherigen ab; ein archivierter Baustein ist keiner mehr.
@@ -80,7 +80,13 @@ Unter **Standard für** machst du einen Baustein zum Standard einer Belegart. Er
 
 ### Platzhalter
 
-Haben setzt Platzhalter in Einleitung und Hinweis von Rechnung und Angebot ein (in Vorschau, Entwurfs-PDF und beim Festschreiben; im Entwurf bleiben sie stehen) und in den [E-Mail-Vorlagen](rechnungen.md#per-e-mail-versenden). In Mahnung und Lieferschein gibt es im Belegtext keine Platzhalter.
+Haben setzt Platzhalter in Kopf- und Fußtext von Rechnung und Angebot ein (in Vorschau, Entwurfs-PDF und beim Festschreiben; im Entwurf bleiben sie stehen) und in den [E-Mail-Vorlagen](rechnungen.md#per-e-mail-versenden). In Einleitung und Schluss einer Mahnung gilt nur `{ansprechpartner}`. Nach dem Ersetzen muss die Einleitung noch Text enthalten. Lieferscheine haben keine Platzhalter.
+
+So setzt du einen ein:
+
+- **{ } Platzhalter** rechts über dem Feld öffnet die Platzhalter, die dieses Feld kennt, nach Gruppen. Im Beleg steht neben jedem sein Wert, etwa die Fälligkeit, ohne Wert „noch leer“. Ein Klick setzt ihn an die Stelle, an der du zuletzt im Feld warst.
+- Tippst du `{`, erscheint dieselbe Liste an der Schreibmarke. Weitere Buchstaben filtern, `Enter` oder `Tab` setzt ein und schließt die Klammer, `Esc` lässt das Getippte stehen.
+- Einen Platzhalter, den das Feld nicht kennt, nennt ein Hinweis unter dem Feld. Haben lässt ihn als Text stehen, speichern kannst du trotzdem.
 
 | Platzhalter | Wert | gilt in |
 | --- | --- | --- |
@@ -91,9 +97,11 @@ Haben setzt Platzhalter in Einleitung und Hinweis von Rechnung und Angebot ein (
 | `{faellig}` | Fälligkeit (nur Rechnung) | Belegtext, E-Mail |
 | `{gueltig}` | gültig bis (nur Angebot) | Belegtext, E-Mail |
 | `{kunde}`, `{firma}` | Name des Kunden, dein Firmenname | Belegtext, E-Mail |
+| `{ansprechpartner}` | Name des am Beleg gewählten Ansprechpartners beim Kunden. Mahnungen übernehmen ihn aus der Rechnung. Ohne Auswahl bleibt der Wert leer. | Belegtext, Mahnung, E-Mail |
 | `{leistungszeitraum}` | Leistungszeitraum oder Leistungsdatum | Belegtext |
 | `{iban}`, `{bic}` | IBAN und BIC des [Zahlungskontos](rechnungen-zahlung.md#zahlungskonto) der Rechnung | Belegtext |
 | `{zahlbar}` | „, zahlbar bis zum …“ samt Skontofristen bei Rechnungen mit positivem Betrag und Zahlungsart Überweisung; bei Lastschrift und „Bereits bezahlt“ leer | E-Mail |
+| `{absender}` | Name der Person, die das Versandformular öffnet. Bei automatischem Versand, ohne Namen oder mit einer E-Mail-Adresse als Namen bleibt der Wert leer. | E-Mail |
 | `{stufe}`, `{frist}` | Mahnstufe und neue Zahlungsfrist (nur Mahnungen) | E-Mail |
 
-Beispiel: „Bitte überweisen Sie {betrag} bis zum {faellig} auf das Konto {iban}.“ Ein unbekannter Platzhalter bleibt stehen, so fällt ein Tippfehler in der Vorschau auf. Kopien und die Rechnung aus einem Angebot übernehmen die Platzhalter, nicht die Werte. [Wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) haben zusätzlich eigene. Im Zahlungssatz aus den [Firmendaten](einrichtung.md#firmendaten) gelten die Platzhalter für den Belegtext.
+Beispiel: „Bitte überweisen Sie {betrag} bis zum {faellig} auf das Konto {iban}.“ Kopien und die Rechnung aus einem Angebot übernehmen die Platzhalter, nicht die Werte. [Wiederkehrende Rechnungen](rechnungen.md#wiederkehrende-rechnungen) haben zusätzlich eigene. Im Zahlungssatz aus den [Firmendaten](einrichtung.md#firmendaten) gelten die Platzhalter für den Belegtext.

@@ -228,7 +228,7 @@ describe.skipIf(!testDatabaseUrl)("Durchschnittssatz § 24 UStG am Eingangsbeleg
     await expect(documents.bookDocument(actor, id)).rejects.toThrow(/7,8 %: Bestätige den Durchschnittssatz nach § 24 UStG/);
     const { document, amounts, positionen } = (await documents.getDocument(id))!;
     expect(documents.bookingIssueList(document, amounts, "2026-09-20", positionen)).toContainEqual({
-      text: "7,8 %: Bestätige den Durchschnittssatz nach § 24 UStG. Ausländische Umsatzsteuer ist keine Vorsteuer: dort 0 % wählen und die Steuer im Aufwand lassen",
+      text: "7,8 %: Bestätige den Durchschnittssatz nach § 24 UStG. Ausländische Umsatzsteuer ist keine Vorsteuer. Wähle dort 0 % und lass die Steuer im Aufwand",
       feld: "averageTaxRateApplies",
     });
     expect(await sql`select count(*)::int as n from journal_entries`).toEqual([{ n: 0 }]);

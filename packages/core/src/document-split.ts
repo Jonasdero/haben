@@ -1,6 +1,6 @@
 import { bruttoAnteile } from "./beleg-anteile.ts";
 import type { InvoiceTotals } from "./invoice.ts";
-import { formatEuro, roundHalfAwayFromZero, type BasisPoints, type Cents, type Prozent } from "./money.ts";
+import { formatEuro, prozentText, roundHalfAwayFromZero, type BasisPoints, type Cents, type Prozent } from "./money.ts";
 import {
   ACCOUNTS,
   EXPENSE_CATEGORIES,
@@ -21,7 +21,7 @@ import {
 import { gegenkonto } from "./document-posting.ts";
 import { distribute } from "./rabatt.ts";
 import { privatZulaessig, type Rechtsform } from "./rechtsform.ts";
-import { abziehbareSteuer, buchungsAnteil } from "./vorsteuerabzug.ts";
+import { abziehbareSteuer, buchungsAnteil, verteileVorsteuer } from "./vorsteuerabzug.ts";
 
 /*
  * Aufteilung eines Eingangsbelegs auf mehrere Kontierungszeilen (#271): Ein Beleg, eine Zahlung, ein offener Posten, aber
@@ -72,9 +72,16 @@ export interface DocumentRateAmount {
 
 type Kostenstellen = Pick<PostingLine, "kost1" | "kost2">;
 
+/** Aufwand gleicher Kontierung, je Kostenstellen ein Teil */
+interface Aufwandsgruppe {
+  account: string;
+  code: TaxCode | null;
+  teile: Map<string, { amount: Cents; kostenstellen: Kostenstellen }>;
+}
+
 /** Die EÜR behält die bisherige finanzielle Zeile als Rundungsgruppe, auch wenn das Journal sie auf Kostenstellen aufteilt. */
 function sammleAufwandszeilen(jeSatz: boolean) {
-  const gruppen = new Map<string, { account: string; code: TaxCode | null; teile: Map<string, { amount: Cents; kostenstellen: Kostenstellen }> }>();
+  const gruppen = new Map<string, Aufwandsgruppe>();
   const add = (
     account: string,
     code: TaxCode | null,
@@ -83,11 +90,8 @@ function sammleAufwandszeilen(jeSatz: boolean) {
   ) => {
     // Nicht abziehbare Vorsteuer und reguläre Beträge ohne Vorsteuer teilen sich einen Steuerschlüssel, nicht die Zeile.
     const key = JSON.stringify([account, code, nichtAbziehbar, jeSatz ? satz : null]);
-    let gruppe = gruppen.get(key);
-    if (!gruppe) {
-      gruppe = { account, code, teile: new Map() };
-      gruppen.set(key, gruppe);
-    }
+    const gruppe: Aufwandsgruppe = gruppen.get(key) ?? { account, code, teile: new Map() };
+    gruppen.set(key, gruppe);
     const kostKey = JSON.stringify([kostenstellen.kost1 ?? null, kostenstellen.kost2 ?? null]);
     const teil = gruppe.teile.get(kostKey);
     if (teil) teil.amount += amount;
@@ -236,18 +240,26 @@ export interface AbspaltbarePosition extends AllocatedSplitLine {
  * (`parentId`) und trägt ihre Steuer mit, damit allocateSplitTax sie ihr lässt; spätere Verweise rücken mit. Gespeichert
  * wird so der Betrag, kein Prozentsatz; den rechnet die Ansicht aus Anteil / (Position + Anteil). Wer korrigieren will,
  * löscht den Anteil, stellt den Betrag richtig und spaltet neu ab. Das eigene Konto bleibt an der Position.
+ *
+ * Einen Produktionsaufruf hat die Funktion derzeit nicht: Der Editor spaltet über `privatSatz` und `bruttoAnteile` ab
+ * (-beleg-privatanteil.ts). Beide Wege rechnen damit über dieselbe Regel (ADR `privatanteil-rundung.md`: Brutto der
+ * Entnahme kaufmännisch gerundet, betrieblich der Rest), deshalb derselbe Vertrag einschließlich der Nachkommastellen
+ * (#2391).
  */
 export function privatanteilAbspalten(positionen: readonly AbspaltbarePosition[], platz: number, prozent: Prozent): AbspaltbarePosition[] {
   const line = Number.isInteger(platz) ? positionen[platz - 1] : undefined;
   if (!line) throw new RangeError(`Position ${platz} gibt es auf diesem Beleg nicht`);
   if (istEntnahmezeile(line)) throw new RangeError("Von einer Privatentnahme lässt sich kein Anteil abspalten");
   if (positionen.some((p) => p.parentId === platz)) throw new RangeError(`Position ${platz} hat schon einen Privatanteil; ändere ihn dort`);
-  if (!Number.isInteger(prozent) || prozent <= 0 || prozent >= 100)
-    throw new RangeError("Der Privatanteil muss ein ganzer Prozentsatz über 0 und unter 100 sein");
+  // Nachkommastellen gehören dazu: Der Editor rechnet über privatSatz und bruttoAnteile ohnehin mit 81,63 (#2623), nur diese
+  // Sperre stand auf ganzen Prozenten. Sie hielt die exportierte Funktion enger als den Weg, den die Ansicht nimmt (#2391).
+  if (!Number.isFinite(prozent) || prozent <= 0 || prozent >= 100) throw new RangeError("Der Privatanteil muss über 0 und unter 100 % liegen");
   const { business, private: privat } = bruttoAnteile(line, prozent);
   // Eine Zeile mit Netto 0 meldete splitIssues erst beim Buchen als fehlenden Nettobetrag
   if (privat.net === 0 || business.net === 0) {
-    throw new RangeError(`${prozent} % von ${formatEuro(line.net + line.tax)} ergeben gerundet eine Zeile mit 0 Cent; dafür lässt sich nichts abspalten`);
+    throw new RangeError(
+      `${prozentText(prozent)} % von ${formatEuro(line.net + line.tax)} ergeben gerundet eine Zeile mit 0 Cent; dafür lässt sich nichts abspalten`,
+    );
   }
   const { account: _konto, parentId: _von, ...ohneKonto } = line;
   const nachher = (p: AbspaltbarePosition): AbspaltbarePosition =>
@@ -317,28 +329,26 @@ export function documentSplitPosting(
     totals.taxes.map((t) => [t.rate, abziehbareSteuer(t.tax - entnahme(t.rate, "tax"), buchungsAnteil(vorsteuerAbzug, t.vorsteuerAnteil))] as const),
   );
   const betrieb = lines.flatMap((line, i) => (line.category === PRIVATENTNAHME ? [] : [i]));
-  const betriebAbzug = allocateSplitTax(
+  const betriebAbzug = verteileVorsteuer(
     betrieb.map((i) => lines[i]!),
     totals.taxes.map((t) => ({ taxRate: t.rate, net: t.base - entnahme(t.rate, "net"), tax: abziehbar.get(t.rate)! })),
   );
-  const deductible = new Map(betrieb.map((i, k) => [i, betriebAbzug[k]!.tax]));
-  let entnahmeOhneSchluessel = 0;
+  const deductible = new Map(betrieb.map((i, k) => [i, betriebAbzug[k]!]));
+  // Entnahme und keine Betriebsausgabe (§ 4 Abs. 1 Satz 2, § 12 Nr. 1 EStG): brutto auf das Entnahmekonto, ohne
+  // Vorsteuer, denn abziehbar ist nur die betriebliche Verwendung (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Bei § 13b trägt
+  // das Netto den Steuerschlüssel, damit die Bemessungsgrundlage (Kz 46/84) bleibt (#542); die Steuer darauf steht
+  // ohne Steuerschlüssel wie beim Privatanteil am Beleg (documentPosting): Sie geht mit der Voranmeldung ans
+  // Finanzamt und zählt in der EÜR als Umsatzsteuer auf die Entnahme (journal-euer.ts).
+  // Ohne § 13b steht sie brutto ohne Steuerschlüssel wie in documentPosting: Mit keineVSt hielte die Verprobung sie
+  // für nicht abziehbare Vorsteuer und übersähe eine fehlende Vorsteuerbuchung (ust-verprobung.ts)
+  const entnahmeOhneSchluessel = sum(lines.filter((line) => line.category === PRIVATENTNAHME).map((line) => (rcCode ? line.tax : line.net + line.tax)));
   for (const [i, line] of lines.entries()) {
     const account = line.account ?? EXPENSE_CATEGORIES[line.category][kontenrahmen];
     const anteil = buchungsAnteil(vorsteuerAbzug, totals.taxes.find((t) => t.rate === line.taxRate)?.vorsteuerAnteil);
     const tax = deductible.get(i) ?? 0;
     if (line.category === PRIVATENTNAHME) {
-      // Entnahme und keine Betriebsausgabe (§ 4 Abs. 1 Satz 2, § 12 Nr. 1 EStG): brutto auf das Entnahmekonto, ohne
-      // Vorsteuer, denn abziehbar ist nur die betriebliche Verwendung (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Bei § 13b trägt
-      // das Netto den Steuerschlüssel, damit die Bemessungsgrundlage (Kz 46/84) bleibt (#542); die Steuer darauf steht
-      // ohne Steuerschlüssel wie beim Privatanteil am Beleg (documentPosting): Sie geht mit der Voranmeldung ans
-      // Finanzamt und zählt in der EÜR als Umsatzsteuer auf die Entnahme (journal-euer.ts).
-      // Ohne § 13b steht sie brutto ohne Steuerschlüssel wie in documentPosting: Mit keineVSt hielte die Verprobung sie
-      // für nicht abziehbare Vorsteuer und übersähe eine fehlende Vorsteuerbuchung (ust-verprobung.ts)
-      if (rcCode) {
-        add(accounts.privatentnahmen, zeilenCode, line.net, { satz: line.taxRate });
-        entnahmeOhneSchluessel += line.tax;
-      } else entnahmeOhneSchluessel += line.net + line.tax;
+      // Bei § 13b trägt das Netto der Entnahme den Steuerschlüssel (Begründung bei entnahmeOhneSchluessel)
+      if (rcCode) add(accounts.privatentnahmen, zeilenCode, line.net, { satz: line.taxRate });
       continue;
     }
     const kostenstellen: Kostenstellen = {

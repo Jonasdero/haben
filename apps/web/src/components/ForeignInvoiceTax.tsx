@@ -99,10 +99,15 @@ export function TaxSection({
           </select>
         )}
       </Field>
-      {(treatment === "steuerfrei" || treatment === "kleinunternehmer") && (
+      {(treatment === "steuerfrei" || treatment === "steuerfrei_vorsteuer" || treatment === "kleinunternehmer") && (
         <Field label="Befreiungsvorschrift" hint="Wie auf der Rechnung, etwa „Steuerfrei nach § 4 Nr. 14 UStG“">
           {(control) => (
-            <input {...control} value={exemptionReason} onChange={(e) => onExemptionReason(e.target.value)} required={treatment === "steuerfrei"} />
+            <input
+              {...control}
+              value={exemptionReason}
+              onChange={(e) => onExemptionReason(e.target.value)}
+              required={treatment === "steuerfrei" || treatment === "steuerfrei_vorsteuer"}
+            />
           )}
         </Field>
       )}

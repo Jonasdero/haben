@@ -65,16 +65,43 @@ test("Einrichtung als GmbH mit SKR04", async () => {
   await expect(vorFestschreiben).toContainText("Firmendaten: Firmenname fehlt");
   expect((await vorFestschreiben.textContent())?.match(/Vor dem Festschreiben/g)).toHaveLength(1);
   await expect(vorFestschreiben.getByRole("link", { name: "Firmendaten ergänzen" })).toHaveAttribute("href", "/einstellungen?bereich=firma");
+  // Die Jahreserklärung führt mit „Zu den Firmendaten“ direkt ins erste leere Feld, auch weiter unten ins Bild
+  await go("/jahreserklaerung");
+  await page.getByRole("link", { name: "Zu den Firmendaten" }).first().click();
+  const firma = page.getByRole("form", { name: "Firmendaten" });
+  await expect(firma.getByLabel("Name", { exact: true })).toBeFocused();
+  await go("/einstellungen?bereich=firma&feld=steuernummer");
+  await expect(firma.getByLabel(/^Steuernummer/)).toBeFocused();
+  await expect(firma.getByLabel(/^Steuernummer/)).toBeInViewport();
   await go("/einstellungen");
 
-  const firma = page.getByRole("form", { name: "Firmendaten" });
+  // Leere Felder, die ELSTER braucht, sagen es am Feld, ohne Rot; ein eigener Hinweis des Felds bleibt dahinter
+  await expect(firma.getByLabel("Name", { exact: true })).toHaveAccessibleDescription("Nötig für ELSTER");
+  await expect(firma.getByLabel(/^Steuernummer/)).toHaveAccessibleDescription("Nötig für ELSTER. Wie auf dem Bescheid oder 13-stellig wie in ELSTER");
+  await expect(firma.getByLabel("Name", { exact: true })).not.toHaveAttribute("aria-invalid");
+  // Ein Hinweis nennt, was ELSTER fehlt; jeder Feldname springt ins Feld, bei der Anschrift ins erste leere
+  const luecken = firma.locator(".banner", { hasText: "Für ELSTER fehlen noch" });
+  await expect(luecken).toContainText("Firmenname, Anschrift, Bundesland");
+  await luecken.getByRole("button", { name: "Steuernummer" }).click();
+  await expect(firma.getByLabel(/^Steuernummer/)).toBeFocused();
+  await luecken.getByRole("button", { name: "Anschrift" }).click();
+  await expect(firma.getByRole("region", { name: "Anschrift", exact: true }).getByLabel("Straße und Hausnummer")).toBeFocused();
   await firma.getByLabel("Name", { exact: true }).fill("Nordlicht Software GmbH");
+  await expect(firma.getByLabel("Name", { exact: true })).toHaveAccessibleDescription("");
   await firma.getByLabel("E-Mail", { exact: true }).fill("rechnung@nordlicht.example");
   await firma.getByRole("region", { name: "Anschrift", exact: true }).getByLabel("Straße und Hausnummer").fill("Hafenallee 3");
   await firma.getByRole("region", { name: "Anschrift", exact: true }).getByLabel("PLZ").fill("28217");
   await firma.getByRole("region", { name: "Anschrift", exact: true }).getByLabel("Ort").fill("Bremen");
   await firma.getByLabel("Bundesland").selectOption("HB");
-  await firma.getByLabel(/^Steuernummer/).fill("60/145/12345");
+  // Bremen druckt Leerzeichen statt Schrägstrichen; Finanzamt und Bundesland kommen aus der Nummer
+  await firma.getByLabel(/^Steuernummer/).fill("60/145/12347");
+  await expect(firma.getByLabel(/^Steuernummer/)).toHaveValue("60 145 12347");
+  await expect(firma.getByLabel(/^Steuernummer/)).toHaveAccessibleDescription("Wie auf dem Bescheid oder 13-stellig wie in ELSTER");
+  await expect(firma.getByLabel("Finanzamt", { exact: true })).toHaveValue("Finanzamt Bremen");
+  // Das Bundesland legt jetzt die Steuernummer fest; der Sprung geht deshalb in die Steuernummer statt ins Leere
+  await luecken.getByRole("button", { name: "Bundesland" }).click();
+  await expect(firma.getByLabel(/^Steuernummer/)).toBeFocused();
+  await expect(firma.getByLabel("Finanzamt", { exact: true })).toBeDisabled();
   await firma.getByLabel("IBAN").fill("DE89370400440532013000");
   await firma.getByLabel("Rechtsform").selectOption("gmbh");
   // Wer zur GmbH wechselt, hat noch keine Pflichtangaben (§ 35a GmbHG): Das Handelsregister steht dann offen (#1253)
@@ -206,7 +233,7 @@ test("Manuelle Buchung: Stammkapital erfassen, prüfen, stornieren", async () =>
   await form.getByLabel("Konto Zeile 2").fill("2900");
   await form.getByLabel("Haben Zeile 2").fill("20.000,00");
   await expect(form).toContainText("Differenz 5.000,00");
-  await form.getByRole("button", { name: "+ Zeile" }).click();
+  await form.getByRole("button", { name: "Zeile hinzufügen" }).click();
   await form.getByLabel("Konto Zeile 3").fill("2900");
   await form.getByLabel("Haben Zeile 3").fill("5.000,00");
   await form.getByRole("button", { name: "Zeile 3 entfernen" }).click();
@@ -811,7 +838,7 @@ test("Fußzeile der GmbH (#1651): Pflichtangaben in der Vorschau, Platzhalter al
 
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByRole("button", { name: "4", exact: true }).click();
-  await karte.getByLabel("Spalte 4").fill("{telefon}");
+  await karte.getByLabel("Spalte 4", { exact: true }).fill("{telefon}");
   await expect(karte.getByRole("alert")).toContainText("Kürze auf 3 Spalten");
   await expect(speichern).toBeDisabled();
   await stelle.getByRole("button", { name: "Als Zeile darunter" }).click();
@@ -819,16 +846,20 @@ test("Fußzeile der GmbH (#1651): Pflichtangaben in der Vorschau, Platzhalter al
   await expect(vorschau.locator(".footer-columns > div")).toHaveCount(4);
   await expect(vorschau.locator(".footer-preview-legal")).toContainText("Geschäftsführung: Erika Gesellschafter");
 
-  await karte.getByLabel("Spalte 4").fill("Sitz {sitz}");
+  await karte.getByLabel("Spalte 4", { exact: true }).fill("Sitz {sitz}");
   await expect(karte.getByRole("alert")).toContainText(
     "es fehlen {rechtsform}, {registergericht}, {registernummer}, {geschaeftsfuehrung} und {aufsichtsratsvorsitz}",
   );
   await expect(speichern).toBeDisabled();
-  await karte.getByLabel("Spalte 4").fill("{rechtsform} Sitz {sitz}\n{registergericht} {registernummer}\nGF {geschaeftsfuehrung}\n{aufsichtsratsvorsitz}");
+  await karte
+    .getByLabel("Spalte 4", { exact: true })
+    .fill("{rechtsform} Sitz {sitz}\n{registergericht} {registernummer}\nGF {geschaeftsfuehrung}\n{aufsichtsratsvorsitz}");
   await expect(karte.getByRole("alert")).toHaveCount(0);
   await expect(stelle.getByRole("button", { name: "Als Spalte" })).toBeDisabled();
   // Das Feld wächst mit, keine umbrochene Zeile ist weggescrollt
-  await expect.poll(() => karte.getByLabel("Spalte 4").evaluate((feld: HTMLTextAreaElement) => feld.scrollHeight - feld.clientHeight)).toBeLessThanOrEqual(1);
+  await expect
+    .poll(() => karte.getByLabel("Spalte 4", { exact: true }).evaluate((feld: HTMLTextAreaElement) => feld.scrollHeight - feld.clientHeight))
+    .toBeLessThanOrEqual(1);
   await expect(karte.getByText("Steht in deiner Fußzeile")).toBeVisible();
   await expect(vorschau).toContainText("GF Erika Gesellschafter");
   await expect(vorschau).not.toContainText("Registergericht:");
@@ -844,7 +875,7 @@ test("Fußzeile der GmbH (#1651): Pflichtangaben in der Vorschau, Platzhalter al
   await go("/einstellungen?bereich=gestaltung");
   await expect(vorschau).toContainText("Registergericht: Amtsgericht Bremen");
   await karte.getByLabel("Eigene Fußzeile").check();
-  await expect(karte.getByLabel("Spalte 4")).toHaveValue(/GF \{geschaeftsfuehrung\}/);
+  await expect(karte.getByLabel("Spalte 4", { exact: true })).toHaveValue(/GF \{geschaeftsfuehrung\}/);
 
   await karte.getByLabel("Eigene Fußzeile").uncheck();
   await stelle.getByRole("button", { name: "Wie im Layout" }).click();
@@ -1004,7 +1035,7 @@ test("Lohn: Gesellschafter-Geschäftsführer anlegen, im laufenden Monat abrechn
   await expect(liste.getByRole("row", { name: /laufendes Jahr \(Kz 42\)/ })).toContainText(bmf!.lohnsteuer.replace(".", ""));
   await (await ericSenden(page, "Anmeldung an das Finanzamt")).getByRole("button", { name: "Nur prüfen" }).click();
   await expect(page.getByText("ERiC hat die Daten geprüft, keine Fehler.")).toBeVisible();
-  await expect(page.getByRole("region", { name: "Verlauf" })).toContainText("Prüfung OK");
+  await expect(page.getByRole("region", { name: "Verlauf" }).locator(".verlauf-zeile", { hasText: "Prüfung" })).toContainText("OK");
   expect(await axe(), "/lohn/anmeldung").toEqual([]);
   await go("/fristen");
   for (const alle of await page.getByRole("button", { name: /^Alle \d+ zeigen$/ }).all()) await alle.click();
@@ -1143,15 +1174,7 @@ test("Lohnsteuerbescheinigung: Austritt im Vormonat, Werte, Entwurf und Ausdruck
   await expect(page.getByRole("region", { name: "Erika Gesellschafter" })).toContainText(`Für ${lohnMonatsname} gibt es einen Entwurf`);
   expect(await axe(), `/lohn/bescheinigung/${lohnJahr}`).toEqual([]);
 
-  // Ohne den Namen des Finanzamts in den Firmendaten kein Ausdruck und kein Vermerk
-  await expect(page.getByText(/Firmendaten: Name des Finanzamts fehlt/)).toBeVisible();
-  await expect(karte.getByRole("link", { name: /Ausdruck/ })).toHaveCount(0);
-  await go("/einstellungen");
-  const firma = page.getByRole("form", { name: "Firmendaten" });
-  await firma.getByLabel("Finanzamt", { exact: true }).fill("Finanzamt Bremen");
-  await firma.getByRole("button", { name: "Speichern" }).click();
-  await expect(page.getByText("Firmendaten gespeichert.")).toBeVisible();
-  await go(`/lohn/bescheinigung/${lohnJahr}`);
+  // Den Namen des Finanzamts haben die Firmendaten aus der Steuernummer; ohne ihn gäbe es keinen Ausdruck (bescheinigung.test.ts)
   await expect(page.getByText(/Firmendaten: /)).toHaveCount(0);
 
   const entwurf = await page.request.get((await karte.getByRole("link", { name: /Ausdruck/ }).getAttribute("href"))!);
@@ -1163,7 +1186,7 @@ test("Lohnsteuerbescheinigung: Austritt im Vormonat, Werte, Entwurf und Ausdruck
   await vermerk.getByLabel("Transferticket").fill("et9f3k2m7q1x");
   await vermerk.getByRole("button", { name: "Übermittlung vermerken" }).click();
   await expect(karte.getByText("Nr. 2 · übermittelt")).toBeVisible();
-  await expect(karte.getByRole("list")).toContainText("Transferticket et9f3k2m7q1x");
+  await expect(karte.getByRole("group", { name: "Verlauf Max Kurzzeit" })).toContainText("Transferticket et9f3k2m7q1x");
   const ausdruck = await page.request.get((await karte.getByRole("link", { name: /Ausdruck/ }).getAttribute("href"))!);
   expect(ausdruck.headers()["content-disposition"]).not.toContain("Entwurf");
   expect((await ausdruck.body()).subarray(0, 5).toString("latin1")).toBe("%PDF-");
@@ -1239,7 +1262,7 @@ test("SV-Meldeportal: Minijob abrechnen, Beitragsnachweis und Anmeldung abtippen
   await expect(nachweis.getByRole("row", { name: /Betriebsnummer der Einzugsstelle/ })).toContainText("98000006");
   await expect(nachweis.getByRole("row", { name: /Pauschalbeiträge zur Krankenversicherung/ })).toContainText("67,60");
   await expect(nachweis.getByRole("row", { name: /Einheitliche Pauschsteuer/ })).toContainText("10,40");
-  await expect(nachweis.getByRole("row", { name: /Steuernummer des Arbeitgebers/ })).toContainText("60/145/12345");
+  await expect(nachweis.getByRole("row", { name: /Steuernummer des Arbeitgebers/ })).toContainText("60 145 12347");
 
   const anmeldung = page.getByRole("region", { name: `Anmeldung Mia Aushilfe (Beginn 01.${mm}.${lohnJahr})` });
   await expect(anmeldung.getByRole("row", { name: /Meldegrund/ })).toContainText("10");
@@ -1261,11 +1284,19 @@ test("SV-Meldeportal: Minijob abrechnen, Beitragsnachweis und Anmeldung abtippen
   const protokoll = await page.request.get((await nachweis.getByRole("link", { name: "Protokoll protokoll.pdf" }).getAttribute("href"))!);
   expect((await protokoll.body()).subarray(0, 5).toString("latin1")).toBe("%PDF-");
   expect(await axe(), "/sv-meldeportal mit Vermerk").toEqual([]);
+  // Zurücknehmen fragt in einem Dialog nach dem Grund (#355, statt eines Formulars zum Aufklappen); Abbrechen lässt den Vermerk stehen
+  await nachweis.getByRole("button", { name: "Vermerk zurücknehmen" }).click();
+  const ruecknahme = page.getByRole("dialog", { name: /^Vermerk zurücknehmen: / });
+  await expect(ruecknahme.getByLabel("Grund")).toBeFocused();
+  await ruecknahme.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(ruecknahme).toBeHidden();
+  await expect(nachweis.getByText("Abgegeben", { exact: true })).toBeVisible();
 
   // Fristen: die Anmeldung ist offen, der Beitragsnachweis erledigt
   await go("/fristen");
   await expect(page.getByRole("row", { name: new RegExp(`Anmeldung Mia Aushilfe \\(Beginn 01\\.${mm}\\.${lohnJahr}\\)`) })).toBeVisible();
-  await page.getByText(/^Erledigt \(/).click();
+  // „Erledigt“ ist eine Zeile eines Accordions (#355), die Zahl steht als Auskunft dahinter
+  await page.locator("summary", { hasText: "Erledigt" }).click();
   await expect(page.getByRole("row", { name: new RegExp(`Beitragsnachweis ${lohnMonatsname} ${lohnJahr} · Minijob-Zentrale`) })).toBeVisible();
 });
 

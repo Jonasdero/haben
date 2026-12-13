@@ -13,10 +13,21 @@ export function toSkontoRows(stufen: readonly SkontoStufe[]): SkontoRow[] {
   return stufen.map((s) => ({ key: crypto.randomUUID(), percent: formatHundredths(s.percent).replace(/,00$/, ""), days: String(s.days) }));
 }
 
+/** Satz in Basispunkten, über 0 und unter 100 %; sonst null */
+function satz(text: string): number | null {
+  const percent = parsePercent(text);
+  return percent !== null && percent > 0 && percent < 10_000 ? percent : null;
+}
+
+/** Frist in ganzen Tagen, 1 bis 999; sonst null */
+function frist(text: string): number | null {
+  return /^\d{1,3}$/.test(text.trim()) && Number(text) > 0 ? Number(text) : null;
+}
+
 function parseRow(row: SkontoRow): SkontoStufe | null {
-  const percent = parsePercent(row.percent);
-  const days = /^\d{1,3}$/.test(row.days.trim()) ? Number(row.days) : null;
-  return percent !== null && percent > 0 && percent < 10_000 && days !== null && days > 0 ? { days, percent } : null;
+  const percent = satz(row.percent);
+  const days = frist(row.days);
+  return percent !== null && days !== null ? { days, percent } : null;
 }
 
 /** Stufen aus dem Formular; ganz leere Zeilen zählen nicht, eine halb ausgefüllte macht das Ganze ungültig */
@@ -55,7 +66,8 @@ export function SkontoFields({
       <legend style={{ padding: 0, marginBottom: 8, fontWeight: 600 }}>Skonto</legend>
       {rows.map((row, index) => {
         const stufe = parseRow(row);
-        const filled = row.percent.trim() !== "" || row.days.trim() !== "";
+        // Ungültig erst mit der Meldung darunter (`problem`), sonst wäre das Feld rot ohne Text (DESIGN.md › Felder)
+        const zeigtFehler = Boolean(problem) && (row.percent.trim() !== "" || row.days.trim() !== "");
         const detail = stufe && describe ? describe(stufe) : null;
         return (
           <div key={row.key} className="stack" style={{ gap: 4 }}>
@@ -68,7 +80,7 @@ export function SkontoFields({
                     value={row.percent}
                     placeholder="z. B. 2"
                     onChange={(e) => update(row.key, { percent: e.target.value })}
-                    aria-invalid={filled && parsePercent(row.percent) === null}
+                    aria-invalid={zeigtFehler && satz(row.percent) === null}
                     disabled={disabled}
                   />
                 )}
@@ -81,7 +93,7 @@ export function SkontoFields({
                     value={row.days}
                     placeholder="z. B. 10"
                     onChange={(e) => update(row.key, { days: e.target.value })}
-                    aria-invalid={filled && !/^\d{1,3}$/.test(row.days.trim())}
+                    aria-invalid={zeigtFehler && frist(row.days) === null}
                     disabled={disabled}
                   />
                 )}
@@ -103,12 +115,8 @@ export function SkontoFields({
       {/* Bei der Höchstzahl steht die Grenze an der Stelle des Knopfs (DESIGN.md, Gesperrte Knöpfe) */}
       {rows.length < MAX_SKONTO_STUFEN ? (
         <div>
-          <button
-            type="button"
-            className="btn btn-dashed"
-            onClick={() => onChange([...rows, { key: crypto.randomUUID(), percent: "", days: "" }])}
-            disabled={disabled}
-          >
+          {/* Wie „Zahlungsplan anlegen“: ein normaler Knopf, kein gestrichelter Rand, der gesperrt wirkt (DESIGN.md, Knöpfe) */}
+          <button type="button" className="btn" onClick={() => onChange([...rows, { key: crypto.randomUUID(), percent: "", days: "" }])} disabled={disabled}>
             <Icon name="plus" size={16} /> Skontostufe hinzufügen
           </button>
         </div>

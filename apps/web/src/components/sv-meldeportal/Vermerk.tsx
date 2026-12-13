@@ -7,8 +7,10 @@ import { vermerkenFn, zuruecknehmenFn } from "../../server/functions/sv-meldunge
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { Field } from "../Field.tsx";
 import { FilePicker } from "../FilePicker.tsx";
+import { FormDialog } from "../FormDialog.tsx";
 import { Status } from "../Status.tsx";
 import { DatumFeld } from "../DatumFeld.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export interface VermerkStandDaten {
   vermerke: { id: string; datum: string; notiz: string; protokollDateiname: string | null; protokollGroesse: number | null; geaendert: boolean }[];
@@ -62,7 +64,13 @@ export function Vermerk({ gegenstand, titel, stand, heute }: { gegenstand: strin
           Die Liste hat sich seit dem Vermerk geändert, etwa durch ein Storno. Im Portal korrigieren und danach neu vermerken.
         </div>
       )}
-      <form className="actions" style={{ alignItems: "end", flexWrap: "wrap" }} onSubmit={absenden} aria-label={`Abgabe vermerken: ${titel}`}>
+      <form
+        noValidate
+        className="actions"
+        style={{ alignItems: "end", flexWrap: "wrap" }}
+        onSubmit={nachPruefung(absenden)}
+        aria-label={`Abgabe vermerken: ${titel}`}
+      >
         <Field label="Abgegeben am">{(control) => <DatumFeld {...control} value={datum} max={heute} onChange={(wert) => setDatum(wert)} required />}</Field>
         <Field label="Protokoll (PDF oder Bild, optional)">
           {(control) => <FilePicker key={vermerkt} {...control} inputRef={datei} accept="application/pdf,image/png,image/jpeg" />}
@@ -84,12 +92,15 @@ function VermerkZeile({ v, titel }: { v: VermerkStandDaten["vermerke"][number]; 
   const zuruecknehmen = useServerFn(zuruecknehmenFn);
   const { busy, notice, run } = useAction();
   const [grund, setGrund] = useState("");
+  const [fragen, setFragen] = useState(false);
 
   function absenden(event: FormEvent) {
     event.preventDefault();
     void run(async () => {
       await zuruecknehmen({ data: { id: v.id, grund } });
+      // Erst neu laden, dann schließen: Scheitert das Laden, steht die Meldung im noch offenen Dialog
       await router.invalidate();
+      setFragen(false);
     });
   }
 
@@ -110,18 +121,29 @@ function VermerkZeile({ v, titel }: { v: VermerkStandDaten["vermerke"][number]; 
           </>
         )}
       </p>
-      <details>
-        <summary className="small">Vermerk zurücknehmen</summary>
-        <form className="actions" style={{ alignItems: "end" }} onSubmit={absenden} aria-label={`Vermerk zurücknehmen: ${titel}`}>
+      {/* Knopf und Dialog statt eines Formulars zum Aufklappen (#355), rot wie die Rücknahme in AbschlussVermerk */}
+      <div className="actions">
+        <button type="button" className="btn btn-danger" onClick={() => setFragen(true)}>
+          Vermerk zurücknehmen
+        </button>
+      </div>
+      <FormDialog open={fragen} title={`Vermerk zurücknehmen: ${titel}`} onClose={() => setFragen(false)}>
+        <form noValidate onSubmit={nachPruefung(absenden)}>
+          <p style={{ margin: 0 }}>Der Vermerk bleibt mit dem Grund im Verlauf stehen; gelöscht wird nichts.</p>
           <Field label="Grund">
             {(control) => <input {...control} type="text" value={grund} maxLength={500} onChange={(e) => setGrund(e.target.value)} required />}
           </Field>
-          <button type="submit" className="btn" disabled={busy}>
-            Zurücknehmen
-          </button>
+          <NoticeBanner notice={notice} />
+          <div className="actions">
+            <button type="button" className="btn" onClick={() => setFragen(false)}>
+              Abbrechen
+            </button>
+            <button type="submit" className="btn btn-danger" disabled={busy}>
+              Vermerk zurücknehmen
+            </button>
+          </div>
         </form>
-        <NoticeBanner notice={notice} />
-      </details>
+      </FormDialog>
     </div>
   );
 }

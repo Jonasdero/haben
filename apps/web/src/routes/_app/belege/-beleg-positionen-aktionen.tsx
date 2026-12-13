@@ -1,7 +1,7 @@
 import { MAX_BELEG_POSITIONEN } from "@haben/core";
 import { flushSync } from "react-dom";
-import { Icon } from "../../../components/Icon.tsx";
-import { type ActionMenuItem, MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
+import { LineActions } from "../../../components/LineHeader.tsx";
+import type { ActionMenuItem } from "../../../components/MoreActionsMenu.tsx";
 import { abspaltenPunkt } from "./-beleg-davon-privat.tsx";
 import { flaechePunkt } from "./-beleg-flaeche-zeile.tsx";
 import { istHandy, type PositionBlattSteuerung, usePositionBlatt } from "./-beleg-positionen-handy.tsx";
@@ -40,7 +40,6 @@ function darunterPunkt(f: DocumentFormState, blatt: PositionBlattSteuerung, key:
   return {
     key: "darunter",
     label: "Position darunter einfügen",
-    icon: "plus" as const,
     disabled: anzahl >= MAX_BELEG_POSITIONEN,
     beschreibung: anzahl >= MAX_BELEG_POSITIONEN ? "positionen-grenze" : undefined,
     onSelect: () => positionDarunter(f, blatt, key),
@@ -48,9 +47,9 @@ function darunterPunkt(f: DocumentFormState, blatt: PositionBlattSteuerung, key:
 }
 
 /**
- * Nach dem Entfernen bleibt der Fokus in der Liste (WCAG 2.4.3): am Mülleimer der nächsten Position, sonst der vorigen;
- * steht nur noch eine da, in ihrer Kategorie; sonst an „Position hinzufügen“. Am Handy schließt das Blatt, der Fokus geht an den
- * Knopf der nächsten Position, sonst der vorigen, sonst an „Position hinzufügen“
+ * Nach dem Entfernen bleibt der Fokus in der Liste (WCAG 2.4.3). Breit setzt ihn der Mülleimer (`RemoveButton`) auf den
+ * nächsten Knopf davor wie in Rechnung und Angebot. Am Handy schließt das Blatt, der Fokus geht an den Knopf der nächsten
+ * Position, sonst der vorigen, sonst an „Position hinzufügen“. Geht nur „davon privat“, nimmt ihn ⋯ ihrer Position
  */
 export function entfernenUndFokus(f: DocumentFormState, blatt: PositionBlattSteuerung, weg: (p: PositionState) => boolean) {
   const vorher = f.positionen;
@@ -59,51 +58,40 @@ export function entfernenUndFokus(f: DocumentFormState, blatt: PositionBlattSteu
     // Nur die Unterzeile „davon privat“ geht: Der Fokus kommt auf das Menü ihrer Position, wo sie sich wieder abspalten lässt
     flushSync(() => f.setPositionen(vorher.filter((p) => !weg(p))));
     f.setDirty(true);
-    document.querySelector<HTMLElement>(`[data-position="${anteil.parentKey}"] .position-aktionen [aria-haspopup]`)?.focus();
+    document.querySelector<HTMLElement>(`[data-position="${anteil.parentKey}"] .line-actions [aria-haspopup]`)?.focus();
+    return;
+  }
+  if (!istHandy()) {
+    f.removePositionen(weg);
     return;
   }
   const index = vorher.findIndex(weg);
-  const bleiben = vorher.filter((p) => !weg(p));
-  const betrieblich = bleiben.filter((p) => !istAnteil(p));
+  const betrieblich = vorher.filter((p) => !weg(p) && !istAnteil(p));
   const ziel = betrieblich.find((p) => vorher.indexOf(p) > index) ?? betrieblich.findLast((p) => vorher.indexOf(p) < index);
-  const handy = istHandy();
   flushSync(() => {
-    if (handy) blatt.schliessen();
+    blatt.schliessen();
     f.removePositionen(weg);
   });
-  const zeile = ziel ? document.querySelector(handy ? `[data-position-knopf="${ziel.key}"]` : `[data-position="${ziel.key}"]`) : null;
-  const knopf =
-    (handy ? (zeile as HTMLElement | null) : zeile?.querySelector<HTMLElement>(".position-aktionen .btn-danger")) ??
-    zeile?.querySelector<HTMLElement>(".position-kategorie input") ??
-    document.querySelector<HTMLElement>(".positionen-neu");
+  const knopf = (ziel && document.querySelector<HTMLElement>(`[data-position-knopf="${ziel.key}"]`)) ?? document.querySelector<HTMLElement>(".positionen-neu");
   knopf?.focus();
 }
 
-/** Mülleimer (ab zwei Positionen) und ⋯ mit „Privatanteil abspalten“, bei Miete „nach Fläche“, und „Position darunter einfügen“ */
+/**
+ * ⋯ und Mülleimer am Ende der Linie (`LineActions`): im Menü „Position darunter einfügen“, nach einer Linie „Privatanteil
+ * abspalten“ und bei Räumen „nach Fläche“. Der Mülleimer fehlt an der einzigen Position (DESIGN.md, Gesperrte Knöpfe)
+ */
 export function PositionAktionen({ f, data, p, nummer }: { f: DocumentFormState; data: Detail; p: PositionState; nummer: number }) {
   const blatt = usePositionBlatt();
   const betrieblich = f.positionen.filter((x) => !istAnteil(x)).length;
-  // Mit der Position geht ihr Privatanteil
-  const entfernen = () => entfernenUndFokus(f, blatt, (x) => x.key === p.key || x.parentKey === p.key);
+  if (f.readOnly) return null;
+  const privat = [abspaltenPunkt(f, data, p), flaechePunkt(f, data, p)].filter((item): item is ActionMenuItem => item !== null);
   return (
-    <div className="position-aktionen">
-      {betrieblich > 1 && !f.readOnly ? (
-        <button type="button" className="btn btn-ghost btn-icon btn-danger" aria-label={`Position ${nummer} entfernen`} onClick={entfernen}>
-          <Icon name="trash" size={16} />
-        </button>
-      ) : (
-        <span className="btn-icon" aria-hidden="true" />
-      )}
-      {!f.readOnly && (
-        <MoreActionsMenu
-          label={`Mehr zu Position ${nummer}`}
-          ghost
-          schwebend
-          items={[abspaltenPunkt(f, data, p), flaechePunkt(f, data, p), darunterPunkt(f, blatt, p.key, betrieblich)].filter(
-            (item): item is ActionMenuItem => item !== null,
-          )}
-        />
-      )}
-    </div>
+    <LineActions
+      art="Position"
+      nummer={String(nummer)}
+      menue={[darunterPunkt(f, blatt, p.key, betrieblich), ...privat.map((item, i) => (i === 0 ? { ...item, trenner: true } : item))]}
+      // Mit der Position geht ihr Privatanteil
+      entfernen={betrieblich > 1 ? () => entfernenUndFokus(f, blatt, (x) => x.key === p.key || x.parentKey === p.key) : null}
+    />
   );
 }

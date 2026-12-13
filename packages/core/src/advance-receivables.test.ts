@@ -178,4 +178,17 @@ describe("Anforderungen und realisierte Ansprüche zum Stichtag", () => {
     expect(stand.receivables).toBe(166_600);
     expect(stand.positions.map(({ id }) => id)).toEqual(["f", "independent"]);
   });
+
+  it("eine Rechnungskette im Kreis bricht ab, auch über Ersatz", () => {
+    const korrektur: DeferredInvoice = { ...final, id: "k1", kind: "korrektur", correctsId: "k2" };
+    const zurueck: DeferredInvoice = { ...final, id: "k2", kind: "korrektur", correctsId: "k1" };
+    expect(() => advanceReceivables([korrektur, zurueck], [], [], "2027-12-31")).toThrow(new RangeError("Die Rechnungskette ist nicht eindeutig."));
+    const selbst: DeferredInvoice = { ...final, id: "e1", replacesInvoiceId: "e1" };
+    expect(() => advanceReceivables([selbst], [], [], "2027-12-31")).toThrow(new RangeError("Die Rechnungskette ist nicht eindeutig."));
+  });
+
+  it("fehlt der Ursprung einer Rechnungskette, bricht der Stand ab", () => {
+    expect(() => advanceReceivables([cancel], [], [], "2027-12-31")).toThrow(new RangeError("Der Ursprung der Rechnungskette fehlt."));
+    expect(() => advanceReceivables([advance, replacement], [], [], "2027-12-31")).toThrow(new RangeError("Der Ursprung der Rechnungskette fehlt."));
+  });
 });

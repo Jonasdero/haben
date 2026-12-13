@@ -9,6 +9,7 @@ import { Field } from "../Field.tsx";
 import { FilePicker } from "../FilePicker.tsx";
 import { Icon } from "../Icon.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type MigrationData = Awaited<ReturnType<typeof getMigration>>;
 type ImportRow = NonNullable<MigrationData["bbImport"]>;
@@ -57,7 +58,7 @@ export function BuchhaltungsButlerImport({ initial }: { initial: ImportRow | nul
         Wähle <code>datenexport.zip</code> und <code>EXTF_Buchungsstapel.csv</code> aus. Alternativ kannst du BB_Buchungsstapel.csv, Belege.zip und den
         EXTF-Buchungsstapel getrennt auswählen. Kontenrahmen, Rechtsform und Versteuerungsart liest Haben aus den Firmendaten.
       </p>
-      <form className="stack" onSubmit={onPreview}>
+      <form noValidate className="stack" onSubmit={nachPruefung(onPreview)}>
         <Field label="BuchhaltungsButler-Exporte" hint="Der Testlauf schreibt noch nichts in die Datenbank.">
           {(control) => (
             <FilePicker

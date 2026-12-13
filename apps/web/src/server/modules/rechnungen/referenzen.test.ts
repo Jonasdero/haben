@@ -143,11 +143,11 @@ describe.skipIf(!testDatabaseUrl)("Referenzen an Rechnung und Angebot (Postgres)
 
   it("weist zu lange Referenzen zurück", () => {
     expect(invoices.draftSchema.safeParse(invoiceDraft({ buyerOrderReference: "x".repeat(101) })).success).toBe(false);
-    expect(quotes.quoteDraftSchema.safeParse(quoteDraft({ despatchAdviceReference: "x".repeat(101) })).success).toBe(false);
+    expect(invoices.quoteDraftSchema.safeParse(quoteDraft({ despatchAdviceReference: "x".repeat(101) })).success).toBe(false);
   });
 
   it("speichert die Referenzen am Angebot, zeigt sie im PDF und übernimmt sie beim Kopieren", async () => {
-    const created = await quotes.createQuoteDraft(actor, quoteDraft(REFS));
+    const created = await invoices.createQuoteDraft(actor, quoteDraft(REFS));
     expect(created).toMatchObject(REFS);
     const final = await quotes.finalizeQuote(actor, created.id);
     const text = pdfText(final.pdf!);
@@ -157,24 +157,24 @@ describe.skipIf(!testDatabaseUrl)("Referenzen an Rechnung und Angebot (Postgres)
   });
 
   it("übernimmt Bestellnummer und Lieferschein aus dem Angebot, Auftragsnummer ist die des Angebots", async () => {
-    const quote = await quotes.finalizeQuote(actor, (await quotes.createQuoteDraft(actor, quoteDraft(REFS))).id);
+    const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteDraft(REFS))).id);
     const invoice = await quotes.quoteToInvoice(actor, quote.id, "2026-10-01");
     expect(invoice).toMatchObject(REFS);
-    const plain = await quotes.finalizeQuote(actor, (await quotes.createQuoteDraft(actor, quoteDraft({ buyerOrderReference: "4500099999" }))).id);
+    const plain = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteDraft({ buyerOrderReference: "4500099999" }))).id);
     const fromPlain = await quotes.quoteToInvoice(actor, plain.id, "2026-10-01");
     // Ohne eigene Auftragsnummer im Angebot steht dessen Nummer in BT-14 (#389)
     expect(fromPlain).toMatchObject({ buyerOrderReference: "4500099999", sellerOrderReference: plain.number, despatchAdviceReference: "" });
   });
 
   it("übernimmt die Referenzen auch in Abschlags- und Schlussrechnung aus dem Angebot", async () => {
-    const quote = await quotes.finalizeQuote(actor, (await quotes.createQuoteDraft(actor, quoteDraft({ buyerOrderReference: "4500012345" }))).id);
+    const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteDraft({ buyerOrderReference: "4500012345" }))).id);
     const abschlag = await quotes.quoteToInvoice(actor, quote.id, "2026-10-01", "abschlag");
     expect(abschlag).toMatchObject({ buyerOrderReference: "4500012345", sellerOrderReference: quote.number });
   });
 
   it("zeigt die Bestellnummer in Auftragsbestätigung und Lieferschein", async () => {
-    const quote = await quotes.finalizeQuote(actor, (await quotes.createQuoteDraft(actor, quoteDraft(REFS))).id);
-    await quotes.setQuoteDecision(actor, quote.id, "angenommen");
+    const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteDraft(REFS))).id);
+    await invoices.setQuoteDecision(actor, quote.id, "angenommen");
     const confirmation = pdfText((await orderDocuments.confirmationPdf(quote.id)).pdf);
     const note = pdfText((await lieferscheinZumAngebot(quote.id)).pdf);
     const final = await invoices.finalizeInvoice(actor, (await invoices.createDraft(actor, invoiceDraft(REFS))).id, kleinunternehmerStand);

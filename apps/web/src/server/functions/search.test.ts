@@ -69,7 +69,7 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     });
     await invoices.finalizeInvoice(actor, finalDraft.id, kleinunternehmerStand);
 
-    const quoteDraft = await quotes.createQuoteDraft(actor, {
+    const quoteDraft = await invoices.createQuoteDraft(actor, {
       contactId: kunde.id,
       issueDate: "2026-10-01",
       validUntil: "2026-10-31",

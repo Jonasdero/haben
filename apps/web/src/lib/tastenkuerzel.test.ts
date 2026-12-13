@@ -191,9 +191,9 @@ describe("Tastenkürzel an einer Stelle (#2453)", () => {
   });
 
   it("hängt kein Kürzel an useTastenkuerzel vorbei an keydown", () => {
-    // Diese Stellen schließen mit Esc, was sie selbst geöffnet haben (Flyout, Menü, aufgeklappter Name); das sind keine
+    // Diese Stellen schließen mit Esc, was sie selbst geöffnet haben (Flyout, Menü, aufgeklappter Name, Hilfe am Fragezeichen); das sind keine
     // Kürzel der Übersicht. Ein neues Kürzel kommt in lib/tastenkuerzel.ts und über useTastenkuerzel (DESIGN.md, Tastenkürzel).
-    const erlaubt = ["components/FirmaWechsler.tsx", "components/NavFlyout.tsx", "lib/use-tastenkuerzel.ts", "routes/_app.tsx"];
+    const erlaubt = ["components/EinklappKarte.tsx", "components/FirmaWechsler.tsx", "components/NavFlyout.tsx", "lib/use-tastenkuerzel.ts", "routes/_app.tsx"];
     const mitKeydown = quelldateien()
       .filter(({ text }) => /addEventListener\(\s*["']key(down|up|press)["']/.test(text))
       .map(({ pfad }) => pfad);

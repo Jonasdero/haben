@@ -5,7 +5,7 @@ import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
 
 /*
  * Angebot im Bankabgleich je Kontozweck (#873): Ein Konto mit dem Zweck „privat“ nimmt seine Umsätze weiter auf, und sie
- * bleiben zuordenbar. Vier Angebote fallen dort weg, weil sie auf einem privaten Konto keinen Geschäftsvorfall ergeben:
+ * bleiben zuordenbar. Diese Angebote fallen dort weg, weil sie auf einem privaten Konto keinen Geschäftsvorfall ergeben:
  *
  * - Kontoführung und Bankgebühren: Die Gebühren eines privaten Kontos sind privat, kein Betriebsaufwand (§ 12 Nr. 1 EStG).
  * - Zinserträge: Guthabenzinsen eines privaten Kontos sind Einkünfte aus Kapitalvermögen (§ 20 EStG), keine
@@ -13,6 +13,8 @@ import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
  * - Privat: Eine Entnahme von einem privaten Konto wäre privat gegen privat.
  * - Geldtransit: Eine Umbuchung zwischen eigenen Konten mit einem privaten Konto auf beiden Seiten ist Entnahme gegen
  *   Entnahme.
+ * - Überzahlung eines Kunden (#2333): Landet sie auf einem privaten Konto, ist sie Entnahme, keine Schuld des Betriebs
+ *   auf Durchlaufende Posten; der Kunde zahlt dort nicht an den Betrieb.
  *
  * Mehr fällt nicht weg: Was bleibt, bucht auf einem privaten Konto gegen die Richtung des Zahlungskontos, also gegen
  * Privatentnahme, Privateinlage oder das Gesellschafter-Verrechnungskonto statt gegen die Bank (posting.ts,
@@ -23,9 +25,9 @@ import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
 
 /**
  * Die Angebote, die auf einem privaten Konto entfallen. „gebuehren“ (Buchungsart) und „geldverkehr“ (Kategorie) sind
- * dieselbe Möglichkeit in zwei Listen; deshalb fünf Schlüssel für vier sichtbare Einträge.
+ * dieselbe Möglichkeit in zwei Listen.
  */
-const PRIVAT_NICHT_ANGEBOTEN = ["gebuehren", "zinsertrag", "privat", "geldtransit", "geldverkehr", "spende"] as const;
+const PRIVAT_NICHT_ANGEBOTEN = ["gebuehren", "zinsertrag", "privat", "geldtransit", "geldverkehr", "spende", "ueberzahlung"] as const;
 
 const gesperrt = (wert: string) => (PRIVAT_NICHT_ANGEBOTEN as readonly string[]).includes(wert);
 
@@ -47,7 +49,7 @@ export function aufRechtsformAngeboten(wert: string, rechtsform: Rechtsform): bo
   return !isKapitalgesellschaft(rechtsform) || !(NUR_EINZELUNTERNEHMEN as readonly string[]).includes(wert);
 }
 
-/** Buchungen ohne Beleg für ein Konto; auf einem privaten Konto ohne die vier, die dort keinen Sinn ergeben (#873) */
+/** Buchungen ohne Beleg für ein Konto; auf einem privaten Konto ohne die, die dort keinen Sinn ergeben (#873) */
 export function direktBuchungenFuerKonto(rechtsform: Rechtsform, zweck: AccountPurpose | null): DirectBooking[] {
   const arten = directBookingsFor(rechtsform);
   return arten.filter((art) => aufKontoAngeboten(art, zweck));

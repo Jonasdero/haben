@@ -7,6 +7,7 @@ import { Field } from "./Field.tsx";
 import { EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { AbschlussVermerk } from "./abschluss/AbschlussVermerk.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 /** Eine Angabe unter der Bilanz: „Keine“ vorgewählt, sonst Freitext, den Haben unverändert unter die Bilanz setzt */
 function Angabe({ name, legend, hint }: { name: string; legend: string; hint: string }) {
@@ -85,6 +86,8 @@ export function Hinterlegung({ year, today, stand, closed }: { year: number; tod
       )}
       {blocked && <Maengel maengel={stand.maengel} />}
       <form
+        noValidate
+        onSubmit={nachPruefung()}
         method="get"
         action={`/api/hinterlegung/${year}`}
         className="stack"

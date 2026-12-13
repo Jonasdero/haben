@@ -193,6 +193,9 @@ describe("Form 43 bleibt für Kategorien und Pauschalen, wie sie vor der Form 01
     "ausgabe:berufsgenossenschaft": "personal",
     "ausgabe:versorgungskassen": "personal",
     "ausgabe:sonstiges": "verschiedeneKosten",
+    // Neu mit #2918: Konten 47xx und 67xx, Kostenart „Kosten der Warenabgabe“ (bwa-kostenart.ts)
+    "ausgabe:verpackung": "warenabgabe",
+    "ausgabe:ausgangsfrachten": "warenabgabe",
     // Neu mit #2363, nach dem Konto (4965/6840 in den sonstigen betrieblichen Aufwendungen, bwa-kostenart.ts)
     "ausgabe:geraeteMiete": "verschiedeneKosten",
     "ausgabe:geraeteLeasing": "verschiedeneKosten",

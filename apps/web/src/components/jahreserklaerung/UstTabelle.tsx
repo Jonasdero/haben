@@ -43,7 +43,12 @@ function UstZeilen({ ust }: { ust: Data["ust"] }) {
         <Row label="Umsätze zu 19 %" extra={formatEuro(f.base19)} value={formatEuro(f.tax19)} />
         <Row label="Umsätze zu 7 %" extra={formatEuro(f.base7)} value={formatEuro(f.tax7)} />
         {(f.kz41 ?? 0) !== 0 && <Row label="Steuerfreie innergemeinschaftliche Lieferungen" kz="41" extra={formatEuro(f.kz41!)} value="–" />}
-        {(f.kz43 ?? 0) !== 0 && <Row label="Steuerfreie Ausfuhrlieferungen" kz="43" extra={formatEuro(f.kz43!)} value="–" />}
+        {(f.kz43 ?? 0) !== (f.kz43Nr2bis7 ?? 0) && (
+          <Row label="Ausfuhrlieferungen (§ 4 Nr. 1 Buchst. a UStG)" kz="43" extra={formatEuro((f.kz43 ?? 0) - (f.kz43Nr2bis7 ?? 0))} value="–" />
+        )}
+        {(f.kz43Nr2bis7 ?? 0) !== 0 && (
+          <Row label={`Umsätze nach § ${f.kz43Nr2bis7Vorschrift || "4 Nr. 2 bis 7"} UStG`} kz="43" extra={formatEuro(f.kz43Nr2bis7!)} value="–" />
+        )}
         {((f.kz89 ?? 0) !== 0 || (f.tax89 ?? 0) !== 0) && (
           <Row label="Innergemeinschaftliche Erwerbe zu 19 %" kz="89" extra={formatEuro(f.kz89 ?? 0)} value={formatEuro(f.tax89 ?? 0)} />
         )}
@@ -128,7 +133,7 @@ export function UstTabelle({ data }: { data: Data }) {
           </tbody>
         </table>
       </div>
-      <Block title="Zeilen anzeigen" summary="Umsätze und Vorsteuer, mit Kennzahl" open={false}>
+      <Block id="ust-zeilen" title="Zeilen mit Kennzahl" summary="Umsätze und Vorsteuer">
         <UstZeilen ust={ust} />
       </Block>
       <p className="small muted" style={{ margin: 0 }}>

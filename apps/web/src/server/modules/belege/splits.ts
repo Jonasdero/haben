@@ -19,7 +19,7 @@ import { einzigePosition, istEntnahme, type Belegposition } from "./positionen.t
 
 /*
  * Eingabe und Prüfung der Positionen eines Belegs (#271, #1975). Die Positionen tragen Kategorie, Steuersatz und Netto;
- * die Steuer des Satzes verteilt allocateSplitTax beim Speichern anteilig auf sie (beleg-eingabe.ts). Lesen und Schreiben stehen in
+ * die Steuer des Satzes verteilt Haben beim Speichern auf sie (beleg-eingabe.ts). Lesen und Schreiben stehen in
  * positionen.ts.
  *
  * Die freie Beschreibung der Position (#1975) ist Persistenz- und Anzeigesache: Sie wird gespeichert und mit den
@@ -60,7 +60,11 @@ export type SplitInput = z.output<typeof splitInputSchema>;
  * Eine Position des Formulars mit Positionen (#1975): wie eine Zeile der Aufteilung, nur darf die Kategorie im Entwurf
  * noch fehlen. Gebucht wird erst mit Kategorie in jeder Position (splitBookingIssues).
  */
-export const positionInputSchema = splitInputSchema.extend({ category: splitInputSchema.shape.category.nullable() });
+export const positionInputSchema = splitInputSchema.extend({
+  category: splitInputSchema.shape.category.nullable(),
+  /** Abweichung der eingegebenen Bruttosteuer von der einzeln gerundeten Steuer der ganzen Position. */
+  rundungscent: z.number().int().min(-1).max(1).optional(),
+});
 
 export type PositionInput = z.output<typeof positionInputSchema>;
 

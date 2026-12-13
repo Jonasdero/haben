@@ -83,6 +83,21 @@ export function BestaetigenLeiste({ b }: { b: Bestaetigen }) {
   );
 }
 
+/** „Vorschlag: Rechnung 2026-003“ in der Zeile; bricht nur zwischen Wörtern um, nie in einer Nummer am Bindestrich */
+export function VorschlagText({ text }: { text: string }) {
+  return (
+    <span className="small" style={{ color: "var(--accent-ink)" }}>
+      Vorschlag:{" "}
+      {text.split(" ").flatMap((wort, i) => [
+        i > 0 ? " " : "",
+        <span key={`${i}-${wort}`} className="nowrap">
+          {wort}
+        </span>,
+      ])}
+    </span>
+  );
+}
+
 /** Markierfeld einer Zeile; Umsätze ohne Vorschlag lassen sich nicht markieren */
 export function ZeilenMarkierung({ id, b, label }: { id: string; b: Bestaetigen; label: string }) {
   if (!b.markierbar.includes(id)) return null;

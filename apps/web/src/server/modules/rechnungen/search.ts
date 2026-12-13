@@ -113,6 +113,7 @@ function quotesPart(query: Lookup, limit: number) {
       id: quotes.id,
       number: quotes.number,
       gross: quotes.gross,
+      currency: quotes.currency,
       issueDate: quotes.issueDate,
       status: quotes.status,
       validUntil: quotes.validUntil,
@@ -145,10 +146,11 @@ function quotesPart(query: Lookup, limit: number) {
     (rows) => {
       const date = today();
       return {
-        hits: rows.slice(0, limit).map(({ id, number, gross, issueDate, buyerName, contactName, fundstelle, ...facts }) => ({
+        hits: rows.slice(0, limit).map(({ id, number, gross, currency, issueDate, buyerName, contactName, fundstelle, ...facts }) => ({
           id,
           number,
           gross,
+          currency,
           issueDate,
           customer: buyerName ?? contactName ?? "–",
           listStatus: quoteStatus(facts, date),

@@ -76,9 +76,27 @@ export function previousPeriod({ year, month }: VatPeriod): VatPeriod {
   return month === 1 ? { year: year - 1, month: 12 } : { year, month: month - 1 };
 }
 
+/** Der Monat eines Tages (JJJJ-MM-TT) */
+export const monthOfDate = (date: string): VatPeriod => ({ year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) });
+
+/** Monate (1–12) als fortlaufende Zahl, damit sich über den Jahreswechsel zählen und verschieben lässt */
+export const monthIndex = ({ year, month }: VatPeriod) => year * 12 + month - 1;
+
+export function monthOfIndex(index: number): VatPeriod {
+  const year = Math.floor(index / 12);
+  return { year, month: index - year * 12 + 1 };
+}
+
+/** `count` Monate ab `start` vorwärts bzw. rückwärts, `start` zuerst */
+export const monthsFrom = (start: VatPeriod, count: number): VatPeriod[] => Array.from({ length: count }, (_, i) => monthOfIndex(monthIndex(start) + i));
+export const monthsBack = (start: VatPeriod, count: number): VatPeriod[] => Array.from({ length: count }, (_, i) => monthOfIndex(monthIndex(start) - i));
+
+/** Die Monate von `from` bis `to`, beide einschließlich; leer, wenn `to` davor liegt */
+export const monthsBetween = (from: VatPeriod, to: VatPeriod): VatPeriod[] => monthsFrom(from, Math.max(0, monthIndex(to) - monthIndex(from) + 1));
+
 /** Der Vormonat eines Tages (JJJJ-MM-TT) als "JJJJ-MM", etwa für den Umsatz des Vormonats in der Übersicht */
 export function previousMonthKey(date: string): string {
-  return periodKey(previousPeriod({ year: Number(date.slice(0, 4)), month: Number(date.slice(5, 7)) }));
+  return periodKey(previousPeriod(monthOfDate(date)));
 }
 
 const berlinMonth = new Intl.DateTimeFormat("sv-SE", { timeZone: "Europe/Berlin", year: "numeric", month: "2-digit" });

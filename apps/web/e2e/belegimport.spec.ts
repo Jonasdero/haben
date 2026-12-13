@@ -214,7 +214,7 @@ async function seedImportedInvoices() {
           gross: 10000,
           taxes: [{ rate: 0, net: 10000, tax: 0 }],
           categories: [],
-          payment: { openAmount: 10000, paidDate: null, items: [] },
+          payment: { status: "open", openAmount: 10000, paidDate: null, items: [] },
           raw: { sourceName: "Beispiel-Programm", taxType: "vatfree" },
         },
         [{ role: "pdf", sourceFileId: null, filename: `herkunft-${source}.pdf`, mimeType: "application/pdf", bytes: pdf }],
@@ -412,7 +412,7 @@ test("Mahnungen aus sevDesk: Stufen an der Rechnung im Archiv, nach der Übernah
         gross: 20000,
         taxes: [{ rate: 0, net: 20000, tax: 0 }],
         categories: [],
-        payment: { openAmount: 20000, paidDate: null, items: [] },
+        payment: { status: "open", openAmount: 20000, paidDate: null, items: [] },
         raw: { taxType: "vatfree" },
       },
       [{ role: "pdf", sourceFileId: null, filename: "RE-MAHN-1.pdf", mimeType: "application/pdf", bytes: pdf }],
@@ -511,10 +511,15 @@ test("Voranmeldungen aus sevDesk: im Archiv je Jahr mit Kennzahlen, Protokoll un
   await expect(zeile).toContainText("Ist");
   await expect(zeile).toContainText("123,45");
   await expect(zeile.getByRole("link", { name: "1. Quartal 2025" })).toHaveAttribute("href", "/umsatzsteuer/2025-Q1");
-  await zeile.getByText("3 Kennzahlen").click();
-  await expect(zeile).toContainText("Kz 81");
-  await expect(zeile).toContainText("650,00");
-  await expect(zeile).toContainText("et9k3m2x7q4w8z1a");
+  // Die Werte stehen im Dialog, nicht aufgeklappt in der Tabelle (#355)
+  await zeile.getByRole("button", { name: "3 Kennzahlen" }).click();
+  const werte = page.getByRole("dialog", { name: "Voranmeldung 1. Quartal 2025" });
+  await expect(werte).toContainText("Kz 81");
+  await expect(werte).toContainText("650,00");
+  await expect(werte).toContainText("et9k3m2x7q4w8z1a");
+  expect((await new AxeBuilder({ page }).include("dialog").analyze()).violations).toEqual([]);
+  await werte.getByRole("button", { name: "Schließen" }).click();
+  await expect(zeile.getByRole("button", { name: "3 Kennzahlen" })).toBeFocused();
   const href = await zeile.getByRole("link", { name: "PDF" }).getAttribute("href");
   expect(sha256Of(new Uint8Array(await (await page.request.get(href!)).body()))).toBe(sha256Of(protokoll));
   expect((await new AxeBuilder({ page }).include("main").analyze()).violations).toEqual([]);

@@ -9,6 +9,7 @@ import type { RestlaufzeitBlock, RestlaufzeitenAnsicht } from "../server/modules
 import { saveRestlaufzeitenFn } from "../server/functions/abschluss.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { ScrollBox } from "./ScrollTable.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 const euroInput = (cents: number) => formatEuro(cents).replace(/\s*€$/, "");
 
@@ -136,7 +137,7 @@ export function Restlaufzeiten({ year, data }: { year: number; data: Restlaufzei
         einem Jahr und darüber (§ 268 Abs. 4 und 5 HGB). Haben schlägt sie aus dem Konto und der Fälligkeit offener Rechnungen und Belege vor; Darlehen und
         Vereinbarungen mit dem Gesellschafter kennt Haben nicht. Prüfe die Werte, am besten mit der Steuerberatung, und bestätige sie.
       </p>
-      <form onSubmit={submit} className="stack" style={{ gap: 20 }} aria-label={`Restlaufzeiten ${year}`}>
+      <form noValidate onSubmit={nachPruefung(submit)} className="stack" style={{ gap: 20 }} aria-label={`Restlaufzeiten ${year}`}>
         <Stichtag block={data.jahr} werte={jahr} setWert={(account, wert) => setJahr((w) => ({ ...w, [account]: wert }))} />
         {data.vorjahr && <Stichtag block={data.vorjahr} werte={vorjahr} setWert={(account, wert) => setVorjahr((w) => ({ ...w, [account]: wert }))} />}
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>

@@ -252,11 +252,11 @@ export async function advanceVatPlans(q: Db | Tx, year: number, taxes = invoiceT
     union select i.id, coalesce(i.corrects_id, case when i.variant is null then i.replaces_invoice_id end) from up join invoices i on i.id = up.parent
   ), family(root_id, id) as (
     select id, id from invoices where status = 'final' and (
-      (advance_type = 'anzahlung' and (tax_treatment in ('regulaer', 'steuerfrei', 'ausfuhr')
+      (advance_type = 'anzahlung' and (tax_treatment in ('regulaer', 'steuerfrei', 'ausfuhr', 'steuerfrei_vorsteuer')
         or (advance_accounting = 'deferred' and tax_treatment in ('reverse_charge', 'ig_lieferung', 'drittland'))))
       or (variant is null and corrects_id is null and replaces_invoice_id is null and advance_accounting = 'deferred')
       or (id in (select id from up where parent is null) and advance_type is distinct from 'anzahlung'
-        and (advance_accounting is null or variant = 'schluss') and tax_treatment in ('regulaer', 'steuerfrei', 'ausfuhr'))
+        and (advance_accounting is null or variant = 'schluss') and tax_treatment in ('regulaer', 'steuerfrei', 'ausfuhr', 'steuerfrei_vorsteuer'))
     )
     union all select f.root_id, i.id from family f join invoices i on i.corrects_id = f.id or (i.variant is null and i.replaces_invoice_id = f.id)
       where i.status = 'final'

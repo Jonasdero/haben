@@ -31,6 +31,7 @@ import { freigabeNachziehen } from "../umsatzsteuer/index.ts";
 import { assertUstvaOffen } from "../umsatzsteuer/index.ts";
 import { steuerangabeSchema, steuerbuchung } from "./steuerzahlung.ts";
 import { darlehenBuchung, loanPartSchema } from "./darlehen.ts";
+import { ueberzahlungBuchung } from "./ueberzahlung.ts";
 import { aufladungBuchung, kategorieAngabeSchema, kategoriebuchung } from "./direkt-kategorie.ts";
 import { documentBooking, invoiceBooking, type LockedTransaction, lockTransaction, returnBooking, type Zuordnungsziel } from "./payment-booking.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
@@ -119,6 +120,8 @@ const allocationTargetSchema = z.discriminatedUnion("kind", [
   z.object({ kind: z.literal("kategorie"), transactionId: z.uuid(), amount: inCents(z.number().int()), kategorie: kategorieAngabeSchema }),
   // Aufladung eines Guthabens: Ausgabe ohne Vorsteuer, Pflicht-Kostenkategorie, ohne Steuersatz (#1356)
   z.object({ kind: z.literal(AUFLADUNG_KIND), transactionId: z.uuid(), amount: inCents(z.number().int()), kategorie: kategorieAngabeSchema }),
+  // Überzahlung eines Kunden (Eingang) oder ihre Rückzahlung (Ausgang mit der Überzahlung, #2333)
+  z.object({ kind: z.literal("ueberzahlung"), transactionId: z.uuid(), amount: inCents(z.number().int()), overpaymentId: z.uuid().nullish() }),
 ]);
 
 export const allocationSchema = allocationTargetSchema.and(reassignmentSchema);
@@ -134,6 +137,7 @@ const splitPartSchema = z
     z.object({ kind: z.literal("steuer"), amount: inCents(z.number().int()), steuer: steuerangabeSchema }),
     z.object({ kind: z.literal("darlehen"), amount: inCents(z.number().int()), darlehen: loanPartSchema }),
     z.object({ kind: z.literal("kategorie"), amount: inCents(z.number().int()), kategorie: kategorieAngabeSchema }),
+    z.object({ kind: z.literal("ueberzahlung"), amount: inCents(z.number().int()), overpaymentId: z.uuid().nullish() }),
   ])
   .and(reassignmentSchema);
 
@@ -152,7 +156,7 @@ export type Part =
   | { kind: "document"; documentId: string; amount: number; sammel: true };
 
 export const PRIVAT_NICHT_BUCHBAR =
-  "Auf einem privaten Konto ergeben Kontoführung, Zinserträge, Privat und Geldtransit keinen Geschäftsvorfall; diese Buchung ist dort nicht möglich.";
+  "Auf einem privaten Konto ergeben Kontoführung, Zinserträge, Privat, Geldtransit und Überzahlung keinen Geschäftsvorfall; diese Buchung ist dort nicht möglich.";
 
 /** Eine Aufladung gibt es nur im Einzelunternehmen (#1356); in GmbH und UG ist die Zahlung eine Forderung, kein Aufwand */
 const AUFLADUNG_NICHT_BUCHBAR =
@@ -202,6 +206,8 @@ export async function bookPart(
     ({ lines, description, target } = await kategoriebuchung(tx, company.kontenrahmen, bank, part.kategorie, part.amount));
   } else if (part.kind === "aufladung") {
     ({ lines, description, target } = aufladungBuchung(bank, part.kategorie, part.amount, company.kontenrahmen));
+  } else if (part.kind === "ueberzahlung") {
+    ({ lines, description, target } = await ueberzahlungBuchung(tx, company.kontenrahmen, bank, part.overpaymentId, part.amount));
   } else if (part.kind === "kursdifferenz") {
     lines = exchangeDifferenceBankPosting(part.amount, company.kontenrahmen);
     description = `Kursdifferenz · ${bank.counterpartyName || "Bankumsatz"}`;

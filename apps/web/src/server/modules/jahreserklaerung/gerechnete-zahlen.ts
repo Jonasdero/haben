@@ -1,4 +1,5 @@
-import { euerYear, ustYear } from "./annual.ts";
+import { euerYear } from "./annual.ts";
+import { ustYear } from "./ust-erklaerung.ts";
 
 /** Nur die Zahlen einer gespeicherten Erklärung (figures enthält auch Listen und Kennzeichen) */
 export const zahlen = (werte: Record<string, unknown>) =>

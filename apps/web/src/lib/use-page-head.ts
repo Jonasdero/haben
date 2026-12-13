@@ -1,4 +1,4 @@
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
 
 /** Seitenkopf und Aktionsleiste als direkte Kinder des Inhalts */
 const PAGE_HEAD = ":scope > .page-head";
@@ -9,7 +9,7 @@ function setCssHeight(name: string, px: number): void {
 }
 
 function observeChildHeight(container: HTMLElement, selector: string, cssVar: string): () => void {
-  let target: Element | null = null;
+  let target: Element | null | undefined;
   const resize = new ResizeObserver(([entry]) =>
     setCssHeight(cssVar, entry?.borderBoxSize?.[0]?.blockSize ?? entry?.target.getBoundingClientRect().height ?? 0),
   );
@@ -19,8 +19,10 @@ function observeChildHeight(container: HTMLElement, selector: string, cssVar: st
     if (next === target) return;
     if (target) resize.unobserve(target);
     target = next;
-    if (target) resize.observe(target);
-    else setCssHeight(cssVar, 0);
+    if (target) {
+      setCssHeight(cssVar, target.getBoundingClientRect().height);
+      resize.observe(target);
+    } else setCssHeight(cssVar, 0);
   }
 
   follow();
@@ -37,19 +39,20 @@ function observeChildHeight(container: HTMLElement, selector: string, cssVar: st
  * Fester Seitenkopf (#356) und feste Aktionsleiste (#396): Die Höhen stehen als `--page-head-height` und
  * `--action-bar-height` an der Wurzel, damit Unternavigation, Belegansicht, Tabellenköpfe, Sprungziele und Fokus
  * nicht dahinter verschwinden. Beide wechseln mit der Seite; deshalb werden sie bei jedem Wechsel der Kinder neu
- * gesucht und laufend gemessen.
+ * gesucht und laufend gemessen. Beim Seitenwechsel gilt während des Ladens der CSS-Vorgabewert. Der neue Kopf
+ * wird noch vor dem Sprung zum Anker gemessen.
  */
-export function usePageHeadHeight(main: RefObject<HTMLElement | null>): void {
-  useEffect(() => {
+export function usePageHeadHeight(main: RefObject<HTMLElement | null>, seite: string | null): void {
+  useLayoutEffect(() => {
     const container = main.current;
-    if (!container) return;
+    if (!container || seite === null) return;
     const stopHead = observeChildHeight(container, PAGE_HEAD, "--page-head-height");
     const stopBar = observeChildHeight(container, ACTION_BAR, "--action-bar-height");
     return () => {
       stopHead();
       stopBar();
     };
-  }, [main]);
+  }, [main, seite]);
 }
 
 /**

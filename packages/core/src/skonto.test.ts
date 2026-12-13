@@ -176,6 +176,13 @@ describe("skontoProblem", () => {
     ).toBe("Eine längere Skontofrist braucht einen kleineren Satz als die kürzere.");
   });
 
+  it("prüft jedes Paar benachbarter Stufen nach Frist, unabhängig von der Reihenfolge der Eingabe", () => {
+    const stufe = (days: number, percent: number) => ({ days, percent });
+    expect(skontoProblem([stufe(21, 100), stufe(7, 300), stufe(14, 200)], 30)).toBeNull();
+    expect(skontoProblem([stufe(7, 300), stufe(14, 200), stufe(14, 100)], 30)).toBe("Die Skontofrist von 14 Tagen steht doppelt.");
+    expect(skontoProblem([stufe(7, 300), stufe(14, 200), stufe(21, 200)], 30)).toBe("Eine längere Skontofrist braucht einen kleineren Satz als die kürzere.");
+  });
+
   it("Schema: ganze Tage und Basispunkte, höchstens drei Stufen", () => {
     expect(skontoStufenSchema.safeParse([{ days: 10, percent: 200 }]).success).toBe(true);
     expect(skontoStufenSchema.safeParse([{ days: 0, percent: 200 }]).success).toBe(false);

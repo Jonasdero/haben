@@ -170,6 +170,32 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
     expect((await vat.computeVatFigures({ year: 2026, month: 10 })).kz66).toBe(19_000);
   });
 
+  it.each([
+    ["SKR03", "ist", "ausgangsfrachten", "4730", "1576", "1600"],
+    ["SKR04", "soll", "verpackung", "6710", "1406", "3300"],
+  ] as const)(
+    "%s, %s: Dauerbeleg mit der Kategorie „%s“ bucht auf deren Konto (#2918)",
+    async (kontenrahmen, versteuerung, category, aufwand, vorsteuer, verb) => {
+      await reset(kontenrahmen, versteuerung);
+      const vorlage = await dauer.createDauerbeleg(
+        actor,
+        miete({ name: "Versandpauschale", supplierName: "Paketdienst Nord GmbH", reference: "PN-4711", category, nextDate: "2026-10-31" }),
+        vertrag(),
+      );
+      expect(vorlage.category).toBe(category);
+      await lauf.runDueDauerbelege("2026-11-05");
+      const [beleg] = await belege(vorlage.id);
+      await documents.bookDocument(actor, beleg!.id as string);
+      const lines = await sql`select l.account, l.debit, l.credit from journal_lines l order by l.debit desc, l.account`;
+      expect(lines.map((l) => ({ ...l }))).toEqual([
+        { account: aufwand, debit: 100_000, credit: 0 },
+        { account: vorsteuer, debit: 19_000, credit: 0 },
+        { account: verb, debit: 0, credit: 119_000 },
+      ]);
+      expect((await vat.computeVatFigures({ year: 2026, month: 10 })).kz66).toBe(19_000);
+    },
+  );
+
   it("Kleinunternehmer: Steuer wird Teil des Aufwands, keine Vorsteuer", async () => {
     await reset("SKR03", "ist", true);
     const vorlage = await dauer.createDauerbeleg(actor, miete({ nextDate: "2026-10-31" }), vertrag());
@@ -640,7 +666,10 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
     });
   });
 
-  it("Fläche an der Entnahme: der Beleg trägt sie an der Position, die Entnahme folgt dem Satz (#2812)", async () => {
+  it.each([
+    ["miete", "4210"],
+    ["arbeitszimmer", "4288"],
+  ] as const)("Fläche bei %s: Vorlage laden und Beleg mit Entnahme buchen", async (category, aufwandskonto) => {
     await reset();
     // Miete 1.190,00 € brutto zu 19 %, 14,77 von 80,42 qm betrieblich: 18,37 % betrieblich, 81,63 % privat
     const schluessel = "11111111-1111-4111-8111-111111111111";
@@ -648,25 +677,28 @@ describe.skipIf(!testDatabaseUrl)("Dauerbelege (Postgres)", () => {
     const vorlage = await dauer.createDauerbeleg(
       actor,
       miete({
-        category: "miete",
+        category,
         amounts: [
-          { taxRate: 1900, net: 18_370, tax: 3_490, category: "miete", description: "Miete betrieblich", key: schluessel },
+          { taxRate: 1900, net: 18_370, tax: 3_490, category, description: "Miete betrieblich", key: schluessel },
           { taxRate: 1900, net: 81_630, tax: 15_510, category: "privatentnahme", parentKey: schluessel, allocation: flaeche },
         ],
       }),
       vertrag(),
     );
+    const geladen = (await dauer.getDauerbeleg(vorlage.id))!.vorlage;
+    expect(geladen.amounts).toMatchObject([{ category }, { category: "privatentnahme", allocation: flaeche }]);
     expect(await lauf.runDueDauerbelege("2026-08-31")).toEqual({ created: 1, errors: [] });
     const [beleg] = await sql<{ id: string; gross: number }[]>`select id, gross from documents where recurring_document_id = ${vorlage.id}`;
     expect(beleg!.gross).toBe(119_000);
     const positionen = await sql<{ id: string; position: number; category: string; net: number; tax: number; parent_id: string | null; allocation: unknown }[]>`
       select id, position, category, net, tax, parent_id, allocation from document_splits where document_id = ${beleg!.id} order by position`;
     expect(positionen).toEqual([
-      { id: expect.any(String), position: 1, category: "miete", net: 18_370, tax: 3_490, parent_id: null, allocation: null },
+      { id: expect.any(String), position: 1, category, net: 18_370, tax: 3_490, parent_id: null, allocation: null },
       { id: expect.any(String), position: 2, category: "privatentnahme", net: 81_630, tax: 15_510, parent_id: positionen[0]!.id, allocation: flaeche },
     ]);
     // Gebucht steht die Entnahme brutto auf 1800, die Vorsteuer bleibt die der betrieblichen Zeile
     await documents.bookDocument(actor, beleg!.id);
+    expect(await sql`select debit from journal_lines where account = ${aufwandskonto}`).toEqual([{ debit: 18_370 }]);
     expect(await sql`select account, debit from journal_lines where account = '1800'`).toEqual([{ account: "1800", debit: 97_140 }]);
     expect(await sql`select account, debit from journal_lines where account = '1576'`).toEqual([{ account: "1576", debit: 3_490 }]);
   });

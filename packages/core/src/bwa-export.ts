@@ -112,14 +112,18 @@ export const bwaExportZeilen = (e: BwaExport): BwaExportZeile[] => sichtbareZeil
  * Firmendaten, schon dateisicher (fileSafe aus @haben/dokumente); leer fehlt er.
  */
 export function bwaDateiname(z: Zeitraum, endung: "csv" | "pdf", firma: string): string {
+  return `BWA-${zeitraumImDateinamen(z)}${firma ? `-${firma}` : ""}.${endung}`;
+}
+
+/** Jahr, Monat oder Quartal, wenn der Zeitraum genau eins davon ist, sonst beide Tage */
+function zeitraumImDateinamen(z: Zeitraum): string {
   const [vj, vm, vt] = z.von.split("-").map(Number) as [number, number, number];
   const [bj, bm, bt] = z.bis.split("-").map(Number) as [number, number, number];
   const ganzeMonate = vt === 1 && bt === new Date(Date.UTC(bj, bm, 0)).getUTCDate() && vj === bj;
-  let teil = `${z.von}-bis-${z.bis}`;
-  if (ganzeMonate && vm === 1 && bm === 12) teil = String(vj);
-  else if (ganzeMonate && vm === bm) teil = z.von.slice(0, 7);
-  else if (ganzeMonate && (vm - 1) % 3 === 0 && bm === vm + 2) teil = `${vj}-Q${(vm + 2) / 3}`;
-  return `BWA-${teil}${firma ? `-${firma}` : ""}.${endung}`;
+  if (ganzeMonate && vm === 1 && bm === 12) return String(vj);
+  if (ganzeMonate && vm === bm) return z.von.slice(0, 7);
+  if (ganzeMonate && (vm - 1) % 3 === 0 && bm === vm + 2) return `${vj}-Q${(vm + 2) / 3}`;
+  return `${z.von}-bis-${z.bis}`;
 }
 
 const leer = "";

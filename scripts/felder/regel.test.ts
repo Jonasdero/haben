@@ -4,7 +4,7 @@ import { fileURLToPath } from "node:url";
 import { afterAll, describe, expect, it } from "vitest";
 
 /*
- * Die Regeln stehen in kein-label-field.grit und keine-nackte-auswahl.grit und laufen mit `bun run lint` (biome.jsonc, plugins).
+ * Die Regeln stehen in kein-label-field.grit, keine-nackte-auswahl.grit und kein-form-ohne-novalidate.grit und laufen mit `bun run lint` (biome.jsonc, plugins).
  * Hier werden sie an kleinen Beispielen geprüft: Biome liest die Datei im Repo, weil es Plugins nur dort mit der Konfiguration lädt.
  */
 
@@ -70,6 +70,28 @@ describe("Keine Auswahlliste ohne Field", () => {
     ['{/* biome-ignore lint/plugin: Zelle einer Tabelle */}\n    <select aria-label="Art"><option>a</option></select>', "mit Begründung ausgenommen"],
     ['{/* biome-ignore lint/plugin: Zelle einer Tabelle */}\n    <select aria-label="Art" />', "selbstschließend mit Begründung ausgenommen"],
     ['<input type="text" />', "anderes Feld"],
+  ])("lässt %s zu (%s)", (source) => {
+    expect(findings(source)).toBe(0);
+  });
+});
+
+describe("Kein Formular ohne noValidate", () => {
+  it.each([
+    ["<form><input required /></form>", "ohne Attribute"],
+    ['<form className="card" onSubmit={() => {}}><input required /></form>', "mit Eigenschaften"],
+    ['<form method="dialog" />', "selbstschließend"],
+    ['<form className="x">{/* noValidate fehlt */}<input /></form>', "noValidate nur im Inhalt"],
+  ])("meldet %s (%s)", (source) => {
+    expect(findings(source)).toBe(1);
+  });
+
+  it.each([
+    ["<form noValidate onSubmit={() => {}}><input required /></form>", "mit noValidate"],
+    [
+      "<form\n      ref={(element) => element}\n      noValidate\n    >\n      <input />\n    </form>",
+      "noValidate nach einer Pfeilfunktion, über mehrere Zeilen",
+    ],
+    ['<form method="dialog" noValidate />', "selbstschließend mit noValidate"],
   ])("lässt %s zu (%s)", (source) => {
     expect(findings(source)).toBe(0);
   });

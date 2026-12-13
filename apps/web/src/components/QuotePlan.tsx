@@ -1,4 +1,4 @@
-import { formatEuro, formatPercent, PLAN_ROW_STATUS_LABEL, planShareLabel, type PlanRowStatus } from "@haben/core";
+import { formatCurrency, formatPercent, PLAN_ROW_STATUS_LABEL, planShareLabel, type PlanRowStatus } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import type { getQuoteDetail } from "../server/functions/quotes.ts";
 import { Status, type StatusLook } from "./Status.tsx";
@@ -19,6 +19,7 @@ const LOOK: Record<PlanRowStatus, Omit<StatusLook, "text">> = {
  */
 export function QuotePlan({
   plan,
+  currency,
   taxed,
   canBill,
   busy,
@@ -26,6 +27,8 @@ export function QuotePlan({
   onSchluss,
 }: {
   plan: Overview;
+  /** Währung des Angebots; Plan und Rechnungen daraus stehen darin (#516) */
+  currency: string;
   /** Mit Steuerausweis: Netto und Brutto, sonst ein Betrag */
   taxed: boolean;
   /** Angebot nicht abgelehnt und noch nicht ganz abgerechnet */
@@ -51,10 +54,13 @@ export function QuotePlan({
               <strong>
                 {row.index + 1}. {row.label}
               </strong>{" "}
-              · {planShareLabel(row.share, formatPercent, formatEuro, "Rest")}
+              · {planShareLabel(row.share, formatPercent, (cents) => formatCurrency(cents, currency), "Rest")}
               {row.due && ` · fällig bei ${row.due}`}
               <span className="small muted" style={{ display: "block" }}>
-                Plan: <span className="amount">{taxed ? `${formatEuro(row.net)} netto · ${formatEuro(row.gross)} brutto` : formatEuro(row.gross)}</span>
+                Plan:{" "}
+                <span className="amount">
+                  {taxed ? `${formatCurrency(row.net, currency)} netto · ${formatCurrency(row.gross, currency)} brutto` : formatCurrency(row.gross, currency)}
+                </span>
               </span>
               {row.invoice && (
                 <span className="small muted" style={{ display: "block" }}>
@@ -62,7 +68,7 @@ export function QuotePlan({
                   <Link to="/rechnungen/$id" params={{ id: row.invoice.id }}>
                     {rest ? "Schlussrechnung" : "Abschlagsrechnung"} {row.invoice.number ?? "(Entwurf)"}
                   </Link>{" "}
-                  · <span className="amount">{formatEuro(row.invoice.gross)}</span>
+                  · <span className="amount">{formatCurrency(row.invoice.gross, currency)}</span>
                 </span>
               )}
               {canBill && row.status === "offen" && !plan.problem && (
@@ -83,8 +89,9 @@ export function QuotePlan({
         );
       })}
       <p className="small" style={{ margin: 0 }} aria-live="polite">
-        Abgerechnet <span className="amount">{formatEuro(progress.billed)}</span> von <span className="amount">{formatEuro(progress.total)}</span> (
-        {formatPercent(progress.percent)}), offen <span className="amount">{formatEuro(progress.open)}</span>
+        Abgerechnet <span className="amount">{formatCurrency(progress.billed, currency)}</span> von{" "}
+        <span className="amount">{formatCurrency(progress.total, currency)}</span> ({formatPercent(progress.percent)}), offen{" "}
+        <span className="amount">{formatCurrency(progress.open, currency)}</span>
       </p>
       <progress value={Math.max(0, Math.min(progress.billed, progress.total))} max={Math.max(progress.total, 1)} aria-label="Abgerechnet vom Auftrag" />
     </section>

@@ -62,6 +62,8 @@ export interface SelectGroup {
  */
 export interface SelectProps {
   id?: string;
+  /** Name des Feldes, unter dem ein Fehler vom Server es findet (Editor: `fokussiere`); der Knopf schickt nichts ab */
+  name?: string;
   /** Zugänglicher Name, wenn kein `<label>` aus `Field` zum Knopf gehört */
   label?: string;
   value: string | null;
@@ -112,6 +114,7 @@ export function Select(props: SelectProps) {
         ref={select.button}
         type="button"
         id={id}
+        name={props.name}
         role="combobox"
         aria-label={label}
         // Am Handy öffnet ein Blatt (Dialog), darin hat die Liste den Fokus

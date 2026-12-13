@@ -7,6 +7,7 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { saveAccent, saveLetterheadDesign } from "../server/functions/logo.ts";
 import { Field } from "./Field.tsx";
 import { LayoutHintText, layoutHintId, type LayoutHintEntry } from "./LayoutHint.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 /** Akzentfarbe von Rechnungen, Angeboten und Mahnungen, etwa passend zum Logo */
 export function AccentColorCard({ color, fromLayout, hint }: { color: string; fromLayout: boolean; hint?: LayoutHintEntry | undefined }) {
@@ -43,7 +44,7 @@ export function AccentColorCard({ color, fromLayout, hint }: { color: string; fr
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="accent-heading">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="accent-heading">
       <h2 id="accent-heading">Akzentfarbe</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Färbt Spaltenköpfe und Linien auf Rechnungen, Angeboten, Auftragsbestätigungen, Lieferscheinen und Mahnungen, etwa passend zum Logo; Text,

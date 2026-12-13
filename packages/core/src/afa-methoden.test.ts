@@ -185,6 +185,13 @@ describe("Erinnerungswert 1 €", () => {
     expect(total(sold)).toBe(3_600_000);
   });
 
+  it("auch mit untilYear nach 2200 endet der Plan 2200", () => {
+    const rows = depreciationSchedule(auto, 2300);
+    expect(rows).toHaveLength(2200 - 2026 + 1);
+    expect(rows.at(-1)).toEqual({ year: 2200, opening: 100, addition: 0, depreciation: 0, disposal: 0, closing: 100 });
+    expect(depreciationSchedule({ ...maschine, memoValue: true }, 2300).at(-1)).toMatchObject({ year: 2200, depreciation: 0, closing: 100 });
+  });
+
   it("degressiv und Elektro ebenso", () => {
     expect(depreciationSchedule({ ...maschine, memoValue: true }).at(-1)).toMatchObject({ year: 2035, depreciation: 185_197, closing: 100 });
     const tesla = depreciationSchedule({ acquisitionDate: "2025-11-03", cost: 6_000_000, method: "elektro", usefulLifeMonths: null, memoValue: true });

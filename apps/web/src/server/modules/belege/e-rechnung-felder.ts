@@ -28,7 +28,7 @@ export function fieldsFromEInvoice(invoice: IncomingInvoice): ExtractedFields {
   const customRates = [...new Set(amounts.map((a) => a.taxRate).filter((rate) => isCustomRate(rate, date)))];
   if (customRates.length > 0)
     warnings.push(
-      `${customRates.map(formatTaxRate).join(" und ")}: Vorsteuer nur als Durchschnittssatz eines Land- oder Forstwirts (§ 24 UStG); bitte prüfen und bestätigen. Ausländische Umsatzsteuer, etwa 20 % aus Österreich, ist keine Vorsteuer: dort 0 % wählen`,
+      `${customRates.map(formatTaxRate).join(" und ")}: Vorsteuer nur als Durchschnittssatz eines Land- oder Forstwirts (§ 24 UStG). Prüf und bestätige ihn. Ausländische Umsatzsteuer, etwa 20 % aus Österreich, ist keine Vorsteuer. Wähle dort 0 %`,
     );
   if (invoice.currency !== "EUR") warnings.push(`Währung ${invoice.currency}: bitte den Umrechnungskurs eintragen`);
   // Rechnungszeilen (BG-25) als Positionen (#1975), wenn sie zu den Beträgen je Satz passen; sonst eine je Steuersatz

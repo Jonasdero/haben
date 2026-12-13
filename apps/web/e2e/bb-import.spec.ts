@@ -117,8 +117,13 @@ function exportFiles() {
   ];
 }
 
+/** Verbindung zur Datenbank des Durchlaufs, für Prüfungen und Vorbereitung neben der Oberfläche */
+const durchlaufDatenbank = () => testClient(databaseUrlFuer("bb-import"), { max: 1, onnotice: () => {} });
+
 // Der Upload hinter dem Proxy meldet sich mit dem Konto aus dem ersten Test an
 test.describe.configure({ mode: "serial" });
+// Teilen-Ziel und statische Routen brauchen den Service Worker, den playwright.config.ts sonst blockiert
+test.use({ serviceWorkers: "allow" });
 
 test("BuchhaltungsButler: Testlauf, Import und PDF im Archiv", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
@@ -143,7 +148,7 @@ test("BuchhaltungsButler: Testlauf, Import und PDF im Archiv", async ({ browser 
 
   // Eine zweite Datei am selben Beleg: Die angezeigte wählt man mit Optionsfeldern, nicht mit Chips (#2112). Die XML liegt
   // nicht im Speicher, es geht nur um die Wahl
-  const sql = testClient(databaseUrlFuer("bb-import"), { max: 1, onnotice: () => {} });
+  const sql = durchlaufDatenbank();
   try {
     await sql.begin(async (tx) => {
       await tx`select set_config('haben.actor', 'e2e', true)`;
@@ -195,7 +200,7 @@ test("Archiv: 100 MB hinter einem Proxy mit Grenze 100 MB, keine Anfrage über d
     await expect(page.getByText("grosses-archiv.bin: archiviert.")).toBeVisible({ timeout: 150_000 });
 
     // Im Archiv liegt die ganze Datei, nicht der Verweis auf den Upload
-    const sql = testClient(databaseUrlFuer("bb-import"), { max: 1, onnotice: () => {} });
+    const sql = durchlaufDatenbank();
     try {
       expect(await sql`select size, sha256 from archive_files where filename = 'grosses-archiv.bin'`).toEqual([
         { size: bytes.length, sha256: createHash("sha256").update(bytes).digest("hex") },
@@ -227,7 +232,7 @@ test("Archiv: 100 MB hinter einem Proxy mit Grenze 100 MB, keine Anfrage über d
       form.submit();
     });
     await page.waitForURL("**/belege");
-    const belege = testClient(databaseUrlFuer("bb-import"), { max: 1, onnotice: () => {} });
+    const belege = durchlaufDatenbank();
     try {
       const gespeichert = await belege`select filename, size from documents where filename like 'geteilt-%.jpg' order by filename`;
       expect(gespeichert).toEqual(Array.from({ length: 6 }, (_, i) => ({ filename: `geteilt-${i}.jpg`, size: 18 * 1024 * 1024 })));
@@ -274,7 +279,7 @@ document.querySelector("form").submit();
     await page.goto(fremd);
     // Ohne Service Worker lehnt der Server ab (Sec-Fetch-Site: cross-site); der Worker darf das Formular nicht als eigenes weiterschicken
     await page.waitForURL((url) => url.origin === new URL(ziel).origin);
-    const sql = testClient(databaseUrlFuer("bb-import"), { max: 1, onnotice: () => {} });
+    const sql = durchlaufDatenbank();
     try {
       expect(await sql`select filename from documents where filename = 'untergeschoben.jpg'`).toEqual([]);
     } finally {

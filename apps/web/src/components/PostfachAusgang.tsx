@@ -1,6 +1,7 @@
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { ErrorBanner } from "./ErrorBanner.tsx";
 import { ForeignInvoiceImport } from "./ForeignInvoiceImport.tsx";
+import { EindeutigeRueckfrage, UebernahmeHinweis } from "./PostfachAusgangEindeutig.tsx";
 import { PostfachAusgangTabelle } from "./PostfachAusgangTabelle.tsx";
 import { usePostfachAusgang } from "./use-postfach-ausgang.ts";
 
@@ -8,14 +9,15 @@ import { usePostfachAusgang } from "./use-postfach-ausgang.ts";
  * Ausgangsrechnungen, die auf das Übernehmen warten: vom Abruf aus dem Ordner für Ausgangsrechnungen des Postfachs (#660) oder
  * von einem Fremdsystem über die REST-API eingeliefert (#297). Gebucht ist noch nichts: „Übernehmen“ öffnet dasselbe Formular
  * wie „Ausgangsrechnung hochladen“, mit dem eingelieferten PDF. Mit „Alle übernehmen“ (oder der Auswahl) folgen die Formulare
- * nacheinander.
+ * nacheinander. „Alle eindeutigen übernehmen“ übernimmt nach einer Rückfrage, was das Formular unverändert übernähme (#2628), und
+ * öffnet nur für die übrigen das Formular.
  */
 export function PostfachAusgang() {
   const p = usePostfachAusgang();
   if (p.offen) {
     return <ForeignInvoiceImport key={p.offen.postfach} vorgabe={p.offen} onAdopted={p.inReihe ? p.weiter : undefined} onClose={p.schliessen} />;
   }
-  if (p.liste.length === 0 && !p.error) return null;
+  if (p.liste.length === 0 && !p.error && !p.uebernahme) return null;
 
   const alle = p.liste.length > 0 && p.gewaehlt.size === p.liste.length;
   const ziele = p.gewaehlt.size > 0 ? p.liste.filter((e) => p.gewaehlt.has(e.id)).map((e) => e.id) : p.liste.map((e) => e.id);
@@ -33,11 +35,15 @@ export function PostfachAusgang() {
             Auswahl verwerfen
           </button>
         )}
-        <button type="button" className="btn btn-primary" disabled={p.busy || ziele.length === 0} onClick={() => void p.oeffnen(ziele)}>
+        <button type="button" className="btn" disabled={p.busy || ziele.length === 0} onClick={() => void p.oeffnen(ziele)}>
           {p.gewaehlt.size > 0 ? `${p.gewaehlt.size} übernehmen` : "Alle übernehmen"}
+        </button>
+        <button type="button" className="btn btn-primary" disabled={p.busy || ziele.length === 0} onClick={() => void p.eindeutigePruefen(ziele)}>
+          {p.gewaehlt.size > 0 ? `${p.gewaehlt.size} eindeutige übernehmen` : "Alle eindeutigen übernehmen"}
         </button>
       </div>
       {p.error && <ErrorBanner title="Zu übernehmen" detail={p.error} />}
+      {p.uebernahme && <UebernahmeHinweis uebernahme={p.uebernahme} />}
       <PostfachAusgangTabelle
         liste={p.liste}
         gewaehlt={p.gewaehlt}
@@ -48,6 +54,7 @@ export function PostfachAusgang() {
         onAnsehen={(id) => void p.ansehen(id)}
         onVerwerfen={(id) => p.setVerwerfen([id])}
       />
+      <EindeutigeRueckfrage geprueft={p.eindeutige} onConfirm={() => void p.eindeutigeBestaetigt()} onClose={() => p.setEindeutige(null)} />
       <ConfirmDialog
         open={loeschen !== null}
         title={loeschen && loeschen.length > 1 ? `${loeschen.length} Ausgangsrechnungen verwerfen?` : "Ausgangsrechnung verwerfen?"}

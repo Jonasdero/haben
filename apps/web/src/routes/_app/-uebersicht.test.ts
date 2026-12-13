@@ -67,6 +67,10 @@ function fixture() {
 
 const hinweis = renderToStaticMarkup(createElement(EricHinweis));
 const render = () => renderToStaticMarkup(createElement(Route.options.component as ComponentType));
+/** Was in „Zu erledigen“ ohne Klick zu sehen ist, und was hinter „n weitere“ steht (TrimmedList) */
+const MEHR = 'class="trimmed-more"';
+const sichtbar = (html: string) => (html.includes(MEHR) ? html.slice(0, html.indexOf(MEHR)) : html);
+const weitere = (html: string) => (html.includes(MEHR) ? html.slice(html.indexOf(MEHR)) : "");
 
 describe("Übersicht: relevante Voranmeldungshinweise (#691)", () => {
   beforeEach(() => {
@@ -219,7 +223,7 @@ describe("Übersicht: Hinweise in Klartext", () => {
   });
 });
 
-// Aufbau (#1253): „Zu erledigen“ zuerst, die drei dringendsten offen, der Rest unter „Weitere“
+// Aufbau (#1253): „Zu erledigen“ zuerst, nach Dringlichkeit, lange Listen gekürzt wie jede Liste (TrimmedList, #355)
 describe("Übersicht: Aufbau", () => {
   beforeEach(() => {
     state.data = fixture();
@@ -237,7 +241,7 @@ describe("Übersicht: Aufbau", () => {
     expect(html.indexOf('class="begruessung begruessung-fluss"')).toBeGreaterThan(aktionen);
   });
 
-  it("zeigt die drei dringendsten Aufgaben, den Rest unter „Weitere (n)“, und das vor den Kennzahlen", () => {
+  it("zeigt bis zu sechs Aufgaben ganz, nach Dringlichkeit, und das vor den Kennzahlen", () => {
     state.data.kleinunternehmer = false;
     state.data.transit = 50000; // Warnung
     state.data.afaPending = [{ year: 2025, count: 2 }]; // Hinweis
@@ -245,25 +249,32 @@ describe("Übersicht: Aufbau", () => {
     (state.data.invoices as { openCount: number }).openCount = 1; // Kennzahlen sichtbar
     state.data.backup = { failed: [], overdue: false, state: "keins" }; // Anstehendes
     const html = render();
-    // Voranmeldung ist überfällig (Fälligkeit 10.11.): Warnung wie der Geldtransit, dann folgt die AfA
-    const zuerst = html.slice(0, html.indexOf("<details"));
-    expect(zuerst).toContain("Geldtransit nicht ausgeglichen");
-    expect(zuerst).toContain("Voranmeldung Oktober 2026 senden");
-    expect(zuerst).toContain("Abschreibung (AfA) 2025 buchen");
-    expect(zuerst).not.toContain("Backup einrichten");
-    const weitere = html.slice(html.indexOf("<details"), html.indexOf("</details>"));
-    expect(weitere).toContain("Weitere (3)");
-    expect(weitere).toContain("1 Rechnungsentwurf");
-    expect(weitere).toContain("ELSTER-Zertifikat hinterlegen");
-    expect(weitere).toContain("Backup einrichten");
+    // Voranmeldung ist überfällig (Fälligkeit 10.11.): nahe Frist vor der Warnung zum Geldtransit, dann die AfA, Anstehendes zuletzt
+    const reihenfolge = ["Voranmeldung Oktober 2026 senden", "Geldtransit nicht ausgeglichen", "Abschreibung (AfA) 2025 buchen", "Backup einrichten"];
+    const stellen = reihenfolge.map((titel) => html.indexOf(titel));
+    expect(stellen.every((stelle) => stelle > 0)).toBe(true);
+    expect(stellen).toEqual([...stellen].sort((a, b) => a - b));
+    expect(html).toContain("1 Rechnungsentwurf");
+    expect(html).toContain("ELSTER-Zertifikat hinterlegen");
+    expect(html).not.toContain("trimmed-more");
+    expect(html).not.toMatch(/<details|<summary/);
     expect(html.indexOf("Zu erledigen")).toBeLessThan(html.indexOf("Offene Forderungen"));
   });
 
-  it("bis zu drei Aufgaben stehen ohne „Weitere“ da", () => {
+  it("ab sieben Aufgaben stehen die fünf dringendsten da, der Rest hinter „n weitere“", () => {
+    state.data.kleinunternehmer = false;
     state.data.transit = 50000;
+    state.data.afaPending = [{ year: 2025, count: 2 }];
+    (state.data.invoices as { drafts: number; overdueCount: number }).drafts = 1;
+    (state.data.invoices as { overdueCount: number }).overdueCount = 2;
+    state.data.backup = { failed: [], overdue: false, state: "keins" };
     const html = render();
-    expect(html).toContain("Geldtransit nicht ausgeglichen");
-    expect(html).not.toContain("Weitere (");
+    expect(sichtbar(html)).toContain("Geldtransit nicht ausgeglichen");
+    expect(sichtbar(html)).toContain("Voranmeldung Oktober 2026 senden");
+    expect(sichtbar(html)).toContain("2 Rechnungen überfällig");
+    expect(html).toMatch(/aria-expanded="false" aria-controls="[^"]+">2 weitere<\/button>/);
+    expect(sichtbar(html)).not.toContain("Backup einrichten");
+    expect(weitere(html)).toContain("Backup einrichten");
   });
 
   it("die Voranmeldung steht als Aufgabe, nicht mehr zusätzlich als Knopf im Kopf", () => {
@@ -332,14 +343,13 @@ describe("Übersicht: Aufbau", () => {
     expect(html).not.toContain("0,00");
   });
 
-  // Nahe Fristen (Voranmeldung, Bescheid, Zertifikat; bis 14 Tage) gehen vor, nach Fälligkeit; sonst verschwänden sie hinter drei Warnungen
+  // Nahe Fristen (Voranmeldung, Bescheid, Zertifikat; bis 14 Tage) gehen vor, nach Fälligkeit; sonst verschwänden sie hinter den Warnungen
   // Kalendertage, nicht n * 24 Stunden: Sonst kippt es in den zwei Wochen vor der Zeitumstellung zwischen 23 und 1 Uhr
   const inTagen = (n: number) => {
     const tag = new Date(`${germanDay()}T12:00:00Z`);
     tag.setUTCDate(tag.getUTCDate() + n);
     return tag.toISOString().slice(0, 10);
   };
-  const sichtbar = (html: string) => (html.includes("<details") ? html.slice(0, html.indexOf("<details")) : html);
 
   it("Voranmeldung in 5 Tagen bleibt sichtbar, auch bei drei Warnungen davor (früher: Knopf im Kopf)", () => {
     const d = state.data as ReturnType<typeof fixture> & Record<string, unknown>;
@@ -364,17 +374,18 @@ describe("Übersicht: Aufbau", () => {
     expect(sichtbar(html)).toContain("Bescheid 2025 prüfen");
   });
 
-  it("Fristen stehen nach Fälligkeit; rutscht die Voranmeldung unter „Weitere“, bleibt der Weg als Knopf im Kopf", () => {
+  it("Fristen stehen nach Fälligkeit; rutscht die Voranmeldung hinter „n weitere“, bleibt der Weg als Knopf im Kopf", () => {
     const d = state.data as Record<string, unknown>;
     d.kleinunternehmer = false;
     d.dueDate = inTagen(5);
-    d.appeals = [1, 2, 3].map((n) => ({ id: `b${n}`, veranlagungszeitraum: 2020 + n, datenart: "ESB", fristende: inTagen(n) }));
+    // Fünf Bescheide bis Tag 4 vor der Voranmeldung an Tag 5, dazu das Zertifikat: sieben Aufgaben, fünf davon zu sehen
+    d.appeals = [1, 2, 3, 4, 5].map((n) => ({ id: `b${n}`, veranlagungszeitraum: 2020 + n, datenart: "ESB", fristende: inTagen(Math.min(n, 4)) }));
     const html = render();
     const zuerst = sichtbar(html);
     expect(zuerst.indexOf("Bescheid 2021 prüfen")).toBeLessThan(zuerst.indexOf("Bescheid 2022 prüfen"));
-    expect(zuerst).toContain("Bescheid 2023 prüfen");
+    expect(zuerst).toContain("Bescheid 2025 prüfen");
     expect(zuerst).not.toContain("Voranmeldung Oktober 2026 senden");
-    expect(html.slice(html.indexOf("<details"))).toContain("Voranmeldung Oktober 2026 senden");
+    expect(weitere(html)).toContain("Voranmeldung Oktober 2026 senden");
     expect(zuerst).toContain('class="btn btn-ghost"');
   });
 
@@ -394,21 +405,23 @@ describe("Übersicht: Aufbau", () => {
     expect(zuerst.indexOf("Bescheid 2022 prüfen")).toBeLessThan(zuerst.indexOf("deckt die Zahllast nicht"));
   });
 
-  const dreiWarnungen = () => {
+  /** Fünf Warnungen und das Zertifikat: Mit der Voranmeldung sind es sieben Aufgaben, fünf davon zu sehen */
+  const fuenfWarnungen = () => {
     const d = state.data as ReturnType<typeof fixture> & Record<string, unknown>;
     d.kleinunternehmer = false;
     d.transit = 50000;
     (d.invoices as { overdueCount: number; openCount: number }).overdueCount = 2;
     (d.invoices as { openCount: number }).openCount = 2;
-    d.backup = { failed: [], overdue: true, state: "ok" };
+    (d as Record<string, unknown>).companyIssues = ["Steuernummer fehlt"];
+    (d as Record<string, unknown>).backup = { failed: [{ kind: "backup", run: { at: "2026-11-01T03:00:00Z", message: null } }], overdue: true, state: "ok" };
     return d;
   };
 
   it("eine ferne Frist (25 Tage) kommt nach den Warnungen, der Kopfknopf bleibt", () => {
-    dreiWarnungen().dueDate = inTagen(25);
+    fuenfWarnungen().dueDate = inTagen(25);
     const html = render();
     expect(sichtbar(html)).not.toContain("Voranmeldung Oktober 2026 senden");
-    expect(html.slice(html.indexOf("<details"))).toContain("Voranmeldung Oktober 2026 senden");
+    expect(weitere(html)).toContain("Voranmeldung Oktober 2026 senden");
     expect(sichtbar(html)).toContain('class="btn btn-ghost"');
   });
 
@@ -416,7 +429,7 @@ describe("Übersicht: Aufbau", () => {
     [14, true],
     [15, false],
   ])("die Grenze der nahen Frist: in %i Tagen vorn = %s", (tage, vorn) => {
-    dreiWarnungen().dueDate = inTagen(tage);
+    fuenfWarnungen().dueDate = inTagen(tage);
     expect(sichtbar(render()).includes("Voranmeldung Oktober 2026 senden")).toBe(vorn);
   });
 
@@ -428,7 +441,7 @@ describe("Übersicht: Aufbau", () => {
       ["Herbst, 00:30 MESZ", "2026-10-19T22:30:00Z"],
     ])("%s: 14 Tage vorn, 15 nicht", (_name, jetzt) => {
       vi.setSystemTime(new Date(jetzt));
-      dreiWarnungen();
+      fuenfWarnungen();
       for (const [tage, vorn] of [
         [14, true],
         [15, false],

@@ -2,7 +2,8 @@ import { type FintsClient, type FintsKonto, fintsClient, fintsStatement, fintsUm
 import { eq, isNotNull } from "drizzle-orm";
 import { BankError } from "./bank-error.ts";
 import { storeStatement } from "./statement-import.ts";
-import { AUTO_SYNC_INTERVAL_MS, BANK_SYNC_ACTOR, syncStart } from "./bank-sync.ts";
+import { AUTO_SYNC_INTERVAL_MS, BANK_SYNC_ACTOR } from "./bank-sync.ts";
+import { syncStart } from "./abruf-beginn.ts";
 import { fintsGeheimnisLesen, fintsGeheimnisVerschluesseln } from "./fints-geheim.ts";
 import { fintsConfigured, fintsProduktOderFehler } from "./fints-produkt.ts";
 import { type FintsSchritt, mitTan } from "./fints-vorgang.ts";

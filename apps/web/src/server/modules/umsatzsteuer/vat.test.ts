@@ -155,6 +155,6 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung (Postgres)", () => {
   it("verlangt vollständige Firmendaten", async () => {
     await sql`update company set steuernummer = ''`;
     const draft = await vat.saveDraft(actor, period, { kz81: 100_000, kz86: 0, kz66: 0 });
-    await expect(vat.submitReturn(actor, draft.id, new EricGeprueftClient(), { kind: "validate" })).rejects.toThrow(/Steuernummer fehlt/);
+    await expect(vat.submitReturn(actor, draft.id, new EricGeprueftClient(), { kind: "validate" })).rejects.toThrow("In den Firmendaten fehlt Steuernummer.");
   });
 });

@@ -43,6 +43,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: übermittelte EÜR b
   let reports: typeof import("./reports.ts");
   let quelle: typeof import("./euer-quelle.ts");
   let annual: typeof import("../jahreserklaerung/annual.ts");
+  let euerHinweise: typeof import("../jahreserklaerung/euer-hinweise.ts");
   let stammdaten: typeof import("../stammdaten/index.ts");
   let db: typeof import("../../db/index.ts").db;
   let sql: postgres.Sql;
@@ -61,6 +62,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: übermittelte EÜR b
     reports = await import("./reports.ts");
     quelle = await import("./euer-quelle.ts");
     annual = await import("../jahreserklaerung/annual.ts");
+    euerHinweise = await import("../jahreserklaerung/euer-hinweise.ts");
     stammdaten = await import("../stammdaten/index.ts");
     db = (await import("../../db/index.ts")).db;
   }, 30_000);
@@ -231,7 +233,7 @@ describe.skipIf(!testDatabaseUrl)("Jahreswechsel 2026/2027: übermittelte EÜR b
     expect(daten).toMatchObject({ erstatteteUst: 19_000, gewinn: (await reports.euerForYear(2027)).gewinn });
     expect(daten.gezahlteUst ?? 0).toBe(0);
     // Hinweis statt Fehler; ab 2026 steht E6005101 in Zeile 59 (Jahresdokumentation E77 2026)
-    const issues = annual.euerIssues(await stammdaten.loadCompany(), jahr).filter((i) => /Kz E6005101/.test(i.text));
+    const issues = euerHinweise.euerIssues(jahr).filter((i) => /Kz E6005101/.test(i.text));
     expect(issues.map((i) => i.tone)).toEqual(["hinweis"]);
     expect(issues[0]!.text).toMatch(/^In Zeile 59 \(Kz E6005101.*Betriebseinnahme in Zeile 18 \(Kz E6000701/);
   }, 60_000);

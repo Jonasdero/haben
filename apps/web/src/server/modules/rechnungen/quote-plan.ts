@@ -17,7 +17,10 @@ import { texts } from "@haben/dokumente";
 import { and, eq, sql } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
 import { listInvoices, type Invoice } from "./invoices.ts";
-import { calcLines, getQuote, orderCalculation, orderLines, quoteToInvoice, type AbschlagPlanLines, type Quote, type QuoteLine } from "./quotes.ts";
+import { calcLines, orderCalculation, orderLines } from "./quote-calculation.ts";
+import type { Quote, QuoteLine } from "./quote-draft-schema.ts";
+import { getQuote } from "./quotes-read.ts";
+import { quoteToInvoice, type AbschlagPlanLines } from "./quotes.ts";
 
 /*
  * Abschläge aus dem Zahlungsplan eines Angebots: je Zeile eine Abschlagsrechnung mit Kunde, Preismodus und

@@ -20,7 +20,7 @@ import { BankError } from "./bank-error.ts";
  * Aufgehobene Zuordnungen, Verrechnungen und Ausbuchungen zählen nicht: Der Umsatz ist dann wieder ganz offen.
  */
 async function hindernis(tx: Tx, transactionId: string): Promise<string | null> {
-  const [row] = (await tx.execute(sql`
+  const [row] = await tx.execute<{ purpose: string; ganz_offen: boolean; verrechnet: boolean; ausgebucht: boolean }>(sql`
     select a.purpose,
       ${bankOpenAmountSql} = bank_transactions.amount as ganz_offen,
       ${bankNeutralizedSql} as verrechnet,
@@ -29,7 +29,7 @@ async function hindernis(tx: Tx, transactionId: string): Promise<string | null> 
     from bank_transactions join bank_accounts a on a.id = bank_transactions.bank_account_id
     where bank_transactions.id = ${transactionId}
     for update of bank_transactions
-  `)) as unknown as { purpose: string; ganz_offen: boolean; verrechnet: boolean; ausgebucht: boolean }[];
+  `);
   if (!row) return "Umsatz nicht gefunden.";
   if (row.purpose !== "privat") return "Das geht nur auf einem privaten Konto; nur dort fehlt dem Umsatz die Buchungsart.";
   if (row.verrechnet || row.ausgebucht) return "Der Umsatz ist schon verrechnet oder ausgebucht.";

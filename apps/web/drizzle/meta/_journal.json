@@ -3277,6 +3277,62 @@
       "when": 1796975589948,
       "tag": "0467_ebay_empfang_einrichtung_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 468,
+      "version": "7",
+      "when": 1797011251323,
+      "tag": "0468_steuerfrei_vorsteuer",
+      "breakpoints": true
+    },
+    {
+      "idx": 469,
+      "version": "7",
+      "when": 1797011253591,
+      "tag": "0469_steuerfrei_vorsteuer_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 470,
+      "version": "7",
+      "when": 1797055517004,
+      "tag": "0470_ueberzahlung",
+      "breakpoints": true
+    },
+    {
+      "idx": 471,
+      "version": "7",
+      "when": 1797057316557,
+      "tag": "0471_steuerfreie_bankzuordnungen",
+      "breakpoints": true
+    },
+    {
+      "idx": 472,
+      "version": "7",
+      "when": 1797060112666,
+      "tag": "0472_quotes_currency",
+      "breakpoints": true
+    },
+    {
+      "idx": 473,
+      "version": "7",
+      "when": 1797075452870,
+      "tag": "0473_belege_graph",
+      "breakpoints": true
+    },
+    {
+      "idx": 474,
+      "version": "7",
+      "when": 1797104136493,
+      "tag": "0474_freier_lieferschein",
+      "breakpoints": true
+    },
+    {
+      "idx": 475,
+      "version": "7",
+      "when": 1797180410601,
+      "tag": "0475_triggerfunktionen_ohne_public",
+      "breakpoints": true
     }
   ]
 }

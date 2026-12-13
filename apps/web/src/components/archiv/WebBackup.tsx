@@ -7,6 +7,7 @@ import { getImportStatus } from "../../server/functions/umzug-status.ts";
 import { FilePicker } from "../FilePicker.tsx";
 import { Field } from "../Field.tsx";
 import { KonsolenWarnung } from "./KonsolenWarnung.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 const SCRIPT_URL = "/lexware-sicherung.js";
 
@@ -104,7 +105,7 @@ export function WebBackup() {
           Skript ansehen
         </a>
       </div>
-      <form className="stack" onSubmit={onSubmit} style={{ gap: 12 }}>
+      <form noValidate className="stack" onSubmit={nachPruefung(onSubmit)} style={{ gap: 12 }}>
         <Field label="Teile der Sicherung (ZIP)">{(control) => <FilePicker {...control} inputRef={fileInput} multiple accept=".zip,application/zip" />}</Field>
         <div className="actions">
           <button type="submit" className="btn btn-primary" disabled={busy}>

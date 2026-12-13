@@ -7,7 +7,6 @@ import { kleinunternehmerStand } from "../modules/auswertungen/test-umsatz-stand
 describe.skipIf(!testDatabaseUrl)("Suche in Positionen und Texten (Postgres)", () => {
   let search: typeof import("./search-query.ts");
   let invoices: typeof import("../modules/rechnungen/index.ts");
-  let quotes: typeof import("../modules/rechnungen/quotes.ts");
   let belege: typeof import("../modules/belege/index.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
@@ -17,7 +16,6 @@ describe.skipIf(!testDatabaseUrl)("Suche in Positionen und Texten (Postgres)", (
     sql = await setupTestDb();
     search = await import("./search-query.ts");
     invoices = await import("../modules/rechnungen/index.ts");
-    quotes = await import("../modules/rechnungen/quotes.ts");
     belege = await import("../modules/belege/index.ts");
   }, 30_000);
 
@@ -107,7 +105,7 @@ describe.skipIf(!testDatabaseUrl)("Suche in Positionen und Texten (Postgres)", (
 
   it("findet Angebote über Position, Einleitung und Hinweis", async () => {
     const angebot = (intro: string, note: string, description: string, issueDate: string) =>
-      quotes.createQuoteDraft(actor, {
+      invoices.createQuoteDraft(actor, {
         contactId: kundeId,
         issueDate,
         validUntil: "2026-12-31",
@@ -116,7 +114,7 @@ describe.skipIf(!testDatabaseUrl)("Suche in Positionen und Texten (Postgres)", (
         intro,
         note,
         lines: [{ description, quantity: 1000, unit: "Std.", unitPrice: 9500, taxRate: 1900 }],
-      } as Parameters<typeof quotes.createQuoteDraft>[1]);
+      } as Parameters<typeof invoices.createQuoteDraft>[1]);
     await angebot("Gern bieten wir die Sanierung im Objekt Nordflügel an.", "", "Malerarbeiten", "2026-11-01");
     await angebot("", "Gilt für das Objekt Nord.", "Malerarbeiten", "2026-11-02");
     await angebot("", "", "Gerüst Objekt Nord", "2026-11-03");

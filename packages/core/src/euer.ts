@@ -139,6 +139,9 @@ export type EuerLineKey =
   | "erstatteteUst"
   | "kursgewinne"
   | "kursverluste"
+  /** GmbH und UG: importierte Buchungen auf Erfolgskonten ohne eigene Zeile, nach der Kontoart (#2650, journal-euer.ts) */
+  | "sonstigeEinnahmen"
+  | "sonstigeAusgaben"
   | `ausgabe:${ExpenseCategory}`
   | `pauschale:${PauschaleArt}`
   | "personal"
@@ -196,6 +199,8 @@ export const EUER_LABELS = {
   erstatteteUst: "Vom Finanzamt erstattete Umsatzsteuer",
   kursgewinne: "Erträge aus Kursdifferenzen",
   kursverluste: "Aufwendungen aus Kursdifferenzen",
+  sonstigeEinnahmen: "Sonstige Einnahmen",
+  sonstigeAusgaben: "Sonstige Ausgaben",
   afa: "AfA auf bewegliche Wirtschaftsgüter",
   sonderAfa: "Sonderabschreibungen nach § 7g EStG",
   gwg: "Sofortabschreibung geringwertiger Wirtschaftsgüter",
@@ -229,6 +234,21 @@ export interface EuerWithdrawals {
   ustEntnahmen: Cents;
 }
 
+/** Zeilen der EÜR, die euerErgebnis nur mit Betrag zeigt */
+type EuerZeileMitBetrag =
+  | "anlagenabgang"
+  | "privateKfz"
+  | "sachentnahmen"
+  | "ustEntnahmen"
+  | "kursgewinne"
+  | "kursverluste"
+  | "sonstigeEinnahmen"
+  | "sonstigeAusgaben"
+  | "personal"
+  | "steuerNebenleistungen"
+  | "schuldzinsenAnlage"
+  | "schuldzinsen";
+
 /**
  * Die EÜR aus den Summen je Zeile: Zeilen mit Bezeichnung in der Reihenfolge der Anlage EÜR, Summen und Gewinn. Gemeinsam
  * für computeEuer (Nebenbücher) und die EÜR aus dem Journal ab dem Stichjahr (#542). AfA und Privatnutzung kommen dazu, wenn
@@ -255,19 +275,7 @@ export function euerErgebnis(
     add("anlagenabgang", withdrawals.anlagenabgang);
     add("ustEntnahmen", withdrawals.ustEntnahmen);
   }
-  const optional = (
-    key:
-      | "anlagenabgang"
-      | "privateKfz"
-      | "sachentnahmen"
-      | "ustEntnahmen"
-      | "kursgewinne"
-      | "kursverluste"
-      | "personal"
-      | "steuerNebenleistungen"
-      | "schuldzinsenAnlage"
-      | "schuldzinsen",
-  ) => ((sums.get(key) ?? 0) !== 0 ? [line(key, EUER_LABELS[key])] : []);
+  const optional = (key: EuerZeileMitBetrag) => ((sums.get(key) ?? 0) !== 0 ? [line(key, EUER_LABELS[key])] : []);
   const einnahmen = [
     ...(sums.has("einnahmenKleinunternehmer") ? [line("einnahmenKleinunternehmer", EUER_LABELS.einnahmenKleinunternehmer)] : []),
     line("einnahmenSteuerpflichtig", EUER_LABELS.einnahmenSteuerpflichtig),
@@ -276,6 +284,7 @@ export function euerErgebnis(
     ...optional("privateKfz"),
     ...optional("sachentnahmen"),
     ...optional("kursgewinne"),
+    ...optional("sonstigeEinnahmen"),
     line("vereinnahmteUst", EUER_LABELS.vereinnahmteUst),
     ...optional("ustEntnahmen"),
     line("erstatteteUst", EUER_LABELS.erstatteteUst),
@@ -305,6 +314,7 @@ export function euerErgebnis(
     ...optional("steuerNebenleistungen"),
     ...optional("schuldzinsenAnlage"),
     ...optional("schuldzinsen"),
+    ...optional("sonstigeAusgaben"),
     line("vorsteuer", EUER_LABELS.vorsteuer),
     line("gezahlteUst", EUER_LABELS.gezahlteUst),
   ];

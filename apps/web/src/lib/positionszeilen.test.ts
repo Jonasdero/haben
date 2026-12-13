@@ -1,6 +1,16 @@
 import { listBlocks } from "@haben/core";
 import { describe, expect, it } from "vitest";
-import { einheitenAus, gruppenLagen, linesAusZeilen, setztBlockFort, verschiebeZeilen, type Zeile, zeilenAus } from "./positionszeilen.ts";
+import {
+  alternativenImBlock,
+  einheitenAus,
+  gruppenLagen,
+  linesAusZeilen,
+  setztBlockFort,
+  tauscheUntereinander,
+  verschiebeZeilen,
+  type Zeile,
+  zeilenAus,
+} from "./positionszeilen.ts";
 
 type L = { name: string; heading: string | null; subtotalAfter: boolean };
 const pos = (name: string, heading: string | null = null, subtotalAfter = false): L => ({ name, heading, subtotalAfter });
@@ -144,5 +154,32 @@ describe("Zeilen des Editors (#2259)", () => {
   it("verschiebt eine Gruppe ohne Zwischensumme bis vor die nächste Überschrift", () => {
     const zwei = [pos("A1", "A"), pos("A2"), pos("B1", "B")];
     expect(nach(zwei, 3, 0)).toEqual(["#B", "B1", "#A", "A1", "A2"]);
+  });
+});
+
+describe("Alternativen im Block (#355)", () => {
+  it("teilt einen Block in Hauptposition mit Zwischensumme und die Alternativen mit ihren Zeilen", () => {
+    const zeilen: Zeile[] = [
+      { art: "ueberschrift", line: 0 },
+      { art: "position", line: 0 },
+      { art: "zwischensumme", line: 0 },
+      { art: "position", line: 1 },
+      { art: "ueberschrift", line: 2, leer: true },
+      { art: "position", line: 2 },
+    ];
+    const { vorne, alternativen, danach } = alternativenImBlock(zeilen);
+    expect(vorne).toEqual(zeilen.slice(0, 3));
+    expect(alternativen).toEqual([1, 2]);
+    expect(danach).toEqual(zeilen.slice(3));
+  });
+
+  it("lässt einen Block ohne Alternative ganz vorne", () => {
+    const zeilen: Zeile[] = [{ art: "position", line: 4 }];
+    expect(alternativenImBlock(zeilen)).toEqual({ vorne: zeilen, alternativen: [], danach: [] });
+  });
+
+  it("tauscht nur die genannten Positionen, an ihren Stellen; alle anderen bleiben", () => {
+    const lines = [{ key: 1 }, { key: 2 }, { key: 3 }, { key: 4 }];
+    expect(tauscheUntereinander(lines, new Set([2, 3]), (keys) => [...keys].reverse()).map((l) => l.key)).toEqual([1, 3, 2, 4]);
   });
 });

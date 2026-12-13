@@ -6,6 +6,7 @@ import { useAction } from "../lib/use-action.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { saveCustomerNumberingSettings } from "../server/functions/company.ts";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 /** Kundennummern automatisch beim Anlegen eines Kontakts, etwa K-0001; leeres Format = von Hand */
 export function CustomerNumberCard({ format, next, date }: { format: string; next: number; date: string }) {
@@ -31,7 +32,7 @@ export function CustomerNumberCard({ format, next, date }: { format: string; nex
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="customer-number-heading">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="customer-number-heading">
       <h2 id="customer-number-heading">Kundennummern</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Mit einem Format vergibt Haben beim Anlegen eines Kontakts ohne eigene Nummer die nächste, z. B. <span className="mono">K-{"{NNNN}"}</span> →{" "}

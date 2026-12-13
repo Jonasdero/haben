@@ -35,7 +35,7 @@ const EUER_SUMMEN = {
   gewinn: { field: "gewinn", text: "Steuerpflichtiger Gewinn / Verlust" },
 } as const satisfies Record<string, ErklaerteZeile>;
 
-type UstBetrag = Exclude<keyof UstErklaerungFigures, "kz48Zeile47Nummern">;
+type UstBetrag = Exclude<keyof UstErklaerungFigures, "kz48Zeile47Nummern" | "kz43Nr2bis7Vorschrift">;
 
 /**
  * Zeilentexte der Umsatzsteuererklärung. Der Typ bindet die Liste an `UstErklaerungFigures`: eine fehlende oder
@@ -47,7 +47,8 @@ const UST_FELDER: Record<UstBetrag | "abschluss", string> = {
   base7: "Umsätze zu 7 %, Bemessungsgrundlage",
   tax7: "Umsatzsteuer auf Umsätze zu 7 %",
   kz41: "Steuerfreie innergemeinschaftliche Lieferungen (Kz 41)",
-  kz43: "Steuerfreie Ausfuhrlieferungen (Kz 43)",
+  kz43: "Weitere steuerfreie Umsätze mit Vorsteuerabzug (Kz 43)",
+  kz43Nr2bis7: "Darin Umsätze nach § 4 Nr. 2 bis 7 UStG (eigene Zeile der Erklärung)",
   kz21: "Nicht steuerbare Leistungen, Ort im EU-Ausland (Kz 21)",
   kz45: "Nicht steuerbare Umsätze Drittland (Kz 45)",
   kz60: "Umsätze, für die der Leistungsempfänger die Steuer nach § 13b Abs. 5 UStG schuldet (Kz 209)",
@@ -78,6 +79,7 @@ const UST_REIHENFOLGE = [
   "tax7",
   "kz41",
   "kz43",
+  "kz43Nr2bis7",
   "kz21",
   "kz45",
   "kz60",

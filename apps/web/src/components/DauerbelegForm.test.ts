@@ -9,7 +9,7 @@ vi.mock("../server/functions/contacts.ts", () => ({ getContactDetail: vi.fn(), s
 vi.mock("../server/functions/bankverbindungen.ts", () => ({ getBankverbindungAuswahl: vi.fn() }));
 
 /*
- * Wechsel der Kategorie der Vorlage bei gesetzter Fläche (#2875): Eine Fläche gibt es nur bei Miete (`flaecheIssues` in
+ * Wechsel der Kategorie der Vorlage bei gesetzter Fläche (#2875): Eine Fläche gibt es bei Miete und häuslichem Arbeitszimmer (`flaecheIssues` in
  * `packages/core`, wie am Beleg). Eine Position, die die geladene Kategorie trägt, folgt dem Wechsel; ihre Fläche kann das
  * nicht. Der Hinweis gehört deshalb an die sichtbare Position — nicht erst nach dem Speichern an die ausgeblendete Entnahme,
  * die das Formular gar nicht zeigt.
@@ -57,12 +57,22 @@ const mitFlaeche = (gewaehlt: string) =>
   );
 
 describe("Kategorie der Vorlage mit gesetzter Fläche (#2875)", () => {
+  it("markiert nach dem Wechsel auf Telefon den doppelten Satz der zweiten Telefonzeile", () => {
+    const amounts = ["miete", "telefon", "internet"].map((category, i) => ({
+      ...betragszeileAus(i + 1, 1900, 1000, 190, false, false),
+      category,
+    }));
+    const fehler = dauerbelegErrors(zustand("telefon"), amounts, "ausweis", false, 3570, false, "miete");
+    expect(fehler["satz-2"]).toBe("Diesen Satz gibt es schon in einer Zeile darüber.");
+    expect(fehler["satz-3"]).toBeNull();
+  });
+
   it("der Wechsel auf Telefon meldet sich an der sichtbaren Position, statt beim Speichern an der ausgeblendeten Entnahme", () => {
     expect(mitFlaeche("telefon")["flaeche-2"]).toBe(HINWEIS);
   });
 
-  it("bei Miete bleibt die Fläche ohne Fehler", () => {
-    expect(mitFlaeche("miete")["flaeche-2"]).toBeNull();
+  it.each(["miete", "arbeitszimmer"])("bei %s bleibt die Fläche ohne Fehler", (kategorie) => {
+    expect(mitFlaeche(kategorie)["flaeche-2"]).toBeNull();
   });
 
   it("eine Entnahme nach Prozent ohne Fläche stört den Wechsel nicht", () => {

@@ -14,6 +14,7 @@ import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 export interface LayoutRow {
   id: string;
@@ -152,15 +153,16 @@ function OwnLayouts({ layouts }: { layouts: LayoutRow[] }) {
           <li key={layout.id}>
             {editing?.id === layout.id ? (
               <form
+                noValidate
                 className="own-layout-rename"
-                onSubmit={(event) => {
+                onSubmit={nachPruefung((event) => {
                   event.preventDefault();
                   void run(async () => {
                     await rename({ data: editing });
                     setEditing(null);
                     await router.invalidate();
                   }, "Umbenannt.");
-                }}
+                })}
               >
                 <input
                   aria-label={`Neuer Name für ${layout.name}`}

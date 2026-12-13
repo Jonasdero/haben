@@ -7,6 +7,7 @@ import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Select } from "./Select.tsx";
 import { Status } from "./Status.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Stand = Awaited<ReturnType<typeof getEbayLoeschmeldungen>>;
 
@@ -59,16 +60,17 @@ function Empfangsauswahl({ stand }: { stand: Stand }) {
   const { busy, notice, run } = useAction();
   return (
     <form
+      noValidate
       className="stack"
       aria-label="eBay-Empfangszugang"
-      onSubmit={(event) => {
+      onSubmit={nachPruefung((event) => {
         event.preventDefault();
         if (id)
           void run(async () => {
             await save({ data: id });
             await router.invalidate();
           }, "Empfangszugang gespeichert.");
-      }}
+      })}
     >
       <Field label="Verbindung für den Empfang">
         {(control) => (

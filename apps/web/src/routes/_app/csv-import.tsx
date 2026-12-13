@@ -15,6 +15,7 @@ import { CsvExistingArticleMode, type ExistingArticleMode } from "../../componen
 import { type Choice, type Choices, NameChoice } from "../../components/CsvNameChoice.tsx";
 import { Status, type StatusLook } from "../../components/Status.tsx";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Kind = "kontakte" | "artikel" | "anlagen";
 type Preview = Awaited<ReturnType<typeof previewCsvImportFn>>;
@@ -184,7 +185,7 @@ function CsvImport({ kind, fastbill, initialCutoff }: { kind: Kind; fastbill: bo
 
   return (
     <div className="stack">
-      <form className="card stack" onSubmit={onSubmit} aria-labelledby="csv-file-heading">
+      <form noValidate className="card stack" onSubmit={nachPruefung(onSubmit)} aria-labelledby="csv-file-heading">
         <h2 id="csv-file-heading">Datei</h2>
         <div className="form-grid">
           <Field label="CSV-Datei" hint="Bis 5 MB und 5.000 Zeilen, erste Zeile mit den Spaltennamen." style={{ gridColumn: "1 / -1" }}>

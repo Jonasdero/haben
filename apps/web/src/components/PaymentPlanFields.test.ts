@@ -5,6 +5,22 @@ import { PaymentPlanFields, parsePlanRows, type PlanRowState } from "./PaymentPl
 
 const zeile = (kind: PlanRowState["kind"], value: string): PlanRowState => ({ key: 1, label: " Anzahlung ", kind, value, due: " bei Auftrag " });
 
+it.each([
+  ["CHF", "CHF", "CHF"],
+  ["EUR", "€", "Euro"],
+])("beschriftet feste Beträge im %s-Zahlungsplan", (currency, symbol, name) => {
+  const html = renderToStaticMarkup(
+    createElement(PaymentPlanFields, {
+      id: "plan",
+      rows: [zeile("betrag", "150,00"), { ...zeile("rest", ""), key: 2 }],
+      onChange: () => undefined,
+      currency,
+    }),
+  );
+  expect(html).toContain(`aria-label="Anteil Zahlung 1 in ${name}"`);
+  expect(html).toContain(`<span class="select-value">${symbol} netto</span>`);
+});
+
 describe("parsePlanRows", () => {
   it("liest Prozent als Basispunkte und Beträge als Cent", () => {
     expect(parsePlanRows([zeile("prozent", "30"), zeile("betrag", "1.500,00"), zeile("rest", "")])).toEqual({
@@ -39,7 +55,7 @@ describe("parsePlanRows", () => {
   });
 });
 
-describe("+ Zahlung hinzufügen bei der Höchstzahl (#2233)", () => {
+describe("Zahlung hinzufügen bei der Höchstzahl (#2233)", () => {
   const html = (zahlungen: number) =>
     renderToStaticMarkup(
       createElement(PaymentPlanFields, {
@@ -50,14 +66,14 @@ describe("+ Zahlung hinzufügen bei der Höchstzahl (#2233)", () => {
     );
 
   it("bei 12 Zahlungen fehlt der Knopf, an seiner Stelle steht die Grenze", () => {
-    expect(html(12)).not.toContain("+ Zahlung hinzufügen");
+    expect(html(12)).not.toContain("Zahlung hinzufügen");
     expect(html(12)).toContain(">Höchstens 12 Zahlungen.</p>");
     // „Zahlungsplan entfernen“ bleibt
     expect(html(12)).toContain(">Zahlungsplan entfernen</button>");
   });
 
   it("darunter steht der Knopf, ohne den Satz", () => {
-    expect(html(11)).toContain(">+ Zahlung hinzufügen</button>");
+    expect(html(11)).toContain("</svg> Zahlung hinzufügen</button>");
     expect(html(11)).not.toContain("Höchstens 12 Zahlungen.");
   });
 });

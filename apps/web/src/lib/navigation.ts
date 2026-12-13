@@ -70,7 +70,7 @@ const liegtUnter = (pathname: string, pfad: string) => pathname === pfad || path
 
 /**
  * Der eine aktive Link der Navigation: der, dessen Pfad (`to` oder `auch`) am genauesten zur Adresse passt. Ohne diese
- * Auswahl wäre auf /bank/verbindungen auch „Bank“ markiert, weil /bank davor steht.
+ * Auswahl wäre auf /lieferscheine/… kein Link markiert, obwohl sie zu den Auftragsbestätigungen gehören.
  */
 export function aktiverNavLink(pathname: string, gruppen: readonly NavGroup[]): string | null {
   let aktiv: string | null = null;
@@ -105,7 +105,8 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     hinweis: "Was du anbietest und in Rechnung stellst, samt allem, was du dafür brauchst",
     links: [
       { to: "/angebote", icon: "quote", label: "Angebote" },
-      { to: "/auftragsbestaetigungen", icon: "order-confirmation", label: "Auftragsbestätigungen", auch: ["/lieferscheine"] },
+      { to: "/auftragsbestaetigungen", icon: "order-confirmation", label: "Auftragsbestätigungen" },
+      { to: "/lieferscheine", icon: "delivery-note", label: "Lieferscheine" },
       { to: "/rechnungen", icon: "invoice", label: "Rechnungen", fest: true },
       { to: "/lastschriften", icon: "debit", label: "Lastschriften" },
       { to: "/kontakte", icon: "contacts", label: "Kontakte" },
@@ -133,9 +134,6 @@ export const NAV_GROUPS: readonly NavGroup[] = [
     hinweis: "Wo dein Geld liegt, auf der Bank und in der Kasse, und was du als Darlehen schuldest",
     links: [
       { to: "/bank", icon: "bank", label: "Bank", fest: true },
-      // Abruf, Zugänge und Konten der Banken und Zahlungsdienstleister (#1951)
-      // Die geführte Einrichtung (/bank/verbinden/…) gehört zu den Verbindungen, ihr Kopf nennt sie auch so
-      { to: "/bank/verbindungen", icon: "link", label: "Verbindungen", auch: ["/bank/verbinden"] },
       { to: "/kasse", icon: "cash", label: "Kasse" },
       { to: "/darlehen", icon: "loan", label: "Darlehen" },
     ],

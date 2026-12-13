@@ -175,7 +175,7 @@ test("Rechnungsentwurf am Handy: Weitere Aktionen in der Aktionsleiste per Tasta
   await page.keyboard.press("Enter");
   await expect(weitere).toHaveAttribute("aria-expanded", "true");
   const menu = page.getByRole("menu");
-  const pdf = page.getByRole("menuitem", { name: "Speichern und als PDF" });
+  const pdf = page.getByRole("menuitem", { name: "Speichern und PDF herunterladen" });
   await expect(pdf).toBeFocused();
   const menuBox = await menu.boundingBox();
   const weitereBox = await weitere.boundingBox();
@@ -345,7 +345,7 @@ for (const [geraet, viewport] of [
   ["Laptop", LAPTOP],
   ["Handy", HANDY],
 ] as const) {
-  for (const knopf of ["Speichern", "Speichern und als PDF"]) {
+  for (const knopf of ["Speichern", "Speichern und PDF herunterladen"]) {
     test(`Entwurf am ${geraet}: Fehler nach „${knopf}“ erscheint im Fenster`, async ({ page }) => {
       await page.setViewportSize(viewport);
       await entwurfAusfuellen(page);
@@ -465,20 +465,12 @@ test("Aktionen unter dem Titel stehen rechtsbündig, wenn der Kopf umbricht", as
   expect(Math.abs(ende - rechts)).toBeLessThanOrEqual(1);
 });
 
-// Bis #1951 brach der Kopf der Bankseite mit der Kontowahl bei 900 px um; ohne sie passen Titel und Knöpfe in eine Zeile.
-// Die Knöpfe stehen weiter rechtsbündig an der Innenkante des Kopfs
-test("Bank: Knöpfe im Kopf stehen rechtsbündig, „Konto verbinden“ zuletzt", async ({ page }) => {
+test("Bank: keine Konto- oder Importaktion im Kopf", async ({ page }) => {
   await page.setViewportSize({ width: 900, height: 800 });
   await page.goto("/bank");
   const head = page.locator(".main > .page-head");
-  const verbinden = head.getByRole("button", { name: "Konto verbinden" });
-  const importieren = head.getByRole("button", { name: "Datei importieren" });
-  await expect(verbinden).toBeVisible();
-  const knopfBox = await verbinden.boundingBox();
-  const davor = await importieren.boundingBox();
-  expect((davor?.x ?? 0) + (davor?.width ?? 0)).toBeLessThanOrEqual(knopfBox?.x ?? 0);
-  const { rechts } = await kopfInnen(head);
-  expect(Math.abs((knopfBox?.x ?? 0) + (knopfBox?.width ?? 0) - rechts)).toBeLessThanOrEqual(1);
+  await expect(head.getByRole("heading", { name: "Bank", exact: true })).toBeVisible();
+  await expect(head.getByRole("button")).toHaveCount(0);
 });
 
 // Am Handy stehen die Aktionen des Rechnungsentwurfs in der Leiste (#396, #355 Variante E); dass die Aktionen im Kopf des

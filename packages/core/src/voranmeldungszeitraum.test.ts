@@ -34,6 +34,17 @@ describe("frequencyAt", () => {
       ...[7, 8, 9, 10, 11, 12].map((month) => ({ year: 2026, month })),
     ]);
   });
+  it("die letzte Einstellung bis zum Monat, unabhängig von der Reihenfolge der Liste; bei gleichem Beginn die erste", () => {
+    const settings: VatFrequencySetting[] = [
+      { year: 2026, fromMonth: 7, frequency: "monatlich" },
+      { year: 2027, fromMonth: 1, frequency: "keine" },
+      ...quartal2026,
+    ];
+    expect(frequencyAt(settings, { year: 2026, month: 8 })).toBe("monatlich");
+    expect(frequencyAt(settings, { year: 2026, month: 6 })).toBe("vierteljaehrlich");
+    const gleich: VatFrequencySetting[] = [...quartal2026, { year: 2026, fromMonth: 1, frequency: "keine" }];
+    expect(frequencyAt(gleich, { year: 2026, month: 3 })).toBe("vierteljaehrlich");
+  });
 });
 
 describe("Zeiträume", () => {
@@ -73,6 +84,18 @@ describe("Zeiträume", () => {
     const befreit: VatFrequencySetting[] = [{ year: 2026, fromMonth: 1, frequency: "keine" }];
     expect(latestEndedPeriod(befreit, { year: 2026, month: 5 })).toEqual({ year: 2025, month: 12 });
     expect(latestEndedPeriod(befreit, { year: 2028, month: 5 })).toBeNull();
+  });
+  it("zuletzt abgelaufener Zeitraum: genau 24 Monate zurück", () => {
+    const befreit: VatFrequencySetting[] = [{ year: 2026, fromMonth: 1, frequency: "keine" }];
+    expect(latestEndedPeriod(befreit, { year: 2027, month: 12 })).toEqual({ year: 2025, month: 12 });
+    expect(latestEndedPeriod(befreit, { year: 2028, month: 1 })).toBeNull();
+  });
+  it("ohne Anzahl die Zeiträume der letzten 13 Monate, über den Jahreswechsel", () => {
+    expect(recentFilingPeriods([], { year: 2026, month: 2 })).toEqual([
+      { year: 2026, month: 2 },
+      { year: 2026, month: 1 },
+      ...[12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2].map((month) => ({ year: 2025, month })),
+    ]);
   });
 });
 

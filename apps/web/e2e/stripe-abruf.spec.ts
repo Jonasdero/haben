@@ -323,10 +323,10 @@ test("Ein fehlgeschlagener Abruf: Hinweis unter der Leiste mit „Zugang ändern
   expect(feld!.x - rahmen!.x).toBeGreaterThanOrEqual(16);
   await dialog.getByRole("button", { name: "Abbrechen" }).click();
 
-  await gehe(page, "/bank/verbindungen");
-  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Verbindungen");
-  await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: /^(Banken|Zahlungsdienstleister)$/ })).toHaveText(["Banken", "Zahlungsdienstleister"]);
-  await expect(zeile().getByRole("cell").nth(4)).toHaveText(/Fehlgeschlagen/);
+  await gehe(page, "/einstellungen?bereich=bank");
+  await expect(page.getByRole("heading", { name: "Verbindungen", exact: true })).toBeVisible();
+  await expect(page.getByRole("heading", { level: 2 }).filter({ hasText: /^(Banken|Zahlungsdienstleister)$/ })).toHaveText(["Zahlungsdienstleister"]);
+  await expect(zeile().getByText("Fehlgeschlagen", { exact: true })).toBeVisible();
   // Knöpfe am Ende der Zeile, `⋯` zuletzt (DESIGN.md, Tabellen)
   await expect(zeile().getByRole("cell").last().getByRole("button")).toHaveText(["Zugang ändern", "", ""]);
   await expect(zeile().getByRole("cell").last().getByRole("button").last()).toHaveAccessibleName("Weitere Aktionen für Shop DE");
@@ -335,11 +335,11 @@ test("Ein fehlgeschlagener Abruf: Hinweis unter der Leiste mit „Zugang ändern
 });
 
 test("Verbindungen: Jetzt abrufen an der Zeile, Bearbeiten im Dialog zeigt den Schlüssel nicht und meldet fehlende Rechte für neue Metadaten", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(zeile().locator(".verbindung-kennung")).toHaveText(`Stripe · API · ${KONTO}`);
   await zeile().getByRole("button", { name: "Shop DE jetzt abrufen" }).click();
   await expect(abrufBereich().getByText("Shop DE: Abruf durchgelaufen.")).toBeVisible();
-  await expect(zeile().getByRole("cell").nth(4)).toHaveText("Aktiv");
+  await expect(zeile().getByText("Aktiv", { exact: true })).toBeVisible();
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 3 }]);
   await zeile().getByRole("button", { name: "Weitere Aktionen für Shop DE" }).click();
   await page.getByRole("menuitem", { name: "Bearbeiten …" }).click();
@@ -366,13 +366,11 @@ test("Verbindung entfernen löscht den Schlüssel, die Umsätze bleiben", async 
   await expect(zeile().getByRole("button", { name: "Shop DE jetzt abrufen" })).toHaveCount(0);
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from psp_connections`)).toEqual([{ n: 0 }]);
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 3 }]);
-  // Einstellungen › Bank verweist auf die Seite Verbindungen statt einer eigenen Karte
+  // Die Verbindung bleibt als Konto direkt unter Einstellungen › Bank erreichbar, ohne alten Verweis
   await gehe(page, "/einstellungen?bereich=bank");
-  const hinweis = page.getByRole("region", { name: "Zahlungsdienstleister und Stores", exact: true });
-  await expect(hinweis).toContainText(
-    "Stripe, PayPal und eBay, Etsy Payments und die Berichte von Google Play und App Store verbindest du unter Geld › Verbindungen.",
-  );
-  await expect(hinweis.getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("heading", { name: "Verbindungen", exact: true })).toBeVisible();
+  await expect(zeile().getByRole("button", { name: "Shop DE", exact: true })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Zahlungsdienstleister und Stores", exact: true })).toHaveCount(0);
 });
 
 // Zahlungsdienstleister mit Exportdatei oder nur als Konto, über dieselbe Einrichtung (#2008)
@@ -422,12 +420,16 @@ test("Amazon mit Datei: Konto mit Marktplatz, Anleitung, Import, Ergebnis und zu
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Amazon\.de/ })).toHaveAttribute("aria-current", "page");
 });
 
-test("Datei importieren an der Zeile unter Verbindungen: Format vom Konto, Anleitung eingeklappt, nichts doppelt", async () => {
-  await gehe(page, "/bank/verbindungen");
+test("Datei importieren in der Bank-Übersicht: Format vom Konto, Anleitung eingeklappt, nichts doppelt", async () => {
+  await gehe(page, "/einstellungen?bereich=bank");
   // Unterzeile je Weg gleich gebaut: Anbieter · Weg · Kennung
   await expect(zeile("Amazon.de").locator(".verbindung-kennung")).toHaveText("Amazon · Datei");
-  await zeile("Amazon.de").getByRole("button", { name: "Weitere Aktionen für Amazon.de" }).click();
-  await page.getByRole("menuitem", { name: "Datei importieren …" }).click();
+  await gehe(page, "/bank");
+  await page
+    .getByRole("navigation", { name: "Konten" })
+    .getByRole("link", { name: /^Amazon\.de/ })
+    .click();
+  await page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true }).click();
   const dialog = page.getByRole("dialog", { name: "Datei importieren: Amazon.de" });
   await expect(dialog).toContainText("Settlement Report (Flatfile V2)");
   await expect(dialog.getByRole("link", { name: "Amazon Seller Central" })).toBeHidden();
@@ -440,6 +442,8 @@ test("Datei importieren an der Zeile unter Verbindungen: Format vom Konto, Anlei
   await expect(dialog).toHaveCount(0);
   await expect(page.getByText(/settlement\.txt: 0 neue Umsätze für Amazon\.de, \d+ schon vorhanden/)).toBeVisible({ timeout: 30_000 });
   // Shop DE hat keine Verbindung mehr, ist aber an die Quelle des früheren Abrufs gebunden (#306): keine Datei hinein (#1988)
+  await gehe(page, "/einstellungen?bereich=bank");
+  await expect(zeile().getByRole("button", { name: "Datei für Shop DE importieren" })).toHaveCount(0);
   await zeile().getByRole("button", { name: "Weitere Aktionen für Shop DE" }).click();
   await expect(page.getByRole("menuitem", { name: "Name und Zweck …" })).toBeVisible();
   await expect(page.getByRole("menuitem", { name: "Datei importieren …" })).toHaveCount(0);
@@ -468,9 +472,9 @@ test("SumUp: nur das Konto, mit Hinweis; Google Play legt das Konto an und führ
   // Der Store-Abruf schreibt in ein Konto: erst das Konto, dann der Zugang unter Verbindungen
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Google Play verbinden");
   const store = page.getByRole("form", { name: "Konto" });
-  await expect(store).toContainText("über den Zugang unter Geld › Verbindungen");
+  await expect(store).toContainText("über den Zugang unter Einstellungen › Bank");
   await store.getByRole("button", { name: "Konto anlegen" }).click();
-  await page.waitForURL(/\/bank\/verbindungen#stores$/);
+  await page.waitForURL(/\/einstellungen\?bereich=bank#stores$/);
   expect(await mitDatenbank((sql) => sql`select name from bank_accounts where provider = 'googleplay'`)).toEqual([{ name: "Google Play" }]);
   await expect(page.locator("details").filter({ hasText: "Google Play und App Store" })).toHaveAttribute("open", "");
 });

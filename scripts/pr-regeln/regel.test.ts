@@ -36,12 +36,12 @@ describe("checkTitle", () => {
   });
 
   it("erklärt bei Conventional Commits im Titel den Unterschied", () => {
-    const [report] = checkTitle("docs: Dokumentation mit Zensical bauen");
+    const report = checkTitle("docs: Dokumentation mit Zensical bauen")[0]!;
     expect(report.message).toContain("Conventional Commits gelten für Commits");
   });
 
   it("meldet einen Punkt am Ende", () => {
-    expect(checkTitle("Bank: Umsätze abrufen.")[0].message).toContain("ohne Punkt");
+    expect(checkTitle("Bank: Umsätze abrufen.")[0]!.message).toContain("ohne Punkt");
   });
 });
 
@@ -150,7 +150,7 @@ describe("checkBody", () => {
     const reports = checkBody("Closes #12\nfixes #13");
     expect(reports).toHaveLength(2);
     expect(reports.every(({ level }) => level === "error")).toBe(true);
-    expect(reports[0].message).toContain("Umgesetzt #");
+    expect(reports[0]!.message).toContain("Umgesetzt #");
   });
 
   it("lässt Beispiele in Code durch", () => {
@@ -163,14 +163,14 @@ describe("checkTitleIssues", () => {
     const reports = checkTitleIssues("Mahnung: Vorschau des Blatts", "Umgesetzt #357");
     expect(reports).toHaveLength(1);
     expect(reports[0]).toMatchObject({ level: "error" });
-    expect(reports[0].message).toContain("(#357)");
+    expect(reports[0]!.message).toContain("(#357)");
   });
 
   it("meldet Refs ohne Nummer im Titel nur als Hinweis, weil Refs auch auf Pull Requests zeigt (#954)", () => {
     const reports = checkTitleIssues("Mahnung: Vorschau des Blatts wie bei Rechnung und Angebot", "Refs #357");
     expect(reports).toHaveLength(1);
     expect(reports[0]).toMatchObject({ level: "warning" });
-    expect(reports[0].message).toContain("#357");
+    expect(reports[0]!.message).toContain("#357");
   });
 
   it("lässt Titel durch, die jede Nummer nennen, auch als Liste", () => {
@@ -181,9 +181,9 @@ describe("checkTitleIssues", () => {
   it("nennt nur die fehlenden Nummern, getrennt nach Fehler und Hinweis", () => {
     const reports = checkTitleIssues("Finanzamt: Zeitraum einheitlich (#968)", "Umgesetzt #968, #970\nRefs #969");
     expect(reports.map(({ level }) => level)).toEqual(["error", "warning"]);
-    expect(reports[0].message).toContain("#970");
-    expect(reports[0].message).not.toContain("#968");
-    expect(reports[1].message).toContain("#969");
+    expect(reports[0]!.message).toContain("#970");
+    expect(reports[0]!.message).not.toContain("#968");
+    expect(reports[1]!.message).toContain("#969");
   });
 
   it("schweigt ohne Verweise, bei leerer Beschreibung, bei Beispielen in Code und in HTML-Kommentaren", () => {
@@ -204,7 +204,7 @@ describe("reviewHint", () => {
   const fremd = { draft: false, author_association: "CONTRIBUTOR", user: { login: "TheLord83", type: "User" } };
 
   it("erinnert bei einem fremden Pull Request mit Code an beitrag-pruefen und tdd-review", () => {
-    const [report] = reviewHint(fremd, ["apps/web/src/server/modules/bank/index.ts"]);
+    const report = reviewHint(fremd, ["apps/web/src/server/modules/bank/index.ts"])[0]!;
     expect(report.level).toBe("warning");
     expect(report.message).toContain("`beitrag-pruefen`");
     expect(report.message).toContain("`tdd-review`");
@@ -212,26 +212,26 @@ describe("reviewHint", () => {
   });
 
   it("nennt bei Code und Markdown tdd-review und doku-pruefen nebeneinander (tdd-review, Schritt 0)", () => {
-    const [report] = reviewHint(fremd, ["apps/web/src/server/modules/bank/index.ts", "docs/bank.md"]);
+    const report = reviewHint(fremd, ["apps/web/src/server/modules/bank/index.ts", "docs/bank.md"])[0]!;
     expect(report.message).toContain("`tdd-review`");
     expect(report.message).toContain("`doku-pruefen`");
   });
 
   it("nennt doku-pruefen auch bei Code und LICENSE, wie bei LICENSE allein", () => {
-    const [report] = reviewHint(fremd, ["apps/web/src/server/modules/bank/index.ts", "LICENSE"]);
+    const report = reviewHint(fremd, ["apps/web/src/server/modules/bank/index.ts", "LICENSE"])[0]!;
     expect(report.message).toContain("`tdd-review`");
     expect(report.message).toContain("`doku-pruefen`");
   });
 
   it("nennt doku-pruefen, wenn nur Markdown, docs/ oder LICENSE geändert sind", () => {
-    const [report] = reviewHint({ ...fremd, author_association: "FIRST_TIME_CONTRIBUTOR" }, ["docs/ki-assistenten.md", "README.md"]);
+    const report = reviewHint({ ...fremd, author_association: "FIRST_TIME_CONTRIBUTOR" }, ["docs/ki-assistenten.md", "README.md"])[0]!;
     expect(report.message).toContain("`beitrag-pruefen`");
     expect(report.message).toContain("`doku-pruefen`");
     expect(report.message).not.toContain("`tdd-review`");
   });
 
   it("nennt doku-pruefen auch für eine neue Doku-Seite mit Eintrag in mkdocs.yml (Grenze aus tdd-review, Schritt 0)", () => {
-    const [report] = reviewHint(fremd, ["docs/neue-seite.md", "mkdocs.yml"]);
+    const report = reviewHint(fremd, ["docs/neue-seite.md", "mkdocs.yml"])[0]!;
     expect(report.message).toContain("`doku-pruefen`");
     expect(report.message).not.toContain("`tdd-review`");
   });
@@ -266,6 +266,6 @@ describe("heikelHint", () => {
 
   it("nennt höchstens drei Dateien", () => {
     const files = ["a", "b", "c", "d", "e"].map((n) => `packages/core/src/${n}.ts`);
-    expect(heikelHint(files)[0].message).toContain("und 2 weitere");
+    expect(heikelHint(files)[0]!.message).toContain("und 2 weitere");
   });
 });

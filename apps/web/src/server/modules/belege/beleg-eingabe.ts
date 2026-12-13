@@ -1,6 +1,6 @@
 import {
   betraegeAusPositionen,
-  mitSatzsteuer,
+  steuerDerBelegpositionen,
   positionenInEuro,
   privatanteilDerPositionen,
   type BasisPoints,
@@ -72,11 +72,15 @@ export function betraegeDerEingabe(eingabe: Kontierungseingabe): Satzzeile[] {
 }
 
 /** Eine mitgeschickte Steuer in Euro ist nur an der Privatentnahme erlaubt. */
-function mitSteuer(positionen: readonly (Omit<NeuePosition, "tax"> & { tax?: Cents | null })[], euro: readonly Satzzeile[]): NeuePosition[] {
+function mitSteuer(
+  positionen: readonly (Omit<NeuePosition, "tax"> & { tax?: Cents | null; rundungscent?: number })[],
+  euro: readonly Satzzeile[],
+): NeuePosition[] {
   if (positionen.some((p) => p.tax != null && p.category !== PRIVATENTNAHME)) {
     throw new UserError("Eine eigene Steuer gibt es nur an einer Privatentnahme; die Steuer der übrigen Positionen verteilt Haben.");
   }
-  return mitSatzsteuer(positionen, euro);
+  const steuern = steuerDerBelegpositionen(positionen, euro);
+  return positionen.map(({ rundungscent: _rundungscent, ...p }, i) => ({ ...p, tax: steuern[i]! }));
 }
 
 /** Positionen der Eingabe mit den Euro-Beträgen je Satz (euroAmounts) */
@@ -84,7 +88,7 @@ export function positionenDerEingabe(eingabe: Kontierungseingabe, euro: readonly
   if (eingabe.positions.length > 0) {
     if (fremd(eingabe))
       return positionenInEuro(
-        eingabe.positions.map((p) => ({ ...p, originalNet: p.net })),
+        eingabe.positions.map(({ rundungscent: _rundungscent, ...p }) => ({ ...p, originalNet: p.net })),
         euro,
       );
     return mitSteuer(

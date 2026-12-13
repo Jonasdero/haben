@@ -3,7 +3,7 @@ import { desc, eq } from "drizzle-orm";
 import { z } from "zod";
 import { accountForIban } from "./accounts.ts";
 import { BankError } from "./bank-error.ts";
-import { zustimmungenBeenden } from "./bank-sync.ts";
+import { zustimmungenBeenden } from "./eb-verbindungen.ts";
 import { accountFetchFrom, fremdwaehrung, kontenUebernehmen, neuAngelegt } from "./konto-uebernahme.ts";
 import { type VividErgebnis, vividAbrufen, vividClientFor } from "./vivid-abruf.ts";
 import { encrypt } from "../../crypto.ts";

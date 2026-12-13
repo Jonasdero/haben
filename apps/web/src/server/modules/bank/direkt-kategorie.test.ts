@@ -46,7 +46,9 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
   let abgleich: typeof import("../auswertungen/abgleich.ts");
   let datev: typeof import("../auswertungen/datev-export.ts");
   let annual: typeof import("../jahreserklaerung/annual.ts");
+  let ustErklaerung: typeof import("../jahreserklaerung/ust-erklaerung.ts");
   let figures: typeof import("../umsatzsteuer/vat-figures.ts");
+  let umsatzAuswertung: typeof import("../auswertungen/gesamtumsatz.ts");
   let konten: typeof import("../eigene-konten/index.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
@@ -58,7 +60,9 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     abgleich = await import("../auswertungen/abgleich.ts");
     datev = await import("../auswertungen/datev-export.ts");
     annual = await import("../jahreserklaerung/annual.ts");
+    ustErklaerung = await import("../jahreserklaerung/ust-erklaerung.ts");
     figures = await import("../umsatzsteuer/vat-figures.ts");
+    umsatzAuswertung = await import("../auswertungen/gesamtumsatz.ts");
     konten = await import("../eigene-konten/index.ts");
   }, 30_000);
 
@@ -204,6 +208,44 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     await keineAbweichung(2026, 5);
   });
 
+  it.each([
+    ["SKR03", "ist", "ausgangsfrachten", { bank: "1200", aufwand: "4730" }],
+    ["SKR04", "soll", "verpackung", { bank: "1800", aufwand: "6710" }],
+  ] as const)("%s, %s: direkt gebuchte Warenabgabe „%s“ steht in Kz 227 der Anlage EÜR (#2971)", async (kr, versteuerung, kategorie, konten) => {
+    await firma(kr, versteuerung);
+    await bank.importStatement(actor, dkbCsv([["12.06.26", "Paketdienst Nord", "Sammelrechnung Mai", "-59,50"]]), null);
+    const transactionId = await umsatz(-59_50);
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: -59_50, kategorie: { kategorie, steuersatz: 0 } });
+    expect(await salden()).toEqual({ [konten.bank]: -59_50, [konten.aufwand]: 59_50 });
+    expect((await figures.computeVatFigures({ year: 2026, month: 6 })).kz66).toBe(0);
+    const euer = await reports.euerForYear(2026);
+    expect(euer.ausgaben.find((l) => l.key === `ausgabe:${kategorie}`)?.amount).toBe(59_50);
+    const anlage = await annual.euerYear(2026);
+    expect(anlage.figures.verpackungTransport).toBe(59_50);
+    expect(anlage.figures.uebrige).toBeUndefined();
+    await keineAbweichung(2026, 6);
+  });
+
+  it("SKR04, soll: eigenes Konto unter Ausgangsfrachten trägt dessen Nummer, die EÜR zählt es wie die Kategorie (#2918)", async () => {
+    await firma("SKR04", "soll");
+    await sql`delete from own_accounts`;
+    const id = await konten.createOwnAccount(actor, { account: "6741", name: "Paketdienst", parentCategory: "ausgangsfrachten" });
+    await bank.importStatement(actor, dkbCsv([["12.06.26", "Paketdienst Nord", "Sammelrechnung Mai", "-59,50"]]), null);
+    const transactionId = await umsatz(-59_50);
+    await bank.allocate(actor, {
+      kind: "kategorie",
+      transactionId,
+      amount: -59_50,
+      kategorie: { kategorie: "ausgangsfrachten", steuersatz: 0, ownAccountId: id },
+    });
+    expect(await salden()).toEqual({ "1800": -59_50, "6741": 59_50 });
+    expect((await bank.transactionDetail(transactionId))?.allocations[0]?.kategorieLabel).toBe("Paketdienst (6741)");
+    const anlage = await annual.euerYear(2026);
+    expect(anlage.figures.verpackungTransport).toBe(59_50);
+    expect(anlage.figures.uebrige).toBeUndefined();
+    await keineAbweichung(2026, 6);
+  });
+
   it("Aufteilung: Erlös und Privateinlage in einem Zahlungseingang", async () => {
     await firma("SKR03", "ist");
     await bank.importStatement(actor, dkbCsv([["12.08.26", "Erika Beispiel", "Reparatur und Rückzahlung", "150,00"]]), null);
@@ -257,6 +299,122 @@ describe.skipIf(!testDatabaseUrl)("Direkt buchen mit Kategorie und Steuersatz (P
     await expect(
       bank.allocate(actor, { kind: "kategorie", transactionId: await umsatz(50_00), amount: 50_00, kategorie: { kategorie: "erloese", steuersatz: 0 } }),
     ).rejects.toThrow(/über eine Rechnung/);
+  });
+
+  it.each([
+    ["SKR03", "ist", "1200", "8100"],
+    ["SKR04", "soll", "1800", "4100"],
+  ] as const)("%s, %s: einen vollständig bezahlten steuerfreien Umsatz direkt buchen (#1216)", async (rahmen, versteuerung, bankkonto, erloeskonto) => {
+    await firma(rahmen, versteuerung);
+    await bank.importStatement(actor, dkbCsv([["06.01.26", "Erika Beispiel", "Heilbehandlung Praxis 1", "150,00"]]), null);
+    const kategorie = {
+      kategorie: "steuerfrei",
+      steuersatz: 0,
+      exemption: { number: "14", letter: "a" },
+      serviceDate: "2026-01-06",
+      fullPaymentAmount: 150_00,
+    };
+    await bank.allocate(actor, { kind: "kategorie", transactionId: await umsatz(150_00), amount: 150_00, kategorie });
+
+    expect(await salden()).toEqual({ [bankkonto]: 150_00, [erloeskonto]: -150_00 });
+    const januar = await figures.computeVatFigures({ year: 2026, month: 1 });
+    expect([januar.kz48, januar.kz81, januar.tax81, januar.kz86]).toEqual([150_00, 0, 0, 0]);
+    expect((await annual.euerYear(2026)).figures.steuerfrei).toBe(150_00);
+    await keineAbweichung(2026, 1);
+  });
+
+  it("bucht steuerfreie Erlöse nur mit Bestätigung des vollständigen Zahlbetrags (#1216)", async () => {
+    await firma("SKR03", "ist");
+    await bank.importStatement(actor, dkbCsv([["06.02.26", "Erika Beispiel", "Heilbehandlung Praxis 1", "150,00"]]), null);
+    const transactionId = await umsatz(150_00);
+    const kategorie = { kategorie: "steuerfrei", steuersatz: 0, exemption: { number: "14", letter: "a" }, serviceDate: "2026-01-21" };
+    await expect(bank.allocate(actor, { kind: "kategorie", transactionId, amount: 150_00, kategorie })).rejects.toThrow(/vollständig bezahlt/);
+    const bestaetigt = { ...kategorie, fullPaymentAmount: 150_00 };
+    await expect(bank.allocate(actor, { kind: "kategorie", transactionId, amount: 75_00, kategorie: bestaetigt })).rejects.toThrow(/vollständig bezahlt/);
+    expect(await salden()).toEqual({});
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: 150_00, kategorie: bestaetigt });
+    expect(await salden()).toEqual({ "1200": 150_00, "8100": -150_00 });
+  });
+
+  it("prüft die Bestätigung bei einer Aufteilung gegen den jeweiligen Teilbetrag (#1216)", async () => {
+    await firma("SKR03", "ist");
+    await bank.importStatement(actor, dkbCsv([["06.02.26", "Erika Beispiel", "Sammelzahlung Beispiel", "181,00"]]), null);
+    const transactionId = await umsatz(181_00);
+    const kategorie = { kategorie: "steuerfrei", steuersatz: 0, exemption: { number: "14", letter: "a" }, serviceDate: "2026-01-21" };
+    const aufteilen = (fullPaymentAmount: number) =>
+      bank.allocateSplit(actor, {
+        transactionId,
+        parts: [
+          { kind: "privat", amount: 31_00 },
+          { kind: "kategorie", amount: 150_00, kategorie: { ...kategorie, fullPaymentAmount } },
+        ],
+      });
+    await expect(aufteilen(181_00)).rejects.toThrow(/vollständig bezahlt/);
+    expect(await salden()).toEqual({});
+    await aufteilen(150_00);
+    expect(await salden()).toMatchObject({ "1200": 181_00, "8100": -150_00 });
+    expect((await figures.computeVatFigures({ year: 2026, month: 1 })).kz48).toBe(150_00);
+  });
+
+  it("steuerfreie Direktbuchung: Leistung für Kz 48, Zahlung für EÜR, Aufhebung am Wirktag (#1216)", async () => {
+    await firma("SKR03", "ist");
+    await bank.importStatement(actor, dkbCsv([["06.02.26", "Erika Beispiel", "Heilbehandlung Praxis 1", "150,00"]]), null);
+    const transactionId = await umsatz(150_00);
+    const exemption = { number: "14", letter: "a" };
+    const kategorie = { kategorie: "steuerfrei", steuersatz: 0, exemption, serviceDate: "2026-01-21", fullPaymentAmount: 150_00 };
+    await expect(
+      bank.allocate(actor, { kind: "kategorie", transactionId, amount: 150_00, kategorie: { ...kategorie, serviceDate: "2026-02-20" } }),
+    ).rejects.toThrow(/bei Zahlung bereits erbracht/);
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: 150_00, kategorie });
+    const kz48 = async (month: number) => (await figures.computeVatFigures({ year: 2026, month })).kz48;
+    expect(await Promise.all([kz48(1), kz48(2)])).toEqual([150_00, 0]);
+    expect((await annual.euerYear(2026)).figures.steuerfrei).toBe(150_00);
+    expect(await salden()).toEqual({ "1200": 150_00, "8100": -150_00 });
+    const [buchung] = await sql`select id, service_date::text, tax_exemption from allocations where transaction_id = ${transactionId}`;
+    expect(buchung).toMatchObject({ service_date: "2026-01-21", tax_exemption: { provision: exemption, ancillary: null } });
+    await bank.reverseAllocation(actor, buchung!.id, "2026-03-07");
+    const [gegenzeile] = await sql`select service_date::text, tax_exemption, amount, date::text from allocations where reverses_id = ${buchung!.id}`;
+    expect(gegenzeile).toMatchObject({ service_date: "2026-01-21", tax_exemption: buchung!.tax_exemption, amount: -150_00, date: "2026-03-07" });
+    expect(await Promise.all([kz48(1), kz48(2), kz48(3)])).toEqual([150_00, 0, -150_00]);
+    expect(await salden()).toEqual({});
+    expect((await annual.euerYear(2026)).figures.steuerfrei ?? 0).toBe(0);
+  });
+
+  it("Jahreswechsel: Jahres-USt nach Leistung, Gesamtumsatz nach Zahlung und Befreiung (#1216)", async () => {
+    await firma("SKR03", "ist");
+    await bank.importStatement(actor, dkbCsv([["06.01.26", "Erika Beispiel", "Heilbehandlung Praxis 1", "150,00"]]), null);
+    const transactionId = await umsatz(150_00);
+    const kategorie = {
+      kategorie: "steuerfrei",
+      steuersatz: 0,
+      exemption: { number: "14", letter: "a" },
+      serviceDate: "2025-12-19",
+      fullPaymentAmount: 150_00,
+    };
+    await bank.allocate(actor, { kind: "kategorie", transactionId, amount: 150_00, kategorie });
+    const leistung = await ustErklaerung.ustYear(2025);
+    expect(leistung.figures).toMatchObject({ kz48Zeile46: 0, kz48Zeile47: 150_00 });
+    expect(leistung.kz48Gesperrt).toEqual([]);
+    expect((await ustErklaerung.ustYear(2026)).figures.kz48Zeile47).toBe(0);
+    expect((await annual.euerYear(2025)).figures.steuerfrei).toBeUndefined();
+    expect((await annual.euerYear(2026)).figures.steuerfrei).toBe(150_00);
+    const gesamtumsatz = await umsatzAuswertung.gesamtumsatzForYear(2026);
+    expect(gesamtumsatz).toMatchObject({ included: 0, complete: true });
+    expect(gesamtumsatz.items).toContainEqual(expect.objectContaining({ transactionId, occurredOn: "2026-01-06", decision: "excluded", net: 150_00 }));
+  });
+
+  it("Jahres-USt übernimmt Nummernzusatz und Buchstabe einer strukturierten Befreiung getrennt (#1216)", async () => {
+    await firma("SKR03", "ist");
+    await bank.importStatement(actor, dkbCsv([["06.01.26", "Erika Beispiel", "Arbeitsförderung Beispiel", "150,00"]]), null);
+    const kategorie = {
+      kategorie: "steuerfrei",
+      steuersatz: 0,
+      exemption: { number: "15b", letter: "a" },
+      serviceDate: "2026-01-06",
+      fullPaymentAmount: 150_00,
+    };
+    await bank.allocate(actor, { kind: "kategorie", transactionId: await umsatz(150_00), amount: 150_00, kategorie });
+    expect((await ustErklaerung.ustYear(2026)).figures).toMatchObject({ kz48Zeile47: 150_00, kz48Zeile47Nummern: "15b a" });
   });
 
   it.each([

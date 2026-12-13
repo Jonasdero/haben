@@ -1,5 +1,3 @@
-import { formatEuro } from "@haben/core";
-import { formatDate } from "../lib/format.ts";
 import type { Notice } from "../lib/use-action.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 
@@ -10,32 +8,13 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
  * Betreiber sie einmal: Sie bleibt ungebucht, zählt nicht als offen, und die EÜR bleibt unberührt.
  */
 
-/** Felder des Umsatzes, die die Kennzeichnung braucht */
-type Umsatz = {
-  bookingDate: string;
-  amount: number;
-  purpose: string | null;
-  counterpartyName: string | null;
-};
-
 /**
  * Der Panel eines gekennzeichneten Umsatzes: „Zuordnen", „Direkt buchen" und „Aufteilen" wären eine zweite Aussage zum
  * selben Vorgang; sie gelten erst, wenn die Kennzeichnung aufgehoben ist.
  */
-export function PrivatUmsatz({ tx, busy, notice, onAufheben }: { tx: Umsatz; busy: boolean; notice: Notice; onAufheben: () => void }) {
+export function PrivatUmsatz({ busy, notice, onAufheben }: { busy: boolean; notice: Notice; onAufheben: () => void }) {
   return (
     <>
-      <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
-        <div className="small muted">Ausgewählter Umsatz · {formatDate(tx.bookingDate)}</div>
-        <h2 style={{ fontSize: 18, fontWeight: 600, margin: 0 }}>{tx.counterpartyName || "–"}</h2>
-        <div className="amount" style={{ fontSize: 24, fontWeight: 600, color: tx.amount > 0 ? "var(--accent-ink)" : undefined }}>
-          {tx.amount > 0 ? "+" : "−"}
-          {formatEuro(Math.abs(tx.amount))}
-        </div>
-        <div className="small muted" style={{ overflowWrap: "anywhere" }}>
-          {tx.purpose}
-        </div>
-      </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 4 }}>
         <div className="section-label">Privat, kein Betriebsvorgang</div>
         <p className="small muted" style={{ margin: 0 }}>

@@ -241,6 +241,18 @@ describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
     await expect(pauschalen.createPauschale(actor, { art: "homeoffice", month: "2019-05", tage: 1 }, today)).rejects.toThrow(/erst ab 2020/);
   });
 
+  it("liest frühere Verpflegungsbuchungen mit Mahlzeiten und prüft deren Form", async () => {
+    const row = await pauschalen.createPauschale(actor, { art: "verpflegung", date: "2026-04-15", description: "Termin", tag: "ganztag" }, today);
+    const insert = (details: object) =>
+      sql`insert into pauschalen (art, date, description, details, amount, journal_entry_id)
+          values ('verpflegung', '2026-04-14', 'Altbestand', ${JSON.stringify(details)}::jsonb, 1400, ${row.journalEntryId}) returning id`;
+    const alt = { tag: "ganztag", fruehstueck: true, mittag: false, abend: false };
+    const [buchung] = await insert(alt);
+    expect((await pauschalen.listPauschalen(2026)).entries.find((p) => p.id === buchung!.id)?.details).toEqual(alt);
+    await insert({ ...alt, mittag: "nein" });
+    await expect(pauschalen.listPauschalen(2026)).rejects.toThrow();
+  });
+
   it("rechnet Fahrten hin und zurück und kürzt Unternehmerverpflegung nicht um gestellte Mahlzeiten", async () => {
     const fahrt = await pauschalen.createPauschale(
       actor,

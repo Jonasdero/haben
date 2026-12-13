@@ -29,6 +29,8 @@ export function treatmentHint(treatment: TaxTreatment, kleinunternehmer: boolean
       return "Steuerfreie innergemeinschaftliche Lieferung (§ 4 Nr. 1 Buchst. b, § 6a UStG): nur für Ware an einen Kunden mit USt\u2011IdNr. in einem anderen EU-Land. Den Gelangensnachweis (§ 17a UStDV) zur Rechnung aufbewahren; Haben meldet Kz 41 und die Zusammenfassende Meldung.";
     case "ausfuhr":
       return "Steuerfreie Ausfuhrlieferung (§ 4 Nr. 1 Buchst. a, § 6 UStG): nur für Ware, die ins Drittland gelangt, mit Ausfuhrnachweis (§§ 8–11 UStDV). Dienstleistungen ins Drittland sind „Nicht-EU-Ausland: Dienstleistung, ohne deutsche Umsatzsteuer“.";
+    case "steuerfrei_vorsteuer":
+      return "Steuerfreie Umsätze nach § 4 Nr. 2 bis 7 UStG, etwa Lieferungen zur Ausrüstung oder Versorgung von Flugzeugen einer Fluggesellschaft, die überwiegend international fliegt (§ 8 Abs. 2 UStG). Der Vorsteuerabzug bleibt (§ 15 Abs. 3 Nr. 1 Buchst. a UStG); Haben meldet Kz 43. Den Nachweis (§ 18 UStDV) zur Rechnung aufbewahren. Nicht als Kleinunternehmer.";
     case "steuerfrei":
       return `Steuerbefreiung nach § 4 UStG; die Vorschrift gibst du darunter an.${kleinunternehmer ? ` ${KU_HINT}` : ""}`;
     default:

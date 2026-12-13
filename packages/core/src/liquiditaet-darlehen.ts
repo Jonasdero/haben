@@ -1,5 +1,5 @@
 import type { DarlehenTeil } from "./darlehen.ts";
-import { addDays, isNonWorkingDay, naechsterWerktag } from "./holidays.ts";
+import { addDays, freieTageInFolge, naechsterWerktag } from "./holidays.ts";
 import type { LiquiditaetsPosten } from "./liquiditaet.ts";
 import { nachBankdatenBeginn } from "./liquiditaet-steuern.ts";
 import type { Cents } from "./money.ts";
@@ -78,9 +78,7 @@ const tagImMonat = (datum: string) => (monatsende(datum) ? 31 : Number(datum.sli
 
 /** Tage, für die eine Abbuchung am Tag `datum` fällig gewesen sein kann: er selbst und die arbeitsfreien Tage direkt davor */
 function moeglicheTermine(datum: string, bundesland: Bundesland | null): string[] {
-  const tage = [datum];
-  for (let tag = addDays(datum, -1); isNonWorkingDay(tag, bundesland); tag = addDays(tag, -1)) tage.push(tag);
-  return tage;
+  return [datum, ...freieTageInFolge(datum, bundesland, -1)];
 }
 
 /**

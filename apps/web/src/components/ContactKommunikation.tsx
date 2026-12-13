@@ -2,6 +2,7 @@ import { KOMMUNIKATION_ZWECKE, type KommunikationArt, type KommunikationEintrag,
 import { Field } from "./Field.tsx";
 import { Icon } from "./Icon.tsx";
 import { Select } from "./Select.tsx";
+import { AddButton } from "./AddButton.tsx";
 
 /** Je Art: Überschrift der Gruppe, Name der Zeile, Eingabetyp, Vorgabe für den Zweck und ein Beispiel */
 const ARTEN: Record<KommunikationArt, { titel: string; zeile: string; inputMode: string; vorgabe: string; beispiel: string }> = {
@@ -75,11 +76,9 @@ export function ContactKommunikation({ value, onChange }: { value: Kommunikation
               );
             })}
             {zeilen.length < MAX_KOMMUNIKATION_JE_ART ? (
-              <div>
-                <button type="button" className="btn btn-dashed" onClick={() => onChange([...value, { art, zweck: vorgabe, wert: "" }])}>
-                  <Icon name="plus" size={16} /> {zeile} hinzufügen
-                </button>
-              </div>
+              <AddButton flush onClick={() => onChange([...value, { art, zweck: vorgabe, wert: "" }])}>
+                {`${zeile} hinzufügen`}
+              </AddButton>
             ) : (
               <p className="small muted" style={{ margin: 0 }}>
                 Höchstens {MAX_KOMMUNIKATION_JE_ART} Einträge: {titel}.

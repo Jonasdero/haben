@@ -15,6 +15,8 @@ import { ConfirmDialog } from "../ConfirmDialog.tsx";
 import { Field } from "../Field.tsx";
 import { FilePicker } from "../FilePicker.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import { fehlerPunkte, PunkteListe } from "./PunkteListe.tsx";
 
 type MigrationData = Awaited<ReturnType<typeof getMigration>>;
 type Run = NonNullable<MigrationData["sevdeskExportImport"]>;
@@ -88,7 +90,7 @@ export function SevdeskExportImport({ initial, api }: { initial: Run | null; api
       </p>
       {!running && <ApiAbruf api={api} busy={check.busy || action.busy} onFetch={onFetch} />}
       {!running && (
-        <form className="stack" onSubmit={onCheck} style={{ gap: 12 }}>
+        <form noValidate className="stack" onSubmit={nachPruefung(onCheck)} style={{ gap: 12 }}>
           <Field label="Oder Export-ZIP hochladen" hint="Die Prüfung legt noch nichts an.">
             {(control) => (
               <FilePicker
@@ -152,7 +154,7 @@ function ApiAbruf({ api, busy, onFetch }: { api: boolean; busy: boolean; onFetch
     onFetch(Number(year));
   }
   return (
-    <form className="stack export-api" onSubmit={onSubmit} style={{ gap: 12 }}>
+    <form noValidate className="stack export-api" onSubmit={nachPruefung(onSubmit)} style={{ gap: 12 }}>
       <Field
         label="Geschäftsjahr"
         hint={
@@ -234,14 +236,13 @@ function Facts({ analysis }: { analysis: Analysis }) {
 function ExportHinweise({ analysis }: { analysis: Analysis }) {
   if (analysis.hintCount === 0) return null;
   return (
-    <details>
-      <summary className="small">{analysis.hintCount} Hinweise zum DATEV-Export</summary>
-      <ul className="small" style={{ margin: "8px 0 0", paddingLeft: 20 }}>
-        {analysis.hints.map((hint) => (
-          <li key={hint}>{hint}</li>
-        ))}
-      </ul>
-    </details>
+    // Vor dem Übernehmen zu lesen: offen, lange Listen gekürzt (DESIGN.md, Aufklappen)
+    <PunkteListe
+      gesamt={analysis.hintCount}
+      titel={`${analysis.hintCount} Hinweise zum DATEV-Export`}
+      noun="Hinweise"
+      punkte={analysis.hints.map((hint) => ({ key: hint, text: hint }))}
+    />
   );
 }
 
@@ -275,18 +276,7 @@ function RunState({ run, onCancel, busy }: { run: Run; onCancel: () => void; bus
           {run.error}
         </div>
       )}
-      {p.failed.length > 0 && (
-        <details>
-          <summary className="small">{p.failed.length} Belege nicht übernommen</summary>
-          <ul className="small" style={{ margin: "8px 0 0", paddingLeft: 20 }}>
-            {p.failed.slice(0, 50).map((f) => (
-              <li key={f.lexofficeId}>
-                {f.number || f.lexofficeId}: {f.message}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <PunkteListe titel={`${p.failed.length} Belege nicht übernommen`} noun="Belege" punkte={fehlerPunkte(p.failed)} />
       {run.status === "laeuft" && (
         <div className="actions">
           <button type="button" className="btn" onClick={onCancel} disabled={busy}>

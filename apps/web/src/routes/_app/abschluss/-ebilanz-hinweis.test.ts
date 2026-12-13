@@ -120,11 +120,11 @@ describe("Jahresabschluss: Hinweis bei fehlendem ERiC", () => {
   it("zeigt ihn auch, wenn offene Punkte den Sendekasten sperren: er gilt für Prüfen und Senden", () => {
     const daten = gmbh(2025, "gmbh", null);
     const issues = [
-      { tone: "fehler" as const, text: "Firmendaten: Steuernummer fehlt." },
+      { tone: "fehler" as const, text: "In den Firmendaten fehlt Steuernummer." },
       { tone: "hinweis" as const, text: "Echt senden lässt sich die E-Bilanz erst, wenn 2025 abgeschlossen ist." },
     ];
     const html = seite(mit(daten, { ebilanz: ebilanz(2025, issues), issues: [issues[0]!] }));
-    expect(html).toContain("Firmendaten: Steuernummer fehlt.");
+    expect(html).toContain("In den Firmendaten fehlt Steuernummer.");
     expect(html).toContain(HINWEIS);
   });
 });

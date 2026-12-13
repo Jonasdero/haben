@@ -125,7 +125,7 @@ describe.skipIf(!testDatabaseUrl)("Nummernkreis je Kunde, Einschalten bei parall
     const formate = { ...STUFE_1, quote: "AN-{JJJJ}-{KUNDENNR}-{NNN}", quotePerCustomer: false };
     await formats.saveNumberFormats(actor, formate);
     const quoteDraft = () =>
-      quotes.createQuoteDraft(actor, {
+      invoices.createQuoteDraft(actor, {
         contactId: acme,
         issueDate: "2026-03-02",
         validUntil: "2026-03-31",
@@ -153,7 +153,7 @@ describe.skipIf(!testDatabaseUrl)("Nummernkreis je Kunde, Einschalten bei parall
     const formate = { ...STUFE_1, quote: "AN-{KUNDENNR}-{NNN}", quoteRunning: true, quotePerCustomer: false };
     await formats.saveNumberFormats(actor, formate);
     const quoteDraft = () =>
-      quotes.createQuoteDraft(actor, {
+      invoices.createQuoteDraft(actor, {
         contactId: acme,
         issueDate: "2026-03-02",
         validUntil: "2026-03-31",

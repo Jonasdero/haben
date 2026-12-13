@@ -52,8 +52,8 @@ test("Festschreiben nennt Nummer, Kunde und Betrag über den Folgen", async ({ p
 
 test("Eine Rechnung in Fremdwährung nennt den Betrag in dieser Währung, nicht in Euro", async ({ page }) => {
   const ausloeser = await neuerEntwurf(page);
-  await editorAbschnittOeffnen(page, "Weitere Angaben");
-  await page.getByLabel("Währung").fill("USD");
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
+  await page.getByLabel("Währung", { exact: true }).fill("USD");
   await page.getByLabel(/^Kurs: 1 EUR/).fill("1,1");
   await ausloeser.click();
   await expect(rueckfrage(page).locator("dd").last()).toHaveText(/^119,00 USD$/);

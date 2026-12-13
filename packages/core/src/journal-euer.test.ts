@@ -4,7 +4,8 @@ import { DARLEHEN_ZWECKE, darlehenPosting, type Darlehen } from "./darlehen.ts";
 import { kategoriePosting } from "./direkt-kategorie.ts";
 import { computeEuer, type EuerDepreciation, type EuerPayment, type EuerResult, type EuerWithdrawals } from "./euer.ts";
 import type { InvoiceTotals } from "./invoice.ts";
-import { euerAusZeilen, euerZuordnung, kontenAnteilig, leereEuerAusJournal, type EuerAusJournal, type EuerHerkunft } from "./journal-euer.ts";
+import { euerAusZeilen, euerZuordnung, leereEuerAusJournal, type EuerAusJournal, type EuerHerkunft } from "./journal-euer.ts";
+import { kontenAnteilig } from "./journal-euer-zahlung.ts";
 import { PAUSCHALE_KONTEN, type PauschaleArt } from "./pauschalen.ts";
 import {
   ACCOUNTS,

@@ -1,14 +1,15 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, type Locator, test, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
-import { einrichten, fristenOeffnen } from "./einrichtung.ts";
+import { einrichten, fristenOeffnen, kontrasteInThemes, ohneAxeVerstoesse } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
 
 /** #652: Hinweis nach dem Speichern; echte Bankzuordnung und übermittelte Jahreserklärung in eigener Datenbank. */
 test.describe.configure({ mode: "serial" });
 let page: Page;
-let sql: ReturnType<typeof postgres>;
+let sql: postgres.Sql;
 let dauerfrist: typeof import("../src/server/modules/umsatzsteuer/index.ts");
 let closeDatabase: () => Promise<void>;
 let originalFiling: unknown;
@@ -194,4 +195,78 @@ test("vierteljährlich, ab April monatlich: Sondervorauszahlung eintragen, Kz 39
     await sql`delete from vat_extensions where year in (2024, 2025)`;
     await sql`delete from vat_frequencies where year in (2024, 2025)`;
   }
+});
+
+/** Lage von Art, Statuswort und Auskunft einer Zeile im Verlauf, gemessen an der Zeile */
+async function verlaufZeile(zeile: Locator) {
+  return zeile.evaluate((e) => {
+    const rahmen = e.getBoundingClientRect();
+    const betreff = e.querySelector(".verlauf-betreff")!;
+    const titel = e.querySelector(".verlauf-betreff > :first-child")!;
+    const status = e.querySelector(".status")!.getBoundingClientRect();
+    const wort = e.querySelector(".status-text")!.getBoundingClientRect();
+    const auskunft = e.querySelector(".status-detail")!.getBoundingClientRect();
+    // Mitte der ersten Textzeile der Art gegen die Mitte des Worts: beide auf der ersten Grundlinie (align-items: first baseline)
+    const bereich = document.createRange();
+    bereich.selectNodeContents(titel);
+    const zeile = bereich.getClientRects()[0]!;
+    const ersteZeile = (zeile.top + zeile.bottom) / 2;
+    // Am Handy ragt die Fläche von .status-edge.status-urgent 8 px in den Kartenrand (styles.css), damit das Wort fluchtet
+    const rand = e.querySelector(".status-urgent") ? 8 : 0;
+    return {
+      statusRechts: rahmen.right - status.right,
+      wortRechts: rahmen.right - wort.right,
+      wortZuerst: wort.left < auskunft.left,
+      grundlinie: Math.abs((wort.top + wort.bottom) / 2 - ersteZeile),
+      ueberlauf: Math.max(betreff.scrollWidth - betreff.clientWidth, e.scrollWidth - e.clientWidth - rand),
+    };
+  });
+}
+
+test("Verlauf der Voranmeldung: Art links, kurzes Statuswort mit Zeitpunkt rechts an der Kante, am Handy das Wort am Ende (DESIGN.md › Verlauf)", async () => {
+  const [vat] = await sql<{ id: string }[]>`select id from vat_returns where year = 2026 and month = 12`;
+  const meldung = "Die Steuernummer ist für dieses Bundesland ungültig. Bitte prüfe die Angaben in den Firmendaten und sende die Voranmeldung erneut.";
+  await sql`insert into vat_return_submissions (vat_return_id, kind, ok, code, message, transfer_ticket, request_xml, response_xml, server_response_xml, protocol_pdf, created_at)
+    values (${vat!.id}, 'validate', true, 0, 'Plausibel.', null, '<x/>', '<x/>', '<x/>', null, '2027-01-08 09:14+01'),
+      (${vat!.id}, 'send', false, 610001050, ${meldung}, null, '<x/>', '<x/>', '<x/>', null, '2027-01-08 09:16+01'),
+      (${vat!.id}, 'send', true, 0, 'Übermittelt.', 'et4f8a2b19c7d04e5f6a7b8c9d0e', '<x/>', '<x/>', '<x/>', ${Buffer.from("%PDF-")}, '2027-01-08 09:22+01')`;
+
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await gehe(page, "/umsatzsteuer/2026-12");
+  const verlauf = page.getByRole("region", { name: "Verlauf Dezember 2026", exact: true });
+  const zeilen = verlauf.locator(".verlauf-zeile");
+  await expect(zeilen).toHaveCount(3);
+  // Das Wort bleibt kurz, Code und Meldung stehen darunter; Angaben mit Komma, kein Mittelpunkt als Füllzeichen
+  const fehler = zeilen.filter({ hasText: "610001050" });
+  await expect(fehler.locator(".status-text")).toHaveText("Fehler");
+  await expect(fehler.locator(".status-detail")).toHaveText("08.01.2027, 09:16");
+  await expect(fehler.locator(".verlauf-fehler")).toHaveText(`${meldung} Code 610001050`);
+  const gesendet = zeilen.filter({ hasText: "et4f8a2b19c7d04e5f6a7b8c9d0e" });
+  await expect(gesendet.locator(".status-text")).toHaveText("OK");
+  // Das Protokoll steht immer am Ende der Angaben
+  await expect(gesendet.locator(".verlauf-angaben > :last-child")).toHaveText("Protokoll");
+  expect(await verlauf.textContent()).not.toContain("·");
+
+  // Desktop: der Status rechts an der Kante, das Wort auf der Grundlinie der Art, auch wenn die Meldung umbricht
+  for (const zeile of await zeilen.all()) {
+    const m = await verlaufZeile(zeile);
+    expect(Math.abs(m.statusRechts)).toBeLessThanOrEqual(1);
+    expect(m.grundlinie).toBeLessThanOrEqual(4);
+  }
+
+  // Handy: das Wort am Ende rechts an der Kante, die Auskunft davor; bei 320 px läuft keine Zeile über
+  for (const width of [375, 320]) {
+    await page.setViewportSize({ width, height: 812 });
+    for (const zeile of await zeilen.all()) {
+      await expect(zeile.locator(".status-detail")).toBeVisible();
+      const m = await verlaufZeile(zeile);
+      expect(m.wortZuerst, `${width} px`).toBe(false);
+      expect(Math.abs(m.wortRechts), `${width} px`).toBeLessThanOrEqual(8);
+      expect(m.ueberlauf, `${width} px`).toBeLessThanOrEqual(0);
+    }
+    expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  }
+
+  await ohneAxeVerstoesse(page, ["/umsatzsteuer/2026-12"]);
+  await kontrasteInThemes(page, ["/umsatzsteuer/2026-12"]);
 });

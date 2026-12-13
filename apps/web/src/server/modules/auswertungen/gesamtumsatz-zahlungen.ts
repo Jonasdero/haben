@@ -135,6 +135,16 @@ function allocationItem(row: Allocation, date: string, data: PaymentData, cancel
     };
   if (cancelled.has(row.id)) return { ...item, net: 0, basisSource: "stored", classification: { kind: "not_turnover" }, label: "Aufgehobene Bankzuordnung" };
   if (row.kind === "invoice") return { ...invoicePayment("bank", row, date, data), transactionId: row.transactionId };
+  if (row.kind === "kategorie" && row.category === "steuerfrei" && row.taxExemption) {
+    return {
+      ...item,
+      net: row.amount,
+      basisSource: "stored",
+      classification: { kind: "section4", provision: row.taxExemption.provision, ancillary: row.taxExemption.ancillary },
+      label: "Steuerfreie Erlöse",
+      uncertainty: undefined,
+    };
+  }
   if (row.kind === "kategorie" && row.category === "erloese" && row.taxRate !== null) {
     return {
       ...item,

@@ -165,7 +165,7 @@ export const NUR_BEIM_BUCHEN = (positionen: readonly { key: number }[], gelesenO
   ...gelesenOhnePosition.map(ohnePositionSchluessel),
 ];
 
-/** Fehler je Feld; Felder in „Weitere Angaben“ heißen wie am Beleg, damit inWeitereAngaben sie erkennt */
+/** Fehler je Feld; Felder unter den Positionen heißen wie am Beleg, damit abschnittVon (-beleg-felder.ts) sie erkennt */
 export function documentFieldErrors(f: DocumentFields, rowState: DocumentRows, figures: DocumentFigures): Record<string, string | null> {
   const { currencyCode, foreign, rate, rest } = figures;
   const { positionen, steuerLautBeleg, vorsteuerAnteile, gesamt } = rowState;

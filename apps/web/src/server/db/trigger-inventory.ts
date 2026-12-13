@@ -95,12 +95,18 @@ export function problem(befund: Befund): { tabelle: string; befund: string } {
     }
     case "trigger-am-audit-log":
       return { tabelle: ohneSchema(befund.tabelle), befund: `Zusätzlicher Trigger ${befund.tabelle}.${befund.trigger} auf dem Audit-Log` };
+    case "trigger-an-siegeln":
+      return { tabelle: ohneSchema(befund.tabelle), befund: `Zusätzlicher Trigger ${befund.tabelle}.${befund.trigger} auf den Siegeln` };
     case "funktion-fehlt":
     case "funktion-veraendert":
       return {
         tabelle: befund.tabelle === null ? "Funktionen" : ohneSchema(befund.tabelle),
         befund: `Funktion ${befund.funktion} ${befund.art === "funktion-fehlt" ? "fehlt" : "wurde verändert"}`,
       };
+    case "funktion-ausfuehrbar": {
+      const wer = befund.rolle === "PUBLIC" ? "jede Rolle (PUBLIC)" : `Rolle ${befund.rolle}`;
+      return { tabelle: "Funktionen", befund: `Triggerfunktion ${befund.funktion} mit den Rechten des Eigentümers ist für ${wer} ausführbar` };
+    }
     case "standardwert-fehlt":
     case "standardwert-veraendert":
     case "standardwert-zusaetzlich": {

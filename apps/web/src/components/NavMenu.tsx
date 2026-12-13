@@ -83,7 +83,7 @@ function routeAktiv(pathname: string, to: string): boolean {
 
 /**
  * Link der Navigation; aktiv ist nur der eine, der am genauesten zur Adresse passt (aktiverNavLink). Der Router markiert
- * selbst nur den genauen Pfad, sonst stünde auf /bank/verbindungen auch „Bank“ als aktiv. Wie beim Router zählt die
+ * selbst nur den genauen Pfad, sonst stünde auf /lieferscheine/… kein Link als aktiv. Wie beim Router zählt die
  * Adresse, zu der es geht, damit nie zwei Links zugleich markiert sind.
  */
 function NavEintrag({ link, gruppen }: { link: NavLink; gruppen: readonly NavGroup[] }) {

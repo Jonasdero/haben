@@ -2,7 +2,9 @@ import { fristUeberfaellig, tageBis } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
+import { Accordion } from "../../components/Accordion.tsx";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
+import { EinklappAbschnitt } from "../../components/firma/EinklappAbschnitt.tsx";
 import { formatDate } from "../../lib/format.ts";
 import { FristStatus } from "../../components/FristStatus.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
@@ -147,20 +149,34 @@ function FristenPage() {
         <Gruppe titel="Nächste 30 Tage" fristen={naechste} today={today} leer="In den nächsten 30 Tagen ist nichts fällig." />
         <Gruppe titel="Später" fristen={spaeter} today={today} kurz />
         <KalenderAbo />
-        {erledigt.length > 0 && (
-          <details className="card">
-            <summary style={{ cursor: "pointer", fontWeight: 600 }}>Erledigt ({erledigt.length})</summary>
-            <table className="report-table stack-table fristen-table" style={{ marginTop: 8 }}>
-              <tbody>
-                {erledigt.map((f) => (
-                  <FristRow key={f.id} frist={f} today={today} />
-                ))}
-              </tbody>
-            </table>
-          </details>
-        )}
+        {erledigt.length > 0 && <Erledigt erledigt={erledigt} today={today} />}
       </div>
     </>
+  );
+}
+
+/** Erledigtes der letzten Zeit, eingeklappt unter den offenen Fristen (#355: Accordion statt <details>) */
+function Erledigt({ erledigt, today }: { erledigt: Frist[]; today: string }) {
+  const [offen, setOffen] = useState(false);
+  return (
+    <Accordion>
+      <EinklappAbschnitt
+        id="fristen-erledigt"
+        ebene={2}
+        titel="Erledigt"
+        kurz={`${erledigt.length} ${erledigt.length === 1 ? "Frist" : "Fristen"}`}
+        offen={offen}
+        onOffen={setOffen}
+      >
+        <table className="report-table stack-table fristen-table">
+          <tbody>
+            {erledigt.map((f) => (
+              <FristRow key={f.id} frist={f} today={today} />
+            ))}
+          </tbody>
+        </table>
+      </EinklappAbschnitt>
+    </Accordion>
   );
 }
 

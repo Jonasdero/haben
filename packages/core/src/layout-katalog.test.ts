@@ -6,6 +6,7 @@ import {
   type EingebautesLayout,
   layoutLogo,
   layoutOptionen,
+  layoutVarianten,
   layoutVorgaben,
   layoutVorlagen,
   logoStelle,
@@ -110,5 +111,18 @@ describe("Katalog der eingebauten Layouts", () => {
       { id: "zweispaltig", name: "Zweispaltig", erlaubt: false },
     ]);
     expect(optionenZurWahl(atelier, { fuss: "unten" })[1]!.werte.every((wert) => wert.erlaubt)).toBe(true);
+  });
+
+  it("zählt jede Variante auf, die die Gestaltung anbieten kann, in der Reihenfolge der Werte", () => {
+    const klar = EINGEBAUTE_LAYOUTS.find((layout) => layout.id === "klar") as EingebautesLayout;
+    // In der Fassung „Klassisch“ ist kein Wert der Kerndaten erlaubt, die Option gilt dort nicht
+    expect(layoutVarianten(klar)).toEqual([{ fassung: "standard", kerndaten: "linie" }, { fassung: "standard", kerndaten: "karte" }, { fassung: "klassisch" }]);
+    expect(layoutVarianten(elegant)).toEqual([
+      { fuss: "rechts", kerndaten: "liste" },
+      { fuss: "unten", kerndaten: "liste" },
+      { fuss: "unten", kerndaten: "zweispaltig" },
+    ]);
+    expect(layoutVarianten({ ...elegant, optionen: [] })).toEqual([{}]);
+    for (const layout of EINGEBAUTE_LAYOUTS) expect(layoutVarianten(layout)).toEqual(kombinationen(layout));
   });
 });

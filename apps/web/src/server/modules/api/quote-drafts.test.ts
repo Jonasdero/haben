@@ -195,6 +195,36 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Angebotsentwürfe anlegen, ändern 
     expect(created.json).toMatchObject({ taxTreatment: "kleinunternehmer", net: 76_000, tax: 0, gross: 76_000 });
   });
 
+  it("legt ein Angebot in Fremdwährung an; die Währung steht in Antwort und Liste (#2063)", async () => {
+    const t = await token(["angebote:entwuerfe"]);
+    const created = await call(t, "POST", "/angebote", { contactId, currency: "CHF", lines: [line()] });
+    expect(created.status).toBe(201);
+    // Beträge in der Währung des Angebots, nicht in Euro umgerechnet: Das Angebot trägt keinen Kurs
+    expect(created.json).toMatchObject({ currency: "CHF", net: 76_000, tax: 14_440, gross: 90_440 });
+    expect((await call(t, "GET", "/angebote")).json).toMatchObject({ data: [expect.objectContaining({ currency: "CHF" })] });
+
+    // Kleinschreibung wird zum Code, wie bei der Rechnung
+    const lower = await call(t, "POST", "/angebote", { currency: "usd", lines: [line()] });
+    expect(lower.json).toMatchObject({ currency: "USD" });
+    expect((await call(t, "POST", "/angebote", { currency: "EURO", lines: [line()] })).status).toBe(400);
+
+    // Ein Zahlungsplan aus Haben ließe sich in Fremdwährung nicht in Abschläge umsetzen: Der Wechsel bleibt beim Konflikt
+    const withPlan = await rechnungen.createQuoteDraft(
+      actor,
+      draft({
+        paymentPlan: [
+          { label: "Anzahlung", share: { kind: "betrag", value: 50_000 }, due: "Auftragserteilung" },
+          { label: "Rest", share: { kind: "rest" }, due: "Abnahme" },
+        ],
+      }) as never,
+    );
+    const conflict = await call(t, "PATCH", `/angebote/${withPlan.id}`, { currency: "CHF" });
+    expect(conflict.status, JSON.stringify(conflict.json)).toBe(409);
+    expect(conflict.json!.error!.message).toMatch(/Zahlungsplan mit Abschlägen gibt es in Fremdwährung nur ohne deutsche Umsatzsteuer/);
+    expect(conflict.json!.error!.issues!.map((issue) => issue.path)).toEqual(["paymentPlan"]);
+    expect((await rechnungen.getQuote(withPlan.id))!.quote.currency).toBe("EUR");
+  });
+
   it("PATCH ändert nur die genannten Felder; Gesamtrabatt und Zahlungsplan aus Haben bleiben, lines ersetzt die Positionen samt Rabatt", async () => {
     const created = await rechnungen.createQuoteDraft(
       actor,

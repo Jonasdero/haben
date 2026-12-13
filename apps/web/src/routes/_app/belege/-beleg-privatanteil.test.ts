@@ -349,6 +349,19 @@ describe("Satz mit Nachkommastellen im Formular (#2623)", () => {
     expect(privat.net + privat.tax).toBe(162);
   });
 
+  // Die Fläche liefert 81,63 %; der Editor reicht den Satz über privatSatz an bruttoAnteile und speichert die Entnahme
+  // (positionenFuerSpeichern). Nicht der Helfer des Kerns, sondern dieser Weg trägt den Dezimal-Prozentsatz (#2391)
+  it("81,63 % gehen durch den Speicherweg des Editors: 183,70 € betrieblich, 816,30 € + 155,10 € Entnahme", () => {
+    const miete = { category: "miete", ownAccountId: null, description: "Wohnung", taxRate: 1900, net: 100_000, tax: 19_000, originalNet: null };
+    const [position] = positionenAusDetail([miete], [], false, "brutto");
+    const anteil = neuerAnteil(position!.key, 94, "81,63");
+    expect(anteilFehler(position!, anteil, "brutto")).toBeNull();
+    expect(positionenFuerSpeichern([position!, anteil], "brutto").map((z) => [z.category, z.net, z.tax, z.parentId])).toEqual([
+      ["miete", 18_370, null, null],
+      ["privatentnahme", 81_630, 15_510, 1],
+    ]);
+  });
+
   it("„Position hinzufügen“ übernimmt 81,63 mit Komma", () => {
     const [position] = positionenAusDetail([zehnEuro], [], false, "brutto");
     const [, anteil] = neuePositionenWieVorige([position!, neuerAnteil(position!.key, 99, "81,63")], 1900);

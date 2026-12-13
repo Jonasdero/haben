@@ -10,7 +10,7 @@ import type { UmsatzStand } from "./umsatzgrenze.ts";
 
 /*
  * Festschreiben und Versenden eines Entwurfs aus einer externen Quelle (#1918), etwa einer eBay-Bestellung, die ein
- * Dienst über die REST-API angelegt hat. Derselbe Ablauf wie „Direkt festschreiben“ der wiederkehrenden Rechnungen
+ * Dienst über die REST-API angelegt hat. Derselbe Ablauf wie „Sofort festschreiben“ der wiederkehrenden Rechnungen
  * (recurring.ts): erst festschreiben, dann mit der Vorlage an die Adresse des Kunden. Welche Bestellung festgeschrieben
  * wird, entscheidet der Dienst; Haben schreibt nur fest, wenn nichts dagegen spricht, und nur Entwürfe der Quelle, für
  * die das Token in Haben freigegeben ist.

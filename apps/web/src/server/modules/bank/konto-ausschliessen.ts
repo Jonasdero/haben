@@ -14,12 +14,12 @@ import { BankError } from "./bank-error.ts";
 
 /** Was dagegen spricht, das Konto auszuschließen; leer, wenn es geht */
 async function hindernis(tx: Pick<typeof db, "execute">, accountId: string): Promise<string | null> {
-  const [row] = (await tx.execute(sql`
+  const [row] = await tx.execute<{ zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean }>(sql`
     select
       exists (select 1 from allocations a join bank_transactions t on t.id = a.transaction_id where t.bank_account_id = ${accountId}) as zugeordnet,
       exists (select 1 from bank_neutralizations n join bank_transactions t on t.id in (n.transaction_id, n.counter_transaction_id) where t.bank_account_id = ${accountId}) as verrechnet,
       exists (select 1 from write_offs w join bank_transactions t on t.id = w.transaction_id where t.bank_account_id = ${accountId}) as ausgebucht
-  `)) as unknown as { zugeordnet: boolean; verrechnet: boolean; ausgebucht: boolean }[];
+  `);
   if (row?.zugeordnet) return "Ein Umsatz dieses Kontos ist schon zugeordnet. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
   if (row?.verrechnet) return "Ein Umsatz dieses Kontos ist schon verrechnet. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";
   if (row?.ausgebucht) return "Zu einem Umsatz dieses Kontos gibt es eine Ausbuchung. Dann gehört das Konto zu dieser Firma und lässt sich nicht ausschließen.";

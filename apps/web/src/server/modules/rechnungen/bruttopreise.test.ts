@@ -190,7 +190,7 @@ describe.skipIf(!testDatabaseUrl)("Bruttopreise und gespeicherte Steuerzeilen (P
   }, 30_000);
 
   it("Angebot mit Bruttopreisen wird zur Rechnung mit Bruttopreisen", async () => {
-    const quote = await quotes.createQuoteDraft(actor, {
+    const quote = await invoices.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-10-01",
       validUntil: "2026-10-31",

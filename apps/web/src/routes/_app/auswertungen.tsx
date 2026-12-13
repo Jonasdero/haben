@@ -1,18 +1,17 @@
-import { currentYear, MONTHS, formatEuro, isKapitalgesellschaft, vorjahresStand } from "@haben/core";
+import { currentYear, formatEuro, isKapitalgesellschaft, vorjahresStand } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { formatDate } from "../../lib/format.ts";
 import { getKostenstellenBericht, getReports } from "../../server/functions/reports.ts";
 import styles from "../../styles/auswertungen.css?url";
 import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
-import { ScrollTable } from "../../components/ScrollTable.tsx";
 import { Gesamtumsatz } from "../../components/Gesamtumsatz.tsx";
 import { ERSTES_JAHR, LETZTES_JAHR } from "../../lib/jahre.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { StandHinweis, StandSchalter } from "../../components/StandSchalter.tsx";
 import { AdvanceOpenTables, OpenTable } from "./-auswertungen-offen.tsx";
 import { ergebnisSatz } from "./-auswertungen-satz.ts";
-import { EuerCard, MonthlyChart } from "./-auswertungen-teile.tsx";
+import { EuerCard, MonatsTabelle, MonthlyChart } from "./-auswertungen-teile.tsx";
 import { KostenstellenAnsicht } from "./-auswertungen-kostenstellen.tsx";
 
 export const Route = createFileRoute("/_app/auswertungen")({
@@ -161,7 +160,7 @@ function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getRepor
         </div>
       </div>
 
-      {gesamtumsatz && <Gesamtumsatz result={gesamtumsatz} />}
+      {gesamtumsatz && <Gesamtumsatz key={gesamtumsatz.year} result={gesamtumsatz} />}
 
       <section className="card" aria-labelledby="monthly-heading">
         <div className="chart-head">
@@ -183,44 +182,7 @@ function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getRepor
           </ul>
         </div>
         <MonthlyChart year={year} einnahmen={euer.monthly.einnahmen} ausgaben={euer.monthly.ausgaben} />
-        <details className="chart-table">
-          <summary>Als Tabelle anzeigen</summary>
-          <ScrollTable className="report-table">
-            <caption className="visually-hidden">Einnahmen und Ausgaben je Monat {year}, netto</caption>
-            <thead>
-              <tr>
-                <th scope="col">Monat</th>
-                <th scope="col" className="num">
-                  Einnahmen
-                </th>
-                <th scope="col" className="num">
-                  Ausgaben
-                </th>
-                <th scope="col" className="num">
-                  Überschuss
-                </th>
-              </tr>
-            </thead>
-            <tbody>
-              {MONTHS.map((m, i) => (
-                <tr key={m}>
-                  <th scope="row">{m}</th>
-                  <td className="num">{formatEuro(euer.monthly.einnahmen[i]!)}</td>
-                  <td className="num">{formatEuro(euer.monthly.ausgaben[i]!)}</td>
-                  <td className="num">{formatEuro(euer.monthly.einnahmen[i]! - euer.monthly.ausgaben[i]!)}</td>
-                </tr>
-              ))}
-            </tbody>
-            <tfoot>
-              <tr>
-                <th scope="row">Summe</th>
-                <td className="num">{formatEuro(netIn)}</td>
-                <td className="num">{formatEuro(netOut)}</td>
-                <td className="num">{formatEuro(netIn - netOut)}</td>
-              </tr>
-            </tfoot>
-          </ScrollTable>
-        </details>
+        <MonatsTabelle year={year} monthly={euer.monthly} />
       </section>
 
       {!gesellschaft && <EuerCard euer={euer} versteuerung={versteuerung} />}

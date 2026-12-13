@@ -4,7 +4,7 @@ import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay } from "./daten.ts";
 import { databaseUrlFuer, ETSY_PORT } from "./durchlaeufe.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten } from "./einrichtung.ts";
-import { gehe } from "./warten.ts";
+import { aufgeklappt, gehe } from "./warten.ts";
 
 /**
  * Etsy Payments (#1133) in eigener, leerer Datenbank (Projekt „etsy-abruf“, e2e/durchlaeufe.ts): Zugang speichern,
@@ -111,7 +111,7 @@ const karte = () => page.getByRole("region", { name: "Etsy Payments" });
 async function aufklappen() {
   const abschnitt = page.locator("details", { has: page.getByRole("heading", { name: "Etsy Payments" }) });
   if ((await abschnitt.getAttribute("open")) === null) await abschnitt.locator("summary").click();
-  await expect(abschnitt).toHaveAttribute("open", "");
+  await aufgeklappt(abschnitt);
 }
 
 test("Einrichtung", async () => {
@@ -119,7 +119,9 @@ test("Einrichtung", async () => {
 });
 
 test("Zugangsdaten speichern: Schlüssel gespeichert, Freigabe fehlt noch", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
+  await expect(karte()).toHaveCount(0);
+  await gehe(page, "/einstellungen?bereich=bank#etsy");
   await expect(page.getByRole("heading", { name: "Etsy Payments" }).locator("..")).toContainText("nicht verbunden");
   await aufklappen();
   await expect(karte().getByText("Nicht eingerichtet.")).toBeVisible();
@@ -150,7 +152,7 @@ test("Zugangsdaten speichern: Schlüssel gespeichert, Freigabe fehlt noch", asyn
 test("Verbinden: Etsy gibt frei, die Karte nennt den Shop", async () => {
   await karte().getByRole("button", { name: "Verbinden" }).click();
   // Die Rückleitung springt den Abschnitt an und klappt ihn auf
-  await page.waitForURL("**/bank/verbindungen#etsy");
+  await page.waitForURL("**/einstellungen?bereich=bank#etsy");
   await expect(page.locator("details", { has: page.getByRole("heading", { name: "Etsy Payments" }) })).toHaveAttribute("open", "");
   await expect(karte().getByText(`Verbunden mit Werkstatt Nord (${SHOP}).`)).toBeVisible();
 
@@ -169,7 +171,7 @@ test("Jetzt abrufen: der Verkauf kommt mit dem Betrag ohne Sales Tax ins Konto d
     expect(await sql`select name, purpose, provider from bank_accounts where purpose = 'zahlungsdienstleister'`).toEqual([
       { name: "Etsy", purpose: "zahlungsdienstleister", provider: "etsy" },
     ]);
-    await gehe(page, "/bank/verbindungen");
+    await gehe(page, "/einstellungen?bereich=bank");
     await aufklappen();
     await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
     await expect(karte().getByText("Abruf durchgelaufen.")).toBeVisible();
@@ -218,7 +220,8 @@ test("Trennen behält den Schlüssel, Zugang entfernen löscht ihn", async () =>
   await karte().getByRole("button", { name: "Zugang entfernen" }).click();
   const dialog = page.getByRole("dialog", { name: "Etsy-Zugang entfernen?" });
   await dialog.getByRole("button", { name: "Entfernen" }).click();
-  await expect(karte().getByText("Zugang entfernt. Übernommene Umsätze bleiben im Konto stehen.")).toBeVisible();
+  await expect(karte()).toHaveCount(0);
+  await gehe(page, "/einstellungen?bereich=bank#etsy");
   await expect(karte().getByText("Nicht eingerichtet.")).toBeVisible();
   await expect(karte().getByLabel("App-Schlüssel (keystring)")).toHaveValue("");
 });

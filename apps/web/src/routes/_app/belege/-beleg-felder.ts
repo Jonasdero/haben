@@ -10,7 +10,7 @@ import {
 } from "@haben/core";
 import { useRef, useState } from "react";
 import { formatVorsteuerAnteil } from "../../../components/VorsteuerAnteil.tsx";
-import { inWeitereAngaben } from "../../../components/WeitereAngaben.tsx";
+import { inSteuerUndWaehrung } from "../../../components/WeitereAngaben.tsx";
 import { confirmedRateOnLoad, taxRateDate } from "../../../lib/tax-rate-field.ts";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import { type Basis, neuePosition, type PositionState, type SteuerLautBeleg } from "./-beleg-positionen.ts";
@@ -73,7 +73,7 @@ function useBelegdatenFields(doc: Detail["document"]) {
   };
 }
 
-/** Vorsteuer, § 13b und Währung; dazu, ob „Weitere Angaben“ offen stehen */
+/** Vorsteuer, § 13b und Währung; dazu, welche Abschnitte unter den Positionen offen stehen */
 function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rates: readonly BasisPoints[], anteilWeichtAb: boolean) {
   // Leer = Firmenvorgabe, sonst wirtschaftlich zugeordneter Anteil mit bis zu zwei Nachkommastellen.
   const [vorsteuerAnteil, setVorsteuerAnteil] = useState(formatVorsteuerAnteil(doc.vorsteuerAnteil));
@@ -96,11 +96,19 @@ function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rate
   const [exchangeRateDate, setExchangeRateDate] = useState(istTabellenkurs(doc.exchangeRateSource) ? "" : (doc.exchangeRateDate ?? ""));
   // Der übernommene USt-Kurs beim Öffnen: steht er unverändert im Feld, schickt das Formular keinen Kurs (#2138)
   const [exchangeRateGeladen] = useState(istTabellenkurs(doc.exchangeRateSource) ? doc.exchangeRate : null);
-  // „Weitere Angaben“ stehen offen, wo sie gebraucht werden: bei Fremdwährung (Kurs) und wenn ein Hinweis „Vor dem Buchen“ an
-  // einem Feld darin liegt, etwa an der USt-IdNr. beim Erwerb
+  // „Steuer und Währung“ steht offen, wo der Abschnitt gebraucht wird: bei Fremdwährung (Kurs) und wenn ein Hinweis „Vor dem
+  // Buchen“ an einem Feld darin liegt, etwa an der USt-IdNr. beim Erwerb
   // Dazu bei anteiligem Vorsteuerabzug: Gilt laut Firmendaten keiner (ohne Vorsteuerabzug) oder steht am Beleg ein eigener
   // Anteil, steht das Feld offen; sonst braucht es fast niemand (#433)
-  const [weitereOffen, setWeitereOffen] = useState(() => doc.currency !== "EUR" || issues.some((issue) => inWeitereAngaben(issue.feld)) || anteilWeichtAb);
+  const [steuerOffen, setSteuerOffen] = useState(
+    () => doc.currency !== "EUR" || issues.some((issue) => abschnittVon(issue.feld) === "steuer") || anteilWeichtAb,
+  );
+  const [notizOffen, setNotizOffen] = useState(() => issues.some((issue) => abschnittVon(issue.feld) === "notiz"));
+  /** Klappt die Abschnitte auf, in denen eines der Felder steht, damit Fokus und Auge den Fehler finden */
+  const aufklappen = (felder: readonly (string | undefined)[]) => {
+    if (felder.some((feld) => abschnittVon(feld) === "steuer")) setSteuerOffen(true);
+    if (felder.some((feld) => abschnittVon(feld) === "notiz")) setNotizOffen(true);
+  };
   return {
     vorsteuerAnteil,
     setVorsteuerAnteil,
@@ -119,10 +127,19 @@ function useSteuerFields(doc: Detail["document"], issues: Detail["issues"], rate
     exchangeRateDate,
     setExchangeRateDate,
     exchangeRateGeladen,
-    weitereOffen,
-    setWeitereOffen,
+    steuerOffen,
+    setSteuerOffen,
+    notizOffen,
+    setNotizOffen,
+    aufklappen,
   };
 }
+
+/**
+ * Abschnitt unter den Positionen, in dem ein Feld steht (#355): die Notiz für sich, USt-IdNr., Währung, Kurs und
+ * Vorsteueranteil in „Steuer und Währung“ (inSteuerUndWaehrung); null für Felder weiter oben
+ */
+export const abschnittVon = (feld: string | undefined): "steuer" | "notiz" | null => (feld === "note" ? "notiz" : inSteuerUndWaehrung(feld) ? "steuer" : null);
 
 /** Die Felder des Belegs außer den Positionen */
 export function useDocumentFields(doc: Detail["document"], issues: Detail["issues"], rates: readonly BasisPoints[], anteilWeichtAb = false) {

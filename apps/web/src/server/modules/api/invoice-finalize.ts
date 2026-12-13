@@ -66,7 +66,7 @@ export const INVOICE_FINALIZE_ROUTES: ApiRoute[] = [
     summary: "Rechnungsentwurf festschreiben und versenden",
     description:
       "Nur Entwürfe mit externer Referenz aus der Quelle, für die das Token in Haben freigegeben ist, mit der Zahlungsart „Bereits bezahlt“. " +
-      "Haben schreibt fest wie bei „Direkt festschreiben“ der wiederkehrenden Rechnungen: Nummer, PDF, E-Rechnung und Buchung. " +
+      "Haben schreibt fest wie bei „Sofort festschreiben“ der wiederkehrenden Rechnungen: Nummer, PDF, E-Rechnung und Buchung. " +
       "Mit senden geht die Rechnung danach mit der Vorlage an die E-Mail-Adresse des Kunden. Idempotent: Eine festgeschriebene " +
       "Rechnung kommt unverändert zurück, eine Mail geht nur, solange noch keine erfolgreich gegangen ist. Storno und Korrektur gibt es nur in Haben.",
     requestBody: "InvoiceFinalize",

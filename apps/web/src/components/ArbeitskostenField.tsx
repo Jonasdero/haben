@@ -1,4 +1,6 @@
 import { useId, useState } from "react";
+import type { FieldControlProps } from "./Field.tsx";
+import { Select } from "./Select.tsx";
 
 /** Die zwei Werte des Kennzeichens nach § 35a EStG (#712), gleich in Position und Artikel */
 export const ARBEITSKOSTEN_OPTIONEN = [
@@ -41,20 +43,26 @@ export function ArbeitskostenField({ checked, onChange }: { checked: boolean; on
 }
 
 /** Art einer Position für § 35a EStG; steht wie die Art im Angebot hinter der Bezeichnung */
-export function LineArbeitskosten({ nummer, value, onChange }: { nummer: string; value: boolean; onChange: (value: boolean) => void }) {
+export function LineArbeitskosten({
+  nummer,
+  value,
+  onChange,
+  control,
+}: {
+  nummer: string;
+  value: boolean;
+  onChange: (value: boolean) => void;
+  /** Vom sichtbaren Namen darüber (`Field`) in Rechnung und Angebot */
+  control?: FieldControlProps;
+}) {
   return (
-    // biome-ignore lint/plugin: Teil der Positionszeile (`.line-title`) neben der Bezeichnung; aria-label benennt die Auswahl
-    <select
+    <Select
+      {...control}
       className="line-kind"
-      aria-label={`Kosten der Position ${nummer} für § 35a EStG`}
+      label={`Kosten der Position ${nummer} für § 35a EStG`}
       value={value ? "ja" : "nein"}
-      onChange={(e) => onChange(e.target.value === "ja")}
-    >
-      {ARBEITSKOSTEN_OPTIONEN.map(([value, label]) => (
-        <option key={value} value={value}>
-          {label}
-        </option>
-      ))}
-    </select>
+      options={ARBEITSKOSTEN_OPTIONEN.map(([value, label]) => ({ value, label }))}
+      onChange={(next) => onChange(next === "ja")}
+    />
   );
 }

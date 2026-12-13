@@ -1,7 +1,9 @@
 import { expect, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
 import { kundeWaehlen, weitereAngabenOeffnen } from "./einrichtung.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { gehe } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
 
 /*
  * Weitere Zahlungskonten (#1887, docs/rechnungen-zahlung.md): unter Einstellungen › Firma anlegen, am Kontakt als
@@ -14,7 +16,7 @@ test.use({ storageState: SESSION });
 test.describe.configure({ mode: "serial" });
 
 const BEZEICHNUNG = "Objekt Nord";
-const AUSWAHL = `${BEZEICHNUNG} · DE02 1203 0000 0000 2020 51`;
+const IBAN = "DE02 1203 0000 0000 2020 51";
 
 const karte = (page: Page) => page.getByRole("region", { name: "Weitere Zahlungskonten" });
 
@@ -41,10 +43,11 @@ async function loeschen(page: Page) {
 test("Zahlungskonto anlegen, am Kontakt bevorzugen, im Rechnungsentwurf wählen und löschen", async ({ page }) => {
   await gehe(page, "/rechnungen/neu");
   // Ohne weitere Zahlungskonten bleibt der Editor, wie er war
+  await editorAbschnittOeffnen(page, "Zahlung");
   await expect(page.getByLabel("Zahlungskonto")).toHaveCount(0);
 
   await gehe(page, "/einstellungen?bereich=firma");
-  await karte(page).getByRole("button", { name: "+ Zahlungskonto" }).click();
+  await karte(page).getByRole("button", { name: "Zahlungskonto hinzufügen" }).click();
   await karte(page).getByRole("button", { name: "Zahlungskonto anlegen" }).click();
   await expect(karte(page).getByLabel("IBAN")).toHaveAccessibleDescription(/Gib die IBAN ein/);
   await karte(page).getByLabel("Bezeichnung").fill(BEZEICHNUNG);
@@ -55,19 +58,20 @@ test("Zahlungskonto anlegen, am Kontakt bevorzugen, im Rechnungsentwurf wählen 
   await expect(karte(page).getByRole("cell", { name: "DE02 1203 0000 0000 2020 51" })).toBeVisible();
 
   await kontaktOeffnen(page);
-  await page.getByLabel("Bevorzugtes Zahlungskonto").selectOption({ label: AUSWAHL });
+  await pickOption(page.getByLabel("Bevorzugtes Zahlungskonto", { exact: true }), BEZEICHNUNG);
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText(/Gespeichert/)).toBeVisible();
 
   await gehe(page, "/rechnungen/neu");
+  await editorAbschnittOeffnen(page, "Zahlung");
   const auswahl = page.getByLabel("Zahlungskonto", { exact: true });
-  await expect(auswahl).toHaveValue("");
+  await expect(auswahl).toHaveText(/^Standard \(DE89 3704/);
   await kundeWaehlen(page, "Nordwerk Software GmbH · Hamburg");
-  await expect(auswahl.locator("option:checked")).toHaveText(AUSWAHL);
+  await expect(auswahl).toHaveText(`${BEZEICHNUNG} (${IBAN})`);
   await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
-  await expect(auswahl.locator("option:checked")).toHaveText(/^Standard · DE89 3704/);
+  await expect(auswahl).toHaveText(/^Standard \(DE89 3704/);
   // Bei Lastschrift gilt das Gläubigerkonto aus den Firmendaten: keine Auswahl
-  await page.getByLabel("Zahlungsart").selectOption("lastschrift");
+  await pickOption(page.getByLabel("Zahlungsart", { exact: true }), "SEPA-Lastschrift");
   await expect(auswahl).toHaveCount(0);
 
   // Gelöscht: der Kontakt nimmt wieder den Standard, und ohne weitere Konten steht kein Feld mehr da

@@ -39,6 +39,9 @@ export const KATEGORIEN: Record<Exclude<Aufwandskategorie, "hardware">, string> 
   buero: `${OC}.administration`,
   literatur: `${OC}.administration`,
   betriebsbedarf: `${OC}.miscellaneous`,
+  // Frachten / Verpackung (#2918): DATEV-E-Bilanz-Kontenrahmen SKR03 4700-4730, SKR04 6700-6740
+  verpackung: `${OC}.freight`,
+  ausgangsfrachten: `${OC}.freight`,
   fortbildung: `${OC}.training`,
   // Reisekosten Unternehmer: die Taxonomie kennt nur Reisekosten Arbeitnehmer
   fahrtkosten: `${OC}.miscellaneous`,

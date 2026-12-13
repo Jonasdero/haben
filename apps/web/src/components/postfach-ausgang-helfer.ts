@@ -20,3 +20,17 @@ export async function dateiOf(id: string): Promise<File> {
   const bytes = Uint8Array.from(atob(datei.base64), (c) => c.charCodeAt(0));
   return new File([bytes], datei.filename, { type: datei.mimeType });
 }
+
+/** Das PDF einer wartenden Ausgangsrechnung in einem neuen Tab, die Adresse gilt eine Minute */
+export async function pdfAnsehen(id: string): Promise<void> {
+  const url = URL.createObjectURL(await dateiOf(id));
+  window.open(url, "_blank", "noopener");
+  setTimeout(() => URL.revokeObjectURL(url), 60_000);
+}
+
+/** Die Auswahl mit `id` umgeschaltet: war sie gewählt, ist sie es nicht mehr, sonst kommt sie dazu */
+export function umgeschaltet(gewaehlt: ReadonlySet<string>, id: string): Set<string> {
+  const neu = new Set(gewaehlt);
+  if (!neu.delete(id)) neu.add(id);
+  return neu;
+}

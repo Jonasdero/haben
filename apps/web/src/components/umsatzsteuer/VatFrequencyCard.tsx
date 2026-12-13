@@ -7,6 +7,7 @@ import { NoticeBanner } from "../NoticeBanner.tsx";
 import { saveVatFrequency, type getVatPeriod } from "../../server/functions/vat.ts";
 import { Field } from "../Field.tsx";
 import { zeitraumKurz } from "./zeitraum-kurz.ts";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type FrequencyOverviewData = Awaited<ReturnType<typeof getVatPeriod>>["frequency"];
 type StartMonth = (typeof FREQUENCY_START_MONTHS)[number];
@@ -40,7 +41,7 @@ export function VatFrequencyCard({ frequency: overview }: { frequency: Frequency
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="vat-frequency-heading">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="vat-frequency-heading">
       <h2 id="vat-frequency-heading">Voranmeldungszeitraum {year}</h2>
       <p className="small" style={{ margin: 0 }}>
         Eingestellt: {source}

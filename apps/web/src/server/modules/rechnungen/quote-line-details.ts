@@ -1,6 +1,6 @@
 import { LINE_DETAIL_MAX } from "@haben/core";
 import { InvoiceError } from "./invoice-error.ts";
-import type { QuoteLine } from "./quotes.ts";
+import type { QuoteLine } from "./quote-draft-schema.ts";
 
 /** Text zu einer Position, der nicht passt (#2473); `felder` nennt den Pfad im Body der REST-API */
 export class LineDetailError extends InvoiceError {}

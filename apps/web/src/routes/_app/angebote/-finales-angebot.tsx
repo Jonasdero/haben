@@ -1,4 +1,4 @@
-import { finalAbschlaege as abschlaegeOf, formatEuro, TAX_TREATMENTS } from "@haben/core";
+import { finalAbschlaege as abschlaegeOf, formatCurrency, TAX_TREATMENTS } from "@haben/core";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -31,6 +31,7 @@ export function FinalQuote({ data }: { data: Detail }) {
   const copy = useServerFn(copyQuoteFn);
   const { busy, notice, run } = useAction();
   const schreiben = useBereichAktiv("rechnungserstellung");
+  const lieferscheine = useBereichAktiv("/lieferscheine");
   // Auswahl optionaler und alternativer Positionen; fest, sobald eine Rechnung zum Angebot festgeschrieben ist
   const hasChoices = data.lines.some((l) => l.kind !== null);
   const choicesLocked = billing.some((b) => b.status === "final" && !b.cancelled);
@@ -81,6 +82,7 @@ export function FinalQuote({ data }: { data: Detail }) {
                 chosen={chosen}
                 onChange={setChosen}
                 locked={choicesLocked}
+                currency={quote.currency}
               />
               {quote.decision === "angenommen" && !invoice && !choicesLocked && choicesChanged && (
                 <div className="actions">
@@ -95,6 +97,7 @@ export function FinalQuote({ data }: { data: Detail }) {
           {data.plan && (
             <QuotePlan
               plan={data.plan}
+              currency={quote.currency}
               taxed={TAX_TREATMENTS[quote.taxTreatment].showsVat}
               canBill={schreiben && quote.decision !== "abgelehnt" && !invoice}
               busy={busy}
@@ -103,10 +106,10 @@ export function FinalQuote({ data }: { data: Detail }) {
             />
           )}
 
-          {billing.length > 0 && <BillingCard billing={billing} gross={quote.gross} />}
+          {billing.length > 0 && <BillingCard billing={billing} gross={quote.gross} currency={quote.currency} />}
 
           {data.orderConfirmations.length > 0 && <OrderConfirmationsCard confirmations={data.orderConfirmations} />}
-          {data.orderConfirmations.length > 0 && <DeliveryNotesCard notes={data.deliveryNotes} />}
+          {data.orderConfirmations.length > 0 && (lieferscheine || data.deliveryNotes.length > 0) && <DeliveryNotesCard notes={data.deliveryNotes} />}
 
           <FactsCard quote={quote} />
 
@@ -125,7 +128,7 @@ export function FinalQuote({ data }: { data: Detail }) {
 }
 
 /** Rechnungen, die zu dem Angebot gehören, mit der Summe der Abschläge */
-function BillingCard({ billing, gross }: { billing: Detail["billing"]; gross: number }) {
+function BillingCard({ billing, gross, currency }: { billing: Detail["billing"]; gross: number; currency: string }) {
   const finalAbschlaege = abschlaegeOf(billing);
   return (
     <section className="card" aria-labelledby="billing-heading">
@@ -137,7 +140,7 @@ function BillingCard({ billing, gross }: { billing: Detail["billing"]; gross: nu
               {b.variant === "abschlag" ? "Abschlagsrechnung" : b.variant === "schluss" ? "Schlussrechnung" : "Rechnung"} {b.number ?? "(Entwurf)"}
             </Link>
             <span className="small muted" style={{ display: "block" }}>
-              {formatDate(b.issueDate)} · <span className="amount">{formatEuro(b.gross)}</span>
+              {formatDate(b.issueDate)} · <span className="amount">{formatCurrency(b.gross, currency)}</span>
             </span>
           </span>
           <BillingStatus cancelled={b.cancelled} final={b.status === "final"} />
@@ -145,7 +148,12 @@ function BillingCard({ billing, gross }: { billing: Detail["billing"]; gross: nu
       ))}
       {finalAbschlaege.length > 0 && (
         <p className="small muted" style={{ margin: 0 }}>
-          Abgerechnet in Abschlägen: {formatEuro(finalAbschlaege.reduce((s, b) => s + b.gross, 0))} von {formatEuro(gross)}
+          Abgerechnet in Abschlägen:{" "}
+          {formatCurrency(
+            finalAbschlaege.reduce((s, b) => s + b.gross, 0),
+            currency,
+          )}{" "}
+          von {formatCurrency(gross, currency)}
         </p>
       )}
     </section>
@@ -166,12 +174,12 @@ function FactsCard({ quote }: { quote: Detail["quote"] }) {
         <dt>Gültig bis</dt>
         <dd>{formatDate(quote.validUntil)}</dd>
         <dt>Netto</dt>
-        <dd className="amount">{formatEuro(quote.net)}</dd>
+        <dd className="amount">{formatCurrency(quote.net, quote.currency)}</dd>
         <dt>Umsatzsteuer</dt>
-        <dd className="amount">{formatEuro(quote.tax)}</dd>
+        <dd className="amount">{formatCurrency(quote.tax, quote.currency)}</dd>
         <dt>Brutto</dt>
         <dd className="amount" style={{ fontWeight: 600 }}>
-          {formatEuro(quote.gross)}
+          {formatCurrency(quote.gross, quote.currency)}
         </dd>
         {quote.priceMode === "brutto" && (
           <>

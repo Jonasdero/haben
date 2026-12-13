@@ -1950,14 +1950,14 @@
       "table": "public.invoices",
       "name": "invoices_exempt_rule",
       "enabled": "O",
-      "definition": "CREATE TRIGGER invoices_exempt_rule BEFORE UPDATE OF locked_at ON public.invoices FOR EACH ROW WHEN (((old.locked_at IS NULL) AND (new.locked_at IS NOT NULL) AND (new.kind = 'rechnung'::public.invoice_kind) AND (new.tax_treatment = ANY (ARRAY['steuerfrei'::text, 'ausfuhr'::text])) AND (new.lexoffice_voucher_id IS NULL))) EXECUTE FUNCTION public.haben_check_exempt_rule()",
+      "definition": "CREATE TRIGGER invoices_exempt_rule BEFORE UPDATE OF locked_at ON public.invoices FOR EACH ROW WHEN (((old.locked_at IS NULL) AND (new.locked_at IS NOT NULL) AND (new.kind = 'rechnung'::public.invoice_kind) AND (new.tax_treatment = ANY (ARRAY['steuerfrei'::text, 'ausfuhr'::text, 'steuerfrei_vorsteuer'::text])) AND (new.lexoffice_voucher_id IS NULL))) EXECUTE FUNCTION public.haben_check_exempt_rule()",
       "function": "public.haben_check_exempt_rule()"
     },
     {
       "table": "public.invoices",
       "name": "invoices_exempt_rule_insert",
       "enabled": "O",
-      "definition": "CREATE TRIGGER invoices_exempt_rule_insert BEFORE INSERT ON public.invoices FOR EACH ROW WHEN (((new.locked_at IS NOT NULL) AND (new.kind = 'rechnung'::public.invoice_kind) AND (new.tax_treatment = ANY (ARRAY['steuerfrei'::text, 'ausfuhr'::text])) AND (new.lexoffice_voucher_id IS NULL))) EXECUTE FUNCTION public.haben_check_exempt_rule()",
+      "definition": "CREATE TRIGGER invoices_exempt_rule_insert BEFORE INSERT ON public.invoices FOR EACH ROW WHEN (((new.locked_at IS NOT NULL) AND (new.kind = 'rechnung'::public.invoice_kind) AND (new.tax_treatment = ANY (ARRAY['steuerfrei'::text, 'ausfuhr'::text, 'steuerfrei_vorsteuer'::text])) AND (new.lexoffice_voucher_id IS NULL))) EXECUTE FUNCTION public.haben_check_exempt_rule()",
       "function": "public.haben_check_exempt_rule()"
     },
     {
@@ -4898,6 +4898,7 @@
     { "table": "public.quote_lines", "column": "subtotal_after", "expression": "false" },
     { "table": "public.quotes", "column": "buyer_order_reference", "expression": "''::text" },
     { "table": "public.quotes", "column": "created_at", "expression": "now()" },
+    { "table": "public.quotes", "column": "currency", "expression": "'EUR'::text" },
     { "table": "public.quotes", "column": "despatch_advice_reference", "expression": "''::text" },
     { "table": "public.quotes", "column": "exemption_reason", "expression": "''::text" },
     { "table": "public.quotes", "column": "gross", "expression": "0" },

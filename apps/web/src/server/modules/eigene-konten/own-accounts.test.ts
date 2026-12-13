@@ -42,6 +42,14 @@ describe.skipIf(!testDatabaseUrl)("Eigene Sachkonten (Postgres, #270)", () => {
     expect((await konten.loadOwnAccountParents("SKR04")).size).toBe(0);
   });
 
+  it("legt eigene Konten unter Verpackungsmaterial und Ausgangsfrachten an, in SKR03 und SKR04 (#2918)", async () => {
+    await konten.createOwnAccount(actor, konto({ account: "4711", name: "Versandkartons", parentCategory: "verpackung" }));
+    await sql`update company set kontenrahmen = 'SKR04'`;
+    await konten.createOwnAccount(actor, konto({ account: "6741", name: "Paketdienst", parentCategory: "ausgangsfrachten" }));
+    expect(await konten.loadOwnAccountParents("SKR03")).toEqual(new Map([["4711", "verpackung"]]));
+    expect(await konten.loadOwnAccountParents("SKR04")).toEqual(new Map([["6741", "ausgangsfrachten"]]));
+  });
+
   it("legt im SKR04 Konten der Klasse 6 an", async () => {
     await sql`update company set kontenrahmen = 'SKR04'`;
     await konten.createOwnAccount(actor, konto({ account: "6999" }));

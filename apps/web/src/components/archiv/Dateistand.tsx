@@ -10,6 +10,7 @@ import { Field } from "../Field.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { Status } from "../Status.tsx";
 import { ohneBelegText, ruecknahmeHinweis, ruecknahmeText, type OhneBelegGrund } from "./dateistand-texte.ts";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 /*
  * Dateistand eines archivierten Belegs (#345): ohne Datei laut Quelle (offen bis zur Bestätigung), bestätigt ohne Datei,
@@ -121,7 +122,7 @@ function ConfirmWithoutFile({ voucherId, product, facts, ohneBeleg }: { voucherI
     });
   return (
     <>
-      <form className="stack" onSubmit={onSubmit} noValidate style={{ gap: 12 }}>
+      <form className="stack" onSubmit={nachPruefung(onSubmit)} noValidate style={{ gap: 12 }}>
         <Field label="Was du geprüft hast" hint={`Optional, etwa „Kassenbeleg verloren“; steht mit deinem Namen im Verlauf.`}>
           {(control) => <input {...control} value={note} maxLength={500} onChange={(e) => setNote(e.target.value)} />}
         </Field>
@@ -173,12 +174,12 @@ function RevokeConfirmation({ voucherId, facts, ohneBeleg }: { voucherId: string
     });
   return (
     <>
-      <form className="stack" onSubmit={onSubmit} noValidate style={{ gap: 12 }}>
+      <form className="stack" onSubmit={nachPruefung(onSubmit)} noValidate style={{ gap: 12 }}>
         <Field label="Grund der Rücknahme" hint="Pflicht, etwa „falscher Beleg geprüft“; steht mit deinem Namen im Verlauf.">
           {(control) => <input {...control} value={reason} maxLength={500} required onChange={(e) => setReason(e.target.value)} />}
         </Field>
         <div className="actions">
-          <button type="submit" className="btn btn-danger" disabled={action.busy || reason.trim() === ""}>
+          <button type="submit" className="btn btn-danger" disabled={action.busy}>
             Bestätigung zurücknehmen
           </button>
         </div>

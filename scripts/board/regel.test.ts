@@ -132,6 +132,14 @@ describe("Release", () => {
     expect(vorigeFertigeVersion(["v0.7.0"], "v0.7.0")).toBeNull();
   });
 
+  it("vergleicht Major-, Minor- und Patch-Stelle der Version", () => {
+    const tags = ["v0.9.3", "v1.0.0", "v1.0.1", "v1.0.2-rc.1", "v1.0.2"];
+    // Patch-Release: die Patch-Stelle entscheidet
+    expect(vorigeFertigeVersion(tags, "v1.0.2")).toBe("v1.0.1");
+    // Major-Sprung: v0.9.3 liegt vor v1.0.0, obwohl die Minor-Stelle größer ist
+    expect(vorigeFertigeVersion(tags, "v1.0.0")).toBe("v0.9.3");
+  });
+
   it("sammelt umgesetzte Issues mit ihren Pull Requests aus den Squash-Commits", () => {
     const commits = [
       "Steuern: Dezember-Vorauszahlung dem Vorjahr zuordnen (#630)\n\nUmgesetzt #583",

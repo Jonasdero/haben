@@ -1,7 +1,7 @@
 import type { Cents } from "./money.ts";
 import { ACCOUNTS, REVERSE_CHARGE_IN, type Kontenrahmen, type Versteuerung } from "./posting.ts";
 import { isLegacyLineOnNewInputTaxAccount } from "./legacy-input-tax-lines.ts";
-import { istUstVerrechnung } from "./ust-verrechnung.ts";
+import { DATEV_13B_OHNE_SATZ, istUstVerrechnung } from "./ust-verrechnung.ts";
 
 /*
  * Kennzahlen der Umsatzsteuer-Voranmeldung aus Konto und Steuerschlüssel der Journalzeilen (#542): die Quelle der
@@ -76,6 +76,7 @@ const BEMESSUNG: Record<string, Ziel> = {
   Steuerfrei: { feld: "kz48", seite: "haben" },
   IGL: { feld: "kz41", seite: "haben" },
   Ausfuhr: { feld: "kz43", seite: "haben" },
+  SteuerfreiVSt: { feld: "kz43", seite: "haben" },
   frei: { feld: "steuerfrei", seite: "haben" },
   RC13bEU: { feld: "kz46", seite: "soll" },
   RC13bDrittland: { feld: "kz84", seite: "soll" },
@@ -116,6 +117,7 @@ function steuerkonto(
     case a.ustRcNochNichtEntstanden:
       return null;
     case a.vorsteuerRc:
+    case DATEV_13B_OHNE_SATZ[kontenrahmen].vorsteuer:
       return { steuer: "kz67", seite: "soll" };
     case a.vorsteuerIge[1900]:
     case a.vorsteuerIge[700]:
@@ -123,6 +125,7 @@ function steuerkonto(
     // Die Umbuchung der geparkten Steuer (#2181) trägt die Bemessungsgrundlage an dieser Zeile; Belegbuchungen tragen sie
     // an der Aufwandszeile, nie hier
     case a.ustRc:
+    case DATEV_13B_OHNE_SATZ[kontenrahmen].ust:
       // Kennzahlen des Falls aus REVERSE_CHARGE_IN: 46/47 (EU) oder 84/85 (Drittland, Bauleistung im Inland)
       return Object.values(REVERSE_CHARGE_IN).find((f) => f.code === zeile.taxCode)?.taxKz === "85"
         ? { steuer: "kz85", seite: "haben", bemessung: "kz84" }

@@ -6,7 +6,7 @@ export type ActionMenuItem = {
   label: string;
   icon?: IconName;
   disabled?: boolean;
-  /** Linie davor, etwa vor „Alle Verbindungen“ am Ende des Menüs einer Karte */
+  /** Linie davor, etwa vor „Alle Verbindungen“ am Ende des Menüs einer Karte; am ersten Punkt keine */
   trenner?: boolean;
   /** Gefahr, etwa Löschen: roter Text */
   danger?: boolean;
@@ -26,11 +26,18 @@ function enabledMenuItems(menu: HTMLElement | null): HTMLElement[] {
 
 /**
  * Lage eines schwebenden Menüs: fest über der Seite, bündig mit der rechten Kante des Auslösers, unter ihm oder, wenn
- * unten der Platz fehlt, über ihm, mit 8px Abstand zum Fenster. Beim Rollen und bei einer Größenänderung rückt es mit;
- * schlösse es dabei, ginge es schon zu, wenn der Browser beim Öffnen den ersten Punkt in den Blick rollt.
+ * unten der Platz fehlt, über ihm, mit 8px Abstand zum Fenster. Passt es auf keiner Seite, rückt es so weit hoch, dass
+ * es unten im Fenster endet. Beim Rollen und bei einer Größenänderung rückt es mit; schlösse es dabei, ginge es schon
+ * zu, wenn der Browser beim Öffnen den ersten Punkt in den Blick rollt. Ändert sich der Inhalt (`stand`), misst es neu.
  */
-function useSchwebendeLage(aktiv: boolean, ausloeser: RefObject<HTMLButtonElement | null>, menu: RefObject<HTMLDivElement | null>): CSSProperties | undefined {
+export function useSchwebendeLage(
+  aktiv: boolean,
+  ausloeser: RefObject<HTMLButtonElement | null>,
+  menu: RefObject<HTMLDivElement | null>,
+  stand?: unknown,
+): CSSProperties | undefined {
   const [lage, setLage] = useState<CSSProperties | undefined>(undefined);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: `stand` löst nur das neue Messen aus, gelesen wird er nicht
   useLayoutEffect(() => {
     if (!aktiv) return setLage(undefined);
     const ausrichten = () => {
@@ -38,10 +45,11 @@ function useSchwebendeLage(aktiv: boolean, ausloeser: RefObject<HTMLButtonElemen
       if (!knopf) return;
       const breite = menu.current?.offsetWidth ?? 0;
       const hoehe = menu.current?.offsetHeight ?? 0;
-      const unten = knopf.bottom + 4 + hoehe <= window.innerHeight - 8 || knopf.top - 4 - hoehe < 8;
+      const unten = knopf.bottom + 4 + hoehe <= window.innerHeight - 8;
+      const oben = knopf.top - 4 - hoehe >= 8;
       setLage({
         position: "fixed",
-        top: unten ? knopf.bottom + 4 : knopf.top - 4 - hoehe,
+        top: unten ? knopf.bottom + 4 : oben ? knopf.top - 4 - hoehe : Math.max(8, window.innerHeight - 8 - hoehe),
         left: Math.max(8, Math.min(knopf.right - breite, window.innerWidth - breite - 8)),
         right: "auto",
       });
@@ -53,7 +61,7 @@ function useSchwebendeLage(aktiv: boolean, ausloeser: RefObject<HTMLButtonElemen
       window.removeEventListener("scroll", ausrichten, { capture: true });
       window.removeEventListener("resize", ausrichten);
     };
-  }, [aktiv, ausloeser, menu]);
+  }, [aktiv, ausloeser, menu, stand]);
   return lage;
 }
 
@@ -200,8 +208,8 @@ export function MoreActionsMenu({
 
 /** Die Punkte des Menüs; ein Klick schließt es (Fokus zurück auf den Auslöser) und führt den Punkt aus */
 function MenuPunkte({ items, schliessen }: { items: ActionMenuItem[]; schliessen: () => void }) {
-  return items.map((item) => [
-    item.trenner && <hr key={`${item.key}-trenner`} className="split-menu-trenner" />,
+  return items.map((item, index) => [
+    item.trenner && index > 0 && <hr key={`${item.key}-trenner`} className="split-menu-trenner" />,
     item.href ? (
       <a key={item.key} href={item.href} role="menuitem" tabIndex={-1} aria-describedby={item.beschreibung} onClick={schliessen}>
         {item.icon && <Icon name={item.icon} size={16} />}

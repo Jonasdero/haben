@@ -1,5 +1,5 @@
 import { convertForeignAmounts, taxOf } from "@haben/core";
-import { DocumentError } from "./documents.ts";
+import { DocumentError } from "./document-error.ts";
 
 /** Bis 2^53 sind Cent in JavaScript genau (#2587): umgerechnete Beträge (kleiner Kurs) dürfen ihn nicht sprengen */
 const MAX_EURO_CENTS = Number.MAX_SAFE_INTEGER;

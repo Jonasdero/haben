@@ -12,20 +12,21 @@ import {
   recurrenceParts,
   servicePeriodModes,
   type ServicePeriodMode,
-  TAX_TREATMENTS,
   type TaxTreatment,
   treatmentNote,
 } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
-import { FORMAT_LABEL, FORMATS, type InvoiceFormat } from "../lib/invoice.ts";
+import type { InvoiceFormat } from "../lib/invoice.ts";
 import { ContactCombobox, type ContactChoice } from "./ContactCombobox.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
+import { EditorHeaderGrid } from "./EditorHeaderGrid.tsx";
 import { Field } from "./Field.tsx";
-import { OutgoingTaxFields } from "./OutgoingTaxFields.tsx";
 import { FormattedText } from "./FormattedText.tsx";
 import type { ParsedLine } from "./RecurringLines.tsx";
+import { Select } from "./Select.tsx";
 
-/* Abschnitte des Formulars für wiederkehrende Rechnungen (RecurringForm.tsx) */
+/* Karte „Vorlagedaten“ und die Vorschau der nächsten Rechnung im Formular für wiederkehrende Rechnungen (RecurringForm.tsx);
+   das Seltene steht eingeklappt in RecurringAbschnitte.tsx */
 
 type IntervalChoice = Recurrence | "months" | "years";
 
@@ -56,29 +57,71 @@ export type FormState = {
   paymentMethod: PaymentMethod;
 };
 
-type TeilProps = { v: FormState; set: (patch: Partial<FormState>) => void; error: Fehler };
+export type TeilProps = { v: FormState; set: (patch: Partial<FormState>) => void; error: Fehler };
 
+/** Wer (DESIGN.md, Beleg-Editoren): Name der Vorlage und Kunde */
+export function RecurringDetails({
+  v,
+  set,
+  error,
+  contacts,
+  onCreateContact,
+}: TeilProps & { contacts: ContactChoice[]; onCreateContact: (name: string) => void }) {
+  return (
+    <section className="card card-editor" aria-labelledby="recurring-basics">
+      <h2 id="recurring-basics">Vorlagedaten</h2>
+      <EditorHeaderGrid>
+        <Field label="Name der Vorlage" error={error("name")} className="ek-halb">
+          {(control) => (
+            <input
+              {...control}
+              name="name"
+              value={v.name}
+              onChange={(e) => set({ name: e.target.value })}
+              maxLength={200}
+              placeholder="z. B. Wartungsvertrag Nordwerk"
+              required
+            />
+          )}
+        </Field>
+        <Field label="Kunde" error={error("contact")} className="ek-halb">
+          {(control) => (
+            <ContactCombobox
+              {...control}
+              rolle="kunde"
+              contacts={contacts}
+              contactId={v.contactId}
+              required
+              onChoose={(contactId) => set({ contactId })}
+              onCreate={onCreateContact}
+            />
+          )}
+        </Field>
+      </EditorHeaderGrid>
+    </section>
+  );
+}
+
+/** Wann: nächste Rechnung, Intervall, letzte Rechnung und welcher Leistungszeitraum auf jeder steht */
 export function RecurringSchedule({ v, set, error, intervalProblem }: TeilProps & { intervalProblem: string | null }) {
   const custom = v.interval === "months" || v.interval === "years";
   const preset = custom ? "P1M" : v.interval;
   const { weeks } = recurrenceParts(preset);
   const countError = custom ? (error("recurrence") ?? (v.intervalCount ? intervalProblem : null)) : null;
   return (
-    <div className="form-section" role="group" aria-labelledby="recurring-dates">
-      <h2 id="recurring-dates">Termine</h2>
-      <div className="form-row cols-2">
+    <section className="card card-editor" aria-labelledby="recurring-schedule">
+      <h2 id="recurring-schedule">Termine</h2>
+      <EditorHeaderGrid>
         <Field
           label="Nächste Rechnung am"
+          className="ek-datum"
           error={error("nextDate")}
-          hint={
-            weeks === null
-              ? "Die folgenden Termine orientieren sich an diesem Tag. Fehlt er im Zielmonat, gilt das Monatsende."
-              : `Die folgenden Termine liegen ${7 * weeks} Tage später, am selben Wochentag.`
-          }
+          hint={weeks === null ? "Weitere Termine am selben Tag, in kürzeren Monaten am Monatsende." : "Weitere Termine am selben Wochentag."}
         >
           {(control) => (
             <DatumFeld
               {...control}
+              name="nextDate"
               min={RECURRING_DATE_MIN}
               max={RECURRING_DATE_MAX}
               value={v.nextDate}
@@ -87,134 +130,65 @@ export function RecurringSchedule({ v, set, error, intervalProblem }: TeilProps 
             />
           )}
         </Field>
-        <div className="stack">
-          <Field label="Intervall" error={custom ? undefined : error("recurrence")}>
+        <Field label="Intervall" className="ek-datum" error={custom ? undefined : error("recurrence")}>
+          {(control) => (
+            <Select {...control} name="recurrence" value={v.interval} options={INTERVALLE} onChange={(value) => set({ interval: value as IntervalChoice })} />
+          )}
+        </Field>
+        {custom && (
+          <Field
+            label={v.interval === "months" ? "Abstand in Monaten" : "Abstand in Jahren"}
+            className="ek-datum"
+            hint={countError ? undefined : "Ganze Zahl ab 1."}
+            error={countError}
+          >
             {(control) => (
-              <select {...control} value={v.interval} onChange={(e) => set({ interval: e.target.value as IntervalChoice })}>
-                {RECURRENCE_KEYS.map((key) => (
-                  <option key={key} value={key}>
-                    {RECURRENCES[key]}
-                  </option>
-                ))}
-                <option value="months">Alle X Monate</option>
-                <option value="years">Alle X Jahre</option>
-              </select>
+              <input
+                {...control}
+                type="number"
+                inputMode="numeric"
+                min={1}
+                step={1}
+                value={v.intervalCount}
+                onChange={(e) => set({ intervalCount: e.target.value })}
+                required
+              />
             )}
           </Field>
-          {custom && (
-            <Field label={v.interval === "months" ? "Anzahl Monate" : "Anzahl Jahre"} hint={countError ? undefined : "Ganze Zahl ab 1."} error={countError}>
-              {(control) => (
-                <input
-                  {...control}
-                  type="number"
-                  inputMode="numeric"
-                  min={1}
-                  step={1}
-                  value={v.intervalCount}
-                  onChange={(e) => set({ intervalCount: e.target.value })}
-                  required
-                />
-              )}
-            </Field>
-          )}
-        </div>
-      </div>
-      <div className="form-row cols-2">
-        <Field label="Endet nach dem (optional)" error={error("endDate")}>
+        )}
+        <Field label="Letzte Rechnung bis (optional)" className="ek-datum" hint="Danach entstehen keine Rechnungen mehr." error={error("endDate")}>
           {(control) => (
-            <DatumFeld {...control} min={RECURRING_DATE_MIN} max={RECURRING_DATE_MAX} value={v.endDate} onChange={(wert) => set({ endDate: wert })} />
+            <DatumFeld
+              {...control}
+              name="endDate"
+              min={RECURRING_DATE_MIN}
+              max={RECURRING_DATE_MAX}
+              value={v.endDate}
+              onChange={(wert) => set({ endDate: wert })}
+            />
           )}
         </Field>
-        <Field label="Leistungszeitraum">
+        <Field label="Leistungszeitraum" className="ek-kunde">
           {(control) => (
-            <select {...control} value={v.servicePeriod} onChange={(e) => set({ servicePeriod: e.target.value as ServicePeriodMode })}>
-              {Object.entries(servicePeriodModes(preset)).map(([value, label]) => (
-                <option key={value} value={value}>
-                  {label}
-                </option>
-              ))}
-            </select>
+            <Select
+              {...control}
+              name="servicePeriod"
+              value={v.servicePeriod}
+              options={Object.entries(servicePeriodModes(preset)).map(([value, wahl]) => ({ value, ...wahl }))}
+              onChange={(value) => set({ servicePeriod: value as ServicePeriodMode })}
+            />
           )}
         </Field>
-      </div>
-    </div>
+      </EditorHeaderGrid>
+    </section>
   );
 }
 
-export function RecurringPayment({ v, set, error }: TeilProps) {
-  return (
-    <>
-      <div className="form-row cols-2">
-        <Field label="Zahlungsziel in Tagen" error={error("term")}>
-          {(control) => <input {...control} inputMode="numeric" value={v.paymentTermDays} onChange={(e) => set({ paymentTermDays: e.target.value })} />}
-        </Field>
-        <Field label="E-Rechnungsformat">
-          {(control) => (
-            <select {...control} value={v.format} onChange={(e) => set({ format: e.target.value as InvoiceFormat })}>
-              {FORMATS.map((f) => (
-                <option key={f} value={f}>
-                  {FORMAT_LABEL[f]}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-      </div>
-      <Field
-        label="Zahlungsart"
-        hint={
-          v.paymentMethod === "lastschrift" && (
-            <>
-              Jede Rechnung nimmt das jüngste Mandat des Kunden, das am Fälligkeitstag gilt, und kündigt den Einzug an diesem Tag an. Ohne gültiges Mandat
-              entsteht keine Rechnung; der Hinweis steht dann an der Vorlage.
-            </>
-          )
-        }
-      >
-        {(control) => (
-          <select
-            {...control}
-            value={v.paymentMethod}
-            onChange={(e) => set({ paymentMethod: e.target.value === "lastschrift" ? "lastschrift" : "ueberweisung" })}
-          >
-            <option value="ueberweisung">Überweisung</option>
-            <option value="lastschrift">SEPA-Lastschrift</option>
-          </select>
-        )}
-      </Field>
-    </>
-  );
-}
-
-export function RecurringRunMode({ v, set }: Omit<TeilProps, "error">) {
-  return (
-    <div className="form-section">
-      <fieldset className="stack" style={{ border: 0, padding: 0, margin: 0, gap: 8 }}>
-        <legend className="small muted" style={{ marginBottom: 4 }}>
-          Was am Termin passiert
-        </legend>
-        <label className="checkbox">
-          <input type="radio" name="mode" checked={v.mode === "entwurf"} onChange={() => set({ mode: "entwurf" })} />
-          Entwurf anlegen; ich prüfe und schreibe selbst fest
-        </label>
-        <label className="checkbox">
-          <input type="radio" name="mode" checked={v.mode === "festschreiben"} onChange={() => set({ mode: "festschreiben" })} />
-          Direkt festschreiben (Nummer, PDF und XML, gebucht)
-        </label>
-        {v.mode === "festschreiben" && (
-          <label className="checkbox" style={{ marginLeft: 24 }}>
-            <input type="checkbox" checked={v.sendByMail} onChange={(e) => set({ sendByMail: e.target.checked })} />
-            Und per E-Mail an den Kunden schicken (Vorlage aus Einstellungen › E-Mail-Versand)
-          </label>
-        )}
-        <label className="checkbox">
-          <input type="checkbox" checked={v.active} onChange={(e) => set({ active: e.target.checked })} />
-          Aktiv
-        </label>
-      </fieldset>
-    </div>
-  );
-}
+const INTERVALLE = [
+  ...RECURRENCE_KEYS.map((key) => ({ value: key, label: RECURRENCES[key] })),
+  { value: "months", label: "alle … Monate" },
+  { value: "years", label: "alle … Jahre" },
+];
 
 export function RecurringPreview(props: {
   nextDate: string;
@@ -255,74 +229,5 @@ export function RecurringPreview(props: {
         </p>
       )}
     </section>
-  );
-}
-
-export function RecurringBasics({
-  v,
-  set,
-  error,
-  contacts,
-  onCreateContact,
-}: TeilProps & { contacts: ContactChoice[]; onCreateContact: (name: string) => void }) {
-  return (
-    <div className="form-section" role="group" aria-labelledby="recurring-basics">
-      <h2 id="recurring-basics">Vorlage</h2>
-      <div className="form-row cols-2">
-        <Field label="Bezeichnung" error={error("name")}>
-          {(control) => (
-            <input
-              {...control}
-              value={v.name}
-              onChange={(e) => set({ name: e.target.value })}
-              maxLength={200}
-              placeholder="z. B. Wartungsvertrag Nordwerk"
-              required
-            />
-          )}
-        </Field>
-        <Field label="Kunde" error={error("contact")}>
-          {(control) => (
-            <ContactCombobox
-              {...control}
-              rolle="kunde"
-              contacts={contacts}
-              contactId={v.contactId}
-              required
-              onChoose={(contactId) => set({ contactId })}
-              onCreate={onCreateContact}
-            />
-          )}
-        </Field>
-      </div>
-    </div>
-  );
-}
-
-export function RecurringTax({ v, set, error, kleinunternehmer }: TeilProps & { kleinunternehmer: boolean }) {
-  return (
-    <div className="form-row cols-2">
-      <OutgoingTaxFields
-        treatment={v.taxTreatment}
-        details={v.taxDetails}
-        exemptionReason={v.exemptionReason}
-        kleinunternehmer={kleinunternehmer}
-        error={error("tax")}
-        reasonError={error("exemption")}
-        onTreatmentChange={(taxTreatment) => set({ taxTreatment })}
-        onDetailsChange={(taxDetails) => set({ taxDetails })}
-        onReasonChange={(exemptionReason) => set({ exemptionReason })}
-      />
-      {TAX_TREATMENTS[v.taxTreatment].showsVat && (
-        <Field label="Preise">
-          {(control) => (
-            <select {...control} value={v.priceMode} onChange={(e) => set({ priceMode: e.target.value as PriceMode })}>
-              <option value="netto">Netto, zuzüglich Umsatzsteuer</option>
-              <option value="brutto">Brutto, inklusive Umsatzsteuer (Endpreise)</option>
-            </select>
-          )}
-        </Field>
-      )}
-    </div>
   );
 }

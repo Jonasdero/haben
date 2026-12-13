@@ -9,8 +9,7 @@ import { disablePostfachAutoFetch, enablePostfachAutoFetch, fetchFinanzamtPostfa
 import { ScrollTable } from "../../components/ScrollTable.tsx";
 import { Field } from "../../components/Field.tsx";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
-import { Status } from "../../components/Status.tsx";
-import { DATENART_LABEL, type Data, STATUS_LABEL } from "./-finanzamt-daten.ts";
+import { DATENART_LABEL, type Data } from "./-finanzamt-daten.ts";
 import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
 
 /** Bescheide und Mitteilungen aus dem ELSTER-Postfach */
@@ -188,49 +187,6 @@ function AutoAbrufAn({ auto, ruht, busy, onAus }: { auto: Data["autoFetch"]; ruh
         Ausschalten
       </button>
     </div>
-  );
-}
-
-export function History({ data }: { data: Data }) {
-  return (
-    <section className="card" aria-labelledby="history-heading" style={{ marginTop: 24 }}>
-      <h2 id="history-heading">Verlauf</h2>
-      {data.messages.length === 0 ? (
-        <p className="muted" style={{ margin: 0 }}>
-          Noch keine Nachricht geprüft oder gesendet.
-        </p>
-      ) : (
-        data.messages.map((m) => (
-          <details key={m.id} className="history-row" style={{ display: "block" }}>
-            <summary style={{ cursor: "pointer" }}>
-              <span style={{ fontWeight: 500 }}>{m.betreff}</span>{" "}
-              {m.ok ? (
-                <Status tone={m.kind === "send" ? "ok" : "info"} inline>
-                  {STATUS_LABEL[m.kind]}
-                </Status>
-              ) : (
-                <Status tone="danger" emphasis="urgent" inline>
-                  Fehler {m.code}
-                </Status>
-              )}
-              <span className="small muted">
-                {" "}
-                · {formatDateTime(m.createdAt)}
-                {m.transferTicket ? ` · Ticket ${m.transferTicket}` : ""}
-              </span>
-            </summary>
-            {!m.ok && (
-              <p className="small" style={{ overflowWrap: "anywhere" }}>
-                {m.message}
-              </p>
-            )}
-            <pre className="small" style={{ whiteSpace: "pre-wrap", fontFamily: "inherit", margin: "8px 0 0" }}>
-              {m.text}
-            </pre>
-          </details>
-        ))
-      )}
-    </section>
   );
 }
 

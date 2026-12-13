@@ -44,8 +44,9 @@ export function linearSpecialSchedule(
   const memo = asset.memoValue ? MEMO_VALUE : 0;
   const entries = new Map(asset.specialDepreciation!.filter(({ amount }) => amount > 0).map(({ year, amount }) => [year, amount]));
   const rows: ScheduleYear[] = [];
-  let bookValue = asset.opening?.bookValue ?? 0;
   for (const regular of regularSchedule(regularAsset, Math.max(endYear, untilYear ?? endYear))) {
+    // Buchwert am Jahresanfang: der am Ende des Vorjahres
+    const bookValue = rows.at(-1)?.closing ?? asset.opening?.bookValue ?? 0;
     if (regular.year > endYear) {
       const date = `${regular.year}-01-01`;
       const opening = { date, bookValue };
@@ -63,7 +64,6 @@ export function linearSpecialSchedule(
     const disposal = isDisposalYear ? remaining : 0;
     const closing = isDisposalYear ? 0 : remaining;
     rows.push({ ...regular, opening, depreciation, specialDepreciation, disposal, closing });
-    bookValue = closing;
     if (closing === 0) break;
   }
   if (entries.size > 0) throw new AssetError("Für die Sonder-AfA fehlt im angegebenen Wirtschaftsjahr ein verfügbarer Buchwert");

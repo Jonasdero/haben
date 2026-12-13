@@ -56,7 +56,7 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung als XML für Mein ELSTER (Postgr
   it("meldet fehlende Firmendaten und unbekannte Anmeldungen verständlich", async () => {
     const draft = await vat.saveDraft(actor, period, { kz81: 100_000, kz86: 0, kz66: 0 });
     await sql`update company set steuernummer = ''`;
-    await expect(meinElster.meinElsterUpload(draft.id)).rejects.toThrow(/Firmendaten unvollständig/);
+    await expect(meinElster.meinElsterUpload(draft.id)).rejects.toThrow("In den Firmendaten fehlt Steuernummer.");
     await expect(meinElster.meinElsterUpload("00000000-0000-4000-8000-000000000000")).rejects.toThrow("Anmeldung nicht gefunden.");
   });
 

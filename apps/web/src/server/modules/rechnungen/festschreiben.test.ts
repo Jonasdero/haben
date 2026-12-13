@@ -310,7 +310,7 @@ describe.skipIf(!testDatabaseUrl)("Festschreiben: PDF und XML vor der Sperre der
 
   it("Angebote: Nummer erst nach dem PDF geschrieben, lückenlos auch gleichzeitig", async () => {
     const make = () =>
-      quotes.createQuoteDraft(actor, {
+      invoices.createQuoteDraft(actor, {
         contactId,
         issueDate: `${year}-03-02`,
         validUntil: `${year}-04-30`,

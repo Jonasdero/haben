@@ -38,6 +38,13 @@ describe.skipIf(!testDatabaseUrl)("Basiszinssatz automatisch (Postgres)", () => 
     expect(fetchImpl).not.toHaveBeenCalled();
   });
 
+  it("liest die alten Mahneinstellungen und erkennt beschädigte Gebühren", async () => {
+    await sql`insert into company (id, dunning) values (1, ${dunning({})}::jsonb)`;
+    expect(await stored()).toEqual({ baseRate: 127, fees: { "1": 0, "2": 0, "3": 0 }, deadlineDays: 10 });
+    await sql`update company set dunning = jsonb_set(dunning, '{fees,1}', '"ungültig"')`;
+    await expect(stored()).rejects.toThrow();
+  });
+
   it("nach dem Stichtag einmal am Tag, bis der neue Satz da ist; danach bis zum nächsten Stichtag nicht mehr", async () => {
     await sql`insert into company (id, dunning) values (1, ${dunning({ autoBaseRate: true, baseRateSince: "2026-07" })}::jsonb)`;
     const now = Date.now();

@@ -11,7 +11,7 @@ const imRepo = (pfad: string, arbeitsverzeichnis = "/app") => posix.relative("/a
 describe("Skripte im Laufzeit-Image (laufzeit.ts)", () => {
   it("enthält jedes Skript, das der Entrypoint startet", () => {
     // Der Entrypoint wechselt zuerst nach /app/apps/web
-    const pfade = [...lesen("deploy/entrypoint.sh").matchAll(/\bbun (\S+\.ts)\b/g)].map(([, p]) => imRepo(p, "/app/apps/web"));
+    const pfade = [...lesen("deploy/entrypoint.sh").matchAll(/\bbun (\S+\.ts)\b/g)].map(([, p]) => imRepo(p!, "/app/apps/web"));
     expect(pfade.length).toBeGreaterThan(0);
     expect(SKRIPTE).toEqual(expect.arrayContaining(pfade));
   });
@@ -43,7 +43,7 @@ describe("Skripte im Laufzeit-Image (laufzeit.ts)", () => {
     const docs = readdirSync(new URL("../../docs/", import.meta.url)).filter((datei) => datei.endsWith(".md"));
     // docker compose exec app bun …, docker compose run … --entrypoint bun app …
     const befehl = /(?:exec app bun|--entrypoint bun app) (\S+\.ts)\b/g;
-    const pfade = docs.flatMap((datei) => [...lesen(`docs/${datei}`).matchAll(befehl)].map(([, p]) => imRepo(p)));
+    const pfade = docs.flatMap((datei) => [...lesen(`docs/${datei}`).matchAll(befehl)].map(([, p]) => imRepo(p!)));
     expect(pfade.length).toBeGreaterThan(0);
     expect(SKRIPTE).toEqual(expect.arrayContaining(pfade));
   });

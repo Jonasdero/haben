@@ -13,7 +13,7 @@
 #let angabe(label, wert) = {
   text(size: 7pt, fill: accent, label)
   linebreak()
-  medium(text(size: 8pt, fill: ink, wert))
+  medium(text(size: 8pt, fill: ink, context umbrechbar(wert, spalte-breite)))
 }
 #let fuss-spalte(gestapelt) = {
   set text(size: 7.5pt, fill: muted)

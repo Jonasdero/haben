@@ -71,7 +71,7 @@ describe.skipIf(!testDatabaseUrl)("Eigener Satz unter der Summe (Postgres, #1211
       lines: [zeile],
     });
   const angebotsEntwurf = () =>
-    quotes.createQuoteDraft(actor, {
+    invoices.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-11-02",
       validUntil: "2026-11-30",

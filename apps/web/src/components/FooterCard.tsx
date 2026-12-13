@@ -1,9 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type CSSProperties, useLayoutEffect, useRef, useState } from "react";
+import { type CSSProperties, useState } from "react";
 import {
   customFooterRows,
   DEFAULT_FOOTER_COLUMNS,
+  FOOTER_PLACEHOLDER_SPECS,
   FOOTER_PLACEHOLDERS,
   footerIssues,
   isKapitalgesellschaft,
@@ -13,18 +14,19 @@ import {
   legalInFooter,
   legalInfo,
   legalStellen,
+  pickPlaceholders,
   MAX_FOOTER_COLUMNS,
   MAX_FOOTER_TEXT,
   MIN_FOOTER_COLUMNS,
   type FooterAlign,
   type FooterLine,
-  type FooterPlaceholder,
   type FooterValues,
   type LegalInfoSource,
   type LegalPosition,
   type LetterheadDesign,
   type PflichtangabenStelle,
 } from "@haben/core";
+import { placeholderGroups } from "../lib/placeholders.ts";
 import { useAction } from "../lib/use-action.ts";
 import { saveLetterheadDesign } from "../server/functions/logo.ts";
 import { Segmented } from "./Segmented.tsx";
@@ -33,7 +35,8 @@ import { FormattedRuns } from "./FormattedText.tsx";
 import { FormattedTextarea } from "./FormattedTextarea.tsx";
 import { layoutHint, type LayoutHints } from "./LayoutHint.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { Field } from "./Field.tsx";
+import { PlaceholderField } from "./PlaceholderField.tsx";
+import { useSheet } from "./OptionSheet.tsx";
 
 const COUNT_OPTIONS = Array.from({ length: MAX_FOOTER_COLUMNS - MIN_FOOTER_COLUMNS + 1 }, (_, i) => {
   const count = String(MIN_FOOTER_COLUMNS + i);
@@ -81,7 +84,6 @@ export function FooterCard({
   const router = useRouter();
   const { busy, notice, run } = useAction();
   const { own, setOwn, shown, edit, setCount, position, setPosition, align, setAlign, alignValues, setAlignValues } = useFooterDraft(design);
-  const [focused, setActive] = useState(0);
   const kapitalgesellschaft = isKapitalgesellschaft(seller.rechtsform);
   // Registerangaben hat heute jede Rechtsform außer dem Einzelunternehmen (legalInfo); nur dann gibt es ihre Einstellung
   const info = legalInfo(seller);
@@ -120,8 +122,7 @@ export function FooterCard({
             shown={shown}
             onCount={setCount}
             edit={edit}
-            focused={focused}
-            onFocusColumn={setActive}
+            values={values}
             withLegal={Boolean(info)}
             alignValues={alignValues}
             onAlignValues={setAlignValues}
@@ -212,13 +213,12 @@ function OwnFooterToggle({ hidden, own, onChange, withLegal }: { hidden: boolean
   );
 }
 
-/** Anzahl und Text der eigenen Spalten, darunter die Platzhalter zum Einfügen in die zuletzt fokussierte Spalte */
+/** Anzahl und Text der eigenen Spalten; jede Spalte hat ihre Platzhalter am Feld, mit den Werten aus den Firmendaten */
 function OwnFooterColumns({
   shown,
   onCount,
   edit,
-  focused,
-  onFocusColumn,
+  values,
   withLegal,
   alignValues,
   onAlignValues,
@@ -227,19 +227,16 @@ function OwnFooterColumns({
   shown: string[];
   onCount: (count: number) => void;
   edit: (index: number, text: string) => void;
-  /** Bleibt beim Aus- und Einschalten der eigenen Fußzeile, darum in der Karte */
-  focused: number;
-  onFocusColumn: (index: number) => void;
+  values: FooterValues;
   withLegal: boolean;
   alignValues: boolean;
   onAlignValues: (align: boolean) => void;
   alignmentHint: ReturnType<typeof layoutHint>;
 }) {
   const count = shown.length;
-  // Nach dem Verringern kann die zuletzt fokussierte Spalte verborgen sein
-  const active = Math.min(focused, count - 1);
-  const { fields, touched, insert } = usePlaceholderInsert(shown, active, edit);
-  const placeholders = withLegal ? FOOTER_PLACEHOLDERS : FOOTER_PLACEHOLDERS.filter((name) => !(LEGAL_PLACEHOLDERS as readonly string[]).includes(name));
+  const phone = useSheet();
+  const keys = withLegal ? FOOTER_PLACEHOLDERS : FOOTER_PLACEHOLDERS.filter((name) => !(LEGAL_PLACEHOLDERS as readonly string[]).includes(name));
+  const placeholders = placeholderGroups(pickPlaceholders(FOOTER_PLACEHOLDER_SPECS, keys), values);
   return (
     <>
       <div>
@@ -249,40 +246,28 @@ function OwnFooterColumns({
       <FooterAlignValuesField checked={alignValues} onChange={onAlignValues} hint={alignmentHint} />
       <div className="footer-columns" style={{ gridTemplateColumns: `repeat(${count}, minmax(0, 1fr))` }}>
         {shown.map((text, index) => (
-          <Field key={index} label={`Spalte ${index + 1}`} describedBy={alignValues ? "footer-value-hint" : undefined}>
+          // Unbekannte Platzhalter meldet die Karte schon als Fehler (FooterIssues); der Hinweis am Feld wäre doppelt
+          <PlaceholderField
+            key={index}
+            label={`Spalte ${index + 1}`}
+            placeholders={placeholders}
+            // Ab drei Spalten und am Handy passt neben „Spalte n“ nur „{ }“
+            compact={count >= 3 || phone}
+            value={text}
+            describedBy={alignValues ? "footer-value-hint" : undefined}
+            warnUnknown={false}
+          >
             {(control) => (
               <FormattedTextarea
                 {...control}
-                fieldRef={(element) => {
-                  fields.current[index] = element;
-                }}
                 className="mono autogrow"
                 rows={5}
                 maxLength={MAX_FOOTER_TEXT}
                 value={text}
-                onFocus={(event) => {
-                  onFocusColumn(index);
-                  touched.current.add(event.currentTarget);
-                }}
                 onChange={(event) => edit(index, event.target.value)}
               />
             )}
-          </Field>
-        ))}
-      </div>
-      <div className="footer-chips" role="group" aria-label="Platzhalter einfügen">
-        <span className="small muted">Einfügen in Spalte {active + 1}:</span>
-        {placeholders.map((placeholder) => (
-          <button
-            key={placeholder}
-            type="button"
-            className="btn btn-sm mono"
-            // Der Fokus bleibt im Feld, sonst wäre die Stelle im Text weg
-            onMouseDown={(event) => event.preventDefault()}
-            onClick={() => insert(placeholder)}
-          >
-            {`{${placeholder}}`}
-          </button>
+          </PlaceholderField>
         ))}
       </div>
     </>
@@ -340,37 +325,4 @@ function FooterPreviewColumn({ lines }: { lines: FooterLine[] }) {
       ))}
     </div>
   );
-}
-
-/**
- * Platzhalter an der Schreibmarke der aktiven Spalte einfügen. React setzt die Schreibmarke beim neuen Wert ans Ende;
- * der nächste Platzhalter gehört aber hinter den vorigen, darum setzt sie der Effekt danach zurück.
- */
-function usePlaceholderInsert(shown: string[], active: number, edit: (index: number, text: string) => void) {
-  const fields = useRef<(HTMLTextAreaElement | null)[]>([]);
-  const caret = useRef<number | null>(null);
-  // Je Feld, nicht je Spalte: Ein neu eingeblendetes Feld steht mit der Schreibmarke wieder auf 0
-  const touched = useRef(new WeakSet<HTMLTextAreaElement>());
-
-  const insert = (placeholder: FooterPlaceholder) => {
-    const field = fields.current[active];
-    const text = shown[active] ?? "";
-    // Noch nie im Feld gewesen: Die Schreibmarke steht auf 0, der Platzhalter gehört aber hinter den vorhandenen Text
-    const used = field && touched.current.has(field);
-    const at = used ? field.selectionStart : text.length;
-    const end = used ? field.selectionEnd : at;
-    const tag = `{${placeholder}}`;
-    edit(active, `${text.slice(0, at)}${tag}${text.slice(end)}`);
-    if (field) touched.current.add(field);
-    caret.current = at + tag.length;
-    field?.focus();
-  };
-
-  useLayoutEffect(() => {
-    if (caret.current === null) return;
-    fields.current[active]?.setSelectionRange(caret.current, caret.current);
-    caret.current = null;
-  });
-
-  return { fields, touched, insert };
 }

@@ -99,6 +99,45 @@ describe.skipIf(spawnSync("pdftotext", ["-v"]).status !== 0)("Überbreite Kennun
     kennung(woerter, "V", 50, randspalte ? menge.links : beratung.links);
   });
 
+  // Positionen kurzer Kunden- und Bestellnummern vor #2937, gerundet auf ganze PDF-Punkte.
+  const kerndatenPositionen: Record<string, number[][]> = {
+    "Atelier rechts": [
+      [448, 247],
+      [448, 272],
+    ],
+    "Elegant rechts": [
+      [448, 355],
+      [448, 378],
+    ],
+    "Elegant unten": [
+      [455, 196],
+      [354, 222],
+    ],
+  };
+  it.each(layouts.filter(([name]) => Object.hasOwn(kerndatenPositionen, name)))("%s druckt Kunden- und Bestellnummern im Satzspiegel", (name, layout) => {
+    const doc = sampleDocument();
+    const mitNummern = (kunde: string, bestellung: string) =>
+      wortkaesten(
+        renderInvoicePdf({
+          ...doc,
+          layout,
+          buyer: { ...doc.buyer, kundennummer: kunde },
+          references: { buyerOrder: bestellung },
+        }),
+      );
+    const kurz = mitNummern("K-1007", "BE-1234").filter((w) => ["K-1007", "BE-1234"].includes(w.text));
+    expect(kurz.map((w) => w.text)).toEqual(["K-1007", "BE-1234"]);
+    expect(kurz.map((w) => [Math.round(w.links), Math.round(w.oben)])).toEqual(kerndatenPositionen[name]);
+    const lang = mitNummern("K".repeat(60), "B".repeat(60));
+    const rechts = ((layout?.optionen?.fuss === "rechts" ? 200 : 190) * 72) / 25.4;
+    for (const zeichen of ["K", "B"]) kennung(lang, zeichen, 60, rechts);
+    if (name === "Elegant unten") {
+      const bestellnummer = lang.filter((w) => /^B+$/.test(w.text));
+      const betreff = lang.find((w) => w.text === "Rechnung")!;
+      expect(Math.max(...bestellnummer.map((w) => w.unten))).toBeLessThan(betreff.oben);
+    }
+  });
+
   it("hält im zweispaltigen Mahnkopf von Elegant die Kundennummer frei", () => {
     const doc = musterMahnung({ layout: { id: "elegant", optionen: { fuss: "unten", kerndaten: "zweispaltig" } } }, sampleSeller);
     doc.invoice.number = "W".repeat(100);

@@ -3,7 +3,7 @@ import { and, desc, eq, inArray, isNotNull, isNull, min } from "drizzle-orm";
 import { z } from "zod";
 import { accountForIban, normalizeIban } from "./accounts.ts";
 import { BankError } from "./bank-error.ts";
-import { zustimmungenBeenden } from "./bank-sync.ts";
+import { zustimmungenBeenden } from "./eb-verbindungen.ts";
 import { kontenAbrufen } from "./fints-abruf.ts";
 import { fintsGeheimnisVerschluesseln } from "./fints-geheim.ts";
 import { fintsProduktOderFehler } from "./fints-produkt.ts";
@@ -168,7 +168,7 @@ function hinweiseZuKonten(neu: string[], abgewaehlt: string[], ohneIban: number,
 /**
  * Erster Tag, den FinTS ein Konto schon einmal abgerufen hat; null, wenn noch nie. Ein abgewähltes Konto verliert mit der
  * Verbindung seinen Abrufstand. Wieder angehakt, holte der erste Abruf ohne Umsätze sonst ab Jahresbeginn, beim Umzug unter
- * dem Jahr auch Tage vor „Umsätze abrufen ab“, die in der alten Buchhaltung stehen (followUpStart in bank-sync.ts).
+ * dem Jahr auch Tage vor „Umsätze abrufen ab“, die in der alten Buchhaltung stehen (followUpStart in abruf-beginn.ts).
  */
 async function fintsAbgerufenAb(tx: Tx, bankAccountId: string): Promise<string | null> {
   const [row] = await tx

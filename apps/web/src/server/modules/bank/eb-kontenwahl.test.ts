@@ -84,6 +84,8 @@ function fakeApi() {
  */
 describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Banking (Postgres)", () => {
   let sync: typeof import("./bank-sync.ts");
+  let zugang: typeof import("./eb-zugang.ts");
+  let verbindungen: typeof import("./eb-verbindungen.ts");
   let wahl: typeof import("./eb-kontenwahl.ts");
   let db: typeof import("../../db/index.ts");
   let actor: typeof import("../../db/actor.ts");
@@ -100,12 +102,14 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     });
     Object.assign(process.env, { ENABLE_BANKING_APP_ID: "app-1", ENABLE_BANKING_KEY: privateKey.replace(/\n/g, "\\n") });
     sync = await import("./bank-sync.ts");
+    zugang = await import("./eb-zugang.ts");
+    verbindungen = await import("./eb-verbindungen.ts");
     wahl = await import("./eb-kontenwahl.ts");
     db = await import("../../db/index.ts");
     actor = await import("../../db/actor.ts");
     accounts = await import("./accounts.ts");
     const { EnableBankingClient } = await import("@haben/import");
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
   }, 30_000);
 
   beforeEach(async () => {
@@ -133,7 +137,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
       return m ? [m[1]!] : [];
     });
   const beendet = (vorher: number) => api.calls.slice(vorher).flatMap((c) => (c.method === "DELETE" ? [c.path.split("/").pop()] : []));
-  const zustimmung = async (id: string) => (await sync.listConnections()).find((c) => c.id === id)!;
+  const zustimmung = async (id: string) => (await verbindungen.listConnections()).find((c) => c.id === id)!;
   const kontoAnlegen = (iban: string, name: string) => actor.withActor(ACTOR, (tx) => accounts.accountForIban(tx, iban, name));
 
   it("wartet nach der Rückleitung auf die Wahl, merkt sich die freigegebenen Konten und ruft nichts ab", async () => {
@@ -271,7 +275,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     const vorher = api.calls.length;
     const zweite = await verbinden([giro, tagesgeld]);
     expect(beendet(vorher)).toEqual([ersteSitzung]);
-    const offen = (await sync.listConnections()).filter((c) => c.status === "wahl").map((c) => c.id);
+    const offen = (await verbindungen.listConnections()).filter((c) => c.status === "wahl").map((c) => c.id);
     expect(offen.sort()).toEqual([zweite.connectionId, andereBank.connectionId].sort());
     await expect(sync.chooseConnectionAccounts(ACTOR, erste.connectionId, [ersteUid])).rejects.toThrow("Verbindung nicht gefunden.");
   });
@@ -391,7 +395,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     expect(r.wahl).toBe(true);
     const fertig = await sync.chooseConnectionAccounts(ACTOR, r.connectionId, [uid(giro)]);
     expect(fertig.message).not.toContain("Nicht mehr abgerufen");
-    expect((await sync.listConnections()).find((c) => c.id === privatZugang!.id)?.accounts.map((a) => a.iban)).toEqual([TAGESGELD]);
+    expect((await verbindungen.listConnections()).find((c) => c.id === privatZugang!.id)?.accounts.map((a) => a.iban)).toEqual([TAGESGELD]);
     expect(beendet(vorher)).toEqual([]);
   });
 
@@ -412,7 +416,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     const vorher = api.calls.length;
     const neu = await verbinden([giro, karte]);
     expect(neu).toMatchObject({ ok: true, wahl: false });
-    expect((await sync.listConnections()).map((c) => c.id)).toEqual([neu.connectionId]);
+    expect((await verbindungen.listConnections()).map((c) => c.id)).toEqual([neu.connectionId]);
     expect(beendet(vorher)).toEqual([altSitzung]);
   });
 
@@ -436,7 +440,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     const r = await verbinden([giro, tagesgeld]);
     await sql`update bank_connections set valid_until = now() - interval '1 day' where id = ${r.connectionId}`;
     // Unter Verbindungen steht sie als abgelaufen, ohne „Konten wählen“
-    expect((await sync.listConnections()).find((c) => c.id === r.connectionId)).toMatchObject({ status: "abgelaufen", kontenwahl: false });
+    expect((await verbindungen.listConnections()).find((c) => c.id === r.connectionId)).toMatchObject({ status: "abgelaufen", kontenwahl: false });
     const ergebnis = await sync
       .chooseConnectionAccounts(ACTOR, r.connectionId, [uid(giro), uid(tagesgeld)])
       .catch((e: Error) => ({ ok: false, message: e.message }));
@@ -462,7 +466,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
       }
       return api.fetchFn(input, init);
     }) as typeof fetch;
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: gebremst }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: gebremst }));
     try {
       // Der Abruf im Hintergrund läuft schon, als die Person das Tagesgeld abwählt
       const laufend = sync.syncConnection(ACTOR, r.connectionId);
@@ -471,7 +475,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
       freigeben();
       await laufend;
     } finally {
-      sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
+      zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
     }
     expect((await zustimmung(r.connectionId)).accounts.map((a) => a.iban)).toEqual([GIRO]);
   });
@@ -484,7 +488,7 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     // „Neu anmelden“ an der Zeile: dieselbe Bank, dieselbe Art
     const neu = await verbinden([giro, tagesgeld]);
     await sync.chooseConnectionAccounts(ACTOR, neu.connectionId, [uid(giro)]);
-    expect((await sync.listConnections()).map((c) => c.id)).toEqual([neu.connectionId]);
+    expect((await verbindungen.listConnections()).map((c) => c.id)).toEqual([neu.connectionId]);
   });
 
   it("behält nach einem abgebrochenen Abruf den Abrufstand der Konten, die vorher durchgingen", async () => {
@@ -496,11 +500,11 @@ describe.skipIf(!testDatabaseUrl)("Konten wählen beim Verbinden über Enable Ba
     // Das Girokonto geht durch, beim Tagesgeld ist die Bank gestört: Der Abruf endet im catch
     const gestoert = (async (input: RequestInfo | URL, init?: RequestInit) =>
       String(input).includes(`/accounts/${uid(tagesgeld)}/transactions`) ? json({ message: "kaputt" }, 500) : api.fetchFn(input, init)) as typeof fetch;
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: gestoert }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: gestoert }));
     try {
       expect((await sync.syncConnection(ACTOR, r.connectionId)).error).toContain("Abruf fehlgeschlagen");
     } finally {
-      sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
+      zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: api.fetchFn }));
     }
     expect((await zustimmung(r.connectionId)).accounts.map((a) => [a.iban, a.syncedTo])).toEqual([
       [GIRO, today()],

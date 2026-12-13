@@ -22,7 +22,7 @@ function findings(source: string): number {
 
 describe("Karten ohne eigene Breite", () => {
   it.each([
-    ['<form className="card" style={{ maxWidth: 720 }} />', "Formular als Karte"],
+    ['<form noValidate className="card" style={{ maxWidth: 720 }} />', "Formular als Karte"],
     ['<section className="card form-card" aria-label="Import" style={{ maxWidth: 720 }}><p /></section>', "Abschnitt mit weiterer Klasse"],
     ['<div className={offen ? "card stack" : "card"} style={{ gap: 8, width: 600 }} />', "berechnete Klasse, feste Breite"],
   ])("meldet %s (%s)", (source) => {
@@ -30,7 +30,7 @@ describe("Karten ohne eigene Breite", () => {
   });
 
   it.each([
-    ['<form className="card" onSubmit={() => {}} />', "ohne style"],
+    ['<form noValidate className="card" onSubmit={() => {}} />', "ohne style"],
     ['<div className="card" style={{ gap: 8 }} />', "style ohne Breite"],
     ['<p className="muted small" style={{ margin: 0, maxWidth: 760 }} />', "Fließtext"],
     ['<div className="match-card" style={{ maxWidth: 400 }} />', "andere Klasse mit card im Namen"],

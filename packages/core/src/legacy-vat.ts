@@ -188,11 +188,8 @@ export function legacyVatByMonth(vouchers: LegacyVatVoucher[], versteuerung: Ver
   const months = new Map<string, LegacyVatMonth>();
   const at = (date: string) => {
     const key = date.slice(0, 7);
-    let month = months.get(key);
-    if (!month) {
-      month = emptyMonth(key);
-      months.set(key, month);
-    }
+    const month = months.get(key) ?? emptyMonth(key);
+    months.set(key, month);
     return month;
   };
   const addRevenue = (date: string, bucket: Bucket, rows: { rate: BasisPoints; base: Cents; tax: Cents }[]) => {

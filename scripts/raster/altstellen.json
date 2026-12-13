@@ -15,9 +15,6 @@
     "gap: 10": 1,
     "gap: 2": 1
   },
-  "apps/web/src/components/Ebilanz.tsx": {
-    "gap: 2": 1
-  },
   "apps/web/src/components/EigeneSeitenCard.tsx": {
     "gap: 2": 1
   },
@@ -92,9 +89,6 @@
   "apps/web/src/routes/_app/index.tsx": {
     "gap: 2": 1
   },
-  "apps/web/src/routes/_app/jahreserklaerung/-jahr-teile.tsx": {
-    "gap: 2": 1
-  },
   "apps/web/src/routes/_app/konten/$konto.tsx": {
     "gap: \"2px 12px\"": 1
   },
@@ -108,14 +102,14 @@
     "gap: 2": 1
   },
   "apps/web/src/routes/_app/umsatzsteuer/-zeitraum-quellen.tsx": {
-    "gap: 2": 3
+    "gap: 2": 1
   },
   "apps/web/src/styles.css": {
     "gap: 10px": 5,
     "gap: 2px": 12,
     "gap: 3px": 1,
     "gap: 4px 6px": 1,
-    "gap: 6px": 8,
+    "gap: 6px": 6,
     "margin-bottom: -1px": 1,
     "margin-bottom: 2px": 1,
     "margin-left: -1px": 2,
@@ -128,19 +122,16 @@
     "padding-left: 35px": 1,
     "padding-top: 2px": 1,
     "padding-top: 6px": 1,
-    "padding: 0 0 6px": 1,
     "padding: 0 10px": 2,
     "padding: 0 14px": 3,
     "padding: 0 5px": 1,
     "padding: 0 6px": 1,
-    "padding: 0 9px": 2,
     "padding: 10px 0 0": 1,
     "padding: 10px 12px": 2,
     "padding: 10px 12px 10px 16px": 1,
     "padding: 10px 16px": 1,
     "padding: 14px 16px": 1,
     "padding: 2px": 1,
-    "padding: 2px 0": 1,
     "padding: 2px 8px 2px 6px": 1,
     "padding: 3px": 1,
     "padding: 4px 12px 10px": 1,
@@ -150,14 +141,12 @@
     "padding: 6px 0 6px 8px": 1,
     "padding: 6px 12px 6px 0": 1,
     "padding: 9px 8px": 1,
-    "row-gap: 10px": 1,
     "row-gap: 2px": 5,
     "row-gap: 6px": 3
   },
   "apps/web/src/styles/archiv.css": {
     "gap: 10px": 1,
     "gap: 2px": 1,
-    "gap: 2px 16px": 1,
     "gap: 4px 10px": 1,
     "padding-bottom: 10px": 1,
     "padding: 6px 0": 1,

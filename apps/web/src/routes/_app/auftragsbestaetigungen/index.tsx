@@ -1,8 +1,7 @@
-import { formatEuro } from "@haben/core";
+import { formatCurrency } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
-import { ScrollTable } from "../../../components/ScrollTable.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { getOrderConfirmations } from "../../../server/functions/order-confirmations.ts";
@@ -76,38 +75,24 @@ function OrderConfirmationsPage() {
             </Link>
           </p>
         ) : (
-          <ScrollTable className="report-table" aria-label="Festgeschriebene Auftragsbestätigungen">
-            <thead>
-              <tr>
-                <th>Nummer</th>
-                <th>Kunde</th>
-                <th>Datum</th>
-                <th>Externe Referenz</th>
-                <th className="num">Brutto</th>
-                <th>PDF</th>
-              </tr>
-            </thead>
-            <tbody>
-              {data.map((row) => (
-                <tr key={row.id}>
-                  <th scope="row" className="mono">
-                    <Link to="/auftragsbestaetigungen/$id" params={{ id: row.id }}>
-                      {row.number}
-                    </Link>
-                  </th>
-                  <td>{row.customer}</td>
-                  <td>{formatDate(row.issueDate)}</td>
-                  <td>{row.externalSource ? `${row.externalSource} · ${row.externalId}` : "–"}</td>
-                  <td className="num">{formatEuro(row.gross)}</td>
-                  <td>
-                    <a href={`/api/auftragsbestaetigung/${row.id}`} aria-label={`PDF herunterladen für ${row.number}`}>
-                      PDF herunterladen
-                    </a>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </ScrollTable>
+          <div className="table">
+            <div className="table-row head invoice-cols">
+              <div>Nummer</div>
+              <div>Kunde</div>
+              <div>Datum</div>
+              <div className="num">Brutto</div>
+              <div>Externe Referenz</div>
+            </div>
+            {data.map((row) => (
+              <Link key={row.id} to="/auftragsbestaetigungen/$id" params={{ id: row.id }} className="table-row invoice-cols">
+                <div className="mono small">{row.number}</div>
+                <div>{row.customer}</div>
+                <div className="muted small">{formatDate(row.issueDate)}</div>
+                <div className="num">{formatCurrency(row.gross, row.currency)}</div>
+                <div className="muted small">{row.externalSource && `${row.externalSource} · ${row.externalId}`}</div>
+              </Link>
+            ))}
+          </div>
         )}
         {(offset > 0 || offset + limit < total) && (
           <nav className="actions" aria-label="Seiten der Auftragsbestätigungen">

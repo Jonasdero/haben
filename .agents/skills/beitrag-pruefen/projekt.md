@@ -19,13 +19,13 @@
 - **Geld und Zahlen:** ganze Cent, Basispunkte, Tausendstel; keine `parseFloat`, `toFixed`, `Number(…)`, `/ 100` oder `* 1.19` an Beträgen.
 - **GoBD:** keine bestehende Migration geändert (`git diff --name-status origin/main...pr-<nr> -- apps/web/drizzle`: nur `A`), `drizzle/meta/` nicht von Hand, keine Spalte einer versiegelten Tabelle umbenannt/gelöscht/neu berechnet, kein Trigger gelockert; neue Tabellen mit Audit-Trigger und wo nötig `TRUNCATE`-Trigger; Schreiben über `withActor`; Korrekturen als neue Datensätze; vorhandene GoBD-Bausteine nutzen (`grep` im Diff nach `audit_log`, `sha256`/`createHash`, neuen Trigger-Funktionen; `docs/entwicklung.md`, „GoBD-Bausteine gibt es einmal“).
 - **Doku & Belegvorlagen:** neue Seiten mit `description:` und in `mkdocs.yml`; bei neuen Feldern der Belegvorlagen Feldvertrag und `bun scripts/feldvertrag/schreiben.ts` gelaufen, kein Feld einer veröffentlichten Version entfernt, umbenannt oder umgetypt.
-- **Mutation über Umwege** als Ersatz für `let` von Hand prüfen (`docs/entwicklung.md`, Konventionen, „Funktional statt objektorientiert“); `bun run lint` sieht sie nicht.
+- **`let` von Hand prüfen** (`docs/entwicklung.md`, Konventionen, „Funktional statt objektorientiert“), was `bun run lint` nicht sieht: jeden Ersatz, den die Konventionen dort ausschließen, jedes neue `// let: <Grund>` gegen den Maßstab dort und Zeilen in `.checks/let.txt`, die neu sind oder eine höhere Zahl haben (`git diff origin/main...pr-<nr> -- .checks/let.txt`). Erlaubt ist das nur für eine alte Stelle, die mit ihrem Code in eine andere Datei umgezogen ist; dort sinkt die Zahl um dieselbe.
 - **Übrige Konventionen:** Geheimnisse nur in `ciphertext`, ERiC nur im Kindprozess, Server-Funktionen dünn.
 - **Namen** (`docs/entwicklung.md`, Konventionen, „Namen“): Neue Namen in Haben besonders hier ansehen:
     - Spalten in `apps/web/src/server/db/schema.ts` und `auth-schema.ts`
     - Werte in `pgEnum(`, `enum: [`, `check(… in (…))` und `z.enum([`, dazu die Konstante hinter `enum: KONSTANTE` oder `z.enum(KONSTANTE)` (etwa `PRICE_MODES` in `packages/core`): Ein neuer Wert dort ändert Schema und REST-API, ohne dass diese Dateien im Diff stehen
     - REST-API unter `apps/web/src/server/modules/api/`
-    - MCP-Werkzeuge in `apps/web/src/server/modules/mcp/tools.ts`
+    - MCP-Werkzeuge in `apps/web/src/server/modules/mcp/` (`MCP_TOOLS` in `tools.ts`)
     - Feldvertrag in `packages/dokumente/src/layout-schema.ts`
 
   Schema, REST-API, MCP und Feldvertrag sind in Haben die Schnittstellen nach `references/regeln.md`, „Namen“. MCP hat anders als die REST-API keine Version: Ein umbenanntes Werkzeug bricht bestehende Aufrufe, der alte Name bliebe nur als zweiter Name.

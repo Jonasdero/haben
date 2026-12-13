@@ -1,6 +1,6 @@
 ---
 name: "jahreswerte"
-description: "Amtliche Jahreswerte in Haben nachziehen (Lohnsteuer-PAP, Sozialversicherung, Auslandspauschalen der Verpflegung, E-Bilanz-Taxonomie, ERiC, Normen, SKR03/SKR04, Steuersätze nach § 12/§ 28 UStG). Wenn ein Issue mit dem Label jahreswerte offen ist oder ein Jahreswechsel-Test fehlschlägt."
+description: "Amtliche Jahreswerte in Haben nachziehen (Lohnsteuer-PAP, Sozialversicherung, Auslandspauschalen der Verpflegung, E-Bilanz-Taxonomie, ERiC, Normen, SKR03/SKR04, Finanzamtsliste, Steuersätze nach § 12/§ 28 UStG). Wenn ein Issue mit dem Label jahreswerte offen ist oder ein Jahreswechsel-Test fehlschlägt."
 ---
 
 # Jahreswerte nachziehen
@@ -79,6 +79,10 @@ Befunde `datev-skr03`, `datev-skr04`. Widerspricht eine Kontenfunktion dem Geset
 7. `HABEN_KONTENRAHMEN_STAND` in `scripts/jahreswerte/datev.ts` anheben, auch wenn sich für Haben nichts ändert, und die Quellenangaben („DATEV-Kontenrahmen 2026“) nachziehen.
 
 Neu genutzte Nummern können mit bestehenden eigenen Konten kollidieren (Konvention [„Neue Systemkonten“](../../../docs/entwicklung.md#konventionen)).
+
+## Finanzamtsliste
+
+Befund `finanzaemter` (Finanzämter bei ELSTER neu, entfallen oder umbenannt): Schritte in [references/finanzamtsliste.md](references/finanzamtsliste.md).
 
 ## Auslandspauschalen
 

@@ -1,5 +1,7 @@
+import { classifyTurnover, type Section4Provision } from "./gesamtumsatz.ts";
 import { kontoImBuchungsjahr } from "./kontenaenderungen.ts";
 import { taxIncluded, type BasisPoints, type Cents } from "./money.ts";
+import { outgoingTaxIssues } from "./outgoing-tax-policy.ts";
 import {
   ACCOUNT_NAMES,
   ACCOUNTS,
@@ -19,12 +21,14 @@ import {
  * oder Ausgabekategorie, nicht frei auf ein Konto mit Steuerschlüssel („Bewusst nicht“ in docs/roadmap.md). EÜR,
  * Voranmeldung und E-Bilanz hängen an den Kategorien und ihren Konten.
  *
- * - Einnahme (Erlöse): Die Umsatzsteuer entsteht mit der Leistung, nicht mit einer Rechnung (§ 13 Abs. 1 Nr. 1 UStG); an
- *   Privatkunden besteht keine Rechnungspflicht (§ 14 Abs. 2 Satz 1 Nr. 2 UStG). Haben bucht sie am Tag der Zahlung, bei
+ * - Einnahme (Erlöse): Die Umsatzsteuer entsteht bei Soll mit der Leistung (§ 13 Abs. 1 Nr. 1 Buchst. a UStG).
+ *   Rechnungspflicht an Privatkunden: § 14 Abs. 2 Satz 2 Nr. 3 UStG (steuerpflichtige Grundstücksleistungen). Haben bucht sie am Tag der Zahlung, bei
  *   Ist- wie bei Soll-Versteuerung: Ohne Rechnung kennt Haben keinen anderen Zeitpunkt, und eine vor der Leistung
  *   vereinnahmte Zahlung ist auch bei Soll im Monat der Zahlung zu versteuern (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG).
- *   Steuerfreie Umsätze, Reverse Charge, innergemeinschaftliche Lieferungen und Ausfuhren brauchen eine Rechnung mit
- *   Pflichtangaben bzw. die Zusammenfassende Meldung; die gibt es hier nicht. Kleinunternehmer buchen ohne Steuer (§ 19 UStG).
+ *   Reverse Charge, innergemeinschaftliche Lieferungen und Ausfuhren bleiben im Rechnungsweg. Kleinunternehmer buchen ohne Steuer (§ 19 UStG).
+ * - Für steuerfreie Umsätze nach § 4 Nr. 8–29 besteht die Rechnungspflicht nach § 14 Abs. 2 Satz 2 UStG nicht.
+ *   https://www.gesetze-im-internet.de/ustg_1980/__14.html
+ *   Bei der Direktbuchung nur inländische steuerfreie Umsätze ohne Vorsteuerabzug, dafür die Vorschrift ausdrücklich erfassen.
  * - Nicht steuerbare Einnahme (#1131): Echter Schadenersatz ist kein Entgelt, es fehlt am Leistungsaustausch (UStAE 1.3
  *   Abs. 1 Satz 1 bis 3), etwa die Erstattung einer Plattform für verlorene Ware. Ohne Umsatzsteuer und ohne Kennzahl; in
  *   der EÜR „nicht umsatzsteuerbare Betriebseinnahmen“ und bei Kleinunternehmern Zeile 12 sowie nachrichtlich Zeile 13.
@@ -43,6 +47,10 @@ export const EINNAHME_KATEGORIEN = {
   kartenCashback: {
     label: "Karten-Cashback",
     hint: "Eigenständige Cashback-Gutschrift des Kartenanbieters ohne Leistungsaustausch",
+  },
+  steuerfrei: {
+    label: "Steuerfreie Erlöse (§ 4 Nr. 8–29 UStG)",
+    hint: "Inländische steuerfreie Umsätze ohne Vorsteuerabzug, z. B. Heilbehandlung oder Unterricht",
   },
 } as const;
 
@@ -71,11 +79,13 @@ export interface EigenesKonto {
   name: string;
 }
 
-/** Kategorie und Steuersatz einer Direktbuchung; gespeichert an der Zuordnung (allocations.category, tax_rate) */
+/** Kategorie und Steuerangaben einer Direktbuchung */
 export interface KategorieAngabe {
   kategorie: DirektKategorie;
   /** Basispunkte; Erlöse 1900 oder 700, als Kleinunternehmer 0; nicht steuerbare Einnahme und Ausgaben immer 0 */
   steuersatz: BasisPoints;
+  exemption?: Section4Provision | null;
+  ancillary?: boolean | null;
   /**
    * Nur bei Ausgaben: das eigene Aufwandskonto, dessen Nummer die Aufwandszeile trägt (#270). Leer heißt Konto der
    * Kategorie. Einnahmen und die Aufladung eines Guthabens tragen keines.
@@ -105,11 +115,59 @@ export function direktKategorienFuer(): { value: DirektKategorie; label: string;
   ];
 }
 
+/** Die Buchstaben der geltenden Befreiungen in § 4 UStG. Nicht mehr anwendbare Tatbestände stehen hier nicht. */
+const DIREKTE_BEFREIUNGEN: Readonly<Record<string, string>> = {
+  "8": "abcdefghi",
+  "9": "ab",
+  "10": "ab",
+  "11": "",
+  "11b": "",
+  "12": "abc",
+  "13": "",
+  "14": "abcef",
+  "15": "ab",
+  "15a": "",
+  "15b": "abc",
+  "15c": "",
+  "16": "abcdefghijklmn",
+  "17": "ab",
+  "18": "",
+  "18a": "",
+  "19": "ab",
+  "20": "ab",
+  "21": "abc",
+  "22": "ab",
+  "23": "abc",
+  "24": "",
+  "25": "abcd",
+  "26": "ab",
+  "27": "ab",
+  "28": "",
+  "29": "",
+};
+
+function direkteBefreiungFehler({ exemption, ancillary, steuersatz }: KategorieAngabe, kleinunternehmer: boolean): string | null {
+  if (steuersatz !== 0) return "Steuerfreie Erlöse haben keine Umsatzsteuer.";
+  if (!exemption || !Object.hasOwn(DIREKTE_BEFREIUNGEN, exemption.number)) {
+    return "Bitte eine Befreiungsvorschrift nach § 4 Nr. 8–29 UStG wählen.";
+  }
+  const letter = exemption.letter;
+  if (letter && (letter.length !== 1 || !DIREKTE_BEFREIUNGEN[exemption.number]!.includes(letter))) {
+    return "Der Buchstabe gehört nicht zur gewählten Befreiungsvorschrift.";
+  }
+  const classification = { kind: "section4", provision: exemption, ancillary: ancillary ?? null } as const;
+  if (classifyTurnover({ ...classification, ancillary: false }).decision === "unknown") return "Bitte die Befreiungsvorschrift vollständig angeben.";
+  if (classifyTurnover(classification).decision === "unknown") return "Bitte angeben, ob ein Hilfsumsatz vorliegt.";
+  return outgoingTaxIssues("steuerfrei", { exemption, ancillary: ancillary ?? null, foreignPlace: null, assetDisposal: false }, kleinunternehmer)[0] ?? null;
+}
+
 /** Was eine Direktbuchung auf eine Kategorie verhindert; null = buchbar. kleinunternehmer: Stand am Tag der Zahlung */
 export function kategorieFehler(angabe: KategorieAngabe, kleinunternehmer: boolean): string | null {
   const art = kategorieArt(angabe.kategorie);
   if (art === null) return "Diese Kategorie gibt es nicht.";
   if (angabe.ownAccount && art !== "ausgabe") return "Ein eigenes Aufwandskonto gibt es nur bei Ausgaben.";
+  if (angabe.kategorie === "steuerfrei") return direkteBefreiungFehler(angabe, kleinunternehmer);
+  if (angabe.exemption != null || angabe.ancillary != null) return "Eine Befreiungsvorschrift gehört nur zu steuerfreien Erlösen.";
   if (art === "ausgabe") {
     // Kontoführung und Gebühren hat unter „Direkt buchen“ einen eigenen Eintrag, alle anderen ohne `direkt` brauchen den Beleg
     if (angabe.kategorie === "geldverkehr") return "Bankgebühren bitte als „Kontoführung und Bankgebühren“ buchen.";
@@ -126,7 +184,7 @@ export function kategorieFehler(angabe: KategorieAngabe, kleinunternehmer: boole
   }
   if (kleinunternehmer) return angabe.steuersatz === 0 ? null : "Als Kleinunternehmer weist du keine Umsatzsteuer aus (§ 19 UStG).";
   if (angabe.steuersatz === 0) {
-    return "Steuerfreie und nicht steuerbare Umsätze (auch Reverse Charge, Ausfuhr, innergemeinschaftliche Lieferung) bitte über eine Rechnung buchen.";
+    return "Bitte eine Kategorie für steuerfreie oder nicht steuerbare Erlöse wählen. Reverse Charge, Ausfuhr und innergemeinschaftliche Lieferung bitte über eine Rechnung buchen.";
   }
   if (!(DIREKT_STEUERSAETZE as readonly number[]).includes(angabe.steuersatz)) return "Der Steuersatz muss 19 % oder 7 % sein.";
   return null;
@@ -162,6 +220,8 @@ export function kategoriePosting(angabe: KategorieAngabe, amount: Cents, kontenr
     lines.push(side(accounts.schadenersatz, amount, false, null));
   } else if (angabe.kategorie === "kartenCashback") {
     lines.push(side(accounts.kartenCashback, amount, false, null));
+  } else if (angabe.kategorie === "steuerfrei") {
+    lines.push(side(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
   } else if (angabe.steuersatz === 0) {
     lines.push(side(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
   } else {
@@ -177,6 +237,10 @@ export function kategoriePosting(angabe: KategorieAngabe, amount: Cents, kontenr
 export function kategorieText(angabe: KategorieAngabe): string {
   if (!istEinnahme(angabe.kategorie)) return EXPENSE_CATEGORIES[angabe.kategorie]?.label ?? angabe.kategorie;
   if (angabe.kategorie === "nichtSteuerbar") return "Nicht steuerbare Einnahme";
+  if (angabe.kategorie === "steuerfrei") {
+    const vorschrift = angabe.exemption;
+    return vorschrift ? `Steuerfreie Erlöse (§ 4 Nr. ${vorschrift.number}${vorschrift.letter ? ` ${vorschrift.letter}` : ""})` : "Steuerfreie Erlöse";
+  }
   const label = EINNAHME_KATEGORIEN[angabe.kategorie].label;
   if (angabe.kategorie === "kartenCashback") return label;
   return angabe.steuersatz === 0 ? `${label} (Kleinunternehmer)` : `${label} ${angabe.steuersatz / 100} %`;

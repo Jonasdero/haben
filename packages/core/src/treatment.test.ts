@@ -29,6 +29,7 @@ describe("Eigenschaften je Behandlung", () => {
       eu_sonstige: { ...ohneSteuer, category: "O" },
       ig_lieferung: { ...ohneSteuer, category: "K" },
       ausfuhr: { ...ohneSteuer, category: "G" },
+      steuerfrei_vorsteuer: { ...ohneSteuer, category: "E" },
       steuerfrei: { ...ohneSteuer, category: "E" },
       kleinunternehmer: { ...ohneSteuer, category: "E" },
     });

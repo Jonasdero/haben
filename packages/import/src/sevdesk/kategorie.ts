@@ -146,7 +146,6 @@ const STANDARD_AUFWAND: Record<string, StandardAufwand> = {
   zinsenLang: { SKR03: "2120", SKR04: "7320", name: "Zinsaufwendungen für langfristige Verbindlichkeiten" },
   minijobLohn: { SKR03: "4195", SKR04: "6035", name: "Löhne für Minijobs" },
   minijobPauschal: { SKR03: "4194", SKR04: "6036", name: "Pauschale Steuer für Minijobber" },
-  ausgangsfrachten: { SKR03: "4730", SKR04: "6740", name: "Ausgangsfrachten" },
   abgaben: { SKR03: "4390", SKR04: "6430", name: "Sonstige Abgaben" },
 };
 

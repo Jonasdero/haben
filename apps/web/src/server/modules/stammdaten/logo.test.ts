@@ -6,6 +6,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 describe.skipIf(!testDatabaseUrl)("Firmenlogo (Postgres)", () => {
   let logo: typeof import("./logo.ts");
   let quotes: typeof import("../rechnungen/quotes.ts");
+  let quoteDrafts: typeof import("../rechnungen/quote-drafts.ts");
   let contacts: typeof import("./contacts.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
@@ -16,6 +17,7 @@ describe.skipIf(!testDatabaseUrl)("Firmenlogo (Postgres)", () => {
     sql = await setupTestDb({ echtePdf: true });
     logo = await import("./logo.ts");
     quotes = await import("../rechnungen/quotes.ts");
+    quoteDrafts = await import("../rechnungen/quote-drafts.ts");
     contacts = await import("./contacts.ts");
   }, 30_000);
 
@@ -60,7 +62,7 @@ describe.skipIf(!testDatabaseUrl)("Firmenlogo (Postgres)", () => {
       defaultFormat: null,
     });
     const draft = () =>
-      quotes.createQuoteDraft(actor, {
+      quoteDrafts.createQuoteDraft(actor, {
         contactId: contact.id,
         issueDate: "2026-10-01",
         validUntil: "2026-10-31",

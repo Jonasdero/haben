@@ -2,6 +2,21 @@ import { describe, expect, it } from "vitest";
 import { kuenftigerZahltag, lohnPosten, offenVonNeu, type LohnAnteil, type LohnVorschauEingabe } from "./liquiditaet-lohn.ts";
 
 describe("kuenftigerZahltag", () => {
+  it("meint mit einem Lauf am Montag den Montag, nicht das Wochenende davor (TDD-Review #2966)", () => {
+    // 09.03.2026 ist ein Montag, der 7. und 8. sind Samstag und Sonntag; der 09.08.2027 ist wieder ein Montag
+    expect(kuenftigerZahltag([{ jahr: 2026, monat: 3, zahltag: "2026-03-09" }], 2027, 8, null)).toBe("2027-08-09");
+  });
+
+  it("zählt bei einem älteren Lauf mit anderem Abstand die freien Tage nach seinem Zahltag mit (TDD-Review #2966)", () => {
+    // März am Freitag, dem 27.03.2026, gezahlt (28. und 29. Wochenende), April am 29.05.2026, dem letzten Werktag im Mai:
+    // Beide passen zum 29., nur der April zum Monatsende. Der 29.01.2028 ist ein Samstag
+    const laeufe = [
+      { jahr: 2026, monat: 4, zahltag: "2026-05-29" },
+      { jahr: 2026, monat: 3, zahltag: "2026-03-27" },
+    ];
+    expect(kuenftigerZahltag(laeufe, 2027, 12, null)).toBe("2028-01-28");
+  });
+
   it("hält den Tag des letzten Laufs und nimmt vor einem Wochenende den Werktag davor", () => {
     const letzter = { jahr: 2026, monat: 10, zahltag: "2026-10-15" };
     // 15.11.2026 ist ein Sonntag

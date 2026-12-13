@@ -142,6 +142,10 @@ const FESTE_ZEILEN: Partial<Record<EuerLineKey, Form43Zeile>> = {
   privateKfz: "sonstigeErloese",
   sachentnahmen: "sonstigeErloese",
   kursgewinne: "sonstigeErloese",
+  // GmbH und UG: Erfolgskonten ohne eigene Zeile (#2650). Form 43 gibt es nur ohne Kapitalgesellschaft (bwa-export.ts), dort
+  // kommen die Zeilen nicht vor; zugeordnet, damit eine Einnahme nie unter den Kosten landet.
+  sonstigeEinnahmen: "sonstigeErloese",
+  sonstigeAusgaben: "verschiedeneKosten",
   vereinnahmteUst: "umsatzsteuer",
   ustEntnahmen: "umsatzsteuer",
   erstatteteUst: "ustErstattung",

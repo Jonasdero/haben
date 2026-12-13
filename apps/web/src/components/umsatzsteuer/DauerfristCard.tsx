@@ -3,13 +3,15 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { elsterNotice, ELSTER_KIND_LABEL, type ElsterKind } from "../../lib/elster.ts";
-import { formatDate, formatDateTime } from "../../lib/format.ts";
+import { formatDate } from "../../lib/format.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { ElsterSubmit, type ElsterSetup } from "../ElsterSubmit.tsx";
+import { HistoryList, outcomeError, outcomeStatus } from "../HistoryList.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { saveVatDauerfrist, submitVatDauerfrist, type getVatPeriod } from "../../server/functions/vat.ts";
 import { Field } from "../Field.tsx";
 import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Overview = Awaited<ReturnType<typeof getVatPeriod>>["dauerfrist"];
 
@@ -133,7 +135,7 @@ export function DauerfristCard({ overview, setup }: { overview: Overview; setup:
         footer="Antrag auf Dauerfristverlängerung (USt 1 H) über ERiC. Das Übertragungsprotokoll wird als PDF abgelegt."
         onSubmit={onSubmit}
       />
-      <form className="stack" onSubmit={onManual} aria-labelledby="dauerfrist-manual-heading">
+      <form noValidate className="stack" onSubmit={nachPruefung(onManual)} aria-labelledby="dauerfrist-manual-heading">
         <h3 id="dauerfrist-manual-heading">Außerhalb von Haben</h3>
         <label className="checkbox">
           <input type="checkbox" checked={manualActive} onChange={(e) => setManualActive(e.target.checked)} />
@@ -147,24 +149,17 @@ export function DauerfristCard({ overview, setup }: { overview: Overview; setup:
         <NoticeBanner notice={manual.notice} />
       </form>
       {overview.submissions.length > 0 && (
-        <ul className="small" style={{ margin: 0, paddingLeft: 20 }} aria-label={`Verlauf Dauerfristverlängerung ${year}`}>
-          {overview.submissions.map((entry) => (
-            <li key={entry.id}>
-              {ELSTER_KIND_LABEL[entry.kind]} {entry.ok ? "OK" : `Fehler ${entry.code}`} · {formatDateTime(entry.createdAt)}
-              {entry.kz38 !== null ? ` · ${formatEuro(entry.kz38)}` : ""}
-              {entry.berichtigt ? " · berichtigt" : ""}
-              {entry.transferTicket ? ` · Ticket ${entry.transferTicket}` : ""}
-              {entry.hasPdf && (
-                <>
-                  {" · "}
-                  <a href={`/api/protokoll/${entry.id}`} target="_blank" rel="noreferrer">
-                    Protokoll
-                  </a>
-                </>
-              )}
-            </li>
-          ))}
-        </ul>
+        <HistoryList
+          label={`Verlauf Dauerfristverlängerung ${year}`}
+          entries={overview.submissions.map((entry) => ({
+            id: entry.id,
+            title: `${ELSTER_KIND_LABEL[entry.kind]}${entry.berichtigt ? " (Berichtigung)" : ""}`,
+            facts: [entry.kz38 !== null && `Kz 38 ${formatEuro(entry.kz38)}`, entry.transferTicket && `Ticket ${entry.transferTicket}`],
+            error: outcomeError(entry),
+            protocolHref: entry.hasPdf ? `/api/protokoll/${entry.id}` : undefined,
+            status: outcomeStatus(entry.ok, entry.createdAt),
+          }))}
+        />
       )}
     </section>
   );

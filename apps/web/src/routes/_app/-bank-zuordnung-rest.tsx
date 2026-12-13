@@ -6,7 +6,7 @@ import { type Detail, korrekturText, type Posten, type RestArt } from "./-bank-d
 const REST_LABEL = { skonto: "als Skonto", forderungsausfall: "als Forderungsausfall", skontoErhalten: "als erhaltenes Skonto" } as const;
 
 /**
- * Knöpfe, die den Rest einer Zuordnung ausbuchen: als Gebühr, als Kursdifferenz, als Skonto oder Forderungsausfall, und
+ * Knöpfe, die den Rest einer Zuordnung ausbuchen: als Gebühr, als Überzahlung, als Kursdifferenz, als Skonto oder Forderungsausfall, und
  * die Sammelzuordnung aller Gebühren eines Monats zum Sammelbeleg des Dienstleisters. Gleicht eine offene Korrektur der
  * Rechnung den Rest aus, steht statt der Ausbuchung die Aufteilung auf Rechnung und Korrektur (#1398); bleibt danach
  * genau ein Skonto auf den geminderten Betrag, bucht ein Knopf Aufteilung und Skonto zusammen.
@@ -20,9 +20,10 @@ export function RestAktionen({
   tx,
   sammelrechnung,
   mitSammel,
-  angebot: { feeRest, rest, restKinds, exchangeDifference, korrektur },
+  angebot: { feeRest, rest, restKinds, exchangeDifference, korrektur, ueberzahlung },
   busy,
   onFeeRest,
+  onUeberzahlung,
   onSammel,
   onRest,
   onKorrektur,
@@ -32,9 +33,18 @@ export function RestAktionen({
   tx: Detail["transaction"];
   sammelrechnung: Detail["sammelrechnung"];
   mitSammel: boolean;
-  angebot: { feeRest: number; rest: number; restKinds: RestArt[]; exchangeDifference: number; korrektur: ZahlungMitKorrektur | undefined };
+  angebot: {
+    feeRest: number;
+    rest: number;
+    restKinds: RestArt[];
+    exchangeDifference: number;
+    korrektur: ZahlungMitKorrektur | undefined;
+    ueberzahlung: number;
+  };
   busy: boolean;
   onFeeRest: () => void;
+  /** Rechnung voll zuordnen, den Rest als Überzahlung des Kunden (#2333) */
+  onUeberzahlung: () => void;
   onSammel: (documentId: string) => void;
   onRest: (kind: RestArt | "kursdifferenz") => void;
   onKorrektur: () => void;
@@ -76,6 +86,17 @@ export function RestAktionen({
           <span className="small muted">
             Für Auszahlungen von PayPal, Stripe oder Shopify: Die Rechnung gilt als voll bezahlt, die einbehaltene Gebühr wird Aufwand (Nebenkosten des
             Geldverkehrs).
+          </span>
+        </div>
+      )}
+      {ueberzahlung !== 0 && (
+        <div className="stack" style={{ gap: 8 }}>
+          <button type="button" className="btn" onClick={onUeberzahlung} disabled={busy}>
+            Voll zuordnen, Rest {formatEuro(ueberzahlung)} als Überzahlung
+          </button>
+          <span className="small muted">
+            Der Kunde hat mehr überwiesen, als offen ist: Die Rechnung gilt als bezahlt, der Rest steht bis zur Rückzahlung auf dem Verrechnungskonto
+            (durchlaufende Posten), ohne Umsatzsteuer. Die Rückzahlung ordnest du später dieser Überzahlung zu.
           </span>
         </div>
       )}

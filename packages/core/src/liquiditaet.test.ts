@@ -99,6 +99,23 @@ describe("Vorschau", () => {
     ]);
   });
 
+  it("mehrere Posten an einem Tag ergeben einen Stand, den nach dem letzten (TDD-Review #2966)", () => {
+    const vorschau = liquiditaetsVorschau({
+      heute: HEUTE,
+      horizont: "4w",
+      start: 1_000_000,
+      posten: [
+        posten("2026-11-23", 300_000, "aus"),
+        posten("2026-11-23", 100_000, "ein", { quelle: { art: "rechnung", id: "zweiter" } }),
+        posten("2026-11-24", 50_000, "aus"),
+      ],
+    });
+    expect(vorschau.verlauf).toEqual([
+      { datum: "2026-11-23", stand: 800_000 },
+      { datum: "2026-11-24", stand: 750_000 },
+    ]);
+  });
+
   it("summiert je Woche, trägt den Stand weiter und findet den Tiefpunkt", () => {
     const vorschau = liquiditaetsVorschau({
       heute: HEUTE,
@@ -184,5 +201,18 @@ describe("Unterschreitung des Mindestbestands", () => {
       titel: "Kontostand unterschreitet Mindestbestand am 01.12.2026",
       detail: "Erwartet 5.000,00\u00a0€, 1.000,00\u00a0€ unter dem Mindestbestand von 6.000,00\u00a0€",
     });
+  });
+});
+
+describe("Letzter Tag allein in seiner Woche oder seinem Monat (TDD-Review #2966, Gegenprobe)", () => {
+  it("gibt ihm einen eigenen Zeitraum, und seine Posten zählen in Summe und Endstand", () => {
+    // Dienstag, 24.11.2026: 4 Wochen enden am Montag, dem 21.12.
+    expect(vorschauZeitraeume("2026-11-24", "4w").at(-1)).toEqual({ von: "2026-12-21", bis: "2026-12-21" });
+    // Vom 2. aus enden 6 Monate am 1. des sechsten Folgemonats
+    expect(vorschauZeitraeume("2026-11-02", "6m").at(-1)).toEqual({ von: "2027-05-01", bis: "2027-05-01" });
+    const vorschau = liquiditaetsVorschau({ heute: "2026-11-24", horizont: "4w", start: 1000, posten: [posten("2026-12-21", 500, "ein")] });
+    expect(vorschau.zeitraeume.at(-1)).toMatchObject({ von: "2026-12-21", anfang: 1000, eingaenge: 500, ende: 1500 });
+    expect(vorschau.eingaenge).toBe(500);
+    expect(vorschau.ende).toBe(1500);
   });
 });

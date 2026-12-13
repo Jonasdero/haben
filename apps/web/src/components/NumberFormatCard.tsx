@@ -14,6 +14,7 @@ import { useAction } from "../lib/use-action.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { saveNumberFormatSettings } from "../server/functions/company.ts";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 interface Circle {
   format: string;
@@ -191,7 +192,7 @@ export function NumberFormatCard({
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="number-format-heading">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="number-format-heading">
       <h2 id="number-format-heading">Nummernformat</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Platzhalter: <span className="mono">{"{JJJJ}"}</span> Jahr, <span className="mono">{"{JJ}"}</span> Jahr zweistellig,{" "}

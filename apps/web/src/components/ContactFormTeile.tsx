@@ -1,4 +1,4 @@
-import { gruppierteIban } from "@haben/core";
+import { formatiereUstId, gruppierteIban } from "@haben/core";
 import { useRef } from "react";
 import type { ContactInput } from "../server/modules/stammdaten/index.ts";
 import { Field } from "./Field.tsx";
@@ -104,7 +104,9 @@ export function ContactTax({
               {...control}
               name="ustId"
               value={ustId}
-              onChange={(e) => onUstId(e.target.value)}
+              // Wie in den Firmendaten: ohne Trennzeichen beim Tippen am Ende und beim Verlassen, sonst springt der Cursor
+              onChange={(e) => onUstId(e.target.selectionStart === e.target.value.length ? formatiereUstId(e.target.value) : e.target.value)}
+              onBlur={(e) => onUstId(formatiereUstId(e.target.value))}
               placeholder="DE123456789"
               className="mono"
               spellCheck={false}

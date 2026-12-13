@@ -24,7 +24,7 @@ Bei mehreren Haben-Instanzen begrenzt du Anfragen zusätzlich am gemeinsamen Pro
 
 ## Verarbeitung
 
-Der Finanzabruf verwirft Käuferkennungen, Anschriften und Freitexte, bevor er etwas speichert. Eine Meldung mit gültiger Signatur bekommt deshalb unter **Geld › Verbindungen** das Ergebnis **„Keine Käuferdaten importiert; Finanzdaten nach § 147 AO aufbewahren.“**; gespeichert werden nur Meldungskennung, Zeitpunkte und Ergebnis. Die Finanzdaten bleiben Buchhaltungsunterlagen ([§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html)), und Haben ändert keine Buchung.
+Der Finanzabruf verwirft Käuferkennungen, Anschriften und Freitexte, bevor er etwas speichert. Eine Meldung mit gültiger Signatur bekommt deshalb unter **Einstellungen › Bank** das Ergebnis **„Keine Käuferdaten importiert; Finanzdaten nach § 147 AO aufbewahren.“**; gespeichert werden nur Meldungskennung, Zeitpunkte und Ergebnis. Die Finanzdaten bleiben Buchhaltungsunterlagen ([§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html)), und Haben ändert keine Buchung.
 
 > [!IMPORTANT]
 > Das Ergebnis gilt nur für den Finanzabruf, nicht für Kontakte, Rechnungen, ältere Importwege oder andere Anwendungen. Deren personenbezogene Daten und Aufbewahrungsfristen beurteilst du als Betreiber selbst.

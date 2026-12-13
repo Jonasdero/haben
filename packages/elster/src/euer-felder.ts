@@ -42,6 +42,7 @@ export interface EuerFigures {
   beitraegeVersicherungen?: Cents;
   edv?: Cents;
   arbeitsmittel?: Cents;
+  verpackungTransport?: Cents;
   werbung?: Cents;
   /** Schuldzinsen zur Finanzierung von Anschaffungs- und Herstellungskosten von Anlagevermögen bzw. übrige (Darlehen) */
   schuldzinsenAnlage?: Cents;
@@ -113,6 +114,7 @@ export const EUER_AUSGABEN = [
   "beitraegeVersicherungen",
   "edv",
   "arbeitsmittel",
+  "verpackungTransport",
   "werbung",
   "schuldzinsenAnlage",
   "schuldzinsen",
@@ -136,7 +138,7 @@ export const EUER_IAB_KORREKTUREN = ["iabHinzurechnungVorDreiJahren", "iabHinzur
 
 export type EuerFigureKey = (typeof EUER_EINNAHMEN)[number] | (typeof EUER_AUSGABEN)[number];
 
-/** Zeile der Anlage EÜR 2025 und amtlicher Text, für die Vorschau */
+/** Feldkennung für die Übermittlung und Bezeichnung für die Vorschau der Anlage EÜR */
 export const EUER_FIELDS: Record<
   | EuerFigureKey
   | (typeof EUER_IAB_KORREKTUREN)[number]
@@ -185,6 +187,9 @@ export const EUER_FIELDS: Record<
   beitraegeVersicherungen: { kz: "E6004402", label: "Beiträge, Gebühren, Abgaben und Versicherungen (ohne Kfz)" },
   edv: { kz: "E6004405", label: "Laufende EDV-Kosten" },
   arbeitsmittel: { kz: "E6004408", label: "Arbeitsmittel (z. B. Bürobedarf, Porto, Fachliteratur)" },
+  // ERiC 45.2.6.0, Jahresdokumentationen E77 2023 bis 2026: BAus/Sonst_unbeschraenkt/Verpackung_Transport/Sum/E6004414
+  // Kz 227, Zeile 51 (2023), 53 (2024 und 2025) bzw. 54 (2026).
+  verpackungTransport: { kz: "E6004414", label: "Kosten für Verpackung und Transport" },
   werbung: { kz: "E6004501", label: "Werbekosten" },
   // Schema E77-2023 bis E77-2026: /EUER/BAus/Sonst_unbeschraenkt/Schuldzins_AnlageVerm/Sum/E6004202 und …/Schuldzins_Uebrige/Sum/E6004303
   schuldzinsenAnlage: {

@@ -62,7 +62,7 @@ describe.skipIf(!testDatabaseUrl)("Schlussrechnung mit Gesamtrabatt (Postgres)",
     const quote = await quotes.finalizeQuote(
       actor,
       (
-        await quotes.createQuoteDraft(actor, {
+        await invoices.createQuoteDraft(actor, {
           contactId,
           issueDate: "2026-10-01",
           validUntil: "2026-10-31",

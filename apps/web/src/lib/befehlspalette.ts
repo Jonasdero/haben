@@ -1,4 +1,4 @@
-import { DUNNING_LEVELS, type DunningLevel, formatEuro } from "@haben/core";
+import { DUNNING_LEVELS, type DunningLevel, formatCurrency, formatEuro } from "@haben/core";
 import type { IconName } from "../components/Icon.tsx";
 import { type Aktion, BEFEHLE, type Befehl, seiteDerAktion } from "./aktionen.ts";
 import { buildStufe2Sections } from "./befehlspalette-stufe2.ts";
@@ -166,7 +166,7 @@ export function buildRemoteSections(remote: CommandPaletteResult, inhaber: boole
       kind: "quote",
       title: q.number ?? "Angebotsentwurf",
       meta: [q.customer, formatDate(q.issueDate), q.fundstelle].filter(Boolean).join(" · "),
-      amount: formatEuro(q.gross),
+      amount: formatCurrency(q.gross, q.currency),
       quote: q,
       icon: "quote",
       to: "/angebote/$id",

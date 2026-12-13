@@ -207,10 +207,19 @@ function umsatzNenntVerwendungszweck(tx: Pick<MatchTransaction, "purpose" | "ban
   return [tx.purpose, tx.bankReference, tx.endToEndId].some((value) => value && purposeContainsNumber(value, zweck, "alphanumeric"));
 }
 
+/** Ein Grund für einen Vorschlag mit seinen Punkten */
+interface Hinweis {
+  score: number;
+  reason: string;
+}
+
+/** Der Hinweis, wenn er zutrifft, sonst keiner: als Liste, damit sich die Hinweise in ihrer Reihenfolge aneinanderreihen */
+const wenn = (zutreffend: unknown, score: number, reason: string): Hinweis[] => (zutreffend ? [{ score, reason }] : []);
+
+const punkte = (hinweise: readonly Hinweis[]) => hinweise.reduce((sum, h) => sum + h.score, 0);
+
 /** Punkte für den Betrag: exakt, „Rechnung minus Korrektur“ (auch mit Skonto), Skonto, Kursdifferenz oder Teilbetrag */
 function betragsPunkte(tx: MatchTransaction, item: OpenItem) {
-  const reasons: string[] = [];
-  let score = 0;
   const exact = item.open === tx.amount;
   const foreign = item.currency !== undefined && item.currency !== "EUR";
   const nearRate = foreign && !exact && Math.abs(tx.amount - item.open) <= Math.abs(item.open) * EXCHANGE_TOLERANCE;
@@ -218,26 +227,74 @@ function betragsPunkte(tx: MatchTransaction, item: OpenItem) {
   // Skonto auf den Betrag der Rechnung nur ohne offene Korrektur: Ausbuchen lässt sich nur der Stand nach der Korrektur, den
   // Rest als Skonto wiese der Server ab (#2136); Skonto nach der Korrektur erkennt zahlungMitKorrektur
   const skonto = exact || korrektur || item.openCorrections?.length ? undefined : skontoTaken(tx, item);
-  if (exact) {
-    score += 50;
-    reasons.push("Betrag stimmt exakt");
-  } else if (korrektur) {
-    score += 50;
+  return { hinweise: betragsHinweis(tx, item, { exact, korrektur, skonto, nearRate }), exact, nearRate, skonto, korrektur };
+}
+
+/** Höchstens ein Hinweis aus dem Betrag, der erste passende in dieser Reihenfolge */
+function betragsHinweis(
+  tx: MatchTransaction,
+  item: OpenItem,
+  { exact, korrektur, skonto, nearRate }: { exact: boolean; korrektur?: ZahlungMitKorrektur; skonto?: SkontoZahlfrist; nearRate: boolean },
+): Hinweis[] {
+  if (exact) return [{ score: 50, reason: "Betrag stimmt exakt" }];
+  if (korrektur) {
     const nummern = korrektur.corrections.map((k) => k.number).join(", ");
     const summe = formatEuro(korrektur.corrections.reduce((sum, k) => sum + k.open, 0));
     const text = `Betrag stimmt mit ${korrektur.corrections.length === 1 ? "Korrektur" : "Korrekturen"} ${nummern} (${summe})`;
-    reasons.push(korrektur.stufe ? `${text} und ${formatPercent(korrektur.stufe.percent)} Skonto (${formatEuro(korrektur.skonto)}), in der Frist` : text);
-  } else if (skonto) {
-    score += 50;
-    reasons.push(`Betrag stimmt mit ${formatPercent(skonto.percent)} Skonto (${formatEuro(skonto.amount)}), in der Frist`);
-  } else if (nearRate) {
-    score += 30;
-    reasons.push(`Betrag passt bis auf eine Kursdifferenz (${item.currency})`);
-  } else if (Math.abs(tx.amount) < Math.abs(item.open)) {
-    score += 5;
-    reasons.push("Teilbetrag des offenen Betrags");
+    const reason = korrektur.stufe ? `${text} und ${formatPercent(korrektur.stufe.percent)} Skonto (${formatEuro(korrektur.skonto)}), in der Frist` : text;
+    return [{ score: 50, reason }];
   }
-  return { score, reasons, exact, nearRate, skonto, korrektur };
+  if (skonto) return [{ score: 50, reason: `Betrag stimmt mit ${formatPercent(skonto.percent)} Skonto (${formatEuro(skonto.amount)}), in der Frist` }];
+  if (nearRate) return [{ score: 30, reason: `Betrag passt bis auf eine Kursdifferenz (${item.currency})` }];
+  return wenn(Math.abs(tx.amount) < Math.abs(item.open), 5, "Teilbetrag des offenen Betrags");
+}
+
+/** Rechnungsnummer, sonst die Nummer einer Korrektur, sonst der Verwendungszweck der Rechnung: höchstens einer zählt */
+function nummerHinweis(tx: MatchTransaction, item: OpenItem, korrektur: ZahlungMitKorrektur | undefined, verwendungszwecke: Set<string>): Hinweis[] {
+  if (purposeContainsNumber(tx.purpose, item.number)) return [{ score: 40, reason: "Rechnungsnummer im Verwendungszweck" }];
+  // „abzgl. Korrektur 2026-004“: Die Nummer der Korrektur zeigt so sicher auf die Rechnung wie ihre eigene
+  if (korrektur?.corrections.some((k) => purposeContainsNumber(tx.purpose, k.number)))
+    return [{ score: 40, reason: "Nummer der Korrektur im Verwendungszweck" }];
+  // Zählt wie die Rechnungsnummer, auch bei Teilbeträgen, aber nicht zusätzlich zu ihr
+  const zweck = item.paymentReference;
+  return wenn(zweck && verwendungszwecke.has(compact(zweck)) && umsatzNenntVerwendungszweck(tx, zweck), 40, "Verwendungszweck der Rechnung");
+}
+
+/**
+ * Die Hinweise außer Betrag und Konto der Rechnung, in der Reihenfolge der Begründung: Überweisung aus Haben, Nummer,
+ * Bestellnummer, IBAN, Name und bei Belegen das Datum
+ */
+function weitereHinweise(
+  tx: MatchTransaction,
+  item: OpenItem,
+  {
+    exact,
+    korrektur,
+    iban,
+    txWords,
+    verwendungszwecke,
+  }: { exact: boolean; korrektur?: ZahlungMitKorrektur; iban?: string; txWords: Set<string>; verwendungszwecke: Set<string> },
+): Hinweis[] {
+  const reference = item.references?.find((r) => transactionHasReference(tx, r));
+  // Zahlungsdienstleister nennen die Bestellnummer statt der Rechnungsnummer („Payment for Order #…“). Sie entscheidet,
+  // wenn mehrere Rechnungen denselben Betrag haben, und zählt deshalb wie die Referenz einer Überweisung aus Haben.
+  // Nur bei exaktem Betrag: Gebühren, Gebühren-Gutschriften und der Ausgleich des Guthabens nach einer Erstattung nennen
+  // dieselbe Bestellnummer, gehören aber nicht zur Rechnung (Teilzahlungen gibt es bei Plattformen nicht, der Verkauf kommt in voller Höhe).
+  const order = exact ? item.orderReferences?.find((r) => compact(r).length >= 5 && purposeContainsNumber(tx.purpose, r, "alphanumeric")) : undefined;
+  const ibanBekannt = iban && item.partyIbans.some((i) => i.replace(/\s/g, "").toUpperCase() === iban);
+  const datumPasst = item.type === "document" && [item.date, item.dueDate].some((d) => d && daysBetween(d, tx.bookingDate) <= 5);
+  return [
+    ...wenn(reference, 60, `Überweisung aus Haben (${reference})`),
+    ...nummerHinweis(tx, item, korrektur, verwendungszwecke),
+    ...wenn(order, 60, `Bestellnummer im Verwendungszweck (${order})`),
+    ...wenn(ibanBekannt, 30, item.type === "document" ? "IBAN des Lieferanten" : "IBAN bekannt vom Kontakt"),
+    ...wenn(
+      [...words(item.partyName)].some((w) => txWords.has(w)),
+      15,
+      "Name passt",
+    ),
+    ...wenn(datumPasst, 10, "Datum passt (± 5 Tage)"),
+  ];
 }
 
 /**
@@ -257,63 +314,18 @@ export function suggestMatches(tx: MatchTransaction, items: OpenItem[], limit = 
       if (vat) suggestions.push(vat);
       continue;
     }
-    const { score: betrag, reasons, exact, nearRate, skonto, korrektur } = betragsPunkte(tx, item);
-    let score = betrag;
-    const reference = item.references?.find((r) => transactionHasReference(tx, r));
-    if (reference) {
-      score += 60;
-      reasons.push(`Überweisung aus Haben (${reference})`);
-    }
-    if (purposeContainsNumber(tx.purpose, item.number)) {
-      score += 40;
-      reasons.push("Rechnungsnummer im Verwendungszweck");
-    } else if (korrektur?.corrections.some((k) => purposeContainsNumber(tx.purpose, k.number))) {
-      // „abzgl. Korrektur 2026-004“: Die Nummer der Korrektur zeigt so sicher auf die Rechnung wie ihre eigene
-      score += 40;
-      reasons.push("Nummer der Korrektur im Verwendungszweck");
-    } else if (item.paymentReference && verwendungszwecke.has(compact(item.paymentReference)) && umsatzNenntVerwendungszweck(tx, item.paymentReference)) {
-      // Zählt wie die Rechnungsnummer, auch bei Teilbeträgen, aber nicht zusätzlich zu ihr
-      score += 40;
-      reasons.push("Verwendungszweck der Rechnung");
-    }
-    // Zahlungsdienstleister nennen die Bestellnummer statt der Rechnungsnummer („Payment for Order #…“). Sie entscheidet,
-    // wenn mehrere Rechnungen denselben Betrag haben, und zählt deshalb wie die Referenz einer Überweisung aus Haben.
-    // Nur bei exaktem Betrag: Gebühren, Gebühren-Gutschriften und der Ausgleich des Guthabens nach einer Erstattung nennen
-    // dieselbe Bestellnummer, gehören aber nicht zur Rechnung (Teilzahlungen gibt es bei Plattformen nicht, der Verkauf kommt in voller Höhe).
-    const order = exact ? item.orderReferences?.find((r) => compact(r).length >= 5 && purposeContainsNumber(tx.purpose, r, "alphanumeric")) : undefined;
-    if (order) {
-      score += 60;
-      reasons.push(`Bestellnummer im Verwendungszweck (${order})`);
-    }
-    if (iban && item.partyIbans.some((i) => i.replace(/\s/g, "").toUpperCase() === iban)) {
-      score += 30;
-      reasons.push(item.type === "document" ? "IBAN des Lieferanten" : "IBAN bekannt vom Kontakt");
-    }
-    // Das Konto der Rechnung ordnet nur unter den Vorschlägen; einen Vorschlag macht es nicht (Schwelle unten, #1887)
-    const aufZielkonto = !!item.zielIban && !!tx.kontoIban && compact(item.zielIban) === compact(tx.kontoIban);
-    const partyWords = words(item.partyName);
-    if ([...partyWords].some((w) => txWords.has(w))) {
-      score += 15;
-      reasons.push("Name passt");
-    }
-    if (item.type === "document") {
-      const near = [item.date, item.dueDate].some((d) => d && daysBetween(d, tx.bookingDate) <= 5);
-      if (near) {
-        score += 10;
-        reasons.push("Datum passt (± 5 Tage)");
-      }
-    }
+    const { hinweise: betrag, exact, nearRate, skonto, korrektur } = betragsPunkte(tx, item);
+    const hinweise = [...betrag, ...weitereHinweise(tx, item, { exact, korrektur, iban, txWords, verwendungszwecke })];
     // Ohne passenden Betrag nur mit starkem weiteren Hinweis vorschlagen
-    if (score < 40) continue;
-    if (aufZielkonto) {
-      score += 10;
-      reasons.push("Auf das Konto der Rechnung");
-    }
+    if (punkte(hinweise) < 40) continue;
+    // Das Konto der Rechnung ordnet nur unter den Vorschlägen; einen Vorschlag macht es nicht (Schwelle oben, #1887)
+    const aufZielkonto = !!item.zielIban && !!tx.kontoIban && compact(item.zielIban) === compact(tx.kontoIban);
+    const alle = [...hinweise, ...wenn(aufZielkonto, 10, "Auf das Konto der Rechnung")];
     const amount = Math.abs(tx.amount) <= Math.abs(item.open) ? tx.amount : item.open;
     suggestions.push({
       item,
-      score,
-      reasons,
+      score: punkte(alle),
+      reasons: alle.map((h) => h.reason),
       amount,
       ...(nearRate ? { exchangeDifference: tx.amount - item.open } : {}),
       ...(skonto ? { skonto: item.open - tx.amount } : {}),
@@ -334,42 +346,35 @@ function vatPostenSuggestion(tx: MatchTransaction, item: OpenItem): Suggestion |
   const finanzamt = TAX_OFFICE.test(tx.counterpartyName);
   if (!finanzamt && !VAT_PURPOSE.test(tx.purpose)) return null;
   if (OTHER_TAX_PURPOSE.test(tx.purpose) || SVZ_PURPOSE.test(tx.purpose)) return null;
-  const reasons: string[] = [];
-  let score = 0;
-  if (item.open === tx.amount) {
-    score += 50;
-    reasons.push("Betrag stimmt exakt");
-  } else if (Math.abs(tx.amount) < Math.abs(item.open)) {
-    score += 5;
-    reasons.push("Teilbetrag des offenen Betrags");
-  } else if (tx.amount < 0 && item.dueDate) {
-    const monate = saeumnisMonate(item.dueDate, tx.bookingDate, item.schonfristEnde);
-    const zuschlag = saeumniszuschlag(-item.open, monate);
-    if (zuschlag > 0 && -tx.amount === -item.open + zuschlag) {
-      score += 40;
-      reasons.push(`Zahllast und ${formatEuro(zuschlag)} Säumniszuschlag (§ 240 AO, ${monate} ${monate === 1 ? "Monat" : "Monate"})`);
-    }
-  }
-  if (item.period && purposeNamesPeriod(tx.purpose, item.period)) {
-    score += 40;
-    reasons.push("Zeitraum im Verwendungszweck");
-  }
-  if (finanzamt) {
-    score += 15;
-    reasons.push("Finanzamt als Gegenpartei");
-  }
+  const hinweise = [
+    ...vatBetragsHinweis(tx, item),
+    ...wenn(item.period && purposeNamesPeriod(tx.purpose, item.period), 40, "Zeitraum im Verwendungszweck"),
+    ...wenn(finanzamt, 15, "Finanzamt als Gegenpartei"),
+  ];
+  const score = punkte(hinweise);
   if (score < 40) return null;
   const amount = Math.abs(tx.amount) <= Math.abs(item.open) ? tx.amount : item.open;
-  return { item, score, reasons, amount };
+  return { item, score, reasons: hinweise.map((h) => h.reason), amount };
+}
+
+/** Betrag einer Voranmeldung: exakt, Teilbetrag oder eine Lastschrift über die Zahllast mit genau dem Säumniszuschlag */
+function vatBetragsHinweis(tx: MatchTransaction, item: OpenItem): Hinweis[] {
+  if (item.open === tx.amount) return [{ score: 50, reason: "Betrag stimmt exakt" }];
+  if (Math.abs(tx.amount) < Math.abs(item.open)) return [{ score: 5, reason: "Teilbetrag des offenen Betrags" }];
+  if (!(tx.amount < 0 && item.dueDate)) return [];
+  const monate = saeumnisMonate(item.dueDate, tx.bookingDate, item.schonfristEnde);
+  const zuschlag = saeumniszuschlag(-item.open, monate);
+  const reason = `Zahllast und ${formatEuro(zuschlag)} Säumniszuschlag (§ 240 AO, ${monate} ${monate === 1 ? "Monat" : "Monate"})`;
+  return wenn(zuschlag > 0 && -tx.amount === -item.open + zuschlag, 40, reason);
 }
 
 /** Finanzkassen und Steuerverwaltung, wie sie im Namen der Gegenpartei stehen */
 export const TAX_OFFICE = /finanzamt|finanzkasse|steuerverwaltung|landeshauptkasse|landesfinanzkasse|bundeskasse|staatsoberkasse|finanzbehörde/i;
 /** Umsatzsteuer im Verwendungszweck: „USt 09/2026“, „Umsatzsteuer“, „UStVA“ */
 export const VAT_PURPOSE = /umsatzsteuer|\bust\b|\bust[- ]?va\b|\bust\d|voranmeldung/i;
-/** Andere Steuern, die dasselbe Finanzamt einzieht oder erstattet (oft privat) */
 /** Sondervorauszahlung der Dauerfristverlängerung (§ 47 UStDV): „USt-Sondervorauszahlung“, „USt-SVZ“, „USt 1/11“ */
 export const SVZ_PURPOSE = /sondervorauszahlung|\bsvz\b|\b1\/11\b/i;
+/** Andere Steuern, die dasselbe Finanzamt einzieht oder erstattet (oft privat) */
 export const OTHER_TAX_PURPOSE = /einkommen|\best\b|\best[- ]?v|kirchen|\bkist\b|soli|gewerbe|\bgewst\b|kfz|grundsteuer|lohnsteuer|\blst\b/i;
 
 export * from "./matching-direkt.ts";

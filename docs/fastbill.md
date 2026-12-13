@@ -92,7 +92,7 @@ Artikel kommen in den [Artikelkatalog](rechnungen-texte.md#artikelkatalog), nich
 
 ### Wiederkehrende Rechnungen
 
-Jede Vorlage kommt als [wiederkehrende Rechnung](rechnungen.md#wiederkehrende-rechnungen), **pausiert**, als Entwurf und ohne E-Mail, damit nicht FastBill und Haben dieselbe Rechnung schicken. Stoppe die Vorlage in FastBill, prüfe sie in Haben und schalte sie dann auf **Aktiv**.
+Jede Vorlage kommt als [wiederkehrende Rechnung](rechnungen.md#wiederkehrende-rechnungen), **pausiert**, als Entwurf und ohne E-Mail, damit nicht FastBill und Haben dieselbe Rechnung schicken. Stoppe die Vorlage in FastBill, prüfe sie in Haben und hake dann unter **Am Termin** **Vorlage aktiv** an.
 
 - **Nächste Rechnung am** ist das Startdatum aus FastBill, liegt es in der Vergangenheit, der erste Termin ab heute. Prüfe es gegen die letzte Rechnung aus der Vorlage; bei einer Begrenzung auf eine Anzahl Rechnungen auch das Enddatum.
 - **Umsatzsteuer** wie unter [Steuerarten](#steuerarten-im-abgleich); alles außer regulär steht mit Hinweis zum Prüfen auf der Seite der Vorlage.

@@ -3,7 +3,8 @@ import { Link } from "@tanstack/react-router";
 import { ELSTER_KIND_LABEL } from "../../../lib/elster.ts";
 import { formatDate, formatDateTime } from "../../../lib/format.ts";
 import type { getVatPeriod } from "../../../server/functions/vat.ts";
-import { OutcomeStatus, Tag } from "../../../components/Status.tsx";
+import { type HistoryEntry, HistoryList, outcomeError, outcomeStatus } from "../../../components/HistoryList.tsx";
+import { Tag } from "../../../components/Status.tsx";
 
 export type PageData = Awaited<ReturnType<typeof getVatPeriod>>;
 
@@ -39,7 +40,7 @@ export function SourcesToggle({
         ].join(", ");
   return (
     <button type="button" className="kz-sources-toggle" aria-expanded={open} aria-controls={controls} onClick={onToggle}>
-      <span aria-hidden="true">{open ? "▾" : "▸"}</span> {summary}
+      {summary}
     </button>
   );
 }
@@ -98,47 +99,12 @@ export function History({ data }: { data: PageData }) {
   return (
     <section className="card" aria-labelledby="history-heading">
       <h2 id="history-heading">Verlauf {periodLabel(data.period)}</h2>
-      {data.filings.map((filing) => (
-        <div key={filing.id} className="history-row">
-          <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-            <span style={{ fontWeight: 500 }}>
-              Abgabe vermerkt <Tag>außerhalb von Haben</Tag>
-            </span>
-            <span className="small muted" style={{ overflowWrap: "anywhere" }}>
-              abgegeben {formatDate(filing.filedOn)} · vermerkt {formatDateTime(filing.createdAt)} · Ticket {filing.transferTicket} · Kz 83{" "}
-              {formatEuro(filing.kz83)}
-              {filing.paidInPreviousBooks && " · bezahlt in der alten Buchhaltung"}
-            </span>
-          </div>
-          <a href={`/api/protokoll/${filing.id}`} target="_blank" rel="noreferrer" className="small">
-            Protokoll
-          </a>
-        </div>
-      ))}
       {data.submissions.length === 0 && data.filings.length === 0 ? (
         <p className="muted" style={{ margin: 0 }}>
           Noch nichts geprüft oder gesendet.
         </p>
       ) : (
-        data.submissions.map((entry) => (
-          <div key={entry.id} className="history-row">
-            <div style={{ display: "flex", flexDirection: "column", gap: 2, minWidth: 0 }}>
-              <span style={{ fontWeight: 500 }}>
-                {ELSTER_KIND_LABEL[entry.kind]} <OutcomeStatus ok={entry.ok}>{entry.ok ? "OK" : `Fehler ${entry.code}`}</OutcomeStatus>
-              </span>
-              <span className="small muted" style={{ overflowWrap: "anywhere" }}>
-                {formatDateTime(entry.createdAt)}
-                {entry.transferTicket ? ` · Ticket ${entry.transferTicket}` : ""}
-                {!entry.ok ? ` · ${entry.message}` : ""}
-              </span>
-            </div>
-            {entry.hasPdf && (
-              <a href={`/api/protokoll/${entry.id}`} target="_blank" rel="noreferrer" className="small">
-                Protokoll
-              </a>
-            )}
-          </div>
-        ))
+        <HistoryList entries={historyEntries(data)} />
       )}
       {data.recent.length > 0 && (
         <>
@@ -159,4 +125,37 @@ export function History({ data }: { data: PageData }) {
       )}
     </section>
   );
+}
+
+/** Vermerk einer Abgabe außerhalb von Haben zuerst, dann jeder Versuch über ERiC */
+function historyEntries(data: PageData): HistoryEntry[] {
+  const filings = data.filings.map(
+    (filing): HistoryEntry => ({
+      id: filing.id,
+      title: (
+        <>
+          Abgabe vermerkt <Tag>außerhalb von Haben</Tag>
+        </>
+      ),
+      facts: [
+        `vermerkt ${formatDateTime(filing.createdAt)}`,
+        `Ticket ${filing.transferTicket}`,
+        `Kz 83 ${formatEuro(filing.kz83)}`,
+        filing.paidInPreviousBooks && "bezahlt in der alten Buchhaltung",
+      ],
+      protocolHref: `/api/protokoll/${filing.id}`,
+      status: { label: "Abgegeben", tone: "ok", detail: formatDate(filing.filedOn) },
+    }),
+  );
+  const submissions = data.submissions.map(
+    (entry): HistoryEntry => ({
+      id: entry.id,
+      title: ELSTER_KIND_LABEL[entry.kind],
+      facts: [entry.transferTicket && `Ticket ${entry.transferTicket}`],
+      error: outcomeError(entry),
+      protocolHref: entry.hasPdf ? `/api/protokoll/${entry.id}` : undefined,
+      status: outcomeStatus(entry.ok, entry.createdAt),
+    }),
+  );
+  return [...filings, ...submissions];
 }

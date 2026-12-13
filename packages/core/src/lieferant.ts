@@ -44,6 +44,8 @@ export function lieferantGruppen(eintraege: readonly LieferantMerkmale[]): (stri
   // Union-Find über die Einträge ohne Kontakt, getrennt nach mehrdeutig und eindeutig
   const eltern = eintraege.map((_, i) => i);
   const wurzel = (i: number): number => {
+    // Bleibt ein let: Die Kette der Eltern hat keine feste Länge (verbunden wird ohne Rang, denn die Wurzel ist der Schlüssel
+    // der Gruppe), rekursiv wüchse der Stack mit ihr
     let w = i;
     while (eltern[w] !== w) w = eltern[w]!;
     return w;

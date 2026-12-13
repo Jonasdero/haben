@@ -1,13 +1,13 @@
-import { formatEuro, skontoFristen, type PriceMode } from "@haben/core";
+import { formatEuro, skontoFristen } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import { BankverbindungField } from "./BankverbindungField.tsx";
 import { ContactCombobox } from "./ContactCombobox.tsx";
 import { ContactPersonField } from "./ContactPersonField.tsx";
 import { Field } from "./Field.tsx";
 import { OutgoingTaxFields } from "./OutgoingTaxFields.tsx";
-import { PaymentMethodFields, PaymentTermField } from "./PaymentMethodFields.tsx";
+import { OHNE_RECHNUNGSDATUM, PaymentMethodFields, PaymentTermField } from "./PaymentMethodFields.tsx";
+import { Select } from "./Select.tsx";
 import { SkontoFields } from "./SkontoFields.tsx";
-import { VatTerritoryHint } from "./VatTerritoryHint.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 import { DatumFeld } from "./DatumFeld.tsx";
 
@@ -34,7 +34,7 @@ export function InvoiceCustomerFields({ editor, territoryDescription }: { editor
   } = editor;
   return (
     <>
-      <Field label="Kunde" error={error("contact")} describedBy={territoryDescription} style={{ gridColumn: "1 / -1" }}>
+      <Field label="Kunde" error={error("contact")} describedBy={territoryDescription} className="ek-kunde">
         {(control) => (
           <ContactCombobox
             {...control}
@@ -59,14 +59,21 @@ export function InvoiceCustomerFields({ editor, territoryDescription }: { editor
           style={{ gridColumn: "1 / -1" }}
         >
           {(control) => (
-            <select {...control} value={quoteId} onChange={(e) => chooseQuote(e.target.value)} disabled={!editable}>
-              <option value="">Ohne Angebot</option>
-              {customerQuotes.map((q) => (
-                <option key={q.id} value={q.id}>
-                  Angebot {q.number} vom {formatDate(q.issueDate)}
-                </option>
-              ))}
-            </select>
+            <Select
+              {...control}
+              value={quoteId}
+              options={[
+                { value: "", label: "Ohne Angebot" },
+                ...customerQuotes.map((q) => ({
+                  value: q.id,
+                  label: `Angebot ${q.number}`,
+                  description: `vom ${formatDate(q.issueDate)}`,
+                  closedLabel: `Angebot ${q.number} vom ${formatDate(q.issueDate)}`,
+                })),
+              ]}
+              disabled={!editable}
+              onChange={chooseQuote}
+            />
           )}
         </Field>
       )}
@@ -74,38 +81,29 @@ export function InvoiceCustomerFields({ editor, territoryDescription }: { editor
   );
 }
 
-/** Datum, Gültigkeit oder Zahlungsziel, Zahlungsweg und Skonto */
-export function InvoiceDatePaymentFields({ editor }: { editor: InvoiceEditorModel }) {
-  const {
-    alreadyPaid,
-    dueDate,
-    error,
-    hasIssueDate,
-    issueDate,
-    kind,
-    paymentTermDays,
-    quote,
-    setDateInvalid,
-    setIssueDate,
-    setPaymentTermDays,
-    setValidUntil,
-    termValid,
-    touch,
-    validUntil,
-    validUntilOk,
-  } = editor;
+/** Rechnungs- oder Angebotsdatum, im Angebot dazu die Gültigkeit */
+export function InvoiceDateFields({ editor }: { editor: InvoiceEditorModel }) {
+  const { error, issueDate, quote, setDateInvalid, setIssueDate, setValidUntil, touch, validUntil } = editor;
   return (
     <>
-      <Field label={quote ? "Angebotsdatum" : "Rechnungsdatum"} error={error("issueDate")}>
+      <Field label={quote ? "Angebotsdatum" : "Rechnungsdatum"} error={error("issueDate")} className="ek-datum">
         {(control) => <DatumFeld {...control} value={issueDate} onChange={touch(setIssueDate)} onUngueltig={setDateInvalid} required />}
       </Field>
-      {quote ? (
-        <Field label="Gültig bis" error={error("validUntil")}>
-          {(control) => (
-            <DatumFeld {...control} value={validUntil} min={issueDate || undefined} onChange={touch(setValidUntil)} aria-invalid={!validUntilOk} required />
-          )}
+      {quote && (
+        <Field label="Gültig bis" error={error("validUntil")} className="ek-datum">
+          {(control) => <DatumFeld {...control} value={validUntil} min={issueDate || undefined} onChange={touch(setValidUntil)} required />}
         </Field>
-      ) : alreadyPaid ? null : (
+      )}
+    </>
+  );
+}
+
+/** Zahlungsziel, Zahlungsweg, Zahlungskonto und Skonto */
+export function InvoicePaymentFields({ editor }: { editor: InvoiceEditorModel }) {
+  const { alreadyPaid, dueDate, error, hasIssueDate, issueDate, kind, paymentTermDays, quote, setPaymentTermDays, termValid, touch } = editor;
+  return (
+    <>
+      {!quote && !alreadyPaid && (
         <PaymentTermField
           value={paymentTermDays}
           dueDate={hasIssueDate ? dueDate : null}
@@ -123,7 +121,7 @@ export function InvoiceDatePaymentFields({ editor }: { editor: InvoiceEditorMode
           onChange={touch(editor.setSkontoRows)}
           problem={editor.attempted || editor.skonto.valid ? editor.skontoIssue : null}
           describe={(stufe) => {
-            if (!hasIssueDate) return "–";
+            if (!hasIssueDate) return OHNE_RECHNUNGSDATUM.skonto;
             const [frist] = skontoFristen([stufe], issueDate, editor.previewGross);
             return frist ? `bis ${formatDate(frist.until)}: ${formatEuro(frist.amount)} Skonto, zu zahlen ${formatEuro(frist.payable)}` : null;
           }}
@@ -180,64 +178,35 @@ function InvoiceBankverbindungField({ editor }: { editor: InvoiceEditorModel }) 
   );
 }
 
-/** Umsatzsteuerliche Behandlung und Netto- oder Bruttopreise */
+/** Umsatzsteuerliche Behandlung; Netto oder Brutto wählt man im Kopf der Positionen */
 export function InvoiceTaxFields({ editor, territoryDescription }: { editor: InvoiceEditorModel; territoryDescription: string | undefined }) {
   const {
     chooseTreatment,
-    contact,
     editable,
     error,
     exemptionReason,
-    grossPrices,
     kleinunternehmer,
     kleinunternehmerAmLeistungstag,
-    priceMode,
     setExemptionReason,
-    setPriceMode,
     setTaxDetails,
-    showsVat,
     taxDetails,
     taxTreatment,
     touch,
   } = editor;
   return (
-    <>
-      {territoryDescription && <VatTerritoryHint id={territoryDescription} country={contact?.land} postalCode={contact?.plz} />}
-      <OutgoingTaxFields
-        describedBy={territoryDescription}
-        treatment={taxTreatment}
-        details={taxDetails}
-        exemptionReason={exemptionReason}
-        kleinunternehmer={kleinunternehmer}
-        kleinunternehmerAmLeistungstag={kleinunternehmerAmLeistungstag}
-        disabled={!editable}
-        error={error("tax")}
-        reasonError={error("exemption")}
-        onTreatmentChange={chooseTreatment}
-        onDetailsChange={touch(setTaxDetails)}
-        onReasonChange={touch(setExemptionReason)}
-      />
-      {showsVat && (
-        <Field
-          label="Preise"
-          hint={
-            <>
-              {grossPrices
-                ? "Endpreise für Verbraucher: Die Umsatzsteuer wird je Steuersatz aus der Summe herausgerechnet."
-                : "Üblich zwischen Unternehmen: Die Umsatzsteuer kommt auf die Einzelpreise."}
-              {!editable && " Wie in der ursprünglichen Rechnung."}
-            </>
-          }
-          style={{ gridColumn: "1 / -1" }}
-        >
-          {(control) => (
-            <select {...control} value={priceMode} onChange={(e) => touch(setPriceMode)(e.target.value as PriceMode)} disabled={!editable}>
-              <option value="netto">Netto, zuzüglich Umsatzsteuer</option>
-              <option value="brutto">Brutto, inklusive Umsatzsteuer (Endpreise)</option>
-            </select>
-          )}
-        </Field>
-      )}
-    </>
+    <OutgoingTaxFields
+      describedBy={territoryDescription}
+      treatment={taxTreatment}
+      details={taxDetails}
+      exemptionReason={exemptionReason}
+      kleinunternehmer={kleinunternehmer}
+      kleinunternehmerAmLeistungstag={kleinunternehmerAmLeistungstag}
+      disabled={!editable}
+      error={error("tax")}
+      reasonError={error("exemption")}
+      onTreatmentChange={chooseTreatment}
+      onDetailsChange={touch(setTaxDetails)}
+      onReasonChange={touch(setExemptionReason)}
+    />
   );
 }

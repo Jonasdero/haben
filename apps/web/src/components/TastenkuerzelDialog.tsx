@@ -40,7 +40,7 @@ export function KuerzelUebersicht({ gezeigt }: { gezeigt: readonly KuerzelAbschn
   const imFeld = imFeldTasten(gezeigt);
   const mitTextfeld = gezeigt.some((abschnitt) => abschnitt.titel === TEXTFELD_GRUPPE.titel);
   return (
-    <form method="dialog" className="tastenkuerzel">
+    <form noValidate method="dialog" className="tastenkuerzel">
       {gezeigt.map((abschnitt) => (
         <Abschnitt key={abschnitt.titel} abschnitt={abschnitt} />
       ))}

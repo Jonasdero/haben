@@ -31,7 +31,6 @@
 .tt-in { background: var(--series-in); }
 .tt-out { background: var(--series-out); }
 
-.chart-table summary { cursor: pointer; font-size: 13px; color: var(--link); min-height: 32px; display: flex; align-items: center; }
 /* Leitsatz der Seite (#1253): größer als der Fließtext, reiner Text ohne hervorgehobenen Betrag */
 .ergebnis-satz { margin: 0; max-width: 760px; font-size: 18px; font-weight: 500; line-height: 24px; color: var(--ink); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
 
@@ -45,7 +44,8 @@
 /* Eingaben in Tabellen (Buchungszeilen, Restlaufzeiten) wie die Formularfelder, nur etwas niedriger */
 .report-table td input:not([type="checkbox"]):not([type="radio"]):not(.option-sheet-search), .report-table td select { min-height: 36px; padding: 0 10px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
 .report-table td.num input { text-align: right; font-family: var(--sans); font-size: 14px; font-variant-numeric: tabular-nums; }
-/* Feld mit Fehler in einer Tabellenzeile, wie das Konto (.combobox) und die Positionen (.line-row) */
+/* Feld mit Fehler in einer Tabellenzeile wie jedes Feld mit Fehler (styles.css, DESIGN.md › Felder); eigene Regel, weil
+   die Grundregel oben spezifischer ist */
 .report-table td input:not([type="checkbox"]):not([type="radio"])[aria-invalid="true"], .report-table td select[aria-invalid="true"] { border-color: var(--danger-ink); }
 .report-table td input:focus-visible, .report-table td select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .report-table tfoot th, .report-table tfoot td { border-top: 2px solid var(--ink); font-weight: 600; }
@@ -210,22 +210,6 @@
 .reihenfolge-text > a { font-weight: 600; }
 /* Zusätzlich zu scroll-padding-top (styles.css): Luft über dem Abschnitt, den ein Link der Reihenfolge anspringt */
 .jump-target { scroll-margin-top: 56px; }
-/* Jahreserklärung: zuklappbare Blöcke */
-.est-block { border: 1px solid var(--line); border-radius: 10px; padding: 0 16px; }
-.est-block[open] { padding-bottom: 16px; }
-.est-block > summary { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 48px; cursor: pointer; list-style: none; }
-.est-block > summary::-webkit-details-marker { display: none; }
-.est-block > summary::before { content: "›"; content: "›" / ""; display: inline-block; width: 12px; color: var(--muted); transition: transform var(--fade); }
-.est-block[open] > summary::before { transform: rotate(90deg); }
-.est-block-title { flex: 1; font-weight: 600; }
-/* Am Handy steht der Kurzwert jedes Blocks so unter dem Titel; lange Wörter im Titel trennt der Browser nach Silben,
-   statt den Kurzwert aus dem Block zu schieben (320 px, „Einkommensersatzleistungen“) */
-@media (max-width: 720px) {
-  .est-block > summary { flex-wrap: wrap; justify-content: flex-start; gap: 0 12px; padding-block: 8px; }
-  .est-block-title { min-width: 0; hyphens: auto; overflow-wrap: anywhere; }
-  .est-block > summary > .est-block-title + * { flex: 0 0 100%; padding-left: 24px; }
-}
-
 /* BWA (#1380): je Zeile der EÜR eine Tabelle, ihr Titel linksbündig über der Tabelle */
 .bwa-details caption { caption-side: top; text-align: left; font-weight: 600; padding: 16px 0 4px; }
 /* Konten und Anlagen der Form 01 (BwaForm01.tsx) gleich breit: mindestens die Karte, sonst so breit wie die breitere Tabelle */

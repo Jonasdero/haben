@@ -9,7 +9,7 @@ description: >-
 
 Unter **Jahreserklärung** berechnet Haben für ein abgelaufenes Jahr die **Umsatzsteuererklärung**, für Einzelunternehmen und GbRs die **Anlage EÜR** mit dem Anlagenverzeichnis (**Anlage AVEÜR**) und für Einzelunternehmen den Gewinn [für die Einkommensteuer](#für-die-einkommensteuer). Bei einer GmbH oder UG stehen dort Umsatzsteuer-, [Körperschaft- und Gewerbesteuererklärung](#körperschaft--und-gewerbesteuererklärung-gmbh-und-ug); Bilanz, GuV und E-Bilanz stehen unter [Jahresabschluss](gmbh-abschluss.md#e-bilanz-gmbh-und-ug).
 
-Oben stehen die Erklärungen in der Reihenfolge, in der sie anstehen, jede mit ihrem Stand („Übermittelt“, „Außerhalb abgegeben“ oder „Noch nicht übermittelt“), darunter der **Nächste Schritt**. Je Erklärung zeigt die Seite Hinweise, die Summen und einen eigenen Bereich zum Übermitteln; die einzelnen Zeilen mit Kennzahl bzw. Feldkennung stehen hinter **Zeilen anzeigen**.
+Oben stehen die Erklärungen in der Reihenfolge, in der sie anstehen, jede mit ihrem Stand („Übermittelt“, „Außerhalb abgegeben“ oder „Noch nicht übermittelt“), darunter der **Nächste Schritt**. Je Erklärung zeigt die Seite Hinweise, die Summen und einen eigenen Bereich zum Übermitteln; die einzelnen Zeilen stehen eingeklappt hinter **Zeilen mit Kennzahl** bzw. **Zeilen mit Feldkennung**.
 
 ## Feststellung für die GbR
 
@@ -42,7 +42,7 @@ Ein Vermerk hält nicht die einzelnen Zeilen der Erklärung fest. Rechnet Haben 
 | Zeile | Woher |
 | --- | --- |
 | Umsätze zu 19 % und 7 % | Summe der zwölf Monate aus den Buchungen, wie in der Voranmeldung: Ist nach Zahlungseingang, Soll nach dem [Leistungstag](umsatzsteuer.md#leistungstag-bei-soll-versteuerung), mit der Versteuerung des Jahres ([Ist- und Soll-Versteuerung](buchhaltung.md#ist--und-soll-versteuerung)). Bemessungsgrundlage in vollen Euro, die Steuer daraus; die private Kfz-Nutzung ist in den 19 % enthalten |
-| Steuerfreie innergemeinschaftliche Lieferungen (Kz 41) und Ausfuhrlieferungen (Kz 43) | Summe der zwölf Monate, in vollen Euro |
+| Steuerfreie innergemeinschaftliche Lieferungen (Kz 41) und weitere steuerfreie Umsätze mit Vorsteuerabzug (Kz 43 der Voranmeldung) | Summe der zwölf Monate, in vollen Euro. Die Erklärung trennt Kz 43: Ausfuhrlieferungen in ihrer Zeile, „Steuerfrei mit Vorsteuerabzug“ in der Zeile „Umsätze nach § ___ UStG“ mit der Nummer aus dem Hinweis der Rechnung, etwa „4 Nr. 2“ ([Vordruck und Anleitung USt 2 A](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/2025-12-29-muster-USt-erklaerung-2026.pdf)) |
 | Innergemeinschaftliche Erwerbe zu 19 % (Kz 89) und 7 % (Kz 93) | Bemessungsgrundlage in vollen Euro und die Erwerbsteuer daraus |
 | Steuerfreie Umsätze ohne Vorsteuerabzug: Vermietung nach § 4 Nr. 12 UStG und übrige nicht zum Gesamtumsatz gehörende (mit den Nummern als Text) | Summe der zwölf Monate je Zeile; die Nummer liest Haben aus dem Befreiungsgrund der Rechnung. Umsätze als Kleinunternehmer gehören nicht hierher |
 | §-13b-Leistungen aus dem EU-Ausland (Kz 46/47) sowie aus dem Drittland und Bauleistungen im Inland (Kz 84/85) | Bemessungsgrundlage in vollen Euro und die Steuer, die du als Leistungsempfänger schuldest, nur gemeinsam |
@@ -74,6 +74,7 @@ Grundlage ist dieselbe Rechnung wie unter [Auswertungen](auswertungen.md): Zuflu
 | Hardware (GWG) und GWG aus dem Anlagenverzeichnis | Geringwertige Wirtschaftsgüter |
 | Telefon, Internet | Telekommunikation |
 | Bürobedarf, Fachliteratur, Porto | Arbeitsmittel |
+| Verpackungsmaterial, Ausgangsfrachten | Kosten für Verpackung und Transport ([Kz 227](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=3#page=4)) |
 | Fortbildung | Fortbildungskosten |
 | Reisekosten: Übernachtung | Übernachtungs- und Reisenebenkosten |
 | Reisekosten: Fahrten, Kfz: Laden, Tanken, Wartung, Reparaturen, sonstige Kosten | Sonstige tatsächliche Fahrtkosten |

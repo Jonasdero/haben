@@ -1,3 +1,5 @@
+import { mod97 } from "./sepa-text.ts";
+
 /**
  * SEPA-Lastschriftmandat (#445): Gläubiger-Identifikationsnummer, Mandatsreferenz und ob ein Mandat am Stichtag gilt.
  *
@@ -27,16 +29,6 @@ export const MANDAT_SCHEMA_LABEL: Record<MandatSchema, string> = {
 /** Gläubiger-ID ohne Leerzeichen, in Großbuchstaben */
 export function normalizeGlaeubigerId(value: string): string {
   return value.replace(/\s+/g, "").toUpperCase();
-}
-
-/** Rest einer Zahl aus Ziffern und Buchstaben (A = 10 … Z = 35) bei der Division durch 97, wie bei der IBAN */
-function mod97(text: string): number {
-  let rest = 0;
-  for (const char of text) {
-    const value = /\d/.test(char) ? char : String(char.charCodeAt(0) - 55);
-    for (const digit of value) rest = (rest * 10 + Number(digit)) % 97;
-  }
-  return rest;
 }
 
 /**

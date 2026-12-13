@@ -157,7 +157,7 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
 
   it("Angebot: die Person steht im Käufer des Angebots und geht in die Rechnung aus dem Angebot über; deaktiviert, bleibt sie dort leer", async () => {
     const mara = await persons.createContactPerson(actor, contactId, maraInput);
-    const quote = await quotes.finalizeQuote(actor, (await quotes.createQuoteDraft(actor, quoteInput({ contactPersonId: mara }))).id);
+    const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteInput({ contactPersonId: mara }))).id);
     expect(quote.buyer?.ansprechpartner).toEqual(maraInput);
 
     const invoice = await quotes.quoteToInvoice(actor, quote.id, "2026-09-10");
@@ -168,7 +168,7 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner an Rechnung und Angebot (Post
     expect(copy.contactPersonId).toBe(mara);
 
     // Ein zweites Angebot mit derselben Person; sie wird deaktiviert, bevor es abgerechnet oder kopiert wird
-    const second = await quotes.finalizeQuote(actor, (await quotes.createQuoteDraft(actor, quoteInput({ contactPersonId: mara }))).id);
+    const second = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteInput({ contactPersonId: mara }))).id);
     await persons.setContactPersonActive(actor, mara, false);
     // Die Rechnung daraus lässt sich trotzdem anlegen, ohne Person; auch die Kopie wählt sie nicht mehr
     expect((await quotes.quoteToInvoice(actor, second.id, "2026-09-15")).contactPersonId).toBeNull();

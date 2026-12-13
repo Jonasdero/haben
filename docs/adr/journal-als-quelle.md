@@ -80,7 +80,7 @@ Ab einem **Stichjahr** sind Voranmeldung und EÜR aus dem Journal; davor bleibt 
 - Was die Oberfläche und die Vorprüfung zusätzlich zeigen (Erlöse je Rechnung, § 13b je Beleg, Hinweise), kommt weiter aus
   den Nebenbüchern; es sind Erläuterungen, keine Kennzahlen. Die Zusammenfassende Meldung (§ 18a UStG) rechnet weiter aus
   den Rechnungen, sie braucht die USt-IdNr. des Empfängers.
-- Die **Umsatzsteuererklärung** summiert die Monate über dieselbe Rechnung (`annual.ts`) und folgt damit von selbst.
+- Die **Umsatzsteuererklärung** summiert die Monate über dieselbe Rechnung (`jahreserklaerung/ust-erklaerung.ts`) und folgt damit von selbst.
 - Der **Abgleich** (überholt durch [#1116](journal-einzige-quelle.md)) bleibt derselbe, die Rollen tauschen: Quelle ist das Journal, Gegenprobe die Nebenbücher. Eine
   Abweichung heißt wie bisher, dass eine Seite falsch ist oder Daten an Haben vorbei geändert wurden; die Vorprüfung warnt
   vor dem Senden.

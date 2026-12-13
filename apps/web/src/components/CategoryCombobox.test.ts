@@ -9,7 +9,7 @@ import { gruppeVon, kategorieRang } from "./KategorieGruppen.ts";
 const eintraege = (kr: "SKR03" | "SKR04") =>
   [...EXPENSE_CATEGORY_KEYS].sort((a, b) => kategorieRang(a) - kategorieRang(b)).map((value) => ({ value, label: kategorieMitKonto(kr, value) }));
 const suche = (kr: "SKR03" | "SKR04", text: string) =>
-  searchOptions(eintraege(kr), text, (e) => kategorieSuchfelder(e.label, gruppeVon(e.value))).hits.map((e) => e.value);
+  searchOptions(eintraege(kr), text, (e) => kategorieSuchfelder(e.label, gruppeVon(e.value), e.value)).hits.map((e) => e.value);
 
 describe("Suche nach Nummer, Bezeichnung und Gruppe", () => {
   it("findet nach der Nummer, in SKR04 und SKR03 je die richtige", () => {
@@ -34,6 +34,16 @@ describe("Suche nach Nummer, Bezeichnung und Gruppe", () => {
     expect(suche("SKR03", "Bewirtung")[0]).toBe("bewirtung");
     expect(suche("SKR04", "Beiträge")[0]).toBe("beitraege");
     expect(suche("SKR04", "Fremdleistung")[0]).toBe("fremdleistung");
+  });
+
+  it("findet über ein Stichwort, das nicht im Namen steht, nach den Treffern im Namen (#2918)", () => {
+    expect(suche("SKR04", "Karton")).toEqual(["verpackung"]);
+    expect(suche("SKR03", "karton")).toEqual(["verpackung"]);
+    expect(kategorieSuchfelder("Verpackungsmaterial (6710)", "Waren und Fremdleistungen", "verpackung")).toEqual([
+      "Verpackungsmaterial (6710)",
+      "Waren und Fremdleistungen",
+      "Karton",
+    ]);
   });
 
   it("sucht in der Bezeichnung mit Nummer und in der Gruppe, ein Label ohne Nummer bleibt, wie es ist", () => {

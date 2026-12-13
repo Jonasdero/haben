@@ -12,6 +12,7 @@ import {
 } from "../lib/belegseiten.ts";
 import { getBelegSeiten } from "../server/functions/belegseiten.ts";
 import { FundListe, FundSchalter } from "./Fundstellen.tsx";
+import { useWidthStep } from "../lib/use-width-step.ts";
 import { Icon } from "./Icon.tsx";
 import { BildSeite, PdfSeite, type Seitenrahmen, type WortKlick } from "./SeitenansichtSeite.tsx";
 
@@ -39,6 +40,9 @@ function useSeitenAngaben(quelle: Seitenquelle, versuch: number): SeitenAngaben 
   }, [belegId, schluessel]);
   return stand?.schluessel === schluessel ? stand.angaben : null;
 }
+
+/** Bis 400 px Breite (300 px Spalte neben dem Formular) zeigt die Leiste „1 / 2“ statt „Seite 1 von 2“ und „Öffnen“ nur als Symbol */
+const leistenBreite = (px: number) => (px > 400 ? "breit" : "schmal");
 
 /**
  * Der Rollbereich und seine Breite ohne Innenabstand, in CSS-Pixeln (null vor der ersten Messung). Gemessen wird das
@@ -229,6 +233,7 @@ export function Seitenansicht({
   wahl?: ReactNode;
 }) {
   const { rollen, setzen, innenbreite } = useRollbereich();
+  const leiste = useWidthStep(leistenBreite);
   const [versuch, setVersuch] = useState(0);
   const angaben = useSeitenAngaben(quelle, versuch);
   const ansicht = useAnsicht(rollen);
@@ -255,7 +260,7 @@ export function Seitenansicht({
     setAktuell(aktuelleSeite(oben, el.scrollTop, el.clientHeight));
   };
   return (
-    <div className="seitenansicht">
+    <div className="seitenansicht" ref={leiste.ref} data-breite={leiste.step}>
       <Leiste stand={seiten ? { aktuell: Math.min(aktuell, seiten.groessen.length), seiten: seiten.seiten } : null} ansicht={ansicht} oeffnen={oeffnen} />
       {wahl && <div className="seiten-wahl">{wahl}</div>}
       <div

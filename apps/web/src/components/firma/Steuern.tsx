@@ -6,11 +6,12 @@ import type { getCompany } from "../../server/functions/company.ts";
 import type { loadCompany } from "../../server/modules/stammdaten/index.ts";
 import { DatumFeld } from "../DatumFeld.tsx";
 import { Field } from "../Field.tsx";
+import { elsterHinweis } from "./ElsterLuecken.tsx";
 
 type Firma = Awaited<ReturnType<typeof loadCompany>>;
 type Sperren = Awaited<ReturnType<typeof getCompany>>["locks"];
 type Angaben = Awaited<ReturnType<typeof getCompany>>["regelbesteuerung"];
-type Fehler = (name: "ustId" | "regelbesteuerungAb") => string | undefined;
+type Fehler = (name: "regelbesteuerungAb") => string | undefined;
 
 /**
  * Klartext unter den Feldern Versteuerung und Kontenrahmen; ist das Feld gesperrt, folgt der genaue Grund aus settings-guard.ts.
@@ -20,53 +21,92 @@ const VERSTEUERUNG_HINT = "Ist: Die Umsatzsteuer zählt, wenn der Kunde zahlt. S
 const KONTENRAHMEN_HINT =
   "Legt fest, auf welche Kontonummern Haben bucht (SKR03 oder SKR04). Nimm denselben wie bisher in Lexoffice oder bei deiner Steuerberatung.";
 
+/** Steuernummer und Finanzamt: Was die Firma eingibt und was Haben daraus erkennt (erkenneSteuernummer) */
+interface SteuernummerFelder {
+  steuernummer: string;
+  /** `formatieren`: die Trennzeichen setzen; `verlassen`: Das Feld hat den Fokus verloren */
+  onSteuernummer: (eingabe: string, wie: { formatieren: boolean; verlassen: boolean }) => void;
+  /** Das Finanzamt aus der Steuernummer; dann ist das Feld gesperrt */
+  erkannt: string | null;
+  finanzamt: string;
+  onFinanzamt: (wert: string) => void;
+  fehler: string | undefined;
+}
+
 export function Steuern({
   company,
   locks,
   rechtsform,
   onRechtsform,
+  nummer,
   ustId,
-  onUstId,
   regel,
   error,
+  elsterLeer,
 }: {
   company: Firma;
   locks: Sperren;
   rechtsform: Rechtsform;
   onRechtsform: (rechtsform: Rechtsform) => void;
-  ustId: string;
-  onUstId: (ustId: string) => void;
+  nummer: SteuernummerFelder;
+  ustId: { wert: string; onWert: SteuernummerFelder["onSteuernummer"]; fehler: string | undefined };
   regel: Regelbesteuerung;
   error: Fehler;
+  /** Das Feld braucht ELSTER und ist leer (useLeereElsterFelder) */
+  elsterLeer: (name: string) => boolean;
 }) {
   const gesellschaft = isKapitalgesellschaft(rechtsform);
+  const { erkannt } = nummer;
   return (
     <section className="form-section" aria-labelledby="company-tax">
       <h3 id="company-tax">Steuern</h3>
       <div className="form-row cols-2">
-        <Field label="Steuernummer" hint="Wie auf dem Bescheid">
+        <Field
+          label="Steuernummer"
+          hint={elsterHinweis(elsterLeer("steuernummer"), "Wie auf dem Bescheid oder 13-stellig wie in ELSTER")}
+          error={nummer.fehler}
+        >
           {(control) => (
             <input
               {...control}
               name="steuernummer"
-              defaultValue={company.steuernummer}
+              value={nummer.steuernummer}
+              // Trennzeichen nur beim Tippen am Ende setzen, sonst spränge die Einfügemarke; beim Verlassen immer
+              onChange={(e) => nummer.onSteuernummer(e.target.value, { formatieren: e.target.selectionStart === e.target.value.length, verlassen: false })}
+              onBlur={(e) => nummer.onSteuernummer(e.target.value, { formatieren: true, verlassen: true })}
               placeholder="z. B. 21/815/08150"
               className="mono"
+              inputMode="numeric"
               spellCheck={false}
               autoCapitalize="off"
             />
           )}
         </Field>
-        <Field label="Finanzamt">{(control) => <input {...control} name="finanzamt" defaultValue={company.finanzamt} />}</Field>
+        <Field label="Finanzamt" hint={erkannt ? "Aus der Steuernummer" : undefined}>
+          {(control) => (
+            <>
+              {erkannt && <input type="hidden" name="finanzamt" value={erkannt} />}
+              <input
+                {...control}
+                name={erkannt ? undefined : "finanzamt"}
+                value={erkannt ?? nummer.finanzamt}
+                onChange={(e) => nummer.onFinanzamt(e.target.value)}
+                disabled={Boolean(erkannt)}
+              />
+            </>
+          )}
+        </Field>
       </div>
       <div className="form-row cols-2">
-        <Field label="USt-IdNr." error={error("ustId")}>
+        <Field label="USt-IdNr." error={ustId.fehler}>
           {(control) => (
             <input
               {...control}
               name="ustId"
-              value={ustId}
-              onChange={(e) => onUstId(e.target.value)}
+              value={ustId.wert}
+              // Wie bei der Steuernummer: formatieren beim Tippen am Ende und beim Verlassen
+              onChange={(e) => ustId.onWert(e.target.value, { formatieren: e.target.selectionStart === e.target.value.length, verlassen: false })}
+              onBlur={(e) => ustId.onWert(e.target.value, { formatieren: true, verlassen: true })}
               placeholder="DE123456789"
               className="mono"
               spellCheck={false}
@@ -110,7 +150,7 @@ export function Steuern({
       )}
       {!gesellschaft && (
         <div className="form-row cols-2">
-          <Field label="Einkunftsart" hint="Für die Anlage EÜR">
+          <Field label="Einkunftsart" hint={elsterHinweis(elsterLeer("einkunftsart"), "Für die Anlage EÜR")}>
             {(control) => (
               <select
                 key={rechtsform === "ek" ? "ek" : "normal"}

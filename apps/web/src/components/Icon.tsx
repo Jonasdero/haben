@@ -60,6 +60,14 @@ const PATHS = {
   annual: <path d="M6 3h9l4 4v14H6zM14 3v5h5M9 13h6M9 17h4" />,
   quote: <path d="M14 3H6a1 1 0 0 0-1 1v16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V8zM14 3v5h5M9 13h6M9 17h3M15.5 16.5l1.5 1.5 3-3" />,
   "order-confirmation": <path d="M8 5H5v16h14V5h-3M8 3h8v4H8zM8 13l3 3 5-5" />,
+  /** Lieferschein (#2927): Lieferwagen */
+  "delivery-note": (
+    <>
+      <path d="M3 5h10v11H3zM13 9h4l4 4v3h-8" />
+      <circle cx="7" cy="18" r="2" />
+      <circle cx="17" cy="18" r="2" />
+    </>
+  ),
   pauschale: <path d="M3 11l7-6 7 6M5 9.5V19h10V9.5M8.5 19v-5h3v5M19 4v16M19 8h2M19 14h2" />,
   assets: <path d="M5 17h14M5 17a2 2 0 1 0 4 0M15 17a2 2 0 1 0 4 0M3 17V12l2-5h11l3 5h2v5M7 12h12" />,
   article: (
@@ -164,6 +172,13 @@ const PATHS = {
     <>
       <circle cx="12" cy="12" r="9" />
       <path d="M12 11v5M12 8h.01" />
+    </>
+  ),
+  /* Erklärung neben einer Überschrift (EinklappKarte.tsx) */
+  help: (
+    <>
+      <circle cx="12" cy="12" r="9" />
+      <path d="M9.5 9.5a2.5 2.5 0 1 1 3.5 2.3c-.6.3-1 .9-1 1.6v.3M12 17h.01" />
     </>
   ),
   /* Modus der Darstellung (ThemePicker.tsx): Hell, Dunkel, System */

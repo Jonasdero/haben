@@ -1,4 +1,4 @@
-import { paragraph4Nummer, paragraph4NummerText, steuerfreiEinordnung, type Cents, type Paragraph4Nummer } from "@haben/core";
+import { paragraph4Nummer, paragraph4NummerAusVorschrift, paragraph4NummerText, steuerfreiEinordnung, type Cents, type Paragraph4Nummer } from "@haben/core";
 import type { RevenueSource } from "../umsatzsteuer/index.ts";
 
 export interface Kz48Gesperrt {
@@ -33,7 +33,8 @@ export function kz48Einordnen(months: readonly { kz48: Cents; kz48Kleinunternehm
   const gesperrt: Kz48Gesperrt[] = [];
   for (const source of months.flatMap((m) => m.revenue)) {
     if (source.treatment !== "steuerfrei") continue;
-    const einordnung = steuerfreiEinordnung(paragraph4Nummer(source.exemptionReason ?? ""));
+    const nummer = source.exemptionProvision ? paragraph4NummerAusVorschrift(source.exemptionProvision) : paragraph4Nummer(source.exemptionReason ?? "");
+    const einordnung = steuerfreiEinordnung(nummer);
     if ("zeile" in einordnung) {
       if (einordnung.zeile === 46) {
         zeile46 += source.base;
@@ -60,7 +61,7 @@ export function kz48Einordnen(months: readonly { kz48: Cents; kz48Kleinunternehm
     zeile46,
     zeile47,
     nummern: [...nummern47.values()]
-      .sort((a, b) => a.nummer - b.nummer || (a.buchstabe ?? "").localeCompare(b.buchstabe ?? ""))
+      .sort((a, b) => a.nummer - b.nummer || paragraph4NummerText(a).localeCompare(paragraph4NummerText(b)))
       .map(paragraph4NummerText)
       .join(", "),
     gesperrt,

@@ -202,6 +202,55 @@ test("Einrichtung: Konto, Firmendaten und Rechnungsnummer", async () => {
   await expect(logoZeichen).toHaveCount(0);
 });
 
+test("Verbindungen: leer starten und nur den gewählten Dienst einrichten", async () => {
+  await go("/bank");
+  await expect(page.locator(".page-head").getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Datei importieren", exact: true })).toHaveCount(0);
+  await go("/einstellungen?bereich=bank");
+  await expect(page.getByText("Noch keine Verbindungen.", { exact: false })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Banken", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Zahlungsdienstleister", exact: true })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Stores und Marktplätze" })).toHaveCount(0);
+  const sync = page.getByRole("button", { name: "Alle abrufen", exact: true });
+  await expect(sync).toHaveText("");
+  await expect(sync).toHaveAttribute("title", "Alle abrufen");
+
+  await kontoVerbinden(page, "Zahlungsdienstleister hinzufügen");
+  const anbieter = page.getByRole("dialog", { name: "Zahlungsdienstleister hinzufügen" }).getByRole("combobox", { name: "Anbieter" });
+  await anbieter.click();
+  for (const name of ["Google Play", "App Store", "Etsy Payments", "Amazon"]) {
+    await expect(page.getByRole("option", { name, exact: true })).toBeVisible();
+  }
+  await expect(page.getByRole("option", { name: "Vivid Business", exact: true })).toHaveCount(0);
+  await anbieter.fill("Etsy");
+  await anbieter.press("Enter");
+  await page.getByRole("radio", { name: "Unter Verbindungen", exact: true }).check();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
+  await expect(page.getByRole("region", { name: "Etsy Payments", exact: true }).getByLabel("App-Schlüssel (keystring)")).toBeVisible();
+  await expect(page.getByRole("region", { name: "Amazon-Abrechnungen" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Vivid Business" })).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Google Play und App Store" })).toHaveCount(0);
+  // Eine Wahl ohne gespeicherten Zugang legt noch keine Verbindung an.
+  await go("/einstellungen?bereich=bank");
+  await expect(page.getByRole("region", { name: "Stores und Marktplätze" })).toHaveCount(0);
+  await kontoVerbinden(page, "Bank hinzufügen");
+  await expect(page.getByRole("dialog", { name: "Wie verbinden?" })).toBeVisible();
+  await page.getByRole("button", { name: "Abbrechen", exact: true }).click();
+});
+
+test("Review 2908: Hover-Hilfe lässt sich ohne Fokuswechsel mit Escape schließen", async () => {
+  await go("/einstellungen?bereich=bank");
+  const sync = page.getByRole("button", { name: "Alle abrufen", exact: true });
+  const hilfe = page.getByRole("button", { name: "Was ist der automatische Kontoabruf?" });
+  await sync.focus();
+  await hilfe.hover();
+  await expect(hilfe).toHaveAttribute("aria-expanded", "true");
+  await expect(sync).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(hilfe).toHaveAttribute("aria-expanded", "false");
+  await expect(sync).toBeFocused();
+});
+
 test("Bank-Anfangsbestand im Einzelunternehmen", async () => {
   await go("/buchungen/neu");
   const form = page.getByRole("form", { name: "Manuelle Buchung" });
@@ -209,10 +258,10 @@ test("Bank-Anfangsbestand im Einzelunternehmen", async () => {
   await expect(form.getByRole("link", { name: "Bank", exact: true })).toHaveAttribute("href", "/bank");
 });
 
-test("Manuelle Buchung: bei 20 Zeilen steht die Grenze statt „+ Zeile“ (#2233)", async () => {
+test("Manuelle Buchung: bei 20 Zeilen steht die Grenze statt „Zeile hinzufügen“ (#2233)", async () => {
   await go("/buchungen/neu");
   const form = page.getByRole("form", { name: "Manuelle Buchung" });
-  const zeile = form.getByRole("button", { name: "+ Zeile" });
+  const zeile = form.getByRole("button", { name: "Zeile hinzufügen" });
   const grund = form.getByText("Höchstens 20 Zeilen je Buchung.");
   await expect(grund).toHaveCount(0);
   for (let n = 2; n < 20; n++) await zeile.click();
@@ -343,7 +392,7 @@ test("Entwurf als PDF: speichert vorher, lädt herunter und vergibt keine Nummer
   // Der Entwurf trägt seinen Status neben dem Titel wie die festgeschriebene Rechnung (DESIGN.md, Seitenkopf)
   await expect(page.locator(".main > .page-head .title-with-status .status-draft")).toHaveText("Entwurf");
   // Ohne Kunden gibt es noch kein Dokument: der Knopf sagt es am Feld Kunde (DESIGN.md, Gesperrte Knöpfe)
-  await editorMenue(page, "Speichern und als PDF");
+  await editorMenue(page, "Speichern und PDF herunterladen");
   await expect(page.getByRole("combobox", { name: "Kunde", exact: true })).toBeFocused();
   await expect(page).toHaveURL(/\/rechnungen\/neu$/);
   await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
@@ -352,7 +401,7 @@ test("Entwurf als PDF: speichert vorher, lädt herunter und vergibt keine Nummer
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("300");
 
   let download = page.waitForEvent("download");
-  await editorMenue(page, "Speichern und als PDF");
+  await editorMenue(page, "Speichern und PDF herunterladen");
   let file = await download;
   expect(file.suggestedFilename()).toMatch(/^Rechnung-Entwurf-\d{4}-\d{2}-\d{2}\.pdf$/);
   expect(
@@ -365,11 +414,11 @@ test("Entwurf als PDF: speichert vorher, lädt herunter und vergibt keine Nummer
 
   // Gespeichert: der Knopf lädt direkt; nach einer Änderung speichert er wieder zuerst
   await page.getByRole("button", { name: "Weitere Aktionen", exact: true }).click();
-  await expect(page.getByRole("menuitem", { name: "Entwurf als PDF", exact: true })).toBeEnabled();
+  await expect(page.getByRole("menuitem", { name: "Entwurf als PDF herunterladen", exact: true })).toBeEnabled();
   await page.keyboard.press("Escape");
   await page.getByLabel("Menge Position 1").fill("3");
   download = page.waitForEvent("download");
-  await editorMenue(page, "Speichern und als PDF");
+  await editorMenue(page, "Speichern und PDF herunterladen");
   file = await download;
   expect(file.suggestedFilename()).toMatch(/^Rechnung-Entwurf-/);
   await expect(page.getByText("Entwurf gespeichert, das PDF ist heruntergeladen.")).toBeVisible();
@@ -680,6 +729,16 @@ test("Überweisung als SEPA-Datei: offenen Beleg wählen, Datei herunterladen, V
   await accountForm.getByRole("button", { name: "Konto anlegen" }).click();
   // Das neue Konto ist gewählt: seine Karte steht in der Leiste (#1951)
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Girokonto/ })).toHaveAttribute("aria-current", "page");
+  await expect(page.locator(".page-head").getByRole("button")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Umsätze" }).getByRole("button", { name: "Datei importieren", exact: true })).toBeVisible();
+
+  await go("/einstellungen?bereich=bank");
+  const giro = page.getByRole("row").filter({ has: page.getByRole("button", { name: "Girokonto", exact: true }) });
+  await expect(giro.getByRole("button", { name: /importieren/ })).toHaveCount(0);
+  await expect(page.getByRole("columnheader", { name: "Saldo", exact: true })).toHaveCount(0);
+  await giro.getByRole("button", { name: "Weitere Aktionen für Girokonto" }).click();
+  await expect(page.getByRole("menuitem", { name: "Datei importieren …" })).toHaveCount(0);
+  await page.keyboard.press("Escape");
 
   await go("/ueberweisungen");
   const form = page.getByRole("form", { name: "SEPA-Überweisung erzeugen" });
@@ -1018,9 +1077,13 @@ test("Auftragsarchiv: suchen, Original-PDF nachreichen und unverändert herunter
   await expect(page.getByText("Archivleistung")).toBeVisible();
   await expect(page.getByText("Abgelehnt", { exact: true })).toBeVisible();
   const attempts = page.getByRole("region", { name: "PDF-Abrufprotokoll" });
-  await attempts.getByText(/Buchhaltungsversion 1.0/).click();
-  await expect(attempts.locator("pre")).toContainText('"status": "300"');
-  await attempts.getByText(/Buchhaltungsversion 1.0/).click();
+  // Je Versuch eine Zeile, der Rohzustand im Dialog (#355)
+  await expect(attempts).toContainText("Buchhaltungsversion 1.0");
+  await attempts.getByRole("button", { name: /^PDF-Abruf vom / }).click();
+  const versuch = page.getByRole("dialog", { name: /^PDF-Abruf vom / });
+  await expect(versuch.locator("pre")).toContainText('"status": "300"');
+  await versuch.getByRole("button", { name: "Schließen" }).click();
+  await expect(versuch).toBeHidden();
   const preview = await browser.newPage();
   await preview.setContent("<h1>Beispielangebot AN-ARCHIV-1</h1><p>Archivkunde GmbH</p><p>Archivleistung: 2 Stück, 100,00 EUR netto, 119,00 EUR brutto</p>");
   const pdf = await preview.pdf({ format: "A4" });
@@ -1182,7 +1245,7 @@ test("Dauerbeleg: Miete mit Vertrag anlegen, Beleg zu prüfen, im Bankabgleich b
   await warteAufSeite(page);
   await page.getByLabel("Bezeichnung").fill("Büromiete Hafenstraße");
   await page.getByLabel("Lieferant", { exact: true }).fill("Hafen Immobilien GmbH");
-  await page.getByLabel("Vertrags- oder Kundennummer (optional)").fill("MV-2026-17");
+  await page.getByLabel("Vertrags- oder Kundennummer (optional)", { exact: true }).fill("MV-2026-17");
   // Eigene Kategorie für Miete (#312): DATEV 4210 bzw. 6310
   await waehleKategorie(page.getByLabel("Kategorie", { exact: true }), "miete");
   await page.getByLabel("Erster Beleg am").fill(termin);
@@ -1374,10 +1437,10 @@ test("sevDesk-Gutschrift auf Buchungskonto: Ausgabe-Gutschrift, Hinweis „Buchu
       for (const [id, number, accountingTypeId] of [
         ["901", "GS-E2E-1", "E2E-1"],
         ["902", "GS-E2E-2", "E2E-2"],
-      ])
+      ] as const)
         await tx`insert into lexoffice_vouchers (lexoffice_id, source, import_id, type, direction, number, date, status, contact_name, net, tax, gross, taxes, categories, payment, raw)
           values (${`creditnote/${id}`}, 'sevdesk', ${runId}, 'creditnote', 'einnahme', ${number}, '2019-03-10', 'open', 'Erfundene Agentur', -10000, -1900, -11900,
-          '[{"rate":1900,"net":-10000,"tax":-1900}]', '[]', '{"status":"open","openAmount":-11900,"paidDate":null,"items":[]}', ${tx.json(note(id!, accountingTypeId!))})`;
+          '[{"rate":1900,"net":-10000,"tax":-1900}]', '[]', '{"status":"open","openAmount":-11900,"paidDate":null,"items":[]}', ${tx.json(note(id, accountingTypeId))})`;
     });
     await go("/archiv?ansicht=belege&jahr=2019");
     await expect(page.getByRole("link", { name: /GS-E2E-1/ })).toContainText("Ausgabe-Gutschrift");

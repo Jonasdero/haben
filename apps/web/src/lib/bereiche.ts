@@ -17,8 +17,9 @@ export type FunktionId = (typeof FUNKTIONEN)[number]["id"];
 
 /** Was ein Menüpunkt außer sich selbst ausblendet */
 export const MENUEPUNKT_WIRKUNG: Readonly<Record<string, string>> = {
-  "/auftragsbestaetigungen": "Blendet auch die Lieferscheine und die Knöpfe am Angebot aus",
+  "/auftragsbestaetigungen": "Blendet auch die Knöpfe am Angebot aus",
   "/leistungen": "Blendet auch den Knopf am Kontakt aus",
+  "/lieferscheine": "Blendet auch den Knopf an der Auftragsbestätigung aus",
   "/textbausteine": "Blendet auch den Link in den Firmendaten aus",
 };
 
@@ -42,8 +43,8 @@ export const BEREICHE = [
   {
     id: "angebote",
     frage: "Schreibst du Angebote?",
-    wirkung: "Im Menü: Angebote, Auftragsbestätigungen",
-    ausblenden: ["/angebote", "/auftragsbestaetigungen"],
+    wirkung: "Im Menü: Angebote, Auftragsbestätigungen, Lieferscheine",
+    ausblenden: ["/angebote", "/auftragsbestaetigungen", "/lieferscheine"],
   },
   { id: "personal", frage: "Hast du Angestellte oder Minijobber?", wirkung: "Im Menü: Lohn, SV-Meldeportal", ausblenden: ["/lohn", "/sv-meldeportal"] },
   { id: "kasse", frage: "Nimmst du Bargeld ein?", wirkung: "Im Menü: Kasse", ausblenden: ["/kasse"] },

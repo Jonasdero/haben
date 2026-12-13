@@ -23,7 +23,7 @@ describe.skipIf(!testDatabaseUrl)("Einfuhrumsatzsteuer (Postgres)", () => {
   let bank: typeof import("../bank/index.ts");
   let reports: typeof import("../auswertungen/reports.ts");
   let abgleich: typeof import("../auswertungen/abgleich.ts");
-  let annual: typeof import("../jahreserklaerung/annual.ts");
+  let ustErklaerung: typeof import("../jahreserklaerung/ust-erklaerung.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
   let fileSeq = 0;
@@ -35,7 +35,7 @@ describe.skipIf(!testDatabaseUrl)("Einfuhrumsatzsteuer (Postgres)", () => {
     bank = await import("../bank/index.ts");
     reports = await import("../auswertungen/reports.ts");
     abgleich = await import("../auswertungen/abgleich.ts");
-    annual = await import("../jahreserklaerung/annual.ts");
+    ustErklaerung = await import("../jahreserklaerung/ust-erklaerung.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -124,9 +124,9 @@ describe.skipIf(!testDatabaseUrl)("Einfuhrumsatzsteuer (Postgres)", () => {
     }
     expect(salden.find((s) => s.account === bankKonto)?.saldo).toBe(-380_00);
     // Die Jahreserklärung übernimmt die Einfuhrumsatzsteuer als Kz 62 und sperrt deshalb nicht mehr
-    const ust = await annual.ustYear(2026);
+    const ust = await ustErklaerung.ustYear(2026);
     expect(ust.figures.kz62).toBe(380_00);
-    expect(annual.ustIssues(false, ust, 2026).every((i) => i.tone !== "fehler")).toBe(true);
+    expect(ustErklaerung.ustIssues(false, ust, 2026).every((i) => i.tone !== "fehler")).toBe(true);
   });
 
   it("lehnt einen Bescheid mit Steuersatz und als Kleinunternehmer ab", async () => {

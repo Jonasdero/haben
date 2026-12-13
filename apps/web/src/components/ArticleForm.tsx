@@ -10,6 +10,7 @@ import type { ArticleOption } from "./ArticleCombobox.tsx";
 import { FormattedTextarea } from "./FormattedTextarea.tsx";
 import { unitOptions } from "../lib/units.ts";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Article = Awaited<ReturnType<typeof getArticles>>[number];
 
@@ -168,14 +169,14 @@ export function ArticleForm({
 
   if (inDialog) {
     return (
-      <form onSubmit={onSubmit} aria-label={name}>
+      <form noValidate onSubmit={nachPruefung(onSubmit)} aria-label={name}>
         {fields}
         <div className="actions">{buttons}</div>
       </form>
     );
   }
   return (
-    <form className="card" onSubmit={onSubmit} aria-label={name}>
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label={name}>
       <h2 style={{ margin: 0, fontSize: 16 }}>{name}</h2>
       {fields}
       <div className="actions">{buttons}</div>

@@ -190,11 +190,13 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
     expect((await invoices.finalizeIssues(abroad.id)).filter((i) => /Fremdwährung/.test(i))).toEqual([]);
   });
 
-  it("Fremdwährung: eigener Kurs bleibt, Abschlagsrechnungen nur in Euro", async () => {
+  it("Fremdwährung: eigener Kurs bleibt, eine Anzahlung mit deutscher Umsatzsteuer bleibt gesperrt", async () => {
     const own = await invoices.createDraft(actor, { ...draft(), currency: "GBP", exchangeRate: "0,85" });
     expect(own).toMatchObject({ exchangeRate: "0.850000", exchangeRateSource: "manuell", net: 111_765 });
     const abschlag = await invoices.createDraft(actor, { ...draft(), currency: "GBP", exchangeRate: "0,85", variant: "abschlag" });
-    expect(await invoices.finalizeIssues(abschlag.id)).toContain("Abschlags- und Schlussrechnungen gibt es nur in Euro");
+    expect(await invoices.finalizeIssues(abschlag.id)).toContain(
+      "Abschlagsrechnungen in Fremdwährung mit deutscher Umsatzsteuer gehen nur als Teilleistung; eine Anzahlung vor Leistung entsteht erst mit der Zahlung, und ihr Kurs steht beim Ausstellen noch nicht fest. Rechne in Euro ab oder teile die Leistung ab",
+    );
   });
 
   it("Entwurf rechnet Summen und Fälligkeit", async () => {

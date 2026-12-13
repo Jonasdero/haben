@@ -121,7 +121,8 @@ async function postfach() {
     .select({ username: i.username, host: i.host, folder: i.folder, outboundFolder: i.outboundFolder })
     .from(i)
     .where(and(eq(i.id, 1), eq(i.enabled, true)));
-  return row ?? null;
+  // Microsoft 365 hat keinen Server in den Einstellungen; der Text nennt dann den Dienst
+  return row ? { ...row, host: row.host ?? "Microsoft 365 (Graph)" } : null;
 }
 
 async function ablage() {

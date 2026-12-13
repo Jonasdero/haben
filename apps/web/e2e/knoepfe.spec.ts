@@ -10,7 +10,6 @@ const ARTEN = [
   "btn btn-primary",
   "btn btn-danger",
   "btn btn-destructive",
-  "btn btn-dashed",
   "btn btn-ghost",
   "btn btn-ghost btn-icon",
   "btn btn-ghost btn-icon btn-danger",
@@ -162,7 +161,7 @@ for (const breite of [375, 320]) {
         boxen.forEach((b, j) => {
           if (b.top < r.top - 0.5 || b.bottom > r.bottom + 0.5 || b.left < r.left - 0.5 || b.right > r.right + 0.5)
             fehler.push(`Zelle ${j + 1} ragt aus der Zeile`);
-          if (zellen[j].scrollWidth > zellen[j].clientWidth + 1) fehler.push(`Zelle ${j + 1} läuft seitlich über`);
+          if (zellen[j]!.scrollWidth > zellen[j]!.clientWidth + 1) fehler.push(`Zelle ${j + 1} läuft seitlich über`);
           boxen.slice(j + 1).forEach((c, k) => {
             if (b.left < c.right - 0.5 && c.left < b.right - 0.5 && b.top < c.bottom - 0.5 && c.top < b.bottom - 0.5)
               fehler.push(`Zellen ${j + 1} und ${j + k + 2} überdecken sich`);

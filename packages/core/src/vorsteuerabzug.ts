@@ -1,4 +1,5 @@
 import { KEIN_VORSTEUERABZUG, PRIVATENTNAHME, type ExpenseCategory } from "./kontenplan.ts";
+import { distribute } from "./rabatt.ts";
 import { roundHalfAwayFromZero, type BasisPoints, type Cents } from "./money.ts";
 
 /** Voller Vorsteuerabzug in Basispunkten */
@@ -22,6 +23,36 @@ export function gespeicherterAnteil(doc: { vorsteuerAnteil?: BasisPoints | null;
 /** § 15 Abs. 4 UStG (https://www.gesetze-im-internet.de/ustg_1980/__15.html): wirtschaftlich zugeordneter Teil. */
 export function abziehbareSteuer(tax: Cents, anteil: BasisPoints): Cents {
   return roundHalfAwayFromZero((tax * anteil) / VOLLER_ABZUG);
+}
+
+/** Der Abzug einer betrieblichen Zeile darf ihre gespeicherte Steuer nicht übersteigen. Stimmen
+ * die Rundungscent der Verteilung nach Netto damit überein, bleibt die bisherige Aufteilung. */
+export function verteileVorsteuer(
+  lines: readonly { taxRate: BasisPoints; net: Cents; tax: Cents }[],
+  amounts: readonly { taxRate: BasisPoints; tax: Cents }[],
+): Cents[] {
+  const anteile = lines.map(() => 0);
+  for (const { taxRate, tax } of amounts) {
+    const idx = lines.flatMap((p, i) => (p.taxRate === taxRate ? [i] : []));
+    const nachNetto = distribute(
+      tax,
+      idx.map((i) => lines[i]!.net),
+    );
+    const begrenzt = idx.map((i, k) => Math.min(Math.max(nachNetto[k]!, Math.min(0, lines[i]!.tax)), Math.max(0, lines[i]!.tax)));
+    // let: Jede Position bekommt höchstens den nach den vorherigen Positionen noch offenen Steuerbetrag.
+    let rest = tax - begrenzt.reduce((a, b) => a + b, 0);
+    for (const [k, i] of idx.entries()) {
+      if (!rest) break;
+      const grenze = rest > 0 ? Math.max(0, lines[i]!.tax) : Math.min(0, lines[i]!.tax);
+      const ausgleich = Math.sign(rest) * Math.min(Math.abs(rest), Math.abs(grenze - begrenzt[k]!));
+      begrenzt[k]! += ausgleich;
+      rest -= ausgleich;
+    }
+    idx.forEach((i, k) => {
+      anteile[i] = rest === 0 ? begrenzt[k]! : nachNetto[k]!;
+    });
+  }
+  return anteile;
 }
 
 /** Gemeinsamer Anschluss der bestehenden Boolean-Aufrufer und neuer Beleganteile. */

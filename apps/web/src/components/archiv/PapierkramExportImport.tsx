@@ -11,6 +11,7 @@ import { Field } from "../Field.tsx";
 import { FilePicker } from "../FilePicker.tsx";
 import { Icon } from "../Icon.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type MigrationData = Awaited<ReturnType<typeof getMigration>>;
 type ImportRow = NonNullable<MigrationData["papierkramExportImport"]>;
@@ -60,7 +61,7 @@ export function PapierkramExportImport({ initial }: { initial: ImportRow | null 
         Kontoumsätze und PDFs). Eine ZIP je Geschäftsjahr — mehrere Jahre nacheinander; Duplikate werden übersprungen. Entwürfe und SEPA-Lastschriftmandate
         bleiben draußen; Kontoumsätze, Aufträge und Mahnungen nur ins Archiv, nicht in den Bankabgleich. Der Testlauf schreibt noch nichts.
       </p>
-      <form className="stack" onSubmit={onPreview}>
+      <form noValidate className="stack" onSubmit={nachPruefung(onPreview)}>
         <Field label="Papierkram-Jahres-Export" hint="Eine ZIP je Geschäftsjahr; Jahre nacheinander importieren.">
           {(control) => (
             <FilePicker

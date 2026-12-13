@@ -1,7 +1,8 @@
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { footerAction } from "./pick-option.ts";
+import { footerAction, pickOption } from "./pick-option.ts";
 import { fristenOeffnen } from "./einrichtung.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { ANONYMOUS, chunks, currentYear, fakeEigeneSeite, firstLink, SESSION, USER } from "./daten.ts";
 import { warteAufHydrierung } from "./warten.ts";
 
@@ -31,6 +32,7 @@ const PAGES = [
   "/angebote/neu",
   "/auftragsbestaetigungen",
   "/auftragsbestaetigungen/neu",
+  "/lieferscheine",
   "/artikel",
   "/leistungen",
   "/kontakte",
@@ -120,7 +122,7 @@ const KERNSEITEN = [
   "/pauschalen",
   "/anlagen/neu",
   "/bank",
-  "/bank/verbindungen",
+  "/einstellungen?bereich=bank",
   "/kasse",
   `/umsatzsteuer/${YEAR}-Q1`,
   `/jahreserklaerung/${YEAR}`,
@@ -148,7 +150,7 @@ const THEME_PAGES = [
   "/rechnungen",
   "/rechnungen/neu",
   "/bank",
-  "/bank/verbindungen",
+  "/einstellungen?bereich=bank",
   "/buchungen",
   `/konten/1200?jahr=${YEAR}`,
   "/fristen",
@@ -660,9 +662,11 @@ function danglingReferences(p: Page) {
 
 test("Felder mit zustandsabhängigem Hinweis verweisen auf vorhandene Ziele: Zahlungsart Lastschrift", async ({ page }) => {
   await open(page, "/rechnungen/wiederkehrend/neu");
-  const zahlungsart = page.getByLabel("Zahlungsart");
-  for (const art of ["ueberweisung", "lastschrift"]) {
-    await zahlungsart.selectOption(art);
+  // Die Zahlungsart steht eingeklappt unter „Zahlung“ (#355)
+  await editorAbschnittOeffnen(page, "Zahlung");
+  const zahlungsart = page.getByLabel("Zahlungsart", { exact: true });
+  for (const art of ["Überweisung", "SEPA-Lastschrift"]) {
+    await pickOption(zahlungsart, art);
     expect(await danglingReferences(page), art).toEqual([]);
   }
   await expect(zahlungsart).toHaveAccessibleDescription(/Jede Rechnung nimmt das jüngste Mandat/);
@@ -709,7 +713,7 @@ function smallTouchCheckboxes(p: Page) {
   );
 }
 
-test("Kontrollkästchen mit Hinweis: Der Name ist nur die Beschriftung, der Hinweis die Beschreibung, der Text schaltet um", async ({ page }) => {
+test("Kontrollkästchen mit Hinweis: Der Name ist nur die Beschriftung, der Hinweis die Beschreibung", async ({ page }) => {
   await open(page, "/einstellungen");
   await firmaAufklappen(page);
   const faelle = [
@@ -823,12 +827,26 @@ test("Kontrollkästchen mit Hinweis am Desktop: Die Zeile ist nur so hoch wie de
   }
 });
 
+test("Weniger Bewegung: Abschnitte klappen ohne Übergang auf und zu (DESIGN.md, Felder)", async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await open(page, "/angebote/neu");
+  const details = page.getByRole("region", { name: "Zahlungsplan", exact: true }).locator(":scope > details");
+  // Der Inhalt gleitet über ::details-content; die allgemeine Regel für weniger Bewegung trifft nur Elemente, ::before und ::after
+  const dauer = () => details.evaluate((element) => getComputedStyle(element, "::details-content").transitionDuration);
+  expect(await dauer(), "zu").toMatch(/^0s(, 0s)*$/);
+  await details.locator(":scope > summary").click();
+  await expect(details).toHaveJSProperty("open", true);
+  expect(await dauer(), "offen").toMatch(/^0s(, 0s)*$/);
+});
+
 test("Rechnungsart: Der Hinweis erscheint nur bei Abschlags- und Schlussrechnung, nicht bei der normalen Rechnung", async ({ page }) => {
   await open(page, "/rechnungen/neu");
-  const art = page.getByLabel("Rechnungsart");
-  await expect(art).toHaveValue("");
+  await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache");
+  // Eine Auswahl wie die übrigen Felder des Editors (#355), kein natives select mehr
+  const art = page.getByLabel("Rechnungsart", { exact: true });
+  await expect(art).toHaveText("Rechnung");
   await expect(art).toHaveAccessibleDescription("");
-  await art.selectOption("abschlag");
+  await pickOption(art, "Abschlagsrechnung");
   await expect(art).toHaveAccessibleDescription("Anzahlung vor Leistung oder Rechnung über eine bereits erbrachte Teilleistung.");
   const teilleistung = page.getByRole("checkbox", { name: "Teilleistung bereits erbracht", exact: true });
   await expect(teilleistung).not.toBeChecked();
@@ -837,10 +855,10 @@ test("Rechnungsart: Der Hinweis erscheint nur bei Abschlags- und Schlussrechnung
   );
   await teilleistung.check();
   await expect(teilleistung).toHaveAccessibleDescription("Bei Soll-Versteuerung entsteht die Umsatzsteuer mit der Teilleistung.");
-  await art.selectOption("schluss");
+  await pickOption(art, "Schlussrechnung");
   await expect(teilleistung).toBeHidden();
   await expect(art).toHaveAccessibleDescription(/^Über die gesamte Leistung/);
-  await art.selectOption("");
+  await pickOption(art, "Rechnung");
   await expect(art).toHaveAccessibleDescription("");
 });
 
@@ -848,15 +866,17 @@ test("Rechnungsart: Der Hinweis erscheint nur bei Abschlags- und Schlussrechnung
 async function alleAufklappen(page: Page) {
   const zu = page.locator("details:not([open]) > summary");
   while ((await zu.count()) > 0) await zu.first().click();
+  // Karten, die eingeklappt beginnen (EinklappKarte.tsx), etwa Enable Banking und FinTS
+  const karten = page.locator('.einklapp-karte-knopf[aria-expanded="false"]');
+  while ((await karten.count()) > 0) await karten.first().click();
 }
 
 /** Seiten mit dem Dateiwähler `FilePicker`; der Knopf daneben ist nur ein `span`, der Klick muss den Dialog selbst öffnen */
 const FILE_PICKER_PAGES = [
   "/dauerbelege/neu",
   "/csv-import?art=kontakte",
+  // Kontoabruf und Store-Berichte stehen gemeinsam unter Einstellungen › Bank
   "/einstellungen?bereich=bank",
-  // Google Play und App Store (#1951 aus den Einstellungen hierher)
-  "/bank/verbindungen",
   "/einstellungen?bereich=elster",
   "/archiv",
   "/archiv/auftrag/723bf34b-f8ab-48f0-b391-656af4b72a96",
@@ -958,6 +978,9 @@ test("Kennzahlen der Voranmeldung am Handy: Bezeichnung über die volle Breite, 
   });
   expect(probleme).toEqual([]);
   expect(await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth)).toBeLessThanOrEqual(1);
+  // axe zählt bei der Zielgröße auch, was die feste Navigation an der aktuellen Scrollposition halb verdeckt; das hängt
+  // davon ab, wohin der Klick die Seite gerollt hat, nicht vom Layout. Vom Seitenanfang aus prüft axe jedes Mal dasselbe
+  await page.evaluate(() => window.scrollTo(0, 0));
   expect(await axe(page), "axe am Handy").toEqual([]);
 });
 
@@ -1028,13 +1051,13 @@ test("Befehlspalette: Strg+K, Tastatursteuerung, Fokus-Rückgabe und axe hell, d
   expect(await axe(page), "Befehlspalette mit Aktionen am Handy").toEqual([]);
 });
 
-/* Review #1470: Die Aufklappköpfe (`.est-block > summary`) der Jahreserklärung am Handy: Titel und Kurztext überlappen nicht und ragen nicht aus ihrer Box */
+/* Review #1470: Die Aufklappköpfe der Jahreserklärung am Handy (seit #355 Zeilen eines Accordions in der Karte): Titel und Kurztext überlappen nicht und ragen nicht aus ihrer Box */
 test("Jahreserklärung am Handy: Titel und Kurztext im Aufklappkopf überlappen nicht", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
   await page.goto(`/jahreserklaerung/${YEAR}`);
   await warteAufHydrierung(page);
   const fehler = await page.evaluate(() =>
-    [...document.querySelectorAll(".est-block > summary")].flatMap((summary) => {
+    [...document.querySelectorAll(".form-section-zu > details > summary")].flatMap((summary) => {
       const kinder = [...summary.children] as HTMLElement[];
       const probleme: string[] = [];
       for (const kind of kinder)
@@ -1042,10 +1065,10 @@ test("Jahreserklärung am Handy: Titel und Kurztext im Aufklappkopf überlappen 
       const boxen = kinder.map((k) => k.getBoundingClientRect());
       for (let i = 0; i < boxen.length; i++)
         for (let j = i + 1; j < boxen.length; j++) {
-          const a = boxen[i];
-          const b = boxen[j];
+          const a = boxen[i]!;
+          const b = boxen[j]!;
           if (a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1)
-            probleme.push(`${kinder[i].textContent} überlappt ${kinder[j].textContent}`);
+            probleme.push(`${kinder[i]!.textContent} überlappt ${kinder[j]!.textContent}`);
         }
       return probleme;
     }),

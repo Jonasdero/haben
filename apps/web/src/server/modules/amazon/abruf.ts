@@ -226,7 +226,7 @@ async function ladeReports(
 
 export async function amazonDatenabruf(actor: string, optionen: AbrufOptionen = {}): Promise<AmazonAbrufErgebnis> {
   const connection = await loadAmazonSpConnection();
-  if (!connection) throw new AmazonSpError("Der Amazon-Zugang ist nicht eingerichtet (Geld › Verbindungen).");
+  if (!connection) throw new AmazonSpError("Der Amazon-Zugang ist nicht eingerichtet (Einstellungen › Bank).");
   const client = amazonSpClientFor(connection.credentials);
   const jetzt = optionen.jetzt ?? Date.now;
   const maxDauer = optionen.maxDauerMs ?? MAX_DAUER_MS;

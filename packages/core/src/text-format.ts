@@ -70,10 +70,6 @@ function close(frames: Frame[]): void {
   for (const run of frame.runs) appendTextRun(parent.runs, { ...run, ...styles });
 }
 
-// Pfade und URLs bleiben wörtlich (parseTextFormatting); ROOT_PATH ist ein einzelner Backslash ab Laufwerkswurzel
-const PATH = /^[([{„“‚‘"'«‹]*(?:[^\s*_\\/([{„“‚‘"'«‹][^\s\\/]*(?:\/|\\(?!\*))|\/|\\\\)[^\s]*/u;
-const ROOT_PATH = /^\\[^\s\\]+\\[^\s]*/u;
-
 /** Zeichen einer Listenzeile am Zeilenanfang (#1977): `- `, `* ` oder `<Nummer>. ` */
 export const LIST_MARKER = /^(?:([-*])|(\d+)\.) +/;
 /** Listenzeile in Belegtexten (parseTextBlocks): das Zeichen und dahinter Text */
@@ -102,6 +98,83 @@ const ESCAPED_BACKSLASH = /\\\\[*_|]/;
 const withSeparator = (pattern: RegExp, separator: string): RegExp =>
   new RegExp(pattern.source.replaceAll("[^\\s", `[^\\s${separator.replace(/[\\\]^-]/g, "\\$&")}`), pattern.flags);
 
+/** Ein Wort reicht bis zum Leerraum, mit Trenner auch bis zu ihm (withSeparator) */
+const TO_WORD_END = /^[^\s]*/u;
+/** Erstes Zeichen eines Pfads, der nicht mit `/` oder `\\` beginnt */
+const PATH_START = /^[^\s*_\\/([{„“‚‘"'«‹]/u;
+/** Bis zum ersten `/` oder `\` im Wort */
+const PATH_SEGMENT = /^[^\s\\/]*/u;
+/** Bis zum ersten `\` im Wort, für einen einzelnen Backslash ab Laufwerkswurzel */
+const ROOT_SEGMENT = /^[^\s\\]*/u;
+/** `\_wörtlich\_`: ein Paar von Escapes, kein Pfad ab Laufwerkswurzel */
+const ESCAPE_PAIR = /^\\([*_`])[^\s]*?\\\1/;
+/** Satzzeichen am Ende eines Pfads */
+const PUNCTUATION = /[.,;:!?)}\]“”"'’‘»›]/u;
+
+/**
+ * Merkt sich, wo eine Suche ab `from` endete: Ab jeder Stelle bis dorthin endet sie genauso. Der Parser fragt in einem
+ * Wort an jeder Stelle nach einem Pfad, an der eine Auszeichnung beginnt (`*a**a*…`), und nur vorwärts; so liest er das
+ * Wort einmal statt bei jeder Frage bis zu seinem Ende.
+ */
+function remembered(find: (from: number) => number): (from: number) => number {
+  // let: die zuletzt gelesene Strecke (anfangs leer); jede Suche, die in ihr beginnt, endet an ihrem Ende
+  let [start, end] = [1, 0];
+  return (from) => {
+    if (from < start || from > end) [start, end] = [from, find(from)];
+    return end;
+  };
+}
+
+/**
+ * Pfade und URLs bleiben wörtlich (parseTextFormatting): das Ende des Pfads ab `at` hinter `lead` öffnenden Klammern und
+ * Anführungszeichen, `at`, wenn dort keiner beginnt. Ein Pfad reicht bis zum Wortende, endet aber vor `\\*`, `\\_` oder
+ * `\\|`; beginnt er damit, ist er keiner.
+ */
+function pathEnds(text: string, stops: string | undefined): (at: number, lead: number) => number {
+  const pattern = (regex: RegExp) => (stops ? withSeparator(regex, stops) : regex);
+  const [pathStart, rootSegment] = [pattern(PATH_START), pattern(ROOT_SEGMENT)];
+  const runEnd = (regex: RegExp) => (from: number) => from + regex.exec(text.slice(from))![0].length;
+  const [wordEnd, segmentEnd] = [remembered(runEnd(pattern(TO_WORD_END))), remembered(runEnd(pattern(PATH_SEGMENT)))];
+  const nextEscape = remembered((from) => {
+    const found = text.slice(from).search(ESCAPED_BACKSLASH);
+    return found < 0 ? text.length : from + found;
+  });
+  /** Wo der Pfad hinter seinem Anfang bis zum Wortende weiterläuft, sonst -1 */
+  const head = (at: number, lead: number): number => {
+    const first = at + lead;
+    // Hinter öffnender Klammer oder Anführungszeichen beginnt ein Pfad nie mit einem Formatierungszeichen: (*01/2026*)
+    // ist fett. `\*` ist ein Escape, kein Trenner, denn `*` ist in Windows-Namen unzulässig.
+    if (pathStart.test(text[first] ?? "")) {
+      const slash = segmentEnd(first + 1);
+      return text[slash] === "/" || (text[slash] === "\\" && text[slash + 1] !== "*") ? slash + 1 : -1;
+    }
+    if (text[first] === "/") return first + 1;
+    if (text.startsWith("\\\\", first)) return first + 2;
+    // Einzelner Backslash ab Laufwerkswurzel: ein weiterer Trenner macht den Pfad erkennbar. Explizite Paare wie
+    // \_wörtlich\_ bleiben dagegen Escapes.
+    // `\\` am Anfang ist oben schon ein Pfad: Der nächste `\` steht nie direkt hinter `at`
+    if (text[at] !== "\\") return -1;
+    const backslash = runEnd(rootSegment)(at + 1);
+    return text[backslash] === "\\" && !ESCAPE_PAIR.test(text.slice(at)) ? backslash + 1 : -1;
+  };
+  return (at, lead) => {
+    const after = head(at, lead);
+    if (after < 0) return at;
+    const end = wordEnd(after);
+    // `\\*` zählt nur, wenn alle drei Zeichen im Wort stehen
+    const cut = nextEscape(at);
+    return cut + 3 > end ? end : cut;
+  };
+}
+
+/** Wo die Satzzeichen am Ende von `text.slice(from, to)` beginnen; von hinten gelesen, ein Ausdruck mit `$` probierte jede Stelle als Anfang */
+function punctuationStart(text: string, from: number, to: number): number {
+  // let: die Stelle, die von hinten über die Satzzeichen läuft
+  let start = to;
+  while (start > from && PUNCTUATION.test(text[start - 1]!)) start--;
+  return start;
+}
+
 interface ParseOptions {
   /** Trenner, der wie ein Leerzeichen ein Wort beendet (Fußzeile mit bündigen Werten) */
   separator?: string;
@@ -122,14 +195,31 @@ export function literalSpans(text: string, { separator }: Pick<ParseOptions, "se
   return scanText(text, { separator }).spans;
 }
 
+/**
+ * Wo ein wörtlicher Pfad endet: Äußere Auszeichnungen dürfen den ganzen Pfad umschließen. Ihre Schlusszeichen gehören
+ * zum Parser, Zeichen im Pfad bleiben wörtlich.
+ */
+function literalPathEnd(text: string, at: number, end: number, frames: readonly Frame[]): number {
+  const beforePunctuation = punctuationStart(text, at, end);
+  // Von außen nach innen: Das Schlusszeichen der äußersten Auszeichnung steht am weitesten hinten. Nur Schlusszeichen
+  // im Pfad zählen: Vor ihm stehen schon gelesene, die Stelle liefe zurück
+  const boundary = frames.slice(1).reduce((limit, open) => {
+    const closer = limit - open.marker.length;
+    return closer > at && text.startsWith(open.marker, closer) && canClose(text, closer, open.marker.length) ? closer : limit;
+  }, beforePunctuation);
+  return boundary < beforePunctuation ? boundary : end;
+}
+
 function scanText(text: string, { separator, literalSeparator }: ParseOptions): { runs: FormattedTextRun[]; spans: [number, number][] } {
   // Ein Trenner (die Fußzeile mit bündigen Werten trennt an `|`) beendet ein Wort wie ein Leerzeichen: `Web:|*https://…*` ist fett
   // Der Ersatz für `\|` (Fußzeile) beendet ein Wort wie der Trenner, sonst läse der Parser Bereiche anders als literalSpans
   const stops = separator ? separator + (literalSeparator ?? "") : undefined;
-  const [pathPattern, rootPathPattern] = stops ? [withSeparator(PATH, stops), withSeparator(ROOT_PATH, stops)] : [PATH, ROOT_PATH];
+  const pathEnd = pathEnds(text, stops);
   const wordStart = (before: string) => /\s/.test(before) || (stops !== undefined && before !== "" && stops.includes(before));
   const frames: Frame[] = [{ marker: "", styles: [], runs: [] }];
   const spans: [number, number][] = [];
+  // `let` mit Absicht (#2906): die Stelle des Parsers, die je Schritt um ein Zeichen, ein Paar, einen Pfad oder einen Bereich
+  // vorrückt. Als Rekursion wäre sie so tief, wie der Text lang ist; die Schleife hält den viel genutzten Parser flach.
   let at = 0;
   while (at < text.length) {
     const frame = frames.at(-1)!;
@@ -159,27 +249,9 @@ function scanText(text: string, { separator, literalSeparator }: ParseOptions): 
         at += lead;
         continue;
       }
-      // Einzelner Backslash ab Laufwerkswurzel: ein weiterer Trenner macht den
-      // Pfad erkennbar. Explizite Paare wie \_wörtlich\_ bleiben dagegen Escapes.
-      const escaped = /^\\([*_`])[^\s]*\\\1/.test(rest);
-      // Hinter öffnender Klammer oder Anführungszeichen beginnt ein Pfad nie mit einem
-      // Formatierungszeichen: (*01/2026*) ist fett. `\*` ist ein Escape, kein Trenner,
-      // denn `*` ist in Windows-Namen unzulässig.
-      const match = pathPattern.exec(rest) ?? (!escaped ? rootPathPattern.exec(rest) : null);
-      // Der Pfad endet vor `\\*`, `\\_` oder `\\|`; beginnt er damit, ist er keiner
-      const cut = match?.[0].search(ESCAPED_BACKSLASH) ?? -1;
-      const path = match && cut !== 0 ? (cut > 0 ? match[0].slice(0, cut) : match[0]) : null;
-      if (path) {
-        let end = at + path.length;
-        // Äußere Auszeichnungen dürfen den ganzen Pfad umschließen. Ihre
-        // Schlusszeichen gehören zum Parser, Zeichen im Pfad bleiben wörtlich.
-        const punctuation = /[.,;:!?)}\]“”"'’‘»›]*$/u.exec(path)![0].length;
-        let boundary = end - punctuation;
-        for (const open of frames.slice(1)) {
-          const closer = boundary - open.marker.length;
-          if (text.startsWith(open.marker, closer) && canClose(text, closer, open.marker.length)) boundary = closer;
-        }
-        if (boundary < end - punctuation) end = boundary;
+      const pathLimit = pathEnd(at, lead);
+      if (pathLimit > at) {
+        const end = literalPathEnd(text, at, pathLimit, frames);
         literal(frame, text.slice(at, end));
         at = end;
         continue;
@@ -205,13 +277,11 @@ function scanText(text: string, { separator, literalSeparator }: ParseOptions): 
       }
       continue;
     }
-    let count = 1;
-    while (text[at + count] === char) count++;
-    const marker = char.repeat(count);
-    if (TEXT_MARKERS[marker] && canOpen(text, at, count) && !frames.some((f) => f.marker === marker)) {
+    const marker = /^(?:\*+|_+)/.exec(text.slice(at))![0];
+    if (TEXT_MARKERS[marker] && canOpen(text, at, marker.length) && !frames.some((f) => f.marker === marker)) {
       frames.push({ marker, styles: [...TEXT_MARKERS[marker]], runs: [] });
     } else literal(frame, marker);
-    at += count;
+    at += marker.length;
   }
   while (frames.length > 1) dissolve(frames);
   return { runs: frames[0]!.runs, spans };

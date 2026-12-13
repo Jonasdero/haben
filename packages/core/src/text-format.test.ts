@@ -41,6 +41,7 @@ describe("Einfache Textformatierung", () => {
       "document.__draft__.txt",
       "https://example.org/_datei_",
       "C:\\_archiv_\\2026",
+      "(/srv/2026-*alt*)",
       "2 * 3 = 6",
       "* offen",
       "_offen",
@@ -138,5 +139,16 @@ describe("Text in Backticks und Rückstriche (#2102)", () => {
     for (const text of ["C:\\Projekte\\_alt\\", "\\\\server\\freigabe", "\\\\server\\_x", "a\\\\b", "\\\\", "/home/_x_/"]) {
       expect(parseTextFormatting(text), text).toEqual(plain(text));
     }
+  });
+});
+
+describe("Pfad hinter Schlusszeichen, die vor ihm stehen", () => {
+  // `.` hinter `__` ist ein Pfad, `\\*` sein Ende; das `__` davor schließt keine Auszeichnung um den Pfad
+  it("verdoppelt keinen Text", () => {
+    expect(plainFormattedText("__`_2 ___.\\\\*")).toBe("__`_2 ___.\\*");
+  });
+
+  it("kommt zum Ende des Texts", () => {
+    expect(parseTextFormatting("__`_2 t__.\\\\*")).toEqual([run("__`"), run("2 t", { italic: true }), run("_.\\*")]);
   });
 });

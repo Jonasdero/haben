@@ -40,7 +40,7 @@ describe("E-Rechnung mit eigenem Satz (#696)", () => {
       { taxRate: 780, net: 25_000, tax: 1_950 },
     ]);
     expect(fields.warnings).toEqual([
-      "7,8 %: Vorsteuer nur als Durchschnittssatz eines Land- oder Forstwirts (§ 24 UStG); bitte prüfen und bestätigen. Ausländische Umsatzsteuer, etwa 20 % aus Österreich, ist keine Vorsteuer: dort 0 % wählen",
+      "7,8 %: Vorsteuer nur als Durchschnittssatz eines Land- oder Forstwirts (§ 24 UStG). Prüf und bestätige ihn. Ausländische Umsatzsteuer, etwa 20 % aus Österreich, ist keine Vorsteuer. Wähle dort 0 %",
     ]);
   });
 

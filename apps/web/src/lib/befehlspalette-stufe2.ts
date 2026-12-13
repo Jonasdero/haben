@@ -280,7 +280,7 @@ function buildDeliveryNoteSection(remote: CommandPaletteResult): PaletteSection[
       id: `delivery-note-${n.id}`,
       kind: "link",
       title: `Lieferschein ${n.number}`,
-      meta: [n.customer, formatDate(n.issueDate), `zu ${n.confirmationNumber}`].join(" · "),
+      meta: [n.customer, formatDate(n.issueDate), ...(n.confirmationNumber ? [`zu ${n.confirmationNumber}`] : [])].join(" · "),
       icon: "order-confirmation",
       to: "/lieferscheine/$id",
       params: { id: n.id },

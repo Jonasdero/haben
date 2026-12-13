@@ -25,11 +25,10 @@ export interface ArbeitskostenLine extends DiscountableLine {
  */
 export function arbeitskostenAnteil(lines: ArbeitskostenLine[], priceMode: PriceMode, discount: Discount | null = null): Cents | null {
   if (!lines.some((line) => line.arbeitskosten && !line.deductionOf)) return null;
-  let total = 0;
-  for (const [rate, { anteil }] of arbeitskostenJeSatz(lines, discount)) {
-    total += priceMode === "netto" ? anteil + taxOf(anteil, rate) : anteil;
-  }
-  return total;
+  return [...arbeitskostenJeSatz(lines, discount)].reduce(
+    (total, [rate, { anteil }]) => total + (priceMode === "netto" ? anteil + taxOf(anteil, rate) : anteil),
+    0,
+  );
 }
 
 /**

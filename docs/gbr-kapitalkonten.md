@@ -9,8 +9,8 @@ Bei einer GbR verteilt Haben den Gewinn der EÜR auf die Gesellschafter und füh
 
 ## Feststellung für die GbR
 
-1. Öffne **Jahreserklärung › Feststellung** und erfasse die Gesellschafter mit Name und Beteiligtennummer, derselben wie in der Feststellungserklärung. Einen Namen berichtigst du unter derselben Nummer.
-2. Trage den nach [§ 709 Abs. 3 BGB](https://www.gesetze-im-internet.de/bgb/__709.html) maßgeblichen Schlüssel für das Jahr als ganze Verhältniszahlen für mindestens zwei Beteiligte ein: `1` und `2` ergeben ein Drittel und zwei Drittel. Lass das Feld eines im Jahr unbeteiligten Gesellschafters leer. Haben verteilt den EÜR-Gewinn oder -Verlust in ganzen Cent; Restcent gehen an die größten Reste.
+1. Öffne **Jahreserklärung › Feststellung** und erfasse unter **Gesellschafter** jeden mit Name und Beteiligtennummer, derselben wie in der Feststellungserklärung. Einen Namen berichtigst du unter derselben Nummer. Solange weniger als zwei erfasst sind, steht der Abschnitt offen.
+2. Gib unter **Verteilungsschlüssel …** den nach [§ 709 Abs. 3 BGB](https://www.gesetze-im-internet.de/bgb/__709.html) maßgeblichen Schlüssel für das Jahr als ganze Verhältniszahlen für mindestens zwei Beteiligte an: `1` und `2` ergeben ein Drittel und zwei Drittel. Lass das Feld eines im Jahr unbeteiligten Gesellschafters leer. Haben verteilt den EÜR-Gewinn oder -Verlust in ganzen Cent; Restcent gehen an die größten Reste. Solange kein Schlüssel erfasst ist, steht der Abschnitt offen.
 3. Lade die **CSV** mit Anteilen und Geldbewegungen je Gesellschafter herunter und übertrage die Grundlagen in die [Feststellungserklärung ESt 1 B](https://www.elster.de/eportal/formulare-leistungen/alleformulare/fein90). Die [Anlage EÜR der GbR](https://www.elster.de/eportal/formulare-leistungen/alleformulare/euer) füllst du mit den Jahreswerten in Mein ELSTER aus.
 4. Die Abgabe der Anlage EÜR [vermerkst](elster-abgabe.md#abgabe-außerhalb-von-haben-vermerken) du in Haben.
 
@@ -50,4 +50,4 @@ Unter der Feststellung steht unter **Kapital- und Privatkonten** je Gesellschaft
 
 Eigene Konten je Gesellschafter legt Haben nicht an: Gebucht wird auf die Privatkonten, den Gesellschafter hält die Buchung oder ihre Zuordnung fest.
 
-Unter **Anfangsstand am 1. Januar … eintragen** trägst du ihn je Gesellschafter ein und speicherst mit **Anfangsstand speichern**, etwa beim Umstieg auf Haben aus der letzten Kapitalkontenentwicklung; negativ mit Minus. Leer rechnet Haben vom Vorjahr weiter, im ersten Jahr mit Buchungen mit 0 €. Fehlt in einem Jahr der Verteilungsschlüssel oder ist eine Einlage oder Entnahme nicht zugeordnet, fehlt das im Kapitalkonto und in jedem Vortrag; die Seite nennt Jahr und Betrag.
+Unter **Anfangsstand am 1. Januar …** trägst du ihn je Gesellschafter ein und speicherst mit **Anfangsstand speichern**, etwa beim Umstieg auf Haben aus der letzten Kapitalkontenentwicklung; negativ mit Minus. Leer rechnet Haben vom Vorjahr weiter, im ersten Jahr mit Buchungen mit 0 €. Fehlt in einem Jahr der Verteilungsschlüssel oder ist eine Einlage oder Entnahme nicht zugeordnet, fehlt das im Kapitalkonto und in jedem Vortrag; die Seite nennt Jahr und Betrag.

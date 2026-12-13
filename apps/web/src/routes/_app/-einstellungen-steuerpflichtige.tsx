@@ -8,6 +8,7 @@ import { useAction } from "../../lib/use-action.ts";
 import type { TaxpayerPerson } from "../../server/db/schema.ts";
 import { saveTaxpayerData } from "../../server/functions/company.ts";
 import { Field } from "../../components/Field.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 const route = getRouteApi("/_app/einstellungen");
 
@@ -87,7 +88,7 @@ export function TaxpayerForm() {
   }
 
   return (
-    <form className="card form-card" onSubmit={onSubmit} aria-labelledby="taxpayer-heading">
+    <form noValidate className="card form-card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="taxpayer-heading">
       <div className="form-card-head">
         <h2 id="taxpayer-heading">Persönliche Angaben</h2>
         <p className="small muted">

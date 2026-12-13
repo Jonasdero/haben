@@ -2,7 +2,7 @@ import { circleKey, legalInfo } from "@haben/core";
 import { legalLine } from "@haben/dokumente";
 import { db, schema } from "../../db/index.ts";
 import { today } from "../../today.ts";
-import { listArticles } from "./articles.ts";
+import { type Article, listArticles } from "./articles.ts";
 import { listBankverbindungen } from "./bankverbindungen.ts";
 import { backgroundInfo } from "./background.ts";
 import { letterIssues, loadCompany, sellerIssues } from "./company.ts";
@@ -14,7 +14,26 @@ import { loadDesign } from "./letterhead.ts";
 import { logoInfo } from "./logo.ts";
 import { mandateOptions } from "./sepa-mandate.ts";
 import { listTextBlocks } from "./text-blocks.ts";
-import { listUnits } from "./units.ts";
+import { listUnits, type Unit } from "./units.ts";
+
+/** Artikel für die Auswahl in den Positionen: in Editoren von Rechnung und Angebot und im freien Lieferschein (#390) */
+export const articleOptions = (articles: Article[]) =>
+  articles.map(({ id, number, description, detail, descriptionEn, detailEn, unit, unitPrice, taxRate, priceIncludesTax, arbeitskosten }) => ({
+    id,
+    number,
+    description,
+    detail,
+    descriptionEn,
+    detailEn,
+    unit,
+    unitPrice,
+    taxRate,
+    priceIncludesTax,
+    arbeitskosten,
+  }));
+
+/** Eigene Einheiten (#748) für die Auswahl in den Positionen, ohne archivierte */
+export const activeUnitLabels = (units: Unit[]) => units.filter((unit) => !unit.archivedAt).map((unit) => unit.label);
 
 /** Gemeinsame Daten für den Rechnungs- und den Angebotseditor, mit der letzten vergebenen Nummer je Jahr */
 export async function editorContext(kind: "rechnung" | "angebot") {
@@ -46,22 +65,10 @@ export async function editorContext(kind: "rechnung" | "angebot") {
     /** Weitere Zahlungskonten (#1887) und die IBAN des Standards */
     bankverbindungen: bankverbindungen.map(({ id, bezeichnung, iban: kontoIban }) => ({ id, bezeichnung, iban: kontoIban })),
     standardIban: iban,
-    articles: articles.map(({ id, number, description, detail, descriptionEn, detailEn, unit, unitPrice, taxRate, priceIncludesTax, arbeitskosten }) => ({
-      id,
-      number,
-      description,
-      detail,
-      descriptionEn,
-      detailEn,
-      unit,
-      unitPrice,
-      taxRate,
-      priceIncludesTax,
-      arbeitskosten,
-    })),
+    articles: articleOptions(articles),
     textBlocks: textBlocks.map(({ id, name, kind, text, contactId }) => ({ id, name, kind, text, contactId })),
     /** Eigene Einheiten (#748) für die Auswahl in den Positionen, ohne archivierte */
-    units: units.filter((unit) => !unit.archivedAt).map((unit) => unit.label),
+    units: activeUnitLabels(units),
     company: {
       name,
       strasse,

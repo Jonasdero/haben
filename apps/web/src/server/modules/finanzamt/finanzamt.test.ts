@@ -105,9 +105,21 @@ describe.skipIf(!testDatabaseUrl)("Nachrichten an das Finanzamt (Postgres)", () 
 
     it("braucht die persönlichen Angaben und eine gültige IBAN", async () => {
       const client = new EricGeprueftClient();
-      await expect(finanzamt.sendBankChange(actor, { iban: "DE89370400440532013000" }, client, { kind: "validate" })).rejects.toThrow(/Persönliche Angaben/);
+      await expect(finanzamt.sendBankChange(actor, { iban: "DE89370400440532013000" }, client, { kind: "validate" })).rejects.toThrow(
+        "In den persönlichen Angaben fehlen Identifikationsnummer, Name und Geburtsdatum.",
+      );
       await taxpayer.saveTaxpayer(actor, { a: person });
       await expect(finanzamt.sendBankChange(actor, { iban: "DE00370400440532013000" }, client, { kind: "validate" })).rejects.toThrow(/IBAN/);
+    });
+
+    it("nennt fehlende Firmendaten als Satz mit Link in die Firmendaten, die Anschrift braucht sie nicht", async () => {
+      await sql`update company set steuernummer = '', strasse = ''`;
+      const company = await (await import("../stammdaten/index.ts")).loadCompany();
+      expect(finanzamt.bankChangeIssues(company)).toEqual([
+        { text: "In den Firmendaten fehlt Steuernummer.", bereich: "firma" },
+        { text: "In den persönlichen Angaben fehlen Identifikationsnummer, Name und Geburtsdatum.", bereich: "persoenlich" },
+      ]);
+      expect(finanzamt.messageIssues(company)).toEqual(["In den Firmendaten fehlen Anschrift und Steuernummer."]);
     });
 
     it("sendet testweise und speichert den Vorgang im Verlauf", async () => {

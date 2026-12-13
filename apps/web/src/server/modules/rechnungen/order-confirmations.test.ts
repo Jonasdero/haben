@@ -113,6 +113,29 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigungen festschreiben (Postgre
     }
   });
 
+  it("nennt die Währung des Angebots in Vorschau und Liste", async () => {
+    // Soll-Versteuerung: Mit deutscher Umsatzsteuer geht ein Angebot in Fremdwährung nur dort (#109, Abschn. 16.4 UStAE)
+    await sql`update company set versteuerung = 'soll'`;
+    const draft = await rechnungen.createQuoteDraft(actor, {
+      contactId,
+      issueDate: "2034-01-10",
+      validUntil: "2034-12-31",
+      serviceFrom: null,
+      serviceTo: null,
+      note: "",
+      currency: "CHF",
+      lines: [line],
+    });
+    const quote = await rechnungen.finalizeQuote(actor, draft.id);
+    await rechnungen.setQuoteDecision(actor, quote.id, "angenommen");
+    await sql`update quotes set decided_at = '2034-01-10T10:00:00+01:00'::timestamptz where id = ${quote.id}`;
+    // Beträge in der Währung des Angebots: 50,00 CHF netto, 59,50 CHF brutto
+    expect(await rechnungen.confirmationQuotePreview(quote.id)).toMatchObject({ currency: "CHF", gross: 5_950 });
+    const { confirmation } = await festschreiben({ quoteId: quote.id, issueDate: "2034-01-11" });
+    const list = await rechnungen.listOrderConfirmations({ limit: 50, offset: 0, search: confirmation.number });
+    expect(list.data[0]).toMatchObject({ currency: "CHF", gross: 5_950 });
+  });
+
   it.each([
     [
       "Kleinunternehmerregelung ohne die Einstellung",

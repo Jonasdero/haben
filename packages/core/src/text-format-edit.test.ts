@@ -17,6 +17,15 @@ const toggle = (mitKlammern: string, style: TextStyle) => {
 };
 
 describe("Auszeichnung per Knopf", () => {
+  it("nimmt um die Auswahl nur gültige Paare, die links und rechts zusammenpassen (TDD-Review #2966)", () => {
+    // `***` ist kein Zeichenpaar in Haben: Kursiv kommt innen dazu
+    expect(toggle("Text ***[fett und kursiv]*** Ende", "italic")).toBe("Text ***_fett und kursiv_*** Ende");
+    // `*` links und `_` rechts sind kein Paar
+    expect(toggle("x *[Wort]_ y", "italic")).toBe("x *_Wort__ y");
+    // `___` schließt mehr als das innere `__`: Das `*` davor ist keine weitere Schicht um die Auswahl
+    expect(toggle("x *__[Wort]___* y", "italic")).toBe("x *___Wort____* y");
+  });
+
   it("setzt die drei Auszeichnungen um die Auswahl", () => {
     expect(toggle("Ein [Wort] hier", "bold")).toBe("Ein *Wort* hier");
     expect(toggle("Ein [Wort] hier", "italic")).toBe("Ein _Wort_ hier");
@@ -112,6 +121,13 @@ describe("Auszeichnung per Knopf", () => {
     expect(toggle("*eins _[zwei]_*", "bold")).toBe("*eins* _zwei_");
   });
 
+  it("gibt ein inneres Paar am Anfang nur beiden Hälften, wenn es auch vor dem Schlusszeichen steht", () => {
+    // `_x_` endet vor der Auswahl und bleibt in der ersten Hälfte
+    expect(toggle("*_x_ [y]*", "bold")).toBe("*_x_* y");
+    // `_` reicht bis ans Ende und gehört zu beiden Hälften, `**` dahinter nur zur ersten
+    expect(toggle("*_**x** [y]_*", "bold")).toBe("*_x_* _y_");
+  });
+
   it("markiert nach dem Herauslösen das Wort ohne Zeichen", () => {
     expect(toggleTextStyle("*eins zwei*", 6, 10, "bold")).toEqual({ text: "*eins* zwei", start: 7, end: 11 });
   });
@@ -172,6 +188,14 @@ describe("Auszeichnung per Knopf", () => {
     expect(fertig("{monat}[{jahr}]", "italic")).toBe("November2026");
     expect(fertig("[{quartal}]{jahr} offen", "underline")).toBe("Q42026 offen");
     expect(fertig("{jahr}[Nachtrag] offen", "bold")).toBe("2026Nachtrag offen");
+  });
+
+  it("nimmt mehrere Platzhalter direkt hinter dem Wort alle in die Auszeichnung (TDD-Review #2966)", () => {
+    // Ohne den zweiten stünde `*Wartung{monat}*{jahr}` nach dem Ersetzen als `*WartungNovember*2026` da; vor der Ziffer schließt nichts
+    expect(toggle("[Wartung]{monat}{jahr}", "bold")).toBe("*Wartung{monat}{jahr}*");
+    expect(plainFormattedText(fillPlaceholders(toggle("[Wartung]{monat}{jahr}", "bold") ?? "", { from: "2026-11-01", to: "2026-11-30" }))).toBe(
+      "WartungNovember2026",
+    );
   });
 
   it("hält auch einen Punkt neben dem Platzhalter zusammen, sonst stehen nach dem Ersetzen die Zeichen auf dem Beleg", () => {
@@ -264,6 +288,13 @@ describe("Auszeichnung per Knopf", () => {
     // So liefert macOS Text aus Dateinamen: u + U+0308 statt ü
     expect(toggle("Herr Mül[]ler kommt", "bold")).toBe("Herr *Müller* kommt");
     expect(toggle("Herr [Mu]̈ller kommt", "italic")).toBe("Herr _Müller_ kommt");
+  });
+
+  it("lässt den Text bei verkehrt herum übergebener Auswahl, die vor dem umgebenden Paar endet, unverändert", () => {
+    // Das Ende liegt vor dem Paar und damit vor jedem Zeichen, das der Parser darin liest
+    expect(toggleTextStyle(" *))/*", 5, 0, "bold")).toBeNull();
+    expect(toggleTextStyle(" \\_*1.000,50* http://a.b/c!„ba\\* ", 7, 2, "bold")).toBeNull();
+    expect(toggleTextStyle('{x} ä ._datei.zip::"_', 12, 5, "italic")).toBeNull();
   });
 
   it("ändert nie den lesbaren Text, ganz gleich, was im Feld steht", () => {
@@ -477,5 +508,15 @@ describe("Knöpfe und Text in Backticks (#2102)", () => {
   it("lässt Backticks ohne Gegenstück wie bisher als Zeichen", () => {
     expect(toggle("geht`[s] gut", "bold")).toBe("geht`*s* gut");
     expect(toggle("ein ` [Backtick]", "bold")).toBe("ein ` *Backtick*");
+  });
+});
+
+describe("Drei Sternchen innen an einer Auszeichnung (TDD-Review #2966, Gegenprobe)", () => {
+  it("liest `***` nicht als inneres Paar und stürzt beim Teilen nicht ab", () => {
+    // `***` ist keine Auszeichnung (TEXT_MARKERS): Der Parser liest die Sternchen als Text in der kursiven Auszeichnung
+    const edit = toggleTextStyle("_***eins zwei***_", 4, 8, "underline");
+    expect(plainFormattedText(edit!.text)).toBe("***eins zwei***");
+    expect(parseTextFormatting(edit!.text).find((run) => run.text === "eins")).toMatchObject({ italic: true, underline: true });
+    expect(() => toggleTextStyle("__***eins zwei***__", 10, 14, "underline")).not.toThrow();
   });
 });

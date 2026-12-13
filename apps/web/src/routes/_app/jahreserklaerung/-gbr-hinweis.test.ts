@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { schluesselHinweis } from "./-gbr.tsx";
+import { schluesselHinweis, schluesselKurz } from "./-gbr.tsx";
 
 // Der Abschnitt holt Server-Funktionen; hier zählt nur der Satz
 vi.mock("../../../server/functions/gbr.ts", () => ({ getGbrReportCsv: vi.fn(), saveGbrPartnerFn: vi.fn(), saveGbrSharesFn: vi.fn() }));
@@ -47,5 +47,16 @@ describe("schluesselHinweis", () => {
 
   it("entfällt mit gespeichertem Schlüssel", () => {
     expect(schluesselHinweis(report([gesellschafter(1, 1), gesellschafter(2, 2)]), false)).toBeNull();
+  });
+});
+
+describe("schluesselKurz", () => {
+  const zeile = (number: number, gewicht: number | null) => ({ number, gewicht }) as unknown as Parameters<typeof schluesselKurz>[0][number];
+  it("nennt den gespeicherten Schlüssel in der Folge der Nummern", () => {
+    expect(schluesselKurz([zeile(1, 1), zeile(2, 2)])).toBe("1 : 2");
+  });
+  it("lässt Unbeteiligte weg und sagt „fehlt“ ohne Schlüssel", () => {
+    expect(schluesselKurz([zeile(1, 3), zeile(2, null), zeile(3, 1)])).toBe("3 : 1");
+    expect(schluesselKurz([zeile(1, null), zeile(2, 0)])).toBe("fehlt");
   });
 });

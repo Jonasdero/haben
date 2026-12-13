@@ -202,7 +202,7 @@ describe.skipIf(!testDatabaseUrl)("Entwürfe als PDF (Postgres, Issue #342)", ()
 
   describe("Angebot", () => {
     it("PDF aus dem Entwurf ohne Nummer; das festgeschriebene hat keins", async () => {
-      const draft = await quotes.createQuoteDraft(actor, quoteDraft());
+      const draft = await invoices.createQuoteDraft(actor, quoteDraft());
       const before = await untouched();
       const file = await drafts.quoteDraftPdf(draft.id);
       expect(file?.filename).toBe("Angebot-Entwurf-2026-10-01.pdf");
@@ -215,7 +215,7 @@ describe.skipIf(!testDatabaseUrl)("Entwürfe als PDF (Postgres, Issue #342)", ()
     });
 
     it("ohne Kunden eine Meldung", async () => {
-      const draft = await quotes.createQuoteDraft(actor, quoteDraft({ contactId: null }));
+      const draft = await invoices.createQuoteDraft(actor, quoteDraft({ contactId: null }));
       await expect(drafts.quoteDraftPdf(draft.id)).rejects.toThrow("Für das Entwurfs-PDF fehlt noch der Kunde.");
     });
   });

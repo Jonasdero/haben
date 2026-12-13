@@ -1,79 +1,90 @@
-import { discountLabel, parseDiscount, parseExchangeRate } from "@haben/core";
+import { parseExchangeRate } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import type { InvoiceFormat } from "../lib/invoice.ts";
 
-// Die Abschnitte des Rechnungs- und Angebotseditors, die eingeklappt stehen (#2457): was in ihrer Überschrift steht, wann sie
+// Die Abschnitte des Rechnungs- und Angebotseditors, die eingeklappt stehen (#2457, #355): was in ihrer Überschrift steht, wann sie
 // von selbst offen sind und welcher Fehler an welchem Feld welchen aufklappt. Ohne React, damit es sich prüfen lässt.
 
-export type EditorAbschnitt = "weitere" | "plan" | "anhaenge" | "rabatt";
+export type EditorAbschnitt = "zahlung" | "steuer" | "bezug" | "dokument" | "plan" | "anhaenge" | "rabatt";
 
 /**
  * Anker-IDs der Überschriften, eindeutig auf der Seite: Sie benennen den Bereich (`aria-labelledby`), und über sie findet
  * der Fokus den Bereich eines Felds mit Fehler. Die Anhänge vergeben ihre ID selbst und haben keine Felder im Formular.
  */
-export const ABSCHNITT_ID = { weitere: "invoice-weitere-heading", plan: "plan-heading", rabatt: "invoice-rabatt-heading" } as const;
+export const ABSCHNITT_ID = {
+  zahlung: "editor-zahlung",
+  steuer: "editor-steuer",
+  bezug: "editor-bezug",
+  dokument: "editor-dokument",
+  plan: "plan-heading",
+  rabatt: "invoice-rabatt-heading",
+} as const;
 
 /** Kurznamen der E-Rechnungsformate für die Überschrift; die Auswahl nennt sie ausführlich (`FORMAT_LABEL`) */
-const FORMAT_KURZ: Record<InvoiceFormat, string> = { zugferd: "ZUGFeRD", "xrechnung-cii": "XRechnung (CII)", "xrechnung-ubl": "XRechnung (UBL)" };
+export const FORMAT_KURZ: Record<InvoiceFormat, string> = { zugferd: "ZUGFeRD", "xrechnung-cii": "XRechnung (CII)", "xrechnung-ubl": "XRechnung (UBL)" };
 
-export interface WeitereWerte {
-  language: "de" | "en";
-  /** null: Das Angebot hat keine Währung */
-  currency: string | null;
-  exchangeRate: string;
-  /** null: Das Angebot hat kein E-Rechnungsformat */
-  format: InvoiceFormat | null;
-  /** Anhänge und Stundennachweis ins XML (#1279); beim Angebot immer false */
-  attachmentsInEInvoice: boolean;
-  buyerOrderReference: string;
-  sellerOrderReference: string;
-  despatchAdviceReference: string;
-  /** Abweichende Lieferanschrift gewählt */
-  delivery: boolean;
-  serviceFrom: string;
-  serviceTo: string;
+export const ZAHLUNGSART = { ueberweisung: "Überweisung", lastschrift: "SEPA-Lastschrift", bereits_bezahlt: "Bereits bezahlt" } as const;
+
+/** Was gesetzt ist, mit Komma getrennt; Leeres fällt weg */
+const liste = (teile: readonly (string | false | null | undefined)[]) => teile.filter(Boolean).join(", ");
+
+/** Zahlung in der Überschrift: „Überweisung, 14 Tage, fällig 23.12.2026, Skonto“; das Angebot hat nur das Zahlungskonto */
+export function zahlungKurz(werte: {
+  rechnung: boolean;
+  zahlungsart: keyof typeof ZAHLUNGSART;
+  tage: number | string;
+  faellig: string | null;
+  skonto: boolean;
+}): string {
+  if (!werte.rechnung) return "";
+  if (werte.zahlungsart === "bereits_bezahlt") return ZAHLUNGSART.bereits_bezahlt;
+  // Nur ein Ziel, das der Editor liest; bei einem leeren oder ungültigen steht der Fehler am Feld
+  const tage = /^\d+$/.test(String(werte.tage).trim()) ? Number(String(werte.tage).trim()) : null;
+  return liste([
+    ZAHLUNGSART[werte.zahlungsart],
+    tage !== null && (tage === 1 ? "1 Tag" : `${tage} Tage`),
+    werte.faellig && `fällig ${formatDate(werte.faellig)}`,
+    werte.skonto && "Skonto",
+  ]);
 }
 
-function leistungKurz(von: string, bis: string): string {
-  if (von && bis) return von === bis ? `Leistung ${formatDate(von)}` : `Leistung ${formatDate(von)} – ${formatDate(bis)}`;
-  if (von) return `Leistung ab ${formatDate(von)}`;
-  return bis ? `Leistung bis ${formatDate(bis)}` : "";
-}
-
-/** Was in „Weitere Angaben“ gesetzt ist, für die Überschrift: „Deutsch · USD (Kurs 1,0812) · ZUGFeRD · Anhänge in der E-Rechnung · Bestellnr. 4500012345“ */
-export function weitereAngabenKurz(werte: WeitereWerte): string {
-  const code = werte.currency?.trim().toUpperCase();
+/** Steuer und Währung: „Inland: Regulär (19 %, 7 % oder 0 %), USD (Kurs 1,0812)“ */
+export function steuerKurz(werte: { behandlung: string; waehrung: string | null; kurs: string; grundstueck: boolean; arbeitskosten: boolean }): string {
+  const code = werte.waehrung?.trim().toUpperCase();
   // Nur ein Kurs, den der Editor liest; bei einem ungültigen steht der Fehler am Feld
-  const kurs = parseExchangeRate(werte.exchangeRate) ? werte.exchangeRate.trim() : "";
+  const kurs = parseExchangeRate(werte.kurs) ? werte.kurs.trim() : "";
+  return liste([
+    werte.behandlung,
+    code && code !== "EUR" && (kurs ? `${code} (Kurs ${kurs})` : code),
+    werte.grundstueck && "Leistung am Grundstück",
+    werte.arbeitskosten && "Arbeitskosten ausgewiesen",
+  ]);
+}
+
+/** Bezüge des Kunden und Lieferanschrift: „Bestellnr. 4500012345, Lieferanschrift“ */
+export function bezugKurz(werte: { buyerOrderReference: string; sellerOrderReference: string; despatchAdviceReference: string; delivery: boolean }): string {
   const nummer = (titel: string, wert: string) => wert.trim() && `${titel} ${wert.trim()}`;
-  return [
-    werte.language === "en" ? "Englisch" : "Deutsch",
-    code && (code !== "EUR" && kurs ? `${code} (Kurs ${kurs})` : code),
-    werte.format && FORMAT_KURZ[werte.format],
-    werte.attachmentsInEInvoice && "Anhänge in der E-Rechnung",
+  return liste([
     nummer("Bestellnr.", werte.buyerOrderReference),
     nummer("Auftragsnr.", werte.sellerOrderReference),
     nummer("Lieferschein", werte.despatchAdviceReference),
     werte.delivery && "Lieferanschrift",
-    leistungKurz(werte.serviceFrom, werte.serviceTo),
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  ]);
 }
 
-/** Anfangszustand von „Weitere Angaben“: offen, wenn der Leistungszeitraum gesetzt oder „Leistung von“ Pflicht ist (Teilleistung), sonst zu */
-export const weitereOffen = (serviceFrom: string, serviceTo: string, leistungPflicht: boolean): boolean => leistungPflicht || Boolean(serviceFrom || serviceTo);
+/** Rechnungsart, E-Rechnung und Sprache: „Abschlagsrechnung, ZUGFeRD, Anhänge in der E-Rechnung, Deutsch“; beim Angebot (`art` null) nur die Sprache */
+export function dokumentKurz(werte: { art: string | null; format: InvoiceFormat | null; anhaengeImXml: boolean; language: "de" | "en" }): string {
+  return liste([
+    werte.art,
+    werte.format && FORMAT_KURZ[werte.format],
+    werte.anhaengeImXml && "Anhänge in der E-Rechnung",
+    werte.language === "en" ? "Englisch" : "Deutsch",
+  ]);
+}
 
 const zaehle = (anzahl: number, einzahl: string, mehrzahl: string) => (anzahl === 0 ? "" : `${anzahl} ${anzahl === 1 ? einzahl : mehrzahl}`);
 export const planKurz = (zeilen: number): string => zaehle(zeilen, "Teil", "Teile");
 export const anhaengeKurz = (dateien: number): string => zaehle(dateien, "Datei", "Dateien");
-
-/** Der Gesamtrabatt in der Überschrift: „5 %“ oder „100,00 €“; was sich nicht lesen lässt, wie getippt, damit der Fehler am Feld erklärt werden kann */
-export function gesamtrabattKurz(text: string): string {
-  const rabatt = parseDiscount(text);
-  if (rabatt === null) return "";
-  return rabatt === "ungültig" ? text.trim() : discountLabel(rabatt);
-}
 
 /**
  * Die Felder je Abschnitt, wie die Prüfung im Browser (`editorFieldErrors`) und der Server sie nennen: Bei einer Zod-Prüfung
@@ -81,8 +92,10 @@ export function gesamtrabattKurz(text: string): string {
  * `deliveryAddress`, im Browser `delivery…` je Feld.
  */
 const FELDER = {
-  weitere:
-    /^(serviceFrom|serviceTo|buyerOrderReference|sellerOrderReference|despatchAdviceReference|language|currency|exchangeRate|exchangeRateDate|format|delivery\w*)$/,
+  zahlung: /^(term|paymentTermDays|paymentMethod|paidVia|paidOn|mandateId|bankverbindungId|skonto\w*)$/,
+  steuer: /^(tax|taxTreatment|taxDetails|exemption\w*|currency|exchangeRate|exchangeRateDate|propertyRetention|arbeitskosten\w*)$/,
+  bezug: /^(buyerOrderReference|sellerOrderReference|despatchAdviceReference|delivery\w*)$/,
+  dokument: /^(variant|advanceType|format|attachmentsInEInvoice|language)$/,
   plan: /^(plan|paymentPlan\w*)$/,
   rabatt: /^discount$/,
 } as const;

@@ -91,6 +91,35 @@ describe.skipIf(!testDatabaseUrl)("Allgemeiner Belegimport im gemeinsamen Umzugs
     expect((await sql`select distinct actor from audit_log where table_name='external_imports'`).map((r) => r.actor)).toEqual(["import-user"]);
   });
 
+  it("meldet § 13b zu 7 % aus dem Kanzleijournal trotz Umbuchung im Abschluss (#3067)", async () => {
+    await sql`update company set kleinunternehmer = false, versteuerung = 'ist' where id = 1`;
+    const result = await run([
+      {
+        ...journal(),
+        description: "Nutzungsrecht am Foto aus Österreich",
+        lines: [
+          { account: "4964", debit: 20_000, credit: 0, taxCode: "RC13bEU" },
+          { account: "1578", debit: 1_400, credit: 0, taxCode: "VSt13b" },
+          { account: "1785", debit: 0, credit: 1_400, taxCode: "RC13bEU" },
+          { account: "1600", debit: 0, credit: 20_000 },
+        ],
+      },
+      {
+        ...journal(),
+        externalId: "abschluss",
+        date: "2026-01-31",
+        description: "Umbuchung auf Umsatzsteuer laufendes Jahr",
+        lines: [
+          { account: "1785", debit: 1_400, credit: 0 },
+          { account: "1789", debit: 0, credit: 1_400 },
+        ],
+      },
+    ]);
+    expect(result.created).toBe(2);
+    const { computeVatFigures } = await import("../umsatzsteuer/index.ts");
+    expect(await computeVatFigures({ year: 2026, month: 1 })).toMatchObject({ kz46: 20_000, kz47: 1_400, kz67: 1_400 });
+  });
+
   it("übernimmt bestätigt bezahlt ohne geschätztes EÜR-Datum oder fingierten Bankumsatz", async () => {
     const result = await run([{ ...invoice(), status: "paid", payment: { openAmount: 0, paidDate: null, items: [] } }]);
     const detail = await archive.legacyVoucherDetail(result.items[0]!.id);

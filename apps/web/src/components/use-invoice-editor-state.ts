@@ -42,15 +42,11 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
     setDirtyState(value);
     setGeaendert(value);
   }, []);
-  /** Fehler einer Position erst zeigen, wenn sie verlassen oder gespeichert wurde, nicht schon beim Öffnen */
-  const [touched, setTouched] = useState<Set<number>>(() => new Set());
   const [attempted, setAttempted] = useState(false);
-  const showError = (key: number) => attempted || touched.has(key);
-  const markTouched = (key: number) => setTouched((prev) => (prev.has(key) ? prev : new Set(prev).add(key)));
   const ownAction = useAction();
   const { busy, notice, setNotice, run: runAction } = sharedAction ?? ownAction;
   /** Eingeklappte Abschnitte (#2457), dazu `run`, das bei einem Feldfehler vom Server den Abschnitt des Felds aufklappt */
-  const abschnitte = useEditorAbschnitte({ initial, kind, steuer, busy, runAction });
+  const abschnitte = useEditorAbschnitte({ initial, busy, runAction });
   // Die Felder sind gesperrt, solange `busy` gilt (InvoiceEditor); nach einem Fehler steht der Fokus wieder im Feld
   useFokusNachSperre(busy);
   const [confirming, setConfirming] = useState(false);
@@ -105,8 +101,6 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
     setDirty,
     attempted,
     setAttempted,
-    showError,
-    markTouched,
     busy,
     notice,
     setNotice,

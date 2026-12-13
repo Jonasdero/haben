@@ -27,7 +27,7 @@ import {
 
 import type { Buyer, DeliveryAddress, DeliveryNoteDocument, Letterhead, NumberedConfirmationDocument, Seller } from "@haben/dokumente";
 import type { BankCsvMapping, ImportMovement, ParsedTransaction, WebOmittedCounts } from "@haben/import";
-import type { LetterheadDesign, OutgoingTaxDetails } from "@haben/core";
+import type { LetterheadDesign, OutgoingTaxDetails, Section4Provision } from "@haben/core";
 import {
   ASSET_KIND_KEYS,
   ASSET_METHOD_KEYS,
@@ -78,6 +78,7 @@ import {
   SERVICE_PERIOD_KEYS,
 } from "@haben/core";
 import type { DauerbelegBetrag, LstbWerte } from "@haben/core";
+import { geprueftesJsonb, gespeichertesMahnwesen, pauschalenDetails } from "./jsonb.ts";
 import { freitexte, positionsText, textebeneVektor } from "./volltext.ts";
 
 export * from "./auth-schema.ts";
@@ -221,14 +222,7 @@ export const company = pgTable(
      * einzuschalten); baseRateSince: Halbjahr (JJJJ-01 oder JJJJ-07), für das der Abruf den Satz bestätigt hat.
      * Beide fehlen in älteren Zeilen.
      */
-    dunning: jsonb("dunning")
-      .$type<{
-        baseRate: BasisPoints | null;
-        fees: Record<"1" | "2" | "3", Cents>;
-        deadlineDays: number;
-        autoBaseRate?: boolean;
-        baseRateSince?: string | null;
-      }>()
+    dunning: geprueftesJsonb("dunning", gespeichertesMahnwesen)
       .notNull()
       .default({ baseRate: null, fees: { "1": 0, "2": 0, "3": 0 }, deadlineDays: 10 }),
     /** SHA-256 des geheimen Tokens im Kalender-Abo der Fristen; null = kein Abo */
@@ -374,7 +368,7 @@ export const vatReturns = pgTable(
     kz84: bigint("kz84", { mode: "number" }).$type<Cents>().notNull().default(0),
     kz85: bigint("kz85", { mode: "number" }).$type<Cents>().notNull().default(0),
     kz67: bigint("kz67", { mode: "number" }).$type<Cents>().notNull().default(0),
-    /** Steuerfreie Lieferungen mit Vorsteuerabzug: innergemeinschaftlich (41), Ausfuhr (43) */
+    /** Steuerfreie Umsätze mit Vorsteuerabzug: innergemeinschaftlich (41), Ausfuhr und § 4 Nr. 2 bis 7 (43) */
     kz41: bigint("kz41", { mode: "number" }).$type<Cents>().notNull().default(0),
     kz43: bigint("kz43", { mode: "number" }).$type<Cents>().notNull().default(0),
     /** Innergemeinschaftlicher Erwerb: Bemessungsgrundlagen 89/93, Vorsteuer daraus 61 */
@@ -985,17 +979,24 @@ export const enableBankingSettings = pgTable(
   (t) => [check("enable_banking_settings_single_row", sql`${t.id} = 1`)],
 );
 
-/** Postfach für eingehende Belege (IMAP); Passwort verschlüsselt wie beim SMTP-Zugang */
+/**
+ * Postfach für eingehende Belege: IMAP mit Passwort (verschlüsselt wie beim SMTP-Zugang) oder Microsoft 365 über Graph mit dem
+ * Zugang der App aus `mail_settings`; dann steht in `username` die Adresse des Postfachs, Server und Passwort fehlen.
+ */
 export const inboxSettings = pgTable(
   "inbox_settings",
   {
     id: smallint("id").primaryKey().default(1),
-    host: text("host").notNull(),
-    port: integer("port").notNull(),
+    /** Zugangsweg; bestehende Zeilen sind IMAP */
+    transport: text("transport", { enum: ["imap", "graph"] })
+      .notNull()
+      .default("imap"),
+    host: text("host"),
+    port: integer("port"),
     /** true: TLS ab Verbindungsaufbau (Port 993); false: STARTTLS (Port 143) */
-    secure: boolean("secure").notNull(),
+    secure: boolean("secure"),
     username: text("username").notNull(),
-    ciphertext: bytea("ciphertext").notNull(),
+    ciphertext: bytea("ciphertext"),
     /** Ordner, aus dem Haben ungelesene Mails holt */
     folder: text("folder").notNull().default("INBOX"),
     /** Ordner für Ausgangsrechnungen aus Fremdsystemen; leer: aus */
@@ -1015,7 +1016,15 @@ export const inboxSettings = pgTable(
     lastError: text("last_error"),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
-  (t) => [check("inbox_settings_single_row", sql`${t.id} = 1`), check("inbox_settings_after_fetch", sql`${t.afterFetch} in ('seen', 'move', 'delete')`)],
+  (t) => [
+    check("inbox_settings_single_row", sql`${t.id} = 1`),
+    check("inbox_settings_after_fetch", sql`${t.afterFetch} in ('seen', 'move', 'delete')`),
+    check(
+      "inbox_settings_transport",
+      sql`(${t.transport} = 'imap' and ${t.host} is not null and ${t.port} is not null and ${t.secure} is not null and ${t.ciphertext} is not null)
+        or (${t.transport} = 'graph' and ${t.host} is null and ${t.port} is null and ${t.secure} is null and ${t.ciphertext} is null)`,
+    ),
+  ],
 );
 
 /** Abgerufene Mails mit den daraus angelegten Belegen; je Message-ID genau einmal */
@@ -1113,7 +1122,7 @@ export const pauschalen = pgTable(
     /** Homeoffice: { tage }; Fahrt: { km (einfach, eine Nachkommastelle), fahrzeug, hinUndZurueck, satz, stand };
      * Verpflegung: { tag, ausland?, quelle? } (ausland und quelle nur im Ausland; ältere Einträge mit fruehstueck, mittag, abend);
      * Entfernung: { tage, km, betriebsstaette }; Arbeitszimmer: { jahr, monate } */
-    details: jsonb("details").$type<Record<string, string | number | boolean | number[]>>().notNull(),
+    details: geprueftesJsonb("details", pauschalenDetails).notNull(),
     /** Beim Storno negativ */
     amount: bigint("amount", { mode: "number" }).$type<Cents>().notNull(),
     /** Storno: die aufgehobene Pauschale */
@@ -1695,7 +1704,7 @@ export const invoices = pgTable(
      */
     reductionRule: text("reduction_rule", { enum: ["rueckgewaehr"] }),
     /**
-     * Rechnung über § 4 UStG oder Ausfuhr: „leistung“ heißt, Kz 48 bzw. 43 der Voranmeldung zählen sie auch bei Ist im
+     * Rechnung über § 4 UStG (auch Nr. 2 bis 7) oder Ausfuhr: „leistung“ heißt, Kz 48 bzw. 43 der Voranmeldung zählen sie auch bei Ist im
      * Zeitraum der Leistung, Anzahlungen darauf nicht (#1312, Anleitung zur UStVA 2026). Gesetzt beim Festschreiben (Trigger
      * invoices_exempt_rule); leer heißt bisherige Zuordnung wie Kz 81, die vorher festgeschriebene Ketten behalten.
      */
@@ -1773,7 +1782,7 @@ export const invoices = pgTable(
     check("invoices_reduction_rule", sql`${t.reductionRule} is null or (${t.reductionRule} = 'rueckgewaehr' and ${t.kind} <> 'rechnung')`),
     check(
       "invoices_exempt_rule",
-      sql`${t.exemptRule} is null or (${t.exemptRule} = 'leistung' and ${t.kind} = 'rechnung' and ${t.taxTreatment} in ('steuerfrei', 'ausfuhr'))`,
+      sql`${t.exemptRule} is null or (${t.exemptRule} = 'leistung' and ${t.kind} = 'rechnung' and ${t.taxTreatment} in ('steuerfrei', 'ausfuhr', 'steuerfrei_vorsteuer'))`,
     ),
     check(
       "invoices_replaces_invoice",
@@ -1971,6 +1980,11 @@ export const quotes = pgTable(
     language: text("language", { enum: ["de", "en"] })
       .notNull()
       .default("de"),
+    /**
+     * Währung des Angebots (#2063): Beträge, Zahlungsplan und PDF in dieser Währung. Einen Kurs trägt das Angebot nicht,
+     * es wird nicht gebucht; den Kurs bekommt die Rechnung aus dem Angebot nach dem Monat der Leistung.
+     */
+    currency: text("currency").notNull().default("EUR"),
     taxTreatment: text("tax_treatment", { enum: TAX_TREATMENT_KEYS }).notNull().default("regulaer"),
     exemptionReason: text("exemption_reason").notNull().default(""),
     /** Geht unverändert in Folgebelege über; null bedeutet ungeklärter Bestand. */
@@ -2049,12 +2063,19 @@ export const orderConfirmations = pgTable(
   ],
 );
 
-/** Menge einer Position der Auftragsbestätigung auf einem Lieferschein; `position` wie im gespeicherten Dokument der Bestätigung (#2479) */
+/**
+ * Position eines Lieferscheinentwurfs. Zur Auftragsbestätigung: Menge einer ihrer Positionen, `position` wie in ihrem
+ * gespeicherten Dokument (#2479). Ohne Bestätigung (#390): die Position selbst, `position` laufend ab 1.
+ */
 export interface DeliveryNoteLineRef {
   position: number;
   quantity: Millis;
-  /** Text, der an den Positionstext der Bestätigung angehängt wird, etwa Seriennummern (#2433); fehlt = keiner */
+  /** Mit Bestätigung: Text, der an ihren Positionstext angehängt wird, etwa Seriennummern (#2433). Ohne: die Beschreibung */
   detail?: string;
+  /** Nur ohne Bestätigung (#390): Bezeichnung, Einheit und Artikelnummer der Position */
+  description?: string;
+  unit?: string;
+  itemNumber?: string;
 }
 
 /**
@@ -2068,7 +2089,7 @@ export type StoredDeliveryNote = Omit<DeliveryNoteDocument, keyof Letterhead | "
 };
 
 /**
- * Lieferschein im Entwurf zu einer festgeschriebenen Auftragsbestätigung (#2479), bis zum Festschreiben änderbar. Beim
+ * Lieferschein im Entwurf zu einer festgeschriebenen Auftragsbestätigung (#2479) oder frei ohne sie (#390), bis zum Festschreiben änderbar. Beim
  * Festschreiben entsteht unter derselben id die Zeile in `delivery_notes`, der Entwurf fällt weg. `replacesId` macht ihn
  * zur Korrektur eines festgeschriebenen Lieferscheins (#2711): Er übernimmt dessen Mengen und ersetzt ihn beim Festschreiben.
  */
@@ -2076,9 +2097,11 @@ export const deliveryNoteDrafts = pgTable(
   "delivery_note_drafts",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    orderConfirmationId: uuid("order_confirmation_id")
-      .notNull()
-      .references(() => orderConfirmations.id),
+    /** null = freier Lieferschein ohne Auftragsbestätigung (#390), etwa für ein Leihgerät */
+    orderConfirmationId: uuid("order_confirmation_id").references(() => orderConfirmations.id),
+    /** Nur ohne Bestätigung (#390): Kunde aus den Kontakten oder `recipient`, frei eingetippt; beide null bis zur Wahl */
+    contactId: uuid("contact_id").references(() => contacts.id),
+    recipient: jsonb("recipient").$type<DeliveryAddress>(),
     replacesId: uuid("replaces_id").references((): AnyPgColumn => deliveryNotes.id),
     issueDate: date("issue_date", { mode: "string" }).notNull(),
     deliveryDate: date("delivery_date", { mode: "string" }).notNull(),
@@ -2094,6 +2117,8 @@ export const deliveryNoteDrafts = pgTable(
   },
   (t) => [
     index("delivery_note_drafts_order_confirmation").on(t.orderConfirmationId),
+    check("delivery_note_drafts_recipient_frei", sql`${t.orderConfirmationId} is null or (${t.contactId} is null and ${t.recipient} is null)`),
+    check("delivery_note_drafts_recipient_einer", sql`${t.contactId} is null or ${t.recipient} is null`),
     index("delivery_note_drafts_replaces").on(t.replacesId),
     uniqueIndex("delivery_note_drafts_external_ref").on(t.externalSource, t.externalId),
     check("delivery_note_drafts_external_ref_pair", sql`(${t.externalSource} is null) = (${t.externalId} is null)`),
@@ -2114,9 +2139,8 @@ export const deliveryNotes = pgTable(
     numberCounter: integer("number_counter").notNull(),
     issueDate: date("issue_date", { mode: "string" }).notNull(),
     contactId: uuid("contact_id").references(() => contacts.id),
-    orderConfirmationId: uuid("order_confirmation_id")
-      .notNull()
-      .references(() => orderConfirmations.id),
+    /** null = freier Lieferschein ohne Auftragsbestätigung (#390) */
+    orderConfirmationId: uuid("order_confirmation_id").references(() => orderConfirmations.id),
     replacesId: uuid("replaces_id"),
     document: jsonb("document").$type<StoredDeliveryNote>().notNull(),
     pdf: bytea("pdf").notNull(),
@@ -3143,7 +3167,7 @@ export const bankImports = pgTable("bank_imports", {
 });
 
 /**
- * Zugang zur Selling Partner API von Amazon (Geld › Verbindungen, #1947), genau eine Zeile: Client-ID, Client-Secret
+ * Zugang zur Selling Partner API von Amazon (Einstellungen › Bank, #1947), genau eine Zeile: Client-ID, Client-Secret
  * und Refresh-Token einer selbst autorisierten privaten App, zusammen verschlüsselt
  */
 export const amazonSpConnections = pgTable(
@@ -3747,6 +3771,8 @@ export const allocationKindEnum = pgEnum("allocation_kind", [
   // An Lieferanten gezahlte Mahngebühren und Verzugszinsen: Aufwand ohne Vorsteuer (#610)
   "mahngebuehrGezahlt",
   "verzugszinsGezahlt",
+  // Überzahlung eines Kunden auf Durchlaufende Posten und ihre Rückzahlung (#2333)
+  "ueberzahlung",
 ]);
 
 /**
@@ -3825,6 +3851,10 @@ export const allocations = pgTable(
      */
     category: text("category").$type<DirektKategorie>(),
     taxRate: integer("tax_rate").$type<BasisPoints>(),
+    /** Bei steuerfreien Direkteinnahmen zählt die ausgeführte Leistung für Kz 48. */
+    serviceDate: date("service_date", { mode: "string" }),
+    /** Strukturierte Befreiung und Einordnung des Hilfsumsatzes für den Gesamtumsatz nach § 19 Abs. 2 UStG. */
+    taxExemption: jsonb("tax_exemption").$type<{ provision: Section4Provision; ancillary: boolean | null }>(),
     /**
      * Nur bei „Direkt buchen“ auf eine Kategorie (#270): das eigene Aufwandskonto, dessen Nummer die Aufwandszeile trägt.
      * Leer heißt Konto der Kategorie. Die Aufladung trägt keines, Einnahmen auch nicht (CHECK allocations_kategorie);
@@ -3836,9 +3866,20 @@ export const allocations = pgTable(
      * sie wieder; die Gegenzeile beim Aufheben trägt denselben Bezug. Nur an Zuordnungen auf eine Rechnung.
      */
     directDebitItemId: uuid("direct_debit_item_id").references((): AnyPgColumn => sepaDirectDebitItems.id),
+    /**
+     * Rückzahlung einer Überzahlung (#2333): die Zuordnung, mit der der Kunde zu viel gezahlt hat (kind „ueberzahlung“,
+     * Eingang). Die Gegenzeile beim Aufheben trägt denselben Bezug; die Überzahlung selbst trägt keinen.
+     */
+    overpaymentId: uuid("overpayment_id").references((): AnyPgColumn => allocations.id),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    // Als Text verglichen wie allocations_tax: Ohne Bezug ist sie die Überzahlung (Eingang), mit Bezug die Rückzahlung (Ausgang)
+    check(
+      "allocations_overpayment",
+      sql`case when ${t.kind}::text = 'ueberzahlung' then ${t.reversesId} is not null or (${t.amount} > 0) = (${t.overpaymentId} is null) else ${t.overpaymentId} is null end`,
+    ),
+    index("allocations_overpayment").on(t.overpaymentId),
     check("allocations_direct_debit", sql`${t.directDebitItemId} is null or ${t.kind}::text = 'invoice'`),
     index("allocations_direct_debit").on(t.directDebitItemId),
     check("allocations_target", sql`(${t.kind} <> 'invoice' or ${t.invoiceId} is not null) and (${t.kind} <> 'document' or ${t.documentId} is not null)`),
@@ -3855,12 +3896,21 @@ export const allocations = pgTable(
       sql`(case when ${t.kind}::text in ('kategorie', 'aufladung') then ${t.category} is not null and ${t.taxRate} is not null else ${t.category} is null and ${t.taxRate} is null end) and (${t.ownAccountId} is null or ${t.kind}::text = 'kategorie')`,
     ),
     check(
+      "allocations_tax_exemption",
+      sql`case when ${t.kind}::text = 'kategorie' and ${t.category} = 'steuerfrei' then
+        ${t.taxRate} is not distinct from 0 and ${t.serviceDate} is not null
+        and jsonb_typeof(${t.taxExemption}->'provision'->'number') is not distinct from 'string'
+        and coalesce(jsonb_typeof(${t.taxExemption}->'ancillary') in ('boolean', 'null'), false)
+      else ${t.serviceDate} is null and ${t.taxExemption} is null end`,
+    ),
+    check(
       "allocations_loan",
       sql`case when ${t.kind}::text = 'darlehen' then ${t.loanId} is not null and ${t.loanPart} is not null else ${t.loanId} is null and ${t.loanPart} is null end`,
     ),
     index("allocations_loan").on(t.loanId),
     index("allocations_vat_return").on(t.vatReturnId),
     index("allocations_transaction").on(t.transactionId),
+    index("allocations_service_date").on(t.serviceDate).where(sql`${t.serviceDate} is not null and ${t.reversesId} is null`),
     index("allocations_invoice").on(t.invoiceId),
     index("allocations_document").on(t.documentId),
     index("allocations_split").on(t.splitId),

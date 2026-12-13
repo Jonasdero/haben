@@ -8,6 +8,11 @@ const maerz = { von: "2026-03-01", bis: "2026-03-31" };
 const nichts: OffeneVorgaenge = { ausgaben: 0, eingaenge: 0, belege: 0, rechnungsentwuerfe: 0 };
 
 describe("stichtag", () => {
+  it("geht nicht über einen Feiertag nur einzelner Länder zurück: Bankarbeitstag (TDD-Review #2966)", () => {
+    // 06.01.2027 ist ein Mittwoch, Heilige Drei Könige nur in BW, BY und ST
+    expect(stichtag({ von: "2027-01-01", bis: "2027-01-31" }, "2027-01-07")).toBe("2027-01-06");
+  });
+
   it("ist das Ende eines vergangenen Zeitraums, an einem Bankarbeitstag", () => {
     expect(stichtag(maerz, "2026-11-28")).toBe("2026-03-31");
   });

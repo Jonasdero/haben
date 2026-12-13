@@ -33,7 +33,7 @@ describe("Eyebrow der Seiten im Menü", () => {
 
   for (const to of [...new Set(seiten)].filter((seite) => !WEITERLEITUNG.has(seite))) {
     it(`${to} zeigt den Namen der Menügruppe, nicht von Hand getippt`, () => {
-      // Unterseiten ohne Layout der übergeordneten Seite liegen flach („bank_.verbindungen.tsx“)
+      // Unterseiten ohne Layout der übergeordneten Seite liegen flach („bank_.verbinden.tsx“)
       const datei = [`${routen}${to.slice(1)}.tsx`, `${routen}${to.slice(1)}/index.tsx`, `${routen}${to.slice(1).replace("/", "_.")}.tsx`].find((pfad) =>
         existsSync(pfad),
       );

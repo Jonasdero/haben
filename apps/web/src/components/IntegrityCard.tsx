@@ -9,6 +9,7 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { comparePruefwert, runFileAndIntegrityCheck, runIntegrityCheck, type getChainHead } from "../server/functions/integrity.ts";
 import type { IntegrityReport } from "../server/modules/auswertungen/index.ts";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Head = Awaited<ReturnType<typeof getChainHead>>;
 
@@ -203,7 +204,12 @@ export function IntegrityCard({ head }: { head: Head }) {
           </ul>
         </section>
       )}
-      <form className="actions" style={{ alignItems: "flex-end", borderTop: "1px solid var(--line)", paddingTop: 16 }} onSubmit={onCompare}>
+      <form
+        noValidate
+        className="actions"
+        style={{ alignItems: "flex-end", borderTop: "1px solid var(--line)", paddingTop: 16 }}
+        onSubmit={nachPruefung(onCompare)}
+      >
         <Field label="Prüfwert aus Mail oder Jahresarchiv" style={{ flex: 1, minWidth: 0 }}>
           {(control) => (
             <input

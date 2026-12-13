@@ -73,6 +73,44 @@ describe("Gliederung nach einer Auswahl (#2084)", () => {
     const lines = [pos("A", { heading: "Paket" }), pos("B", { subtotalAfter: true })];
     expect(keepLayout(lines, () => true)).toEqual(lines);
   });
+
+  it("gibt die Überschrift über mehrere weggefallene Positionen weiter, ohne Leerraum am Rand", () => {
+    expect(nachAuswahl([pos("Haupt", { heading: " Paket " }, false), pos("Option", {}, false), pos("B", { heading: "  " }), pos("C")])).toEqual([
+      { name: "B", heading: "Paket", subtotalAfter: false },
+      { name: "C", heading: "", subtotalAfter: false },
+    ]);
+  });
+
+  it("gibt die Zwischensumme über mehrere weggefallene Positionen an die letzte bleibende ihres Blocks", () => {
+    expect(nachAuswahl([pos("A"), pos("B"), pos("X", {}, false), pos("Y", { subtotalAfter: true }, false), pos("C")])).toEqual([
+      { name: "A", heading: "", subtotalAfter: false },
+      { name: "B", heading: "", subtotalAfter: true },
+      { name: "C", heading: "", subtotalAfter: false },
+    ]);
+  });
+
+  it("eine weggefallene Position gibt ihre Überschrift nach vorn und ihre Zwischensumme nach hinten weiter", () => {
+    expect(nachAuswahl([pos("A"), pos("Option", { heading: "Paket", subtotalAfter: true }, false), pos("B")])).toEqual([
+      { name: "A", heading: "", subtotalAfter: true },
+      { name: "B", heading: "Paket", subtotalAfter: false },
+    ]);
+    expect(nachAuswahl([pos("Haupt", { heading: "Paket" }, false), pos("B"), pos("Option", { subtotalAfter: true }, false)])).toEqual([
+      { name: "B", heading: "Paket", subtotalAfter: true },
+    ]);
+  });
+
+  it("nimmt Positionen ohne Feld für Überschrift oder Zwischensumme wie solche mit leerem", () => {
+    const lines = [
+      { name: "Haupt", heading: "Paket", kept: false },
+      { name: "Option", kept: false },
+      { name: "B", kept: true },
+      { name: "C", kept: true },
+    ];
+    expect(keepLayout(lines, (l) => l.kept)).toEqual([
+      { name: "B", heading: "Paket", kept: true },
+      { name: "C", kept: true },
+    ]);
+  });
 });
 
 describe("Auswahl des Kunden im Angebot (#2084)", () => {

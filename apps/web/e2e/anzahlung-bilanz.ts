@@ -4,6 +4,7 @@ import { axeVerstoesse, bestaetigen, faktenZeigen, kontaktAnlegen, kundeWaehlen 
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
 
 const CUSTOMER = { name: "Klintwerk Digital GmbH", street: "Werkstraße 8", zip: "24103", city: "Kiel" };
 type Invoice = { number: string; path: string };
@@ -37,7 +38,8 @@ async function finalize(page: Page, title: "Abschlagsrechnung" | "Schlussrechnun
 
 async function request(page: Page, price: string, description: string): Promise<Invoice> {
   await gehe(page, "/rechnungen/neu");
-  await page.getByLabel("Rechnungsart", { exact: true }).selectOption("abschlag");
+  await editorAbschnittOeffnen(page, "Rechnungsart, E-Rechnung und Sprache");
+  await pickOption(page.getByLabel("Rechnungsart", { exact: true }), "Abschlagsrechnung");
   await kundeWaehlen(page, `${CUSTOMER.name} · ${CUSTOMER.city}`);
   await page.getByLabel("Rechnungsdatum", { exact: true }).fill(currentDay());
   await expect(page.getByRole("checkbox", { name: "Teilleistung bereits erbracht" })).not.toBeChecked();
@@ -56,7 +58,7 @@ async function finalInvoice(page: Page, advance: Invoice): Promise<Invoice> {
   const deduction = page.getByRole("checkbox", { name: `Abschlagsrechnung ${advance.number}` });
   await expect(deduction).toBeChecked();
   await page.getByLabel("Rechnungsdatum", { exact: true }).fill(currentDay());
-  await editorAbschnittOeffnen(page, "Weitere Angaben");
+  // Der Leistungszeitraum steht oben in den Rechnungsdaten (#355)
   await page.getByLabel("Leistung von", { exact: true }).fill(currentDay());
   await bezeichnungFeld(page, 1).fill("Projekt Klintwerk vollständig erbracht");
   await page.getByLabel("Menge Position 1").fill("1");

@@ -6,6 +6,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 describe.skipIf(!testDatabaseUrl)("Teilabzug bei Anlagen: bestehende Erwerbsgrenze (Postgres, #433)", () => {
   let sql: postgres.Sql;
   let documents: typeof import("./documents.ts");
+  let documentError: typeof import("./document-error.ts");
   let reports: typeof import("../auswertungen/reports.ts");
   let bank: typeof import("../bank/index.ts");
   let vat: typeof import("../umsatzsteuer/vat-figures.ts");
@@ -16,6 +17,7 @@ describe.skipIf(!testDatabaseUrl)("Teilabzug bei Anlagen: bestehende Erwerbsgren
   beforeAll(async () => {
     sql = await setupTestDb();
     documents = await import("./documents.ts");
+    documentError = await import("./document-error.ts");
     reports = await import("../auswertungen/reports.ts");
     bank = await import("../bank/index.ts");
     vat = await import("../umsatzsteuer/vat-figures.ts");
@@ -78,7 +80,7 @@ describe.skipIf(!testDatabaseUrl)("Teilabzug bei Anlagen: bestehende Erwerbsgren
       const euer = await reports.euerForYear(2026);
       console.info("IGE-Anlage ohne Kompensation", { anteil, satz, acquisition: asset!.cost, taxPayment: nonDeductible, totalExpenses: euer.totalAusgaben });
     }
-    expect(error).toBeInstanceOf(documents.DocumentError);
+    expect(error).toBeInstanceOf(documentError.DocumentError);
     expect((error as Error).message).toMatch(/Innergemeinschaftlicher Erwerb einer Anlage.*Vorsteuerabzug.*nicht unterstützt/);
     expect((await documents.getDocument(id))!.document).toMatchObject({ status: "neu", lockedAt: null });
     expect(await sql`select count(*)::int as n from assets`).toEqual([{ n: 0 }]);

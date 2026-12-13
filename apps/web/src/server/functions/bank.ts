@@ -1,4 +1,5 @@
 import {
+  aufKontoAngeboten,
   direktBuchungenFuerKonto,
   directBookingLabel,
   STEUER_POSTEN,
@@ -36,6 +37,7 @@ import {
   includeAccount,
   listExcludedAccounts,
   listLoans,
+  offeneUeberzahlungen,
   SORTIERRICHTUNGEN,
   UMSATZ_SORTIERFELDER,
   umsatzauswahl,
@@ -151,6 +153,9 @@ export const getBankOverview = createServerFn({ method: "GET" })
       /** Darlehen mit Bestand und die Teile einer Rate */
       loans: (await listLoans()).map((l) => ({ value: l.id, label: `${l.name} · Bestand ${formatEuro(l.balance)}` })),
       loanParts: DARLEHEN_TEIL_KEYS.map((value) => ({ value, label: DARLEHEN_TEILE[value] })),
+      /** Überzahlungen von Kunden mit offenem Rest, für die Rückzahlung (#2333) */
+      ueberzahlungen: await offeneUeberzahlungen(),
+      ueberzahlungAngeboten: aufKontoAngeboten("ueberzahlung", account?.purpose ?? "geschaeft"),
       ...(await kontenAngaben(accounts)),
       /** Kontoabruf (Enable Banking, FinTS) und die Karten der Konten mit ihrem Stand (#1951) */
       ...(await abrufUndKarten(accounts)),

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
-import { asc, eq, inArray } from "drizzle-orm";
+import { asc, eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
+import { stornoUndErsatz } from "../rechnungen/index.ts";
 import { csv, type CsvValue } from "./csv.ts";
 import { safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
@@ -18,16 +19,7 @@ export async function* deliveryNoteFiles(year: number, problems: string[]): Asyn
     .orderBy(asc(table.issueDate), asc(table.numberCounter));
   if (!notes.length) return;
 
-  const ids = notes.map((note) => note.id);
-  const [stornos, ersatz] = await Promise.all([
-    db
-      .select({ deliveryNoteId: schema.deliveryNoteCancellations.deliveryNoteId, date: schema.deliveryNoteCancellations.date })
-      .from(schema.deliveryNoteCancellations)
-      .where(inArray(schema.deliveryNoteCancellations.deliveryNoteId, ids)),
-    db.select({ replacesId: table.replacesId, number: table.number }).from(table).where(inArray(table.replacesId, ids)),
-  ]);
-  const stornoAm = new Map(stornos.map((row) => [row.deliveryNoteId, row.date]));
-  const ersetztDurch = new Map(ersatz.map((row) => [row.replacesId!, row.number]));
+  const { cancelled, replacedBy } = await stornoUndErsatz(notes.map((note) => note.id));
 
   const paths = new Set<string>();
   const rows: CsvValue[][] = [];
@@ -42,9 +34,9 @@ export async function* deliveryNoteFiles(year: number, problems: string[]): Asyn
       issueDate,
       document.deliveryDate,
       document.buyer.name,
-      document.reference.number,
-      stornoAm.get(id) ?? null,
-      ersetztDurch.get(id) ?? null,
+      document.reference?.number ?? null,
+      cancelled(id),
+      replacedBy(id)?.number ?? null,
       file ? createHash("sha256").update(file.pdf).digest("hex") : null,
       path.slice(folder.length + 1),
       id,

@@ -31,6 +31,7 @@ function describeArticle(a: ArticleOption): ComboboxOption {
 
 /** Bezeichnung einer Position: freier Text mit Vorschlägen aus dem Katalog; erst die Auswahl übernimmt Preis und Einheit */
 export function ArticleCombobox({
+  id,
   label,
   placeholder,
   value,
@@ -40,9 +41,10 @@ export function ArticleCombobox({
   onInput,
   onPick,
   onCreate,
-  onBlur,
 }: {
-  label: string;
+  /** Id des Felds, damit ein sichtbarer Name (`Field`) darauf zeigt; ohne `Field` benennt `label` das Feld */
+  id?: string;
+  label?: string;
   placeholder: string;
   value: string;
   articles: ArticleOption[];
@@ -51,14 +53,17 @@ export function ArticleCombobox({
   describedBy?: string | undefined;
   onInput: (text: string) => void;
   onPick: (article: ArticleOption) => void;
-  onCreate: (description: string) => void;
-  onBlur: () => void;
+  /** Fehlt, etwa auf dem Lieferschein ohne Preise: kein Eintrag „als neuen Artikel anlegen“ */
+  onCreate?: (description: string) => void;
 }) {
   const typed = value.trim();
   // Ein Name, den es schon gibt, wird nicht als neuer Artikel angeboten: etwa nach der Auswahl eines Artikels
   const name = articles.some((a) => sameEntry(a.description, typed)) ? "" : typed;
   return (
     <Combobox
+      id={id}
+      // Ohne Artikel gibt es nichts zu wählen: kein Pfeil, er sähe aus wie eine Auswahl (#355, DESIGN.md: Auswahllisten)
+      className={articles.length > 0 ? undefined : "combobox-no-arrow"}
       freeText
       label={label}
       placeholder={placeholder}
@@ -66,13 +71,12 @@ export function ArticleCombobox({
       aria-invalid={invalid}
       aria-describedby={describedBy}
       onInput={onInput}
-      onBlur={onBlur}
       search={() => searchOptions(articles, value, articleFields)}
       describe={describeArticle}
       onPick={onPick}
       // Wer keinen Katalog führt, bekommt beim Tippen keine Liste
       actions={
-        articles.length > 0
+        articles.length > 0 && onCreate
           ? [{ key: "create", icon: "plus", label: name ? `„${name}“ als neuen Artikel anlegen` : "Neuen Artikel anlegen", run: () => onCreate(name) }]
           : []
       }

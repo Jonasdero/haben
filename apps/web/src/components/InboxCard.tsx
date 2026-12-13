@@ -9,7 +9,9 @@ import { ErrorBanner } from "./ErrorBanner.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { fetchInboxNow, removeInbox, saveInbox, type getInbox } from "../server/functions/inbox.ts";
 import { Field } from "./Field.tsx";
+import { type InboxTransport, InboxZugang } from "./InboxZugang.tsx";
 import { Status, type StatusTone } from "./Status.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Data = Awaited<ReturnType<typeof getInbox>>;
 type Settings = Data["settings"];
@@ -18,13 +20,14 @@ type AfterFetch = "seen" | "move" | "delete";
 /** Absenderfreigabe aus dem Textfeld: Einträge durch Komma, Semikolon oder Leerraum getrennt */
 const absender = (text: string) => text.split(/[\s,;]+/).filter(Boolean);
 
-/** Postfach, aus dem Haben Belege abholt (IMAP), mit dem Protokoll der letzten Abrufe */
+/** Postfach, aus dem Haben Belege abholt (IMAP oder Microsoft 365), mit dem Protokoll der letzten Abrufe */
 export function InboxCard({ data }: { data: Data }) {
   const router = useRouter();
   const save = useServerFn(saveInbox);
   const fetchNow = useServerFn(fetchInboxNow);
   const remove = useServerFn(removeInbox);
   const s = data.settings;
+  const [transport, setTransport] = useState<InboxTransport>(s?.transport ?? "imap");
   const [host, setHost] = useState(s?.host ?? "");
   const [port, setPort] = useState(String(s?.port ?? 993));
   const [secure, setSecure] = useState(s?.secure ?? true);
@@ -62,11 +65,9 @@ export function InboxCard({ data }: { data: Data }) {
     void run(async () => {
       await save({
         data: {
-          host,
-          port: Number(port),
-          secure,
+          transport,
+          ...(transport === "imap" ? { host, port: Number(port), secure, password: text("password") || undefined } : {}),
           username: text("username"),
-          password: text("password") || undefined,
           folder: text("folder") || "INBOX",
           outboundFolder: text("outboundFolder") || null,
           allowedSenders: absender(text("allowedSenders")),
@@ -75,7 +76,8 @@ export function InboxCard({ data }: { data: Data }) {
           enabled: form.get("enabled") === "on",
         },
       });
-      element.querySelector<HTMLInputElement>("input[name=password]")!.value = "";
+      const password = element.querySelector<HTMLInputElement>("input[name=password]");
+      if (password) password.value = "";
       return { tone: "ok", text: "Postfach gespeichert." };
     });
   }
@@ -96,23 +98,31 @@ export function InboxCard({ data }: { data: Data }) {
           nicht zurückholen, bei manchen Anbietern liegen sie zunächst im Papierkorb.
         </p>
       </ConfirmDialog>
-      <form className="card form-card" onSubmit={onSubmit} aria-labelledby="inbox-heading">
+      <form noValidate className="card form-card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="inbox-heading">
         <div className="form-card-head">
           <h2 id="inbox-heading">Belege per E-Mail</h2>
-          <p className="small muted">Haben holt die Anhänge ungelesener Mails aus einem IMAP-Postfach (PDF, Fotos, E-Rechnungen) und legt sie als Belege ab.</p>
+          <p className="small muted">
+            Haben holt die Anhänge ungelesener Mails aus einem Postfach (PDF, Fotos, E-Rechnungen) und legt sie als Belege ab: über IMAP oder aus Microsoft 365.
+          </p>
           {s?.lastError && <ErrorBanner title="Letzter Abruf" detail={s.lastError} />}
         </div>
         <section className="form-section" aria-labelledby="inbox-zugang">
           <h3 id="inbox-zugang">Zugang zum Postfach</h3>
-          <ZugangFelder presets={data.presets} settings={s} server={{ host, setHost, port, setPort, secure, setSecure }} preset={preset} />
+          <InboxZugang
+            data={data}
+            transport={transport}
+            setTransport={setTransport}
+            server={{ host, setHost, port, setPort, secure, setSecure }}
+            preset={preset}
+          />
         </section>
         <section className="form-section" aria-labelledby="inbox-ordner">
           <h3 id="inbox-ordner">Ordner</h3>
-          <OrdnerFelder settings={s} />
+          <OrdnerFelder settings={s} transport={transport} />
         </section>
         <section className="form-section" aria-labelledby="inbox-danach">
           <h3 id="inbox-danach">Nach dem Abruf</h3>
-          <NachAbrufFelder settings={s} afterFetch={afterFetch} setAfterFetch={setAfterFetch} />
+          <NachAbrufFelder settings={s} transport={transport} afterFetch={afterFetch} setAfterFetch={setAfterFetch} />
         </section>
         <section className="form-section" aria-labelledby="inbox-absender">
           <h3 id="inbox-absender">Absender</h3>
@@ -145,7 +155,10 @@ export function InboxCard({ data }: { data: Data }) {
           }
           onClose={() => setRemoving(false)}
         >
-          <p>Haben ruft daraus keine Belege mehr ab und vergisst Server, Benutzername und Passwort. Schon abgelegte Belege bleiben.</p>
+          <p>
+            Haben ruft daraus keine Belege mehr ab und vergisst den Zugang (Server, Benutzername und Passwort bzw. das Postfach). Schon abgelegte Belege
+            bleiben.
+          </p>
         </ConfirmDialog>
         <div className="actions form-footer">
           {s && (
@@ -168,79 +181,14 @@ export function InboxCard({ data }: { data: Data }) {
   );
 }
 
-interface ServerState {
-  host: string;
-  setHost: (value: string) => void;
-  port: string;
-  setPort: (value: string) => void;
-  secure: boolean;
-  setSecure: (value: boolean) => void;
-}
-
-/** Anbieter, Server, Port, Verschlüsselung, Benutzername und Passwort */
-function ZugangFelder({
-  presets,
-  settings,
-  server,
-  preset,
-}: {
-  presets: Data["presets"];
-  settings: Settings;
-  server: ServerState;
-  preset: (key: string) => void;
-}) {
-  const { host, setHost, port, setPort, secure, setSecure } = server;
-  return (
-    <>
-      <Field label="Anbieter" hint="Füllt Server, Port und Verschlüsselung aus.">
-        {(control) => (
-          <select {...control} defaultValue="" onChange={(e) => preset(e.target.value)}>
-            <option value="">Eigener Server</option>
-            {Object.entries(presets).map(([key, p]) => (
-              <option key={key} value={key}>
-                {p.label}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <div className="form-row cols-server">
-        <Field label="IMAP-Server">
-          {(control) => <input {...control} name="host" value={host} onChange={(e) => setHost(e.target.value)} placeholder="imap.gmail.com" required />}
-        </Field>
-        <Field label="Port">
-          {(control) => (
-            <input {...control} name="port" value={port} onChange={(e) => setPort(e.target.value.replace(/\D/g, ""))} inputMode="numeric" required />
-          )}
-        </Field>
-        <Field label="Verschlüsselung">
-          {(control) => (
-            <select {...control} value={secure ? "tls" : "starttls"} onChange={(e) => setSecure(e.target.value === "tls")}>
-              <option value="tls">TLS (meist Port 993)</option>
-              <option value="starttls">STARTTLS (meist Port 143)</option>
-            </select>
-          )}
-        </Field>
-      </div>
-      <div className="form-row cols-2">
-        <Field label="Benutzername">
-          {(control) => <input {...control} name="username" defaultValue={settings?.username ?? ""} autoComplete="off" required />}
-        </Field>
-        <Field label="Passwort" hint="Gmail, GMX und web.de: App-Passwort bzw. freigeschaltetes IMAP.">
-          {(control) => (
-            <input {...control} name="password" type="password" autoComplete="new-password" placeholder={settings ? "unverändert lassen" : undefined} />
-          )}
-        </Field>
-      </div>
-    </>
-  );
-}
-
 /** Eingangs- und Ausgangsordner desselben Postfachs nebeneinander */
-function OrdnerFelder({ settings }: { settings: Settings }) {
+function OrdnerFelder({ settings, transport }: { settings: Settings; transport: InboxTransport }) {
   return (
     <>
-      <p className="small muted">Am besten eigene Ordner, in die du Rechnungen weiterleitest oder filterst.</p>
+      <p className="small muted">
+        Am besten eigene Ordner, in die du Rechnungen weiterleitest oder filterst.
+        {transport === "graph" && " Unterordner trennst du mit „/“, etwa „Posteingang/Rechnungen“."}
+      </p>
       <div className="form-row cols-2">
         <Field label="Ordner für Eingangsrechnungen" hint="Anhänge werden Belege; was danach mit der Mail geschieht, steht unter „Nach dem Abruf“.">
           {(control) => <input {...control} name="folder" defaultValue={settings?.folder ?? "INBOX"} placeholder="INBOX" />}
@@ -262,7 +210,17 @@ function OrdnerFelder({ settings }: { settings: Settings }) {
 }
 
 /** Was mit einer abgelegten Mail im Postfach geschieht: gelesen, in einen Ordner verschoben oder gelöscht */
-function NachAbrufFelder({ settings, afterFetch, setAfterFetch }: { settings: Settings; afterFetch: AfterFetch; setAfterFetch: (value: AfterFetch) => void }) {
+function NachAbrufFelder({
+  settings,
+  transport,
+  afterFetch,
+  setAfterFetch,
+}: {
+  settings: Settings;
+  transport: InboxTransport;
+  afterFetch: AfterFetch;
+  setAfterFetch: (value: AfterFetch) => void;
+}) {
   return (
     <>
       <Field
@@ -286,8 +244,10 @@ function NachAbrufFelder({ settings, afterFetch, setAfterFetch }: { settings: Se
         <p className="small muted">
           Haben behält die Anhänge (als Belege bzw. als wartende Ausgangsrechnungen) sowie Absender und Betreff; Mailtext und Original sind danach weg. Mails
           ohne möglichen Beleg bleiben ungelesen im Postfach. Mails mit einem Anhang, den Haben nicht ablegen kann, und zu große Mails löscht Haben nicht; sie
-          bleiben als gelesen markiert. Bei manchen Anbietern landet eine gelöschte Mail zunächst im Papierkorb. Der Server muss gezieltes Löschen (UIDPLUS)
-          beherrschen, sonst bricht der Abruf mit einer Meldung ab.
+          bleiben als gelesen markiert.{" "}
+          {transport === "graph"
+            ? "Microsoft 365 legt eine gelöschte Mail in „Gelöschte Elemente“."
+            : "Bei manchen Anbietern landet eine gelöschte Mail zunächst im Papierkorb. Der Server muss gezieltes Löschen (UIDPLUS) beherrschen, sonst bricht der Abruf mit einer Meldung ab."}
         </p>
       )}
     </>

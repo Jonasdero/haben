@@ -123,9 +123,9 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Auftrag im Hintergrund (Postgres)", ()
       schluessel: "ustva.d",
       vorgang: "test",
       actor,
-      arbeit: () => Promise.reject(new errors.UserError("Firmendaten unvollständig: Steuernummer.")),
+      arbeit: () => Promise.reject(new errors.UserError("In den Firmendaten fehlt Steuernummer.")),
     });
-    expect(await ende(fach.auftrag)).toEqual({ status: "fehler", meldung: "Firmendaten unvollständig: Steuernummer." });
+    expect(await ende(fach.auftrag)).toEqual({ status: "fehler", meldung: "In den Firmendaten fehlt Steuernummer." });
     const original = console.error;
     console.error = () => {};
     try {
@@ -179,12 +179,18 @@ describe.skipIf(!testDatabaseUrl)("ELSTER-Auftrag im Hintergrund (Postgres)", ()
   });
 
   it("nach einer unklaren Übermittlung weist der nächste Sendeversuch einmal darauf hin, erst der folgende sendet", async () => {
-    await verwaist("ustva.h", "send");
+    const id = await verwaist("ustva.h", "send");
     let gesendet = 0;
     const senden = (vorgang: "send" | "test") => auftrag.starteAuftrag({ schluessel: "ustva.h", vorgang, actor, arbeit: async () => ++gesendet });
     // Eine Testübermittlung ist ungefährlich und weist nicht hin
     expect(await ende((await senden("test")).auftrag)).toEqual({ status: "fertig", ergebnis: 1 });
     await expect(senden("send")).rejects.toThrow(/brach mit einem Neustart des Servers ab\. Ob ELSTER die Daten erhalten hat, ist unbekannt/);
+    const protokoll = await sql`select actor, new_value ->> 'acknowledged_at' is not null as gemeldet
+      from audit_log where table_name = 'elster_jobs' and action = 'UPDATE' and new_value ->> 'id' = ${id} order by seq`;
+    expect(protokoll).toEqual([
+      { actor: "system:elster-auftrag", gemeldet: false },
+      { actor, gemeldet: true },
+    ]);
     expect(gesendet).toBe(1);
     expect(await ende((await senden("send")).auftrag)).toEqual({ status: "fertig", ergebnis: 2 });
   });

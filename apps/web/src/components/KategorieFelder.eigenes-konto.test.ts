@@ -2,6 +2,7 @@ import { direktKategorienFuer } from "@haben/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
+import { BuchungsVorschlag } from "./BuchungsVorschlag.tsx";
 import type { OwnAccountChoice } from "./EigenesKontoWahl.tsx";
 import { KategorieFelder, kategorieAngabe, type KategorieWahl } from "./KategorieFelder.tsx";
 
@@ -21,8 +22,8 @@ const KONTEN: OwnAccountChoice[] = [
 
 const optionen = { kategorien: direktKategorienFuer(), kleinunternehmer: false, ownAccounts: KONTEN };
 
-const render = (value: KategorieWahl) =>
-  renderToStaticMarkup(createElement(() => KategorieFelder({ options: optionen, value, amount: -35_70, onChange: () => undefined })));
+const render = (value: KategorieWahl, amount = -35_70) =>
+  renderToStaticMarkup(createElement(() => KategorieFelder({ options: optionen, value, amount, onChange: () => undefined })));
 
 describe("KategorieFelder mit eigenem Aufwandskonto (#270)", () => {
   it("bietet bei einer Ausgabe die Konten der gewählten Kategorie an, keine fremden", () => {
@@ -60,5 +61,29 @@ describe("KategorieFelder mit eigenem Aufwandskonto (#270)", () => {
     });
     // Ohne Konto bleibt es bei der Angabe ohne eigenes Konto
     expect(kategorieAngabe({ kategorie: "telefon", steuersatz: 0 }, KONTEN)).toEqual({ kategorie: "telefon", steuersatz: 0 });
+  });
+
+  it("zeigt bei steuerfreien Erlösen die Angaben und eine Vorschau ohne eigenes Aufwandskonto", () => {
+    const wahl: KategorieWahl = {
+      kategorie: "steuerfrei",
+      steuersatz: 0,
+      exemption: { number: "14", letter: "a" },
+      serviceDate: "2025-12-19",
+      fullPaymentAmount: 15_000,
+    };
+    const html = render(wahl, 15_000);
+    expect(html).toContain("Leistungsdatum");
+    expect(html).toContain("Mit diesem Betrag vollständig bezahlt");
+    expect(html).not.toContain("Eigenes Konto");
+    const vorschau = renderToStaticMarkup(
+      createElement(BuchungsVorschlag, {
+        wahl: kategorieAngabe(wahl, KONTEN),
+        amount: 15_000,
+        kontenrahmen: "SKR03",
+        jahr: 2026,
+      }),
+    );
+    expect(vorschau).toContain("Wird gebucht");
+    expect(vorschau).toContain("150,00");
   });
 });

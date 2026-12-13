@@ -1,146 +1,62 @@
-import { desc, eq, or, sql } from "drizzle-orm";
+import { eq, or, sql } from "drizzle-orm";
 import { simpleParser } from "mailparser";
 import { createHash } from "node:crypto";
-import { z } from "zod";
-import { decrypt, encrypt } from "../../crypto.ts";
+import { decrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
-import { DocumentError, uploadDocument } from "./documents.ts";
+import { DocumentError } from "./document-error.ts";
+import { uploadDocument } from "./documents.ts";
 import { ablegenAusgang } from "./inbox-ausgang.ts";
-import { normalizeSenders, senderAllowed } from "./inbox-absender.ts";
+import { senderAllowed } from "./inbox-absender.ts";
 import { MAX_MAIL_SIZE } from "../../grenzen.ts";
 import { clean, errorText, isBeleg, settle } from "./inbox-danach.ts";
-import { type Connector, IMAP_PRESETS, imapConnect, InboxError } from "./inbox-imap.ts";
+import { GRAPH_FEHLT, type InboxSettings, loadInboxSettings } from "./inbox-einstellungen.ts";
+import { graphConnector } from "./inbox-graph.ts";
+import { type Connector, type InboxConnection, imapConnect, InboxError } from "./inbox-imap.ts";
+import { graphTokenProvider, loadMailSettings } from "../mail/index.ts";
 
 /**
- * Belege per E-Mail: Haben ruft ein Postfach über IMAP ab, legt die Anhänge ungelesener Mails als
+ * Belege per E-Mail: Haben ruft ein Postfach über IMAP oder Microsoft Graph ab, legt die Anhänge ungelesener Mails als
  * Belege ab (E-Rechnungen gelesen, sonst KI-Auslesung wie beim Hochladen) und markiert die Mail
  * danach als gelesen, verschiebt sie in einen Ordner oder löscht sie, je nach Einstellung. Jede Mail steht mit ihrer Message-ID genau einmal im Abrufprotokoll.
  */
 
 export { InboxError };
+export {
+  deleteInboxSettings,
+  inboxSettingsSchema,
+  type InboxSettingsInput,
+  inboxSummary,
+  loadInboxSettings,
+  saveInboxSettings,
+} from "./inbox-einstellungen.ts";
 
 export const INBOX_ACTOR = "system:belege-mail";
 
 /** Je Lauf höchstens so viele Mails; der Rest folgt beim nächsten Abruf */
 const MAX_MESSAGES = 50;
 
-export const inboxSettingsSchema = z
-  .object({
-    host: z
-      .string()
-      .trim()
-      .min(1, "Server fehlt")
-      .max(253)
-      .regex(/^[A-Za-z0-9.-]+$/, "Nur der Servername, z. B. imap.gmail.com"),
-    port: z.number().int().min(1).max(65535),
-    secure: z.boolean(),
-    username: z.string().trim().min(1, "Benutzername fehlt").max(320),
-    /** leer: das gespeicherte Passwort behalten */
-    password: z.string().max(500).optional(),
-    folder: z.string().trim().min(1, "Ordner fehlt").max(200).default("INBOX"),
-    /** Ordner für Ausgangsrechnungen aus Fremdsystemen; leer: aus */
-    outboundFolder: z
-      .string()
-      .trim()
-      .max(200)
-      .nullish()
-      .transform((value) => value || null),
-    /** Adresse oder Domain je Eintrag; leer: jeder Absender */
-    allowedSenders: z
-      .array(z.string().max(320))
-      .max(200)
-      .default([])
-      .transform(normalizeSenders)
-      .refine((list) => list.every((entry) => /^[^\s,;<>]+$/.test(entry)), "Je Eintrag eine Adresse oder Domain ohne Leerzeichen"),
-    /** Was nach dem Ablegen mit der Mail im Postfach geschieht */
-    afterFetch: z.enum(["seen", "move", "delete"]).default("seen"),
-    /** Zielordner bei „move“ */
-    archiveFolder: z
-      .string()
-      .trim()
-      .max(200)
-      .nullish()
-      .transform((value) => value || null),
-    enabled: z.boolean().default(true),
-  })
-  .refine((s) => s.afterFetch !== "move" || !!s.archiveFolder, {
-    path: ["archiveFolder"],
-    message: "Zielordner fehlt",
-  })
-  .refine(
-    (s) => s.afterFetch !== "move" || !s.archiveFolder || ![s.folder, s.outboundFolder].some((f) => f?.toLowerCase() === s.archiveFolder?.toLowerCase()),
-    {
-      path: ["archiveFolder"],
-      message: "Der Zielordner muss ein anderer sein als Eingangs- und Ausgangsordner",
-    },
-  )
-  .refine((s) => !s.outboundFolder || s.outboundFolder.toLowerCase() !== s.folder.toLowerCase(), {
-    path: ["outboundFolder"],
-    message: "Ausgangsordner und Eingangsordner müssen verschieden sein",
-  });
-
-export type InboxSettingsInput = z.input<typeof inboxSettingsSchema>;
-type InboxSettings = typeof schema.inboxSettings.$inferSelect;
-
-let connector: Connector = imapConnect;
+/** Im Test ein Postfach im Speicher statt IMAP oder Graph */
+const testHook: { connector: Connector | null } = { connector: null };
 
 export function setInboxConnectorForTests(next: Connector | null): void {
-  connector = next ?? imapConnect;
+  testHook.connector = next;
 }
 
-export async function loadInboxSettings(): Promise<InboxSettings | null> {
-  const [row] = await db.select().from(schema.inboxSettings).where(eq(schema.inboxSettings.id, 1));
-  return row ?? null;
-}
-
-/** Für die Oberfläche: alles außer dem Passwort */
-export async function inboxSummary() {
-  const settings = await loadInboxSettings();
-  const last = await db.select().from(schema.inboxMessages).orderBy(desc(schema.inboxMessages.createdAt)).limit(5);
-  return {
-    settings: settings
-      ? {
-          host: settings.host,
-          port: settings.port,
-          secure: settings.secure,
-          username: settings.username,
-          folder: settings.folder,
-          outboundFolder: settings.outboundFolder,
-          allowedSenders: settings.allowedSenders,
-          afterFetch: settings.afterFetch,
-          archiveFolder: settings.archiveFolder,
-          enabled: settings.enabled,
-          lastRunAt: settings.lastRunAt,
-          lastRejected: settings.lastRejected,
-          lastError: settings.lastError,
-        }
-      : null,
-    last,
-    presets: IMAP_PRESETS,
-  };
-}
-
-export async function saveInboxSettings(actor: string, input: InboxSettingsInput): Promise<void> {
-  const { password, ...parsed } = inboxSettingsSchema.parse(input);
-  const rest = { ...parsed, archiveFolder: parsed.afterFetch === "move" ? parsed.archiveFolder : null };
-  const existing = await loadInboxSettings();
-  if (!password && !existing) throw new InboxError("Passwort fehlt.");
-  const values = {
-    ...rest,
-    ciphertext: password ? encrypt(new TextEncoder().encode(password)) : existing!.ciphertext,
-    updatedAt: new Date(),
-  };
-  await withActor(actor, (tx) =>
-    tx
-      .insert(schema.inboxSettings)
-      .values({ id: 1, ...values })
-      .onConflictDoUpdate({ target: schema.inboxSettings.id, set: values }),
-  );
-}
-
-export async function deleteInboxSettings(actor: string): Promise<void> {
-  await withActor(actor, (tx) => tx.delete(schema.inboxSettings).where(eq(schema.inboxSettings.id, 1)));
+/**
+ * Öffnet einen Ordner des Postfachs auf dem eingestellten Weg. Für Microsoft 365 meldet sich Haben mit der App aus dem
+ * E-Mail-Versand an; ist der auf SMTP umgestellt, bricht der Abruf mit einer Meldung ab.
+ */
+async function opener(settings: InboxSettings): Promise<(folder: string) => Promise<InboxConnection>> {
+  if (settings.transport === "graph") {
+    const mail = await loadMailSettings();
+    if (mail?.transport !== "graph") throw new InboxError(GRAPH_FEHLT);
+    const test = testHook.connector;
+    if (test) return (folder) => test(settings, "", folder);
+    return graphConnector(settings.username, { tokenProvider: graphTokenProvider(mail) });
+  }
+  const password = new TextDecoder().decode(decrypt(settings.ciphertext!));
+  return (folder) => (testHook.connector ?? imapConnect)(settings, password, folder);
 }
 
 export interface InboxRunResult {
@@ -311,14 +227,14 @@ async function recordFailure(actor: string, bytes: Buffer, error: unknown, direc
  */
 async function fetchFolder(
   settings: InboxSettings,
-  password: string,
+  open: (folder: string) => Promise<InboxConnection>,
   actor: string,
   background: ((work: Promise<void>) => void) | undefined,
   result: InboxRunResult,
   problems: string[],
   direction: Direction = "eingang",
 ) {
-  const connection = await connector(settings, password, direction === "ausgang" ? settings.outboundFolder! : settings.folder);
+  const connection = await open(direction === "ausgang" ? settings.outboundFolder! : settings.folder);
   try {
     let handled = 0;
     for await (const { uid, sender, receiptAttachment } of connection.envelopes(await connection.unseen())) {
@@ -328,7 +244,7 @@ async function fetchFolder(
         continue;
       }
       // Ohne möglichen Beleg bleibt die Mail ungelesen und unverändert, wie die eines nicht freigegebenen Absenders
-      if (!receiptAttachment) {
+      if (!(receiptAttachment && (await (connection.receipt?.(uid) ?? true)))) {
         result.withoutReceipt = (result.withoutReceipt ?? 0) + 1;
         continue;
       }
@@ -366,17 +282,21 @@ export async function fetchInbox(actor: string, background?: (work: Promise<void
   const result: InboxRunResult = { messages: 0, documents: 0, duplicates: 0, skipped: 0, rejected: 0 };
   let error: string | null = null;
   const problems: string[] = [];
-  try {
-    const password = new TextDecoder().decode(decrypt(settings.ciphertext));
-    await fetchFolder(settings, password, actor, background, result, problems);
-  } catch (e) {
+  const open = await opener(settings).catch((e: unknown) => {
     error = connectErrorText(e);
+    return null;
+  });
+  if (open) {
+    try {
+      await fetchFolder(settings, open, actor, background, result, problems);
+    } catch (e) {
+      error = connectErrorText(e);
+    }
   }
   // Der Ausgangsordner hängt nicht am Eingangsordner: scheitert der eine, wird der andere trotzdem abgerufen
-  if (settings.outboundFolder) {
+  if (settings.outboundFolder && open) {
     try {
-      const password = new TextDecoder().decode(decrypt(settings.ciphertext));
-      await fetchFolder(settings, password, actor, background, result, problems, "ausgang");
+      await fetchFolder(settings, open, actor, background, result, problems, "ausgang");
     } catch (e) {
       error = error ?? `Ausgangsordner „${settings.outboundFolder}“: ${connectErrorText(e)}`;
     }

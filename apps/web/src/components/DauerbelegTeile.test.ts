@@ -48,6 +48,7 @@ const render = (amounts: Betragszeile[], parsed: { net: number; tax: number }[],
   renderToStaticMarkup(
     createElement(DauerbelegBetraege, {
       v: state,
+      platzhalter: [],
       set: () => {},
       error: () => undefined,
       categories: [
@@ -68,6 +69,17 @@ const render = (amounts: Betragszeile[], parsed: { net: number; tax: number }[],
   );
 
 describe("Beträge je Termin: Kategorie und Fläche je Position (#2816, #2812)", () => {
+  it("bietet nach dem Wechsel der Vorlage keinen bereits belegten Steuersatz an", () => {
+    const amounts = ([1900, 700, 0] as const).map((taxRate, i) => zeile({ key: i + 1, category: "miete", taxRate }));
+    const html = render(
+      amounts,
+      amounts.map(() => ({ net: 100, tax: 0 })),
+      { ...v, category: "telefon" },
+      "miete",
+    );
+    expect(html).not.toContain("Steuersatz hinzufügen");
+  });
+
   it("jede Position hat ihre Kategorie; ohne eigene zeigt sie die der Vorlage", () => {
     const html = render(
       [zeile({ category: null }), zeile({ key: 2, taxRate: 700, net: "10,00", tax: "0,70", gross: "10,70", category: "telefon" })],

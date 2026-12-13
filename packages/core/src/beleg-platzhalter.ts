@@ -3,21 +3,45 @@
  * in Vorschau und beim Festschreiben (apps/web, rechnungen/beleg-platzhalter.ts). Die Namen sind die der E-Mail-Vorlagen.
  */
 
-/** Platzhalter mit Beschreibung für die Oberfläche, in der Reihenfolge der Anzeige */
+import { pickPlaceholders, type PlaceholderCatalog } from "./placeholders.ts";
+
+/** Platzhalter für die Oberfläche (PlaceholderField), in der Reihenfolge der Anzeige */
 export const BELEG_PLATZHALTER = {
-  art: "Art des Belegs (Rechnung, Schlussrechnung …, Angebot)",
-  nummer: "Nummer, in der Vorschau eines Entwurfs die voraussichtliche",
-  datum: "Rechnungs- bzw. Angebotsdatum",
-  betrag: "Gesamtbetrag brutto wie in der E-Mail (Schlussrechnung: nach Abzug der Abschläge)",
-  faellig: "Fälligkeit (nur Rechnung)",
-  gueltig: "gültig bis (nur Angebot)",
-  leistungszeitraum: "Leistungszeitraum bzw. Leistungsdatum, leer ohne Angabe",
-  kunde: "Name des Kunden",
-  firma: "dein Firmenname",
+  art: { label: "Art des Belegs", group: "Beleg", description: "Rechnung, Schlussrechnung …, Angebot" },
+  nummer: { label: "Nummer", group: "Beleg", description: "im Entwurf die voraussichtliche" },
+  datum: { label: "Rechnungs- bzw. Angebotsdatum", group: "Beleg" },
+  betrag: { label: "Gesamtbetrag brutto", group: "Beleg", description: "wie in der E-Mail, bei der Schlussrechnung nach Abzug der Abschläge" },
+  faellig: { label: "Fälligkeit", group: "Beleg", description: "nur in der Rechnung" },
+  gueltig: { label: "Gültig bis", group: "Beleg", description: "nur im Angebot" },
+  leistungszeitraum: { label: "Leistungszeitraum", group: "Beleg", description: "oder Leistungsdatum, leer ohne Angabe" },
+  kunde: { label: "Name des Kunden", group: "Kunde und Firma" },
+  ansprechpartner: { label: "Ansprechpartner beim Kunden", group: "Kunde und Firma", description: "leer ohne gewählte Person" },
+  firma: { label: "Dein Firmenname", group: "Kunde und Firma" },
   // Das Zahlungskonto des Belegs (#1888), ohne Auswahl der Standard aus den Firmendaten (rechnungen/beleg-platzhalter.ts, doc.seller)
-  iban: "IBAN des gewählten Zahlungskontos, sonst aus den Firmendaten, in Vierergruppen",
-  bic: "BIC des gewählten Zahlungskontos, sonst aus den Firmendaten",
-} as const;
+  iban: { label: "IBAN", group: "Bankverbindung", description: "des gewählten Zahlungskontos, sonst aus den Firmendaten" },
+  bic: { label: "BIC", group: "Bankverbindung", description: "des gewählten Zahlungskontos, sonst aus den Firmendaten" },
+} as const satisfies PlaceholderCatalog;
+
+export type BelegPlatzhalter = keyof typeof BELEG_PLATZHALTER;
+
+/** Mahnungen kennen im Belegtext nur den Ansprechpartner der Rechnung. */
+export const MAHNUNG_PLATZHALTER = { ansprechpartner: BELEG_PLATZHALTER.ansprechpartner } as const;
+
+export function mahnText(text: string, ansprechpartner: string): string {
+  return text.replaceAll("{ansprechpartner}", () => ansprechpartner);
+}
+
+/** Was in einer Rechnung gilt: alles außer {gueltig}, das dort leer bliebe */
+export const RECHNUNG_PLATZHALTER = pickPlaceholders(
+  BELEG_PLATZHALTER,
+  (Object.keys(BELEG_PLATZHALTER) as BelegPlatzhalter[]).filter((key) => key !== "gueltig"),
+);
+
+/** Was in einem Angebot gilt: alles außer {faellig} */
+export const ANGEBOT_PLATZHALTER = pickPlaceholders(
+  BELEG_PLATZHALTER,
+  (Object.keys(BELEG_PLATZHALTER) as BelegPlatzhalter[]).filter((key) => key !== "faellig"),
+);
 
 /**
  * Satz unter der Summe (#1211): Zahlungssatz der Rechnung und Schlusssatz des Angebots, mit denselben Platzhaltern. Ein

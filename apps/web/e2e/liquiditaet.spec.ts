@@ -118,9 +118,9 @@ test.describe("Mindestbestand", () => {
     expect(await axeVerstoesse(page)).toEqual([]);
 
     await page.goto("/");
-    // Nahe Fristen stehen vorn, die früheste zuerst; überfällige können die Aufgabe unter „Weitere“ schieben
-    const weitere = page.locator("details.todo-weitere");
-    if ((await weitere.count()) > 0) await weitere.locator("summary").click();
+    // Nahe Fristen stehen vorn, die früheste zuerst; überfällige können die Aufgabe hinter „n weitere“ schieben (TrimmedList)
+    const weitere = page.getByRole("region", { name: "Zu erledigen" }).getByRole("button", { name: /^\d+ weitere$/ });
+    if ((await weitere.count()) > 0) await weitere.click();
     const aufgabe = page.getByRole("link", { name: /Kontostand unterschreitet Mindestbestand am \d\d\.\d\d\.\d{4}/ });
     await expect(aufgabe).toContainText("unter dem Mindestbestand von 10.000.000,00");
     expect(await axeVerstoesse(page)).toEqual([]);

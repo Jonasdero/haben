@@ -73,7 +73,7 @@ export const DATEI_WEGE: Partial<Record<PaymentProvider, DateiWeg>> = {
   },
 };
 
-/** Anbieter mit eigenem Abschnitt unter „Geld › Verbindungen“, mit dessen Anker; Etsy legt sein Konto dort selbst an */
+/** Anbieter mit eigenem Abschnitt unter „Einstellungen › Bank“, mit dessen Anker; Etsy legt sein Konto dort selbst an */
 const BEREICH: Partial<Record<PaymentProvider, "etsy">> = { etsy: "etsy" };
 
 export function bereichAnker(provider: string): "etsy" | null {
@@ -111,11 +111,11 @@ export const wegLabel = (weg: PspWeg, provider: string) => (weg === "api" && pro
  */
 export function wegHinweis(weg: PspWeg, provider: string, name: string): string {
   if (weg === "api" && provider === "amazon")
-    return "Haben holt die Abrechnungen über die Selling Partner API. Den Zugang trägst du nach dem Konto unter Geld › Verbindungen in Amazon-Abrechnungen ein.";
+    return "Haben holt die Abrechnungen über die Selling Partner API. Den Zugang trägst du nach dem Konto unter Einstellungen › Bank in Amazon-Abrechnungen ein.";
   if (weg === "api") return `Haben holt neue Umsätze selbst, täglich oder stündlich. Du brauchst einen Zugang mit Leserecht bei ${name}.`;
   if (weg === "datei")
     return `Du lädst den Export „${dateiWeg(provider)?.datei}“ bei ${name} herunter und importierst ihn. Gut für Zeiträume vor dem ersten Abruf.`;
-  if (weg === "bereich") return `Haben ruft ${name} über die Verbindung unter Geld › Verbindungen ab und legt das Konto dabei selbst an.`;
+  if (weg === "bereich") return `Haben ruft ${name} über die Verbindung unter Einstellungen › Bank ab und legt das Konto dabei selbst an.`;
   return "Ein Konto mit eigenem Verrechnungskonto; die Umsätze erfasst du per Hand.";
 }
 

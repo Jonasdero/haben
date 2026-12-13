@@ -17,17 +17,19 @@ const success = (kr: Kontenrahmen, lines: ExternalSettlementJournal["lines"]) =>
 const invalid = (id: string) =>
   `Buchung ${id}: Zahlungsbezug ungültig. Eine ursprüngliche OP-Buchung derselben Quelle, passende Konten und Beträge sind erforderlich.`;
 
+/** Kasse, Postbank und Bank im DATEV-Kontenrahmen 2026 (Art. 11174/11175) sowie die Guthaben bei Zahlungsdienstleistern. */
+export function istImportGeldkonto(kr: Kontenrahmen, account: string): boolean {
+  if (!/^\d{4}$/.test(account)) return false;
+  const abstandZurKasse = Number(account) - Number(ACCOUNTS[kr].kasse);
+  return (abstandZurKasse >= 0 && abstandZurKasse < 290) || (account >= paymentProviderAccount(kr, 1) && account <= paymentProviderAccount(kr, 9));
+}
+
 /** Reine Geldbewegung gegen einen OP; eine Anlagenrechnung ist trotz reiner Bilanzkonten keine Zahlung. */
 export function isExternalSettlementPayment(kr: Kontenrahmen, lines: ExternalSettlementJournal["lines"]): boolean {
   const a = ACCOUNTS[kr];
   const money = new Set<string>([a.geldtransit, a.gesellschafter]);
-  for (let index = 1; index <= 9; index++) money.add(paymentProviderAccount(kr, index));
-  // DATEV SKR03/SKR04 2026 (Art. 11174/11175): Kasse, Postbank und Bank einschließlich weiterer Geldkonten.
-  // https://www.datev.de/hilfe/0907817
-  const first = kr === "SKR03" ? 1000 : 1600;
-  for (const line of lines) {
-    const account = Number(line.account);
-    if ((account >= first && account < first + 290) || isPrivateAccount(kr, line.account)) money.add(line.account);
+  for (const { account } of lines) {
+    if (istImportGeldkonto(kr, account) || isPrivateAccount(kr, account)) money.add(account);
   }
   const open = new Set<string>([a.forderungen, a.verbindlichkeiten]);
   const balance = (accounts: Set<string>) => lines.filter((l) => accounts.has(l.account)).reduce((s, l) => s + l.debit - l.credit, 0);

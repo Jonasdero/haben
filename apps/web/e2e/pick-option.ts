@@ -13,6 +13,16 @@ export async function pickOption(field: Locator, item: string): Promise<void> {
 }
 
 /**
+ * Eine Auswahl, die beim Wählen etwas einfügt und danach wieder leer steht, etwa „Vorlage übernehmen“ oder „Textbaustein
+ * einfügen …“: Knopf klicken, Eintrag wählen, die Liste ist zu.
+ */
+export async function pickAndClear(field: Locator, item: string): Promise<void> {
+  await field.click();
+  await (await optionList(field)).getByRole("option", { name: item, exact: true }).click();
+  await expect(field).toHaveAttribute("aria-expanded", "false");
+}
+
+/**
  * Dasselbe nur mit der Tastatur: öffnen, mit Pos1 zum ersten Eintrag, Pfeil runter bis zum gesuchten, Enter. Am Handy hat
  * im Blatt die Liste den Fokus, darum gehen die Tasten an die Seite, nicht an den Knopf.
  */

@@ -43,7 +43,7 @@ export async function pruefeEbayLoeschung(page: Page, request: APIRequestContext
   expect(await sql`select result from ebay_deletion_notifications`).toEqual([{ result: "keine_kaeuferdaten_finanzaufbewahrung" }]);
   await pruefeEmpfangsauswahl(page, request, sql);
   expect((await request.post("/api/eingang/unbekannt", { data: {} })).status()).toBe(404);
-  await page.goto("/bank/verbindungen");
+  await page.goto("/einstellungen?bereich=bank");
   const liste = page.getByRole("region", { name: "eBay-Kontolöschungen", exact: true });
   await expect(liste.getByText("Dokumentiert", { exact: true })).toBeVisible();
   await expect(liste).toContainText("Keine Käuferdaten importiert");
@@ -56,7 +56,7 @@ export async function pruefeEbayLoeschung(page: Page, request: APIRequestContext
     ] as const) {
       await page.setViewportSize({ width, height });
       for (const [ansicht, path] of [
-        ["verbindungen", "/bank/verbindungen"],
+        ["verbindungen", "/einstellungen?bereich=bank"],
         ["uebersicht", "/"],
       ] as const) {
         await page.goto(path);

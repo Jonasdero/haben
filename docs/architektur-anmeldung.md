@@ -120,7 +120,7 @@ KI-Assistenten melden sich an `/api/mcp` nicht mit der Sitzung an, sondern mit e
 
 Der Endpunkt ist zustandslos (Streamable HTTP mit JSON-Antworten, nur POST): `authenticateMcp` prüft das Token gegen den SHA-256 in `mcp_tokens` und ob der Zugang eingeschaltet ist, dann beantwortet `@speicherstadt/mcp` (`createMcpEndpoint` auf `@modelcontextprotocol/server`, mit genauer `Origin`-Prüfung gegen DNS-Rebinding; `mcp-sdk.test.ts` prüft den Endpunkt mit dem Client des offiziellen SDK) die Anfrage mit den Werkzeugen, die die Rechte des Tokens erlauben.
 
-- Die Werkzeuge (`tools.ts`) rufen nur die `index.ts` der Module auf und lesen nur.
+- Die Werkzeuge (`MCP_TOOLS` in `tools.ts`, Gruppen in den Dateien daneben) rufen nur die `index.ts` der Module auf und lesen nur.
 - Jeder Aufruf landet ohne Inhalte in `mcp_calls`.
 - Alles hinter `authenticateMcp` kennt nur den Zugang mit seinen Rechten, nicht die Art der Anmeldung.
 

@@ -1,4 +1,4 @@
-import { periodRange, type Cents, type TaxTreatment, type VatPeriod, type Versteuerung } from "@haben/core";
+import { periodRange, STEUERFREI_NACH_LEISTUNG, type Cents, type TaxTreatment, type VatPeriod, type Versteuerung } from "@haben/core";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { anzahlungenBisZurRueckzahlung, anzahlungsAbzuege, invoiceTaxReader, nachLeistungBisZurRueckzahlung } from "../rechnungen/index.ts";
@@ -6,7 +6,7 @@ import { ausbuchungenNachLeistung, gehalteneMinderungen, rechnungenNachLeistung,
 import type { RevenueSource } from "./vat-figures.ts";
 
 /*
- * § 4 UStG (Kz 48) und Ausfuhr (Kz 43) im Zeitraum der Leistung, bei Ist und Soll (#1312). Anleitung zur UStVA 2026 unter
+ * § 4 UStG (Kz 48), Ausfuhr und § 4 Nr. 2 bis 7 (Kz 43) im Zeitraum der Leistung, bei Ist und Soll (#1312). Anleitung zur UStVA 2026 unter
  * beiden Kennzahlen: „Anzahlungen zu steuerfreien Umsätzen tragen Sie bitte nicht ein. Den Gesamtbetrag (Anzahlungen und
  * Restzahlung) geben Sie bitte im Voranmeldungszeitraum der Leistungsausführung an.“ Eine Ausnahme für die
  * Ist-Versteuerung nennt sie nicht (https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026#kz48, #kz43).
@@ -26,13 +26,12 @@ import type { RevenueSource } from "./vat-figures.ts";
  * tragen kein Kennzeichen: Bei Ist hatte das Quellprogramm sie noch nicht gemeldet, die Zahlung zählt (umsatzsteuer.md).
  */
 
-const STEUERFREI = ["steuerfrei", "ausfuhr"] as const satisfies readonly TaxTreatment[];
-const steuerfrei = (t: TaxTreatment) => STEUERFREI.some((b) => b === t);
+const steuerfrei = (t: TaxTreatment) => STEUERFREI_NACH_LEISTUNG.includes(t);
 
 /** Kz 43 und 48 eines Teils der Buchungen bzw. Quellen */
 type Teil = { kz43: Cents; kz48: Cents };
 const teil = (quellen: readonly RevenueSource[]): Teil => ({
-  kz43: summe(quellen.filter((r) => r.treatment === "ausfuhr")),
+  kz43: summe(quellen.filter((r) => r.treatment === "ausfuhr" || r.treatment === "steuerfrei_vorsteuer")),
   kz48: summe(quellen.filter((r) => r.treatment === "steuerfrei")),
 });
 
@@ -56,7 +55,7 @@ async function gehalten(period: VatPeriod, q: Db | Tx): Promise<RevenueSource[]>
   const zaehlt: Zaehlt = async (r, taxes) => (await neueLeistung(r, taxes)) !== null;
   return gehalteneMinderungen(
     period,
-    STEUERFREI,
+    STEUERFREI_NACH_LEISTUNG,
     zaehlt,
     async (r, taxes) => ((await taxes.companyMode(r)) === "ist" ? nachLeistungBisZurRueckzahlung(r, q, taxes) : anzahlungenBisZurRueckzahlung(r, q, taxes)),
     q,
@@ -76,7 +75,7 @@ async function anzahlungenDerSchlussrechnungBeiSoll(period: VatPeriod, q: Db | T
     .where(
       and(
         eq(i.status, "final"),
-        inArray(i.taxTreatment, [...STEUERFREI]),
+        inArray(i.taxTreatment, [...STEUERFREI_NACH_LEISTUNG]),
         isNull(i.lexofficeVoucherId),
         isNotNull(l.deductionOf),
         or(imZeitraum(i.issueDate), imZeitraum(i.serviceDate)),
@@ -149,8 +148,8 @@ export async function steuerfreiNachLeistung(
   const weg = (r: RevenueSource) => zahlung(r) || (steuerfrei(r.treatment) && r.type === "invoice" && ketten.get(r.invoiceId)?.anzahlung === true);
   // beiIstZaehlt nimmt nur Belege, deren Kette in einem Jahr nach Ist beginnt
   const neu = [
-    ...(await rechnungenNachLeistung(period, STEUERFREI, beiIstZaehlt, q)),
-    ...(await ausbuchungenNachLeistung(period, STEUERFREI, beiIstZaehlt, q)),
+    ...(await rechnungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
+    ...(await ausbuchungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
     ...(await gehalten(period, q)),
     ...(ist ? [] : await anzahlungenDerSchlussrechnungBeiSoll(period, q)),
   ];

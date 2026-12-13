@@ -1,8 +1,8 @@
-import { formatEuro, kategorieFehler, kategorieVorschlag, type KategorieAngabe, type Kontenrahmen } from "@haben/core";
+import { formatEuro, kategorieFehler, kategorieVorschlag, type Kontenrahmen } from "@haben/core";
+import type { kategorieAngabe } from "./KategorieFelder.tsx";
 
 interface Props {
-  /** Die aufgelöste Angabe (#270): mit eigenem Aufwandskonto samt Nummer und Name, nicht nur der ID */
-  wahl: KategorieAngabe;
+  wahl: ReturnType<typeof kategorieAngabe>;
   amount: number | null;
   kontenrahmen: Kontenrahmen;
   /** Jahr des Buchungstags: Das Konto richtet sich nach dem Buchungsjahr */
@@ -15,6 +15,7 @@ interface Props {
  */
 export function BuchungsVorschlag({ wahl, amount, kontenrahmen, jahr }: Props) {
   if (amount === null || amount === 0) return null;
+  if (wahl.kategorie === "steuerfrei" && !wahl.serviceDate) return null;
   // Eine Angabe, die der Server ablehnen würde (etwa 0 % ohne Kleinunternehmer), zeigt keine Zeilen; das Feld nennt den Fehler
   if (kategorieFehler(wahl, wahl.kategorie === "erloese" && wahl.steuersatz === 0)) return null;
   const zeilen = kategorieVorschlag(wahl, amount, kontenrahmen, jahr);

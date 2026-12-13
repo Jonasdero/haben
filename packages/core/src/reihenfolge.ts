@@ -11,13 +11,8 @@ export interface ListBlock {
 
 /** Blöcke einer Liste mit `count` Elementen; `continuesBlock(i)`: Element i gehört zum Block davor */
 export function listBlocks(count: number, continuesBlock: (index: number) => boolean): ListBlock[] {
-  const blocks: ListBlock[] = [];
-  for (let i = 0; i < count; i++) {
-    const last = blocks.at(-1);
-    if (last && continuesBlock(i)) last.length++;
-    else blocks.push({ start: i, length: 1 });
-  }
-  return blocks;
+  const starts = Array.from({ length: count }, (_, i) => i).filter((i) => i === 0 || !continuesBlock(i));
+  return starts.map((start, k) => ({ start, length: (starts[k + 1] ?? count) - start }));
 }
 
 /** Block `from` so verschieben, dass er danach der Block `to` ist; dieselbe Liste, wenn sich nichts ändert */

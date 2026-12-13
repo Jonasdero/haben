@@ -37,6 +37,7 @@ describe.skipIf(!testDatabaseUrl)("Abruf an einem Konto mit externer Quelle (Pos
   let sql: postgres.Sql;
   let quellen: typeof import("./externe-quellen.ts");
   let sync: typeof import("./bank-sync.ts");
+  let zugang: typeof import("./eb-zugang.ts");
   let importBatch: typeof import("./import-batch.ts");
   let db: typeof import("../../db/index.ts");
 
@@ -50,10 +51,11 @@ describe.skipIf(!testDatabaseUrl)("Abruf an einem Konto mit externer Quelle (Pos
     Object.assign(process.env, { ENABLE_BANKING_APP_ID: "app-1", ENABLE_BANKING_KEY: privateKey.replace(/\n/g, "\\n") });
     quellen = await import("./externe-quellen.ts");
     sync = await import("./bank-sync.ts");
+    zugang = await import("./eb-zugang.ts");
     importBatch = await import("./import-batch.ts");
     db = await import("../../db/index.ts");
     const { EnableBankingClient } = await import("@haben/import");
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: fakeEnableBanking }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: fakeEnableBanking }));
   }, 30_000);
 
   afterAll(async () => {

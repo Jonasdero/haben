@@ -1,4 +1,14 @@
-import { ACCOUNTS, type EuerAusJournal, type JournalZeile, type Kontenrahmen, resolveOwnAccount } from "@haben/core";
+import {
+  ACCOUNTS,
+  carriesForward,
+  isSaldenvortrag,
+  istDatevSteuerkonto,
+  ustVerrechnungskonten,
+  type EuerAusJournal,
+  type JournalZeile,
+  type Kontenrahmen,
+  resolveOwnAccount,
+} from "@haben/core";
 import { and, asc, eq, inArray, type SQL } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
@@ -163,6 +173,15 @@ export async function buchungen(q: Db | Tx, where: SQL | undefined): Promise<Buc
     if (parents.size > 0) b.zeilen = b.zeilen.map((z) => ({ ...z, account: resolveOwnAccount(b.kontenrahmen, z.account, parents) }));
   }
   return [...byId.values()];
+}
+
+/** Vorgetragene Umsatzsteuersalden sind keine Zahlung. Ein offener Posten derselben Buchung bleibt für seinen Ausgleich erhalten. */
+export function ohneVorgetrageneUst(b: Buchung): Zeile[] {
+  if (b.sourceType !== "import" || !b.zeilen.some((z) => isSaldenvortrag(z.account)) || !b.zeilen.every((z) => carriesForward(b.kontenrahmen, z.account))) {
+    return b.zeilen;
+  }
+  const abrechnung = ustVerrechnungskonten(b.kontenrahmen);
+  return b.zeilen.filter((z) => !abrechnung.includes(z.account) && !istDatevSteuerkonto(b.kontenrahmen, z.account));
 }
 
 export const offenerPosten = (kr: Kontenrahmen, z: Zeile) => z.account === ACCOUNTS[kr].forderungen || z.account === ACCOUNTS[kr].verbindlichkeiten;

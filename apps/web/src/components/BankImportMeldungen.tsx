@@ -2,6 +2,7 @@ import { type FormEvent, useState } from "react";
 import { formatDate } from "../lib/format.ts";
 import { BankCsvZuordnung, type ImportedCsv, type ZuordnungKonto } from "./BankCsvZuordnung.tsx";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type AbrufAusgelassen = NonNullable<ImportedCsv["abrufAusgelassen"]>;
 export type AbrufAusnahme = { file: File; accountId: string; zuordnungBestaetigung?: string };
@@ -165,7 +166,7 @@ function KontoNachfrage({
     if (konto && !busy) onWahl(file, konto);
   }
   return (
-    <form onSubmit={onSubmit} className="konto-nachfrage" aria-label={`Konto für ${file.name}`}>
+    <form noValidate onSubmit={nachPruefung(onSubmit)} className="konto-nachfrage" aria-label={`Konto für ${file.name}`}>
       <Field label="Konto">
         {(control) => (
           <select {...control} value={konto} onChange={(e) => setKonto(e.target.value)} required>

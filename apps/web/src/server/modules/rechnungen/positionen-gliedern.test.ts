@@ -178,7 +178,7 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
   }, 60_000);
 
   it("Angebot: PDF mit Gliederung; Kopie und Rechnung aus dem Angebot behalten sie", async () => {
-    const angebotsEntwurf = await quotes.createQuoteDraft(actor, {
+    const angebotsEntwurf = await invoices.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-11-02",
       validUntil: "2026-11-30",
@@ -196,14 +196,14 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
 
     const kopie = await quotes.copyQuote(actor, angebot.id, "2026-12-01");
     expect(await gliederung("quote_lines", "quote_id", kopie.id)).toEqual(gespeichert);
-    await quotes.setQuoteDecision(actor, angebot.id, "angenommen");
+    await invoices.setQuoteDecision(actor, angebot.id, "angenommen");
     const ausAngebot = await quotes.quoteToInvoice(actor, angebot.id, "2026-12-01");
     expect(await gliederung("invoice_lines", "invoice_id", ausAngebot.id)).toEqual(gespeichert);
   }, 60_000);
 
   it("Auswahl des Kunden: Überschrift und Zwischensumme einer nicht gewählten Position gehen an ihren Abschnitt bzw. Block", async () => {
     // Pos. 1 trägt die Überschrift und wird durch ihre Alternative 2 ersetzt; die optionale Pos. 4 mit der Zwischensumme nimmt der Kunde nicht
-    const angebotsEntwurf = await quotes.createQuoteDraft(actor, {
+    const angebotsEntwurf = await invoices.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-11-02",
       validUntil: "2026-11-30",
@@ -220,7 +220,7 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
       ] as never,
     });
     const angebot = await quotes.finalizeQuote(actor, angebotsEntwurf.id);
-    await quotes.setQuoteDecision(actor, angebot.id, "angenommen", [2]);
+    await invoices.setQuoteDecision(actor, angebot.id, "angenommen", [2]);
     const ausAngebot = await quotes.quoteToInvoice(actor, angebot.id, "2026-12-01");
     const zeilen = await sql`select description, heading, subtotal_after from invoice_lines where invoice_id = ${ausAngebot.id} order by position`;
     expect(zeilen.map((r) => ({ ...r }))).toEqual([
@@ -231,7 +231,7 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
   }, 60_000);
 
   it("Auswahl des Kunden: die gewählte Alternative übernimmt die Zwischensumme ihrer Hauptposition", async () => {
-    const angebotsEntwurf = await quotes.createQuoteDraft(actor, {
+    const angebotsEntwurf = await invoices.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-11-02",
       validUntil: "2026-11-30",
@@ -247,7 +247,7 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
       ] as never,
     });
     const angebot = await quotes.finalizeQuote(actor, angebotsEntwurf.id);
-    await quotes.setQuoteDecision(actor, angebot.id, "angenommen", [3]);
+    await invoices.setQuoteDecision(actor, angebot.id, "angenommen", [3]);
     const ausAngebot = await quotes.quoteToInvoice(actor, angebot.id, "2026-12-01");
     const zeilen = await sql`select description, subtotal_after from invoice_lines where invoice_id = ${ausAngebot.id} order by position`;
     expect(zeilen.map((r) => ({ ...r }))).toEqual([

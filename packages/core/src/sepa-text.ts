@@ -49,15 +49,15 @@ export function compactIban(iban: string): string {
   return iban.replace(/\s+/g, "").toUpperCase();
 }
 
-/** Prüfziffer der IBAN (ISO 13616, MOD 97-10) */
-function ibanChecksumOk(iban: string): boolean {
-  let rest = 0;
-  for (const char of iban.slice(4) + iban.slice(0, 4)) {
-    const value = /\d/.test(char) ? char : String(char.charCodeAt(0) - 55);
-    for (const digit of value) rest = (rest * 10 + Number(digit)) % 97;
-  }
-  return rest === 1;
+/** Rest einer Zahl aus Ziffern und Buchstaben (A = 10 … Z = 35) bei der Division durch 97 (ISO 7064 MOD 97-10), wie bei IBAN und Gläubiger-ID */
+export function mod97(text: string): number {
+  const digits = [...text].map((char) => (/\d/.test(char) ? char : String(char.charCodeAt(0) - 55))).join("");
+  // Ziffer für Ziffer gerechnet bleibt der Rest eine kleine Zahl
+  return [...digits].reduce((rest, digit) => (rest * 10 + Number(digit)) % 97, 0);
 }
+
+/** Prüfziffer der IBAN (ISO 13616, MOD 97-10) */
+const ibanChecksumOk = (iban: string): boolean => mod97(iban.slice(4) + iban.slice(0, 4)) === 1;
 
 /** Form (Ländercode, Prüfziffer, bis 30 Zeichen Kontonummer, wie IBAN2007Identifier im Schema) und Prüfziffer */
 export function isValidIban(iban: string): boolean {

@@ -21,12 +21,12 @@ PayPal, Stripe, Shopify Payments, eBay, Etsy, Amazon, SumUp, Google Play oder de
 
 ## Konto anlegen und importieren
 
-1. Auf der Seite **Bank** oder **Geld › Verbindungen** **Konto verbinden › Zahlungsdienstleister hinzufügen** wählen, dann den Anbieter in der Combobox suchen und übernehmen — die Wahl führt direkt zur Einrichtung. Unter jedem steht, wie seine Umsätze kommen. Bei PayPal, Stripe und eBay fragt der erste Schritt, ob über die API ([Verbindungen über die API](#verbindungen-über-die-api)) oder **Mit Exportdatei**, bei Etsy, ob über die [Verbindung unter **Geld › Verbindungen**](#etsy-zahlungsverlauf-über-die-api) oder mit Datei, bei Amazon, ob mit Exportdatei oder [über die SP-API](#amazon-abrechnungen-über-die-sp-api).
+1. Unter **Einstellungen › Bank** **Konten hinzufügen › Zahlungsdienstleister hinzufügen** wählen, dann den Anbieter in der Combobox suchen und übernehmen. Die Wahl führt direkt zur Einrichtung. Unter jedem steht, wie seine Umsätze kommen. Bei PayPal, Stripe und eBay fragt der erste Schritt, ob über die API ([Verbindungen über die API](#verbindungen-über-die-api)) oder **Mit Exportdatei**, bei Etsy, ob über die [Verbindung unter **Einstellungen › Bank**](#etsy-zahlungsverlauf-über-die-api) oder mit Datei, bei Amazon, ob mit Exportdatei oder [über die SP-API](#amazon-abrechnungen-über-die-sp-api).
 2. **Konto:** einen Namen, bei **Amazon** den Marktplatz; gibt es schon ein Konto des Anbieters, lässt es sich wählen.
     - Das Konto hat keine IBAN, aber ein eigenes Verrechnungskonto: SKR03 1361 bis 1369, SKR04 1461 bis 1469, je Dienstleister eine Nummer.
     - Im Feld **Sachkonto** wählst du stattdessen ein Bank-Sachkonto (SKR03 1201 bis 1288, SKR04 1801 bis 1888), wenn deine Steuerberatung das Guthaben wie ein Bankkonto führt; ob das passt, klärst du mit ihr. Wie bei Bankkonten lässt es sich unter **Name und Zweck** bis zur ersten Buchung ändern ([Sachkonto](bank.md#sachkonto)).
 3. **Datei:** Der Schritt sagt, wo der Export beim Anbieter liegt (siehe Tabelle oben). Haben legt das Konto an und importiert die gewählten Dateien; **Nur Konto anlegen, Datei später** legt es ohne Datei an.
-4. Neue Exporte importierst du unter **Geld › Verbindungen** an der Zeile des Kontos (**⋯ › Datei importieren …**, bei „Veraltet“ als Knopf) oder auf der Bankseite über **⋯ › Datei importieren** der Karte.
+4. Neue Exporte importierst du unter **Bank** über **⋯ › Datei importieren** auf der Karte des Kontos.
 
 Ein Export geht nur in das Konto desselben Anbieters, nicht in ein Bankkonto und nicht in ein Konto, das Haben über die API abruft; Amazon nimmt beides an. Ein Konto „Anderer Zahlungsdienstleister“ nimmt jeden Export an, außer einer Amazon-Abrechnung.
 
@@ -81,7 +81,7 @@ In der **Übersicht** erscheint auch ein Geldtransit ohne Gegenseite: Bleibt auf
 
 Ein Dienstleister nennt beim Import keinen Kontostand. Ohne Anfangsbestand ist der Saldo die Summe der importierten Umsätze, und die Karte nennt „Summe seit …“.
 
-Unter **⋯ › Name und Zweck …** trägst du den **Anfangsbestand** ein: den Stand beim Anbieter am Ende des **Stichtags**, etwa aus seinem Kontoauszug. Vorgeschlagen ist der Tag vor dem ersten Umsatz. Der Saldo ist dann dieser Stand plus die Umsätze danach, auf der Karte, unter **Verbindungen** und in der [Liquiditätsvorschau](liquiditaet.md). Ein beim [Umzug aus sevDesk](sevdesk.md#anfangsbestand-der-bankkonten) bestätigter Anfangsbestand gilt ebenso.
+Unter **⋯ › Name und Zweck …** trägst du den **Anfangsbestand** ein: den Stand beim Anbieter am Ende des **Stichtags**, etwa aus seinem Kontoauszug. Vorgeschlagen ist der Tag vor dem ersten Umsatz. Der Saldo ist dann dieser Stand plus die Umsätze danach, auf der Karte und in der [Liquiditätsvorschau](liquiditaet.md). Ein beim [Umzug aus sevDesk](sevdesk.md#anfangsbestand-der-bankkonten) bestätigter Anfangsbestand gilt ebenso.
 
 Haben bucht dabei nichts: Für die EÜR braucht es keine Buchung. Bei GmbH und UG gehört das Guthaben in die [Eröffnung](gmbh-abschluss.md#saldenvortrag-und-eröffnung-gmbh-und-ug); den Anfangsbestand aus sevDesk schlägt Haben dort vor, einen von Hand eingetragenen buchst du selbst.
 
@@ -99,8 +99,8 @@ Das ordnet die offenen Gebühren des Monats dem Beleg zu, bis er erledigt ist; V
 
 Google und Apple verkaufen deine Apps im eigenen Namen (als Kommissionär, § 3 Abs. 11a UStG) und rechnen monatlich mit dir ab: Dein Entgelt ist, was nach Provision und Steuer übrig bleibt. Haben holt die Finanzberichte dafür selbst ab, legt sie unverändert unter **Archiv** ab (Art „Finanzbericht eines App-Stores“) und übernimmt je Monat diesen Auszahlungsanspruch als Umsatz in das Zahlungsdienstleister-Konto des Stores.
 
-1. **Konto verbinden › Zahlungsdienstleister hinzufügen**, **Google Play** bzw. **App Store**: Die Einrichtung legt das Konto an (oder nimmt ein vorhandenes) und führt zum Abschnitt unter **Geld › Verbindungen**.
-2. Unter **Geld › Verbindungen › Stores und Marktplätze › Google Play und App Store** den Zugang eintragen. Haben prüft ihn beim Speichern mit einem Abruf.
+1. Unter **Verbindungen › Konten hinzufügen › Zahlungsdienstleister hinzufügen**, **Google Play** bzw. **App Store** wählen: Die Einrichtung legt das Konto an (oder nimmt ein vorhandenes) und führt zum Abschnitt unter **Einstellungen › Bank**.
+2. Unter **Einstellungen › Bank › Stores und Marktplätze › Google Play und App Store** den Zugang eintragen. Haben prüft ihn beim Speichern mit einem Abruf.
     - **Google Play:** Lege in der Google Cloud ein Servicekonto mit JSON-Schlüssel an und lade seine E-Mail-Adresse in der Play Console unter Nutzer und Berechtigungen mit „Finanzdaten ansehen“ für alle Apps ein; Rollen am Bucket der Berichte gibt es nicht.
     - **App Store:** In App Store Connect unter Benutzer und Zugriff › Integrationen einen **Team-Schlüssel** mit der Rolle Finanzen anlegen (persönliche Schlüssel sehen keine Finanzberichte) und Issuer ID, Key ID, die Datei `AuthKey_….p8` und die Vendor-Nummer (Zahlungen und Finanzberichte) eintragen.
 3. Der Abruf läuft höchstens einmal am Tag; **Jetzt abrufen** startet ihn sofort. „Berichte ab Monat“ ist der erste Berichtsmonat, den Haben holt.
@@ -122,7 +122,7 @@ Jeder Monat lässt sich nur einer Auszahlung zuordnen. Hebst du den Geldtransit 
 **Rechnung an die Store-Gesellschaft:** Im Kommissionsmodell erbringst du deine Leistung an den Store, nicht an die Käufer ([EuGH C-101/24 Xyrality](https://curia.europa.eu/juris/liste.jsf?num=C-101/24)). Sitzt die Gesellschaft im EU-Ausland, ist die Leistung dort steuerbar (§ 3a Abs. 2 UStG) und die Gesellschaft schuldet die Steuer: Reverse Charge, Kz 21 und [Zusammenfassende Meldung](umsatzsteuer.md#zusammenfassende-meldung). Eine Gutschrift stellen Google und Apple dir dafür nicht aus. Haben legt deshalb je Monat (bei Apple je Monat und Währung) einen Rechnungsentwurf an:
 
 1. Unter **Kontakte** die Gesellschaft mit Anschrift und USt-IdNr. anlegen, wie sie in deinem Vertrag bzw. Zahlungsprofil steht (bei Google in der Regel Google Commerce Ltd, bei Apple für die meisten Länder Apple Distribution International Ltd, beide Irland). Der Kontakt braucht die Rolle **Kunde**; hast du ihn nur als Lieferanten angelegt, setze zusätzlich den Haken **Kunde**.
-2. Unter **Geld › Verbindungen › Stores und Marktplätze › Google Play und App Store** bei **Store-Gesellschaft für die Rechnungsentwürfe** diesen Kontakt wählen. Ab dann legt jeder Abruf für neu übernommene Monate einen Entwurf an; **Rechnungsentwürfe für alle Monate anlegen** holt das für ältere nach.
+2. Unter **Einstellungen › Bank › Stores und Marktplätze › Google Play und App Store** bei **Store-Gesellschaft für die Rechnungsentwürfe** diesen Kontakt wählen. Ab dann legt jeder Abruf für neu übernommene Monate einen Entwurf an; **Rechnungsentwürfe für alle Monate anlegen** holt das für ältere nach.
 3. Den Entwurf unter **Rechnungen** prüfen und festschreiben, dann im Konto des Stores dem Monatsumsatz zuordnen.
 
 Der Entwurf
@@ -141,13 +141,13 @@ Ein gelöschter Entwurf kommt beim Abruf nicht wieder. Keinen Entwurf gibt es oh
 
 ## Verbindungen über die API
 
-PayPal, Stripe und eBay ruft Haben über deren Schnittstelle ab. Verbunden wird auf der Seite **Bank** mit **Konto verbinden › Zahlungsdienstleister hinzufügen**; **Über die API** führt durch die Schritte:
+PayPal, Stripe und eBay ruft Haben über deren Schnittstelle ab. Verbunden wird unter **Verbindungen** mit **Konten hinzufügen › Zahlungsdienstleister hinzufügen**; **Über die API** führt durch die Schritte:
 
 1. **Zugang:** eintragen, was der Anbieter braucht (steht in seinem Abschnitt unten), und **Zugang prüfen**. Haben zeigt die Kennung des Kontos beim Anbieter; ist es schon verbunden, nennt Haben die Verbindung und geht nicht weiter.
 2. **Name und Zeitraum:** einen **Namen** vergeben, etwa „Shop DE“, dazu **Konto in Haben**, **Abruf ab** und **Automatischer Abruf** (stündlich, täglich oder wöchentlich). **Speichern und abrufen** legt die Verbindung an.
 3. **Erster Abruf:** läuft sofort; das Ergebnis mit neuen Umsätzen, Meldungen und Konflikten steht im selben Schritt.
 
-Danach steht die Verbindung als Zeile unter **Geld › Verbindungen**: der Pfeil (**Jetzt abrufen**) holt die Umsätze sofort, **⋯ › Bearbeiten …** ändert Zugang und Einstellungen, **⋯ › Verbindung entfernen** löscht den Zugang. Übernommene Umsätze bleiben im Konto stehen. Schlägt ein Abruf fehl, steht **Zugang ändern** an der Zeile und im Hinweis unter den Karten.
+Danach steht die Verbindung als Zeile unter **Einstellungen › Bank**: der Pfeil (**Jetzt abrufen**) holt die Umsätze sofort, **⋯ › Bearbeiten …** ändert Zugang und Einstellungen, **⋯ › Verbindung entfernen** löscht den Zugang. Übernommene Umsätze bleiben im Konto stehen. Schlägt ein Abruf fehl, steht **Zugang ändern** an der Zeile und im Hinweis unter den Karten.
 
 Zugangsdaten aller Anbieter liegen verschlüsselt in der Datenbank. Schon Übernommenes erkennt Haben bei jedem Abruf wieder.
 
@@ -164,7 +164,7 @@ Die Abrechnungen von Amazon holt Haben getrennt davon ([Amazon-Abrechnungen übe
 
 ## eBay-Umsätze über die API
 
-Unter **Bank › Konto verbinden › Zahlungsdienstleister hinzufügen › eBay › Über die API** verbindest du dein Verkäuferkonto.
+Unter **Verbindungen › Konten hinzufügen › Zahlungsdienstleister hinzufügen › eBay › Über die API** verbindest du dein Verkäuferkonto.
 
 1. Im [eBay Developer Portal](https://developer.ebay.com/my/keys) ein freigeschaltetes Live- oder Sandbox-Keyset bereitstellen. Dafür verlangt eBay eine öffentliche Meldestelle für Kontolöschungen ([eBay-Kontolöschungs-Meldungen](bank-ebay-kontoloeschungen.md)).
 2. Als akzeptierte OAuth-Rückleitung die HTTPS-Adresse von Haben mit `/api/zahlungsdienstleister/callback` hinterlegen. Den zugehörigen **RuName** sowie **Client-ID** und **Client Secret** in Haben eintragen und die passende Umgebung wählen. [eBay-Vorgaben für die Rückleitung](https://developer.ebay.com/api-docs/static/oauth-redirect-uri.html)
@@ -174,7 +174,7 @@ Der Abruf übernimmt Zahlungen und einbehaltene Gebühren getrennt, außerdem Er
 
 [eBay liefert Finanzdaten](https://developer.ebay.com/api-docs/sell/finances/release-notes.html#v1.17.3) bis zu fünf Jahre zurück. Wechselst du vom Export zum Abruf, ist der gewählte Starttag die Grenze zwischen beiden.
 
-Die Verkäuferfreigabe hat eine eigene Ablaufzeit. Vorher erscheint eine Aufgabe in der Übersicht und bei eingerichteter Erinnerung eine E-Mail; zum Erneuern unter **Geld › Verbindungen › eBay › Bearbeiten** erneut **Mit eBay verbinden** wählen.
+Die Verkäuferfreigabe hat eine eigene Ablaufzeit. Vorher erscheint eine Aufgabe in der Übersicht und bei eingerichteter Erinnerung eine E-Mail; zum Erneuern unter **Einstellungen › Bank › eBay › Bearbeiten** erneut **Mit eBay verbinden** wählen.
 
 ## PayPal-Umsätze über die API
 
@@ -211,7 +211,7 @@ Statt der Monatsabrechnung kann Haben den Zahlungsverlauf von Etsy Payments selb
 
 **In Haben:**
 
-1. Unter **Geld › Verbindungen** in der Karte **Etsy Payments** App-Schlüssel und Geheimnis eintragen, **Abruf ab Monat** und unter **Automatischer Abruf** stündlich, täglich (Vorgabe), wöchentlich oder monatlich wählen, dann **Speichern**.
+1. Unter **Einstellungen › Bank** in der Karte **Etsy Payments** App-Schlüssel und Geheimnis eintragen, **Abruf ab Monat** und unter **Automatischer Abruf** stündlich, täglich (Vorgabe), wöchentlich oder monatlich wählen, dann **Speichern**.
 2. **Verbinden** wählen und bei Etsy freigeben.
 
 Danach steht in der Karte „Verbunden mit“ und der Name des Shops. Gibt es noch kein Etsy-Konto, legt Haben eines mit dem Namen „Etsy“ an.
@@ -263,7 +263,7 @@ Statt des CSV-Exports „Balance history“ kann Haben die Umsätze von Stripe s
 
 ## Amazon-Abrechnungen über die SP-API
 
-Statt jeden Settlement Report in Seller Central herunterzuladen, kann Haben die Abrechnungen über die Selling Partner API von Amazon holen: **Amazon Datenabruf** lädt alle neuen Reports und legt jeden im Amazon-Konto seines Marktplatzes ab. Der Knopf steht im Abschnitt **Amazon-Abrechnungen**, im **⋯** der Amazon-Karte auf der Bankseite und an den Amazon-Zeilen unter **Geld › Verbindungen**.
+Statt jeden Settlement Report in Seller Central herunterzuladen, kann Haben die Abrechnungen über die Selling Partner API von Amazon holen: **Amazon Datenabruf** lädt alle neuen Reports und legt jeden im Amazon-Konto seines Marktplatzes ab. Der Knopf steht im Abschnitt **Amazon-Abrechnungen**, im **⋯** der Amazon-Karte auf der Bankseite und an den Amazon-Zeilen unter **Einstellungen › Bank**.
 
 **Bei Amazon (einmalig):**
 
@@ -273,7 +273,7 @@ Statt jeden Settlement Report in Seller Central herunterzuladen, kann Haben die 
 
 Amazon schaltet eine Autorisierung ab, wenn sie länger als 365 Tage weder genutzt noch erneuert wurde ([Authorizations FAQ](https://developer-docs.amazon.com/sp-api/docs/selling-partner-authorizations-faq)); dann autorisierst du die App neu und trägst das neue Refresh-Token ein.
 
-**In Haben:** Im Weg **Über die SP-API** legt **Konto verbinden › Zahlungsdienstleister hinzufügen › Amazon** das Konto mit Marktplatz an und führt in den Abschnitt **Amazon-Abrechnungen** unter **Geld › Verbindungen**; dort trägst du Client-ID, Client-Secret und Refresh-Token ein und wählst **Speichern**.
+**In Haben:** Im Weg **Über die SP-API** legt **Verbindungen › Konten hinzufügen › Zahlungsdienstleister hinzufügen › Amazon** das Konto mit Marktplatz an und führt in den Abschnitt **Amazon-Abrechnungen** unter **Einstellungen › Bank**; dort trägst du Client-ID, Client-Secret und Refresh-Token ein und wählst **Speichern**.
 
 Haben prüft den Zugang beim Speichern und nennt, wenn Amazon ihn ablehnt oder die Rolle fehlt. Leer gelassene Felder behalten den gespeicherten Wert. Übernommen werden Abrechnungen in Euro, GBP, PLN und SEK (Amazon.co.uk, .pl, .se, umgerechnet wie oben); andere Währungen meldet Haben als Fremdwährung.
 
@@ -295,6 +295,6 @@ Haben prüft den Zugang beim Speichern und nennt, wenn Amazon ihn ablehnt oder d
 - **Abbrechen** beendet den Abruf sofort; Übernommenes bleibt.
 - Endet ein Abruf vorzeitig, etwa durch einen Neustart des Servers, macht der nächste weiter. Doppelt übernommen wird nichts.
 
-**Datei und Abruf zusammen:** Importierst du über **Datei importieren** im Kopf der Bankseite, ohne ein Konto zu wählen, nimmt Haben das aktive Amazon-Konto des Marktplatzes aus der Abrechnung. Abruf und Dateiimport lesen denselben Report gleich und erkennen schon vorhandene Umsätze; mit einer Datei lässt sich so auch ein Abruf korrigieren.
+**Datei und Abruf zusammen:** Über **⋯ › Datei importieren** an der Amazon-Kontokarte unter **Bank** importierst du eine Abrechnung in das gewählte Amazon-Konto. Abruf und Dateiimport lesen denselben Report gleich und erkennen schon vorhandene Umsätze; mit einer Datei lässt sich so auch ein Abruf korrigieren.
 
 **Grenzen:** Die Originaldatei legt Haben nicht im Archiv ab; sie bleibt in Seller Central abrufbar. Ob Amazon die Rolle für eine private App freigibt, entscheidet Amazon.

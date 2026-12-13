@@ -13,18 +13,20 @@ const MAX_MINUTES = 24 * 60;
  * Dauer ist, null Minuten oder mehr als 24 Stunden herauskommen.
  */
 export function parseDuration(input: string): number | null {
-  const text = input.trim().toLowerCase();
-  let minutes: number | null = null;
-  const clock = /^(\d{1,2}):([0-5]\d)$/.exec(text);
-  const decimal = /^(\d{1,2})(?:[.,](\d{1,2}))?\s*(?:h|std\.?)?$/.exec(text);
-  const split = /^(?:(\d{1,2})\s*(?:h|std\.?))?\s*(?:(\d{1,4})\s*(?:min\.?|m))?$/.exec(text);
-  if (clock) minutes = Number(clock[1]) * 60 + Number(clock[2]);
-  else if (decimal) minutes = Math.round(Number(`${decimal[1]}.${decimal[2] ?? "0"}`) * 60);
-  else if (split && (split[1] !== undefined || split[2] !== undefined)) {
-    // neben Stunden nur Minuten unter 60; "90 min" allein ist erlaubt
-    if (split[1] === undefined || Number(split[2] ?? 0) <= 59) minutes = Number(split[1] ?? 0) * 60 + Number(split[2] ?? 0);
-  }
+  const minutes = minutesOf(input.trim().toLowerCase());
   return minutes !== null && minutes >= 1 && minutes <= MAX_MINUTES ? minutes : null;
+}
+
+/** Minuten in einer der Schreibweisen von parseDuration, noch ohne Grenzen; null, wenn keine passt */
+function minutesOf(text: string): number | null {
+  const clock = /^(\d{1,2}):([0-5]\d)$/.exec(text);
+  if (clock) return Number(clock[1]) * 60 + Number(clock[2]);
+  const decimal = /^(\d{1,2})(?:[.,](\d{1,2}))?\s*(?:h|std\.?)?$/.exec(text);
+  if (decimal) return Math.round(Number(`${decimal[1]}.${decimal[2] ?? "0"}`) * 60);
+  const split = /^(?:(\d{1,2})\s*(?:h|std\.?))?\s*(?:(\d{1,4})\s*(?:min\.?|m))?$/.exec(text);
+  if (!split || (split[1] === undefined && split[2] === undefined)) return null;
+  // neben Stunden nur Minuten unter 60; "90 min" allein ist erlaubt
+  return split[1] === undefined || Number(split[2] ?? 0) <= 59 ? Number(split[1] ?? 0) * 60 + Number(split[2] ?? 0) : null;
 }
 
 /** Stunden und Minuten, z. B. 90 → "1:30" */

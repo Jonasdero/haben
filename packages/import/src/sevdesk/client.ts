@@ -1,11 +1,10 @@
 import { z } from "zod";
-import { parseContentDispositionFilename } from "../dateiname.ts";
-import { backoff, parseRetryAfter, RETRY_STATUSES } from "../retry.ts";
+import { all, checkAborted, type Connection, createConnection, json, optionalFile, pages, request, type SevdeskClientOptions } from "./anfragen.ts";
+import { contentType, parseJson, type RawResponse } from "./antwort.ts";
 import { DATEV_EXPORT_QUERY } from "./datev-auftrag.ts";
 import { DATEV_EXPORT_MAX_BYTES, downloadDatevExport } from "./datev-download.ts";
-import { SevdeskApiError } from "./error.ts";
+import { isStatus, SevdeskApiError } from "./error.ts";
 import { byParent } from "./nach-beleg.ts";
-import { blaettern, totalOf } from "./seiten.ts";
 import {
   listSchema,
   sevAccountingTypeSchema,
@@ -20,8 +19,6 @@ import {
   sevCreditNoteSchema,
   sevDocumentPosSchema,
   sevDocumentSchema,
-  type sevFileBodySchema,
-  sevFileResponseSchema,
   sevInvoiceSchema,
   sevOrderSchema,
   sevPartSchema,
@@ -68,33 +65,6 @@ import { type SevAccountingContact, sevAccountingContactSchema } from "./persone
 
 export { SevdeskApiError };
 
-export const SEVDESK_DEFAULT_BASE_URL = "https://my.sevdesk.de/api/v1";
-
-const PAGE_SIZE = 100;
-/** Schutz gegen eine Endlosschleife, falls die API immer volle Seiten liefert. */
-const MAX_PAGES = 10_000;
-
-export interface SevdeskClientOptions {
-  apiKey: string;
-  /** Standard "https://my.sevdesk.de/api/v1" */
-  baseUrl?: string;
-  fetch?: typeof fetch;
-  /** Mindestabstand zwischen zwei Request-Starts (Standard 250 ms). */
-  minIntervalMs?: number;
-  /** Wiederholungen bei 429/502/503/504 und Netzwerkfehlern (Standard 5). */
-  maxRetries?: number;
-  sleep?: (ms: number) => Promise<void>;
-  /** Uhr für die Drosselung (Standard Date.now) – für Tests injizierbar. */
-  now?: () => number;
-  signal?: AbortSignal;
-}
-
-interface RawResponse {
-  status: number;
-  headers: Headers;
-  bytes: Uint8Array;
-}
-
 /**
  * Lesender Client für die sevDesk-API. Alle Requests laufen nacheinander durch eine Drossel.
  * Der API-Token steht unverändert im Header Authorization.
@@ -102,105 +72,88 @@ interface RawResponse {
  * Die zurückgegebenen Objekte sind das vollständige JSON der API und können so archiviert werden.
  */
 export class SevdeskClient {
-  readonly #apiKey: string;
-  readonly #baseUrl: string;
-  readonly #fetch: typeof fetch;
-  readonly #minIntervalMs: number;
-  readonly #maxRetries: number;
-  readonly #sleep: (ms: number) => Promise<void>;
-  readonly #now: () => number;
-  readonly #signal: AbortSignal | undefined;
-  #gate: Promise<void> = Promise.resolve();
-  #lastStart: number | null = null;
+  readonly #connection: Connection;
 
   constructor(options: SevdeskClientOptions) {
-    if (!options.apiKey.trim()) throw new Error("API-Token fehlt");
-    this.#apiKey = options.apiKey.trim();
-    this.#baseUrl = (options.baseUrl ?? SEVDESK_DEFAULT_BASE_URL).replace(/\/+$/, "");
-    this.#fetch = options.fetch ?? globalThis.fetch.bind(globalThis);
-    this.#minIntervalMs = options.minIntervalMs ?? 250;
-    this.#maxRetries = options.maxRetries ?? 5;
-    this.#signal = options.signal;
-    this.#sleep = options.sleep ?? ((ms) => abortableSleep(ms, this.#signal));
-    this.#now = options.now ?? Date.now;
+    this.#connection = createConnection(options);
   }
 
   // ------------------------------------------------------------ Endpunkte
 
   /** "1.0" oder "2.0"; dient zugleich als Prüfung des Tokens. */
   async bookkeepingSystemVersion(): Promise<string> {
-    const data = await this.#json("/Tools/bookkeepingSystemVersion", {}, sevBookkeepingVersionSchema);
+    const data = await json(this.#connection, "/Tools/bookkeepingSystemVersion", {}, sevBookkeepingVersionSchema);
     return data.objects.version ?? "";
   }
 
   /** Alle Kontakte, Organisationen und Personen (depth=1). */
   contacts(): AsyncGenerator<SevContact> {
-    return this.#pages("/Contact", { depth: "1" }, sevContactSchema);
+    return pages(this.#connection, "/Contact", { depth: "1" }, sevContactSchema);
   }
 
   /** Debitor- und Kreditornummern der Kontakte (DATEV-Personenkonten), auch zu gelöschten Kontakten */
   accountingContacts(): AsyncGenerator<SevAccountingContact> {
-    return this.#pages("/AccountingContact", {}, sevAccountingContactSchema);
+    return pages(this.#connection, "/AccountingContact", {}, sevAccountingContactSchema);
   }
 
   /** Alle Adressen; mit dem Land samt ISO-Code. */
   contactAddresses(): AsyncGenerator<SevContactAddress> {
-    return this.#pages("/ContactAddress", { embed: "country" }, sevContactAddressSchema);
+    return pages(this.#connection, "/ContactAddress", { embed: "country" }, sevContactAddressSchema);
   }
 
   /** Alle E-Mail-Adressen. */
   emailAddresses(): AsyncGenerator<SevCommunicationWay> {
-    return this.#pages("/CommunicationWay", { type: "EMAIL" }, sevCommunicationWaySchema);
+    return pages(this.#connection, "/CommunicationWay", { type: "EMAIL" }, sevCommunicationWaySchema);
   }
 
   invoices(): AsyncGenerator<SevInvoice> {
-    return this.#pages("/Invoice", {}, sevInvoiceSchema);
+    return pages(this.#connection, "/Invoice", {}, sevInvoiceSchema);
   }
 
   /** Mahnungen; die Liste ohne Filter enthält sie nicht (test-fixtures/sevdesk, Buchhaltungsversion 1.0). */
   dunnings(): AsyncGenerator<SevInvoice> {
-    return this.#pages("/Invoice", { invoiceType: "MA" }, sevInvoiceSchema);
+    return pages(this.#connection, "/Invoice", { invoiceType: "MA" }, sevInvoiceSchema);
   }
 
   /** Übermittelte Umsatzsteuer-Voranmeldungen samt Testfällen (testCase 1); Protokoll-PDF unter document (Version 1.0 belegt). */
   vatReports(): AsyncGenerator<SevVatReport> {
-    return this.#pages("/VatReport", {}, sevVatReportSchema);
+    return pages(this.#connection, "/VatReport", {}, sevVatReportSchema);
   }
 
   /** Eigene Steuerarten (taxType custom eines Belegs verweist per taxSet darauf), mit den Kennzahlen der Voranmeldung (Version 1.0 belegt). */
   taxSets(): AsyncGenerator<SevTaxSet> {
-    return this.#pages("/TaxSet", {}, sevTaxSetSchema);
+    return pages(this.#connection, "/TaxSet", {}, sevTaxSetSchema);
   }
 
   /** Vorlagen wiederkehrender Rechnungen; ohne den Filter invoiceType=WKR fehlen sie in GET /Invoice (Version 1.0 belegt). */
   recurringInvoices(): AsyncGenerator<SevInvoice> {
-    return this.#pages("/Invoice", { invoiceType: "WKR" }, sevInvoiceSchema);
+    return pages(this.#connection, "/Invoice", { invoiceType: "WKR" }, sevInvoiceSchema);
   }
 
   creditNotes(): AsyncGenerator<SevCreditNote> {
-    return this.#pages("/CreditNote", {}, sevCreditNoteSchema);
+    return pages(this.#connection, "/CreditNote", {}, sevCreditNoteSchema);
   }
 
   vouchers(): AsyncGenerator<SevVoucher> {
-    return this.#pages("/Voucher", {}, sevVoucherSchema);
+    return pages(this.#connection, "/Voucher", {}, sevVoucherSchema);
   }
 
   /** Vorlagen wiederkehrender Belege; die Liste ohne Filter enthält sie in Version 1.0 auch, mit Filter sicher nur sie. */
   recurringVouchers(): AsyncGenerator<SevVoucher> {
-    return this.#pages("/Voucher", { voucherType: "RV" }, sevVoucherSchema);
+    return pages(this.#connection, "/Voucher", { voucherType: "RV" }, sevVoucherSchema);
   }
 
   /** Ein Beleg, auch eine Vorlage wiederkehrender Belege (RV); sevDesk liefert ihn als Liste mit einem Eintrag. */
   async voucher(voucherId: string): Promise<SevVoucher> {
     const path = `/Voucher/${enc(voucherId)}`;
-    const data = await this.#json(path, {}, listSchema(sevVoucherSchema));
+    const data = await json(this.#connection, path, {}, listSchema(sevVoucherSchema));
     if (data.objects.length !== 1 || String(data.objects[0]!.id) !== voucherId) throw new SevdeskApiError("Beleg nicht eindeutig gefunden.", 200, path);
     return data.objects[0]!;
   }
 
   /** Zahlungskonten: Bank, Kasse, Zahlungsdienst; IBAN und Kontostand bleiben in der Antwort */
   checkAccounts(): AsyncGenerator<SevCheckAccount> {
-    return this.#pages("/CheckAccount", {}, sevCheckAccountSchema);
+    return pages(this.#connection, "/CheckAccount", {}, sevCheckAccountSchema);
   }
 
   /**
@@ -209,7 +162,8 @@ export class SevdeskClient {
    * sevDesk liefert Text ohne Nullen am Ende („-23.8“, „0“).
    */
   async balanceAtDate(checkAccountId: string, date: string): Promise<string> {
-    const data = await this.#json(
+    const data = await json(
+      this.#connection,
       `/CheckAccount/${enc(checkAccountId)}/getBalanceAtDate`,
       { date },
       z.looseObject({ objects: z.union([z.string(), z.number()]) }),
@@ -222,7 +176,7 @@ export class SevdeskClient {
    * liefert sevDesk jeden Umsatz einmal (Version 1.0 belegt, test-fixtures/sevdesk).
    */
   checkAccountTransactions(): AsyncGenerator<SevCheckAccountTransaction> {
-    return this.#pages("/CheckAccountTransaction", {}, sevCheckAccountTransactionSchema);
+    return pages(this.#connection, "/CheckAccountTransaction", {}, sevCheckAccountTransactionSchema);
   }
 
   /**
@@ -230,13 +184,13 @@ export class SevdeskClient {
    * ignoriert V1, deshalb seitenweise alle und die Zuordnung in map.ts.
    */
   checkAccountTransactionLogs(): AsyncGenerator<SevCheckAccountTransactionLog> {
-    return this.#pages("/CheckAccountTransactionLog", { embed: "checkAccountTransaction" }, sevCheckAccountTransactionLogSchema);
+    return pages(this.#connection, "/CheckAccountTransactionLog", { embed: "checkAccountTransaction" }, sevCheckAccountTransactionLogSchema);
   }
 
   /** Kontostamm eines Buchungskontos; sevDesk liefert ihn als Liste mit einem Eintrag oder als einzelnes Objekt. */
   async accountingType(accountingTypeId: string): Promise<SevAccountingType> {
     const path = `/AccountingType/${enc(accountingTypeId)}`;
-    const data = await this.#json(path, {}, z.looseObject({ objects: z.union([z.array(sevAccountingTypeSchema), sevAccountingTypeSchema]) }));
+    const data = await json(this.#connection, path, {}, z.looseObject({ objects: z.union([z.array(sevAccountingTypeSchema), sevAccountingTypeSchema]) }));
     const objects = Array.isArray(data.objects) ? data.objects : [data.objects];
     if (objects.length !== 1 || String(objects[0]!.id) !== accountingTypeId) throw new SevdeskApiError("Buchungskonto nicht eindeutig gefunden.", 200, path);
     return objects[0]!;
@@ -244,51 +198,51 @@ export class SevdeskClient {
 
   /** Anlagenverzeichnis mit eingebettetem Buchungskonto; nur lesen, sevDesk liefert keine bisherige AfA */
   assets(): AsyncGenerator<SevAsset> {
-    return this.#pages("/Asset", { embed: "accountingType" }, sevAssetSchema);
+    return pages(this.#connection, "/Asset", { embed: "accountingType" }, sevAssetSchema);
   }
 
   /** Artikel, aktive und inaktive */
   parts(): AsyncGenerator<SevPart> {
-    return this.#pages("/Part", {}, sevPartSchema);
+    return pages(this.#connection, "/Part", {}, sevPartSchema);
   }
 
   /** Einheiten, feste von sevDesk und eigene; Artikel nennen sie nur als ID */
   unities(): AsyncGenerator<SevUnity> {
-    return this.#pages("/Unity", {}, sevUnitySchema);
+    return pages(this.#connection, "/Unity", {}, sevUnitySchema);
   }
 
   /** Tags; welche an welchem Objekt hängen, liefert tagRelations() */
   tags(): AsyncGenerator<SevTag> {
-    return this.#pages("/Tag", {}, sevTagSchema);
+    return pages(this.#connection, "/Tag", {}, sevTagSchema);
   }
 
   /** Zuordnungen von Tags an Objekte, ohne embed: mit embed=tag,object bricht sevDesk an einem gelöschten Beleg mit 404 ab */
   tagRelations(): AsyncGenerator<SevTagRelation> {
-    return this.#pages("/TagRelation", {}, sevTagRelationSchema);
+    return pages(this.#connection, "/TagRelation", {}, sevTagRelationSchema);
   }
 
   /** Werte eigener Kontaktfelder */
   contactCustomFields(): AsyncGenerator<SevContactCustomField> {
-    return this.#pages("/ContactCustomField", {}, sevContactCustomFieldSchema);
+    return pages(this.#connection, "/ContactCustomField", {}, sevContactCustomFieldSchema);
   }
 
   /** Eigene Kontaktfelder: Name und Beschreibung */
   contactCustomFieldSettings(): AsyncGenerator<SevContactCustomFieldSetting> {
-    return this.#pages("/ContactCustomFieldSetting", {}, sevContactCustomFieldSettingSchema);
+    return pages(this.#connection, "/ContactCustomFieldSetting", {}, sevContactCustomFieldSettingSchema);
   }
 
   /** Verlauf aller Objekte (GET /Feed, nicht in der OpenAPI): Notizen und Einträge des Systems */
   feed(): AsyncGenerator<SevFeed> {
-    return this.#pages("/Feed", {}, sevFeedSchema);
+    return pages(this.#connection, "/Feed", {}, sevFeedSchema);
   }
 
   orders(): AsyncGenerator<SevOrder> {
-    return this.#pages("/Order", {}, sevOrderSchema);
+    return pages(this.#connection, "/Order", {}, sevOrderSchema);
   }
 
   async order(orderId: string): Promise<SevOrder> {
     const path = `/Order/${enc(orderId)}`;
-    const data = await this.#json(path, {}, listSchema(sevOrderSchema));
+    const data = await json(this.#connection, path, {}, listSchema(sevOrderSchema));
     if (data.objects.length !== 1 || String(data.objects[0]!.id) !== orderId)
       throw new SevdeskApiError("Auftragsdokument nicht eindeutig gefunden.", 200, path);
     return data.objects[0]!;
@@ -296,15 +250,15 @@ export class SevdeskClient {
 
   /** Nur nach frischer Prüfung der Buchhaltungsversion (1.0 oder 2.0) im Import; preventSendBy, keine Wiederholung und keine Weiterleitung. */
   orderPdf(orderId: string): Promise<SevFile | null> {
-    return this.#optionalFile(`/Order/${enc(orderId)}/getPdf`, { preventSendBy: "true" }, { maxRetries: 0, redirect: "error" });
+    return optionalFile(this.#connection, `/Order/${enc(orderId)}/getPdf`, { preventSendBy: "true" }, { maxRetries: 0, redirect: "error" });
   }
 
   async orderPositions(orderId: string): Promise<SevDocumentPos[]> {
-    return this.#all(`/Order/${enc(orderId)}/getPositions`, {}, sevDocumentPosSchema);
+    return all(this.#connection, `/Order/${enc(orderId)}/getPositions`, {}, sevDocumentPosSchema);
   }
 
   async orderRelatedObjects(orderId: string) {
-    const data = await this.#json(`/Order/${enc(orderId)}/getRelatedObjects`, {}, sevRelatedObjectsResponseSchema);
+    const data = await json(this.#connection, `/Order/${enc(orderId)}/getRelatedObjects`, {}, sevRelatedObjectsResponseSchema);
     return data.objects;
   }
 
@@ -315,32 +269,32 @@ export class SevdeskClient {
    */
   async allDocumentPositions(kind: "invoice" | "order" | "creditNote"): Promise<Map<string, SevDocumentPos[]>> {
     const path = { invoice: "/InvoicePos", order: "/OrderPos", creditNote: "/CreditNotePos" }[kind];
-    return byParent(await this.#all(path, {}, sevDocumentPosSchema), kind);
+    return byParent(await all(this.#connection, path, {}, sevDocumentPosSchema), kind);
   }
 
   async allVoucherPositions(): Promise<Map<string, SevVoucherPos[]>> {
-    return byParent(await this.#all("/VoucherPos", {}, sevVoucherPosSchema), "voucher");
+    return byParent(await all(this.#connection, "/VoucherPos", {}, sevVoucherPosSchema), "voucher");
   }
 
   async invoicePositions(invoiceId: string): Promise<SevDocumentPos[]> {
-    return this.#all(`/Invoice/${enc(invoiceId)}/getPositions`, {}, sevDocumentPosSchema);
+    return all(this.#connection, `/Invoice/${enc(invoiceId)}/getPositions`, {}, sevDocumentPosSchema);
   }
 
   async creditNotePositions(creditNoteId: string): Promise<SevDocumentPos[]> {
-    return this.#all("/CreditNotePos", { "creditNote[id]": creditNoteId, "creditNote[objectName]": "CreditNote" }, sevDocumentPosSchema);
+    return all(this.#connection, "/CreditNotePos", { "creditNote[id]": creditNoteId, "creditNote[objectName]": "CreditNote" }, sevDocumentPosSchema);
   }
 
   async voucherPositions(voucherId: string): Promise<SevVoucherPos[]> {
-    return this.#all("/VoucherPos", { "voucher[id]": voucherId, "voucher[objectName]": "Voucher" }, sevVoucherPosSchema);
+    return all(this.#connection, "/VoucherPos", { "voucher[id]": voucherId, "voucher[objectName]": "Voucher" }, sevVoucherPosSchema);
   }
 
   /** PDF einer Rechnung. preventSendBy: der Abruf darf die Rechnung nicht als versendet markieren. */
   async invoicePdf(invoiceId: string): Promise<SevFile | null> {
-    return this.#optionalFile(`/Invoice/${enc(invoiceId)}/getPdf`, { preventSendBy: "true" });
+    return optionalFile(this.#connection, `/Invoice/${enc(invoiceId)}/getPdf`, { preventSendBy: "true" });
   }
 
   async creditNotePdf(creditNoteId: string): Promise<SevFile | null> {
-    return this.#optionalFile(`/CreditNote/${enc(creditNoteId)}/getPdf`, { preventSendBy: "true" });
+    return optionalFile(this.#connection, `/CreditNote/${enc(creditNoteId)}/getPdf`, { preventSendBy: "true" });
   }
 
   /** E-Rechnungs-XML; null, wenn die Rechnung keine E-Rechnung ist. */
@@ -348,7 +302,7 @@ export class SevdeskClient {
     const path = `/Invoice/${enc(invoiceId)}/getXml`;
     let res: RawResponse;
     try {
-      res = await this.#request(path, {}, "application/json, application/xml");
+      res = await request(this.#connection, path, {}, "application/json, application/xml");
     } catch (e) {
       if (isStatus(e, 400, 404, 406, 422)) return null;
       throw e;
@@ -370,7 +324,7 @@ export class SevdeskClient {
   /** Angaben zu einer Datei ohne ihren Inhalt; sevDesk liefert sie als Liste mit einem Eintrag oder als Objekt. */
   async documentInfo(documentId: string): Promise<SevDocument> {
     const path = `/Document/${enc(documentId)}`;
-    const data = await this.#json(path, {}, z.looseObject({ objects: z.union([z.array(sevDocumentSchema), sevDocumentSchema]) }));
+    const data = await json(this.#connection, path, {}, z.looseObject({ objects: z.union([z.array(sevDocumentSchema), sevDocumentSchema]) }));
     const objects = Array.isArray(data.objects) ? data.objects : [data.objects];
     if (objects.length !== 1 || String(objects[0]!.id) !== documentId) throw new SevdeskApiError("Datei nicht eindeutig gefunden.", 200, path);
     return objects[0]!;
@@ -387,14 +341,19 @@ export class SevdeskClient {
    */
   async createDatevExportJob(from: string, to: string): Promise<string> {
     const path = "/Export/createDatevCsvZipExportJob";
-    const res = await this.#request(path, DATEV_EXPORT_QUERY(from, to), "application/json", { method: "POST", maxRetries: 0, redirect: "error" });
+    const res = await request(this.#connection, path, DATEV_EXPORT_QUERY(from, to), "application/json", { method: "POST", maxRetries: 0, redirect: "error" });
     const data = parseJson(res, path, z.looseObject({ objects: z.string().min(1) }));
     return data.objects;
   }
 
   /** Kennung, mit der sich der Fortschritt eines Exportauftrags abfragen lässt */
   async datevExportProgressHash(jobId: string): Promise<string> {
-    const data = await this.#json("/Progress/generateDownloadHash", { jobId }, z.looseObject({ objects: z.looseObject({ progressHash: z.string().min(1) }) }));
+    const data = await json(
+      this.#connection,
+      "/Progress/generateDownloadHash",
+      { jobId },
+      z.looseObject({ objects: z.looseObject({ progressHash: z.string().min(1) }) }),
+    );
     return data.objects.progressHash;
   }
 
@@ -403,7 +362,7 @@ export class SevdeskClient {
     const schema = z.looseObject({
       objects: z.union([z.literal(false), z.looseObject({ percent: z.number(), failure: z.boolean().optional(), errors: z.array(z.unknown()).optional() })]),
     });
-    const data = await this.#json("/Progress/getProgress", { hash }, schema);
+    const data = await json(this.#connection, "/Progress/getProgress", { hash }, schema);
     if (data.objects === false) return null;
     return { percent: data.objects.percent, failure: data.objects.failure ?? false, errors: data.objects.errors ?? [] };
   }
@@ -411,136 +370,19 @@ export class SevdeskClient {
   /** Link und Dateiname des fertigen Exports */
   async datevExportDownloadInfo(jobId: string): Promise<{ link: string; filename: string | null }> {
     const schema = z.looseObject({ objects: z.looseObject({ link: z.string().min(1), filename: z.string().nullish() }) });
-    const data = await this.#json("/ExportJob/jobDownloadInfo", { jobId }, schema);
+    const data = await json(this.#connection, "/ExportJob/jobDownloadInfo", { jobId }, schema);
     return { link: data.objects.link, filename: data.objects.filename ?? null };
   }
 
   /** Lädt die ZIP-Datei über den Link aus `datevExportDownloadInfo`, nur vom Dateispeicher von sevDesk (`downloadDatevExport`) */
   async datevExportDownload(link: string, maxBytes = DATEV_EXPORT_MAX_BYTES): Promise<Uint8Array> {
-    this.#checkAborted("/ExportJob/download");
-    return downloadDatevExport(this.#fetch, link, { signal: this.#signal, maxBytes });
+    checkAborted(this.#connection, "/ExportJob/download");
+    return downloadDatevExport(this.#connection.fetch, link, { signal: this.#connection.signal, maxBytes });
   }
 
   /** Datei eines Belegs (Document); null, wenn sevDesk sie nicht herausgibt (404). */
   async document(documentId: string): Promise<SevFile | null> {
-    return this.#optionalFile(`/Document/${enc(documentId)}/download`, {});
-  }
-
-  // ------------------------------------------------------------ Interna
-
-  /** Alle Einträge einer Liste; Blättern und Vollständigkeit in seiten.ts */
-  #pages<S extends z.ZodType>(path: string, query: Record<string, string>, item: S): AsyncGenerator<z.infer<S>> {
-    const seite = async (q: Record<string, string>) => {
-      const data = (await this.#json(path, { ...query, ...q }, listSchema(item))) as { objects: z.infer<S>[]; total?: string | number | null };
-      return { objects: data.objects, total: totalOf(data.total) };
-    };
-    return blaettern(path, seite, { pageSize: PAGE_SIZE, maxPages: MAX_PAGES });
-  }
-
-  async #all<S extends z.ZodType>(path: string, query: Record<string, string>, item: S): Promise<z.infer<S>[]> {
-    const out: z.infer<S>[] = [];
-    for await (const o of this.#pages(path, query, item)) out.push(o);
-    return out;
-  }
-
-  async #json<S extends z.ZodType>(path: string, query: Record<string, string>, schema: S): Promise<z.infer<S>> {
-    const res = await this.#request(path, query, "application/json");
-    return parseJson(res, path, schema);
-  }
-
-  async #optionalFile(path: string, query: Record<string, string>, options: { maxRetries?: number; redirect?: "error" } = {}): Promise<SevFile | null> {
-    let res: RawResponse;
-    try {
-      res = await this.#request(path, query, "application/json, application/pdf, */*", options);
-    } catch (e) {
-      if (isStatus(e, 400, 404)) return null;
-      throw e;
-    }
-    const type = contentType(res.headers);
-    if (!type.includes("json")) {
-      const disposition = res.headers.get("content-disposition");
-      return {
-        bytes: res.bytes,
-        mimeType: type || "application/octet-stream",
-        filename: disposition ? parseContentDispositionFilename(disposition) : null,
-      };
-    }
-    const parsed = parseJson(res, path, sevFileResponseSchema);
-    const body = ("objects" in parsed ? parsed.objects : parsed) as z.infer<typeof sevFileBodySchema>;
-    const base64 = body.base64encoded ?? body.base64Encoded ?? true;
-    const bytes = base64 ? Uint8Array.from(Buffer.from(body.content, "base64")) : new TextEncoder().encode(body.content);
-    if (bytes.byteLength === 0) return null;
-    return {
-      bytes,
-      mimeType: (body.mimeType ?? body.mimetype ?? "application/pdf").split(";")[0]!.trim().toLowerCase() || "application/octet-stream",
-      filename: body.filename ? (parseContentDispositionFilename(`attachment; filename="${body.filename.replace(/"/g, "")}"`) ?? null) : null,
-    };
-  }
-
-  async #request(
-    path: string,
-    query: Record<string, string>,
-    accept: string,
-    options: { maxRetries?: number; redirect?: "error"; method?: "GET" | "POST" } = {},
-  ): Promise<RawResponse> {
-    const params = new URLSearchParams(query).toString();
-    const url = this.#baseUrl + path + (params ? `?${params}` : "");
-    const method = options.method ?? "GET";
-    const maxRetries = options.maxRetries ?? this.#maxRetries;
-    for (let attempt = 0; ; attempt++) {
-      this.#checkAborted(path);
-      await this.#throttle();
-      this.#checkAborted(path);
-      let res: Response;
-      try {
-        res = await this.#fetch(url, {
-          method,
-          headers: { Authorization: this.#apiKey, Accept: accept },
-          signal: this.#signal,
-          redirect: options.redirect ?? "follow",
-        });
-      } catch (cause) {
-        if (this.#signal?.aborted || isAbortError(cause)) {
-          throw new SevdeskApiError("Import abgebrochen", 0, path, { cause });
-        }
-        if (attempt < maxRetries) {
-          await this.#sleep(backoff(attempt));
-          continue;
-        }
-        const msg = cause instanceof Error ? cause.message : String(cause);
-        throw new SevdeskApiError(`Netzwerkfehler bei ${method} ${path}: ${msg}`, 0, path, { cause });
-      }
-
-      if (res.ok) {
-        return { status: res.status, headers: res.headers, bytes: new Uint8Array(await res.arrayBuffer()) };
-      }
-
-      const body = await res.text().catch(() => "");
-      if (RETRY_STATUSES.has(res.status) && attempt < maxRetries) {
-        const retryAfter = parseRetryAfter(res.headers.get("retry-after"), this.#now());
-        await this.#sleep(retryAfter ?? backoff(attempt));
-        continue;
-      }
-      throw new SevdeskApiError(errorMessage(res.status, `${method} ${path}`, body), res.status, path);
-    }
-  }
-
-  /** Serialisiert die Request-Starts mit mindestens minIntervalMs Abstand. */
-  #throttle(): Promise<void> {
-    const next = this.#gate.then(async () => {
-      if (this.#lastStart !== null) {
-        const wait = this.#lastStart + this.#minIntervalMs - this.#now();
-        if (wait > 0) await this.#sleep(wait);
-      }
-      this.#lastStart = this.#now();
-    });
-    // Ein Fehler (z. B. Abbruch im sleep) darf die Kette nicht dauerhaft blockieren.
-    this.#gate = next.catch(() => undefined);
-    return next;
-  }
-
-  #checkAborted(path: string): void {
-    if (this.#signal?.aborted) throw new SevdeskApiError("Import abgebrochen", 0, path, { cause: this.#signal.reason });
+    return optionalFile(this.#connection, `/Document/${enc(documentId)}/download`, {});
   }
 }
 
@@ -548,78 +390,6 @@ export class SevdeskClient {
 
 function enc(id: string): string {
   return encodeURIComponent(id);
-}
-
-function contentType(headers: Headers): string {
-  return (headers.get("content-type") ?? "").split(";")[0]!.trim().toLowerCase();
-}
-
-function parseJson<S extends z.ZodType>(res: RawResponse, path: string, schema: S): z.infer<S> {
-  let data: unknown;
-  try {
-    data = JSON.parse(new TextDecoder().decode(res.bytes));
-  } catch (cause) {
-    throw new SevdeskApiError(`Antwort von GET ${path} ist kein gültiges JSON`, res.status, path, { cause });
-  }
-  const parsed = schema.safeParse(data);
-  if (!parsed.success) {
-    const issues = parsed.error.issues;
-    const shown = issues
-      .slice(0, 3)
-      .map((i) => `Feld „${i.path.length ? i.path.map(String).join(".") : "(Wurzel)"}“: ${i.message}`)
-      .join("; ");
-    const more = issues.length > 3 ? ` (und ${issues.length - 3} weitere)` : "";
-    throw new SevdeskApiError(`Unerwartete Antwort von GET ${path}: ${shown}${more}`, res.status, path);
-  }
-  return parsed.data;
-}
-
-function isStatus(e: unknown, ...statuses: number[]): boolean {
-  return e instanceof SevdeskApiError && statuses.includes(e.status);
-}
-
-function isAbortError(e: unknown): boolean {
-  return e instanceof Error && (e.name === "AbortError" || e.name === "TimeoutError");
-}
-
-function abortableSleep(ms: number, signal: AbortSignal | undefined): Promise<void> {
-  return new Promise((resolve, reject) => {
-    if (signal?.aborted) return reject(signal.reason);
-    const t = setTimeout(() => {
-      signal?.removeEventListener("abort", onAbort);
-      resolve();
-    }, ms);
-    const onAbort = () => {
-      clearTimeout(t);
-      reject(signal!.reason);
-    };
-    signal?.addEventListener("abort", onAbort, { once: true });
-  });
-}
-
-/** `request` ist Methode und Pfad, etwa „GET /Invoice“ */
-function errorMessage(status: number, request: string, body: string): string {
-  if (status === 401) return "API-Token ungültig oder abgelaufen";
-  if (status === 403) return "Kein Zugriff – der API-Token hat keine Berechtigung";
-  if (status === 429) return `Rate-Limit der sevDesk-API überschritten (${request}), auch nach mehreren Versuchen`;
-  const detail = apiErrorDetail(body);
-  const prefix = status === 404 ? `Nicht gefunden: ${request}` : `sevDesk-API-Fehler ${status} bei ${request}`;
-  return detail ? `${prefix} – ${detail}` : prefix;
-}
-
-/** Fehlertext aus { error: { message } } bzw. { message } ziehen. */
-function apiErrorDetail(body: string): string {
-  if (!body) return "";
-  let text = body;
-  try {
-    const j = JSON.parse(body) as { message?: unknown; error?: { message?: unknown } };
-    if (typeof j.error?.message === "string") text = j.error.message;
-    else if (typeof j.message === "string") text = j.message;
-  } catch {
-    // kein JSON – Rohtext verwenden
-  }
-  text = text.replace(/\s+/g, " ").trim();
-  return text.length > 300 ? `${text.slice(0, 300)}…` : text;
 }
 
 export { DATEV_EXPORT_QUERY } from "./datev-auftrag.ts";

@@ -19,7 +19,7 @@ import { and, desc, eq, min, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { PRODUKT_VERSION, uebermitteln, type ElsterVorgang } from "../elster/index.ts";
-import { companyIssues, loadCompany } from "../stammdaten/index.ts";
+import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
 import { VatError } from "./vat.ts";
 import { loadFrequencies } from "./zeitraum.ts";
 import { dauerfristEuerHinweis } from "./dauerfrist-euer-hinweis.ts";
@@ -240,8 +240,8 @@ export async function submitDauerfrist(
         submissions.some((s) => s.kind === "send" && s.ok),
       );
       if (problem) throw new VatError(problem);
-      const issues = companyIssues(company);
-      if (issues.length > 0) throw new VatError(`Firmendaten unvollständig: ${issues.join(", ")}.`);
+      const issues = companyIssueSentences(company);
+      if (issues.length > 0) throw new VatError(issues.join(" "));
       const xml = buildDauerfristXml({
         year: options.year,
         steuernummer13: toElsterSteuernummer(company.steuernummer, company.bundesland!),

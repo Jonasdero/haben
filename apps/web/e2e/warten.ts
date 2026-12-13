@@ -1,4 +1,4 @@
-import { expect, type Page, type Request } from "@playwright/test";
+import { expect, type Locator, type Page, type Request } from "@playwright/test";
 
 /*
  * Warten auf Ereignisse statt auf feste Zeit (docs/entwicklung.md, Tests). Für Prüfungen, dass etwas nicht passiert:
@@ -27,6 +27,18 @@ export async function bilder(page: Page, anzahl = 2): Promise<void> {
     for (let i = 0; i < n; i++) await new Promise((weiter) => requestAnimationFrame(weiter));
   }, anzahl);
   await abgearbeitet(page);
+}
+
+/**
+ * Wartet, bis ein Abschnitt (`EinklappAbschnitt`, Klasse `.form-section-zu`) ganz aufgeklappt ist: `open` ist sofort wahr, der
+ * Inhalt gleitet danach noch 0,2 s auf (`::details-content`) und ist bis dahin unten abgeschnitten. Ein Klick auf ein Feld im
+ * abgeschnittenen Teil trifft, was unter dem Abschnitt liegt, auch wenn Playwright das Ziel für stabil hält, denn es bewegt sich
+ * nicht (#3001). `getAnimations()` listet diesen Übergang in Chromium nicht; `overflow-y` springt erst an seinem Ende von `clip`
+ * um. Ohne Übergang ist ein Abschnitt sofort fertig.
+ */
+export async function aufgeklappt(details: Locator): Promise<void> {
+  await expect(details).toHaveJSProperty("open", true);
+  await expect.poll(() => details.evaluate((element) => getComputedStyle(element, "::details-content").overflowY), { intervals: [50] }).not.toBe("clip");
 }
 
 /**

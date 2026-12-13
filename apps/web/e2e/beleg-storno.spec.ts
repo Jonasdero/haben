@@ -1,5 +1,7 @@
+import type { ExpenseCategory } from "@haben/core";
 import { expect, test, type Browser, type Locator, type Page } from "@playwright/test";
 import { mkdir } from "node:fs/promises";
+import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay, day } from "./daten.ts";
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
@@ -11,7 +13,7 @@ import { kategorieFeld } from "./beleg-positionen.ts";
 /** Beleg und zugeordnete Bankzahlung in eigener Datenbank; der Storno läuft durch die echte Oberfläche (#653). */
 test.describe.configure({ mode: "serial" });
 let page: Page;
-let sql: ReturnType<typeof postgres>;
+let sql: postgres.Sql;
 let closeDatabase: () => Promise<void>;
 let documentId: string;
 let transactionId: string;
@@ -44,7 +46,15 @@ test.beforeAll(async ({ browser }) => {
   closeDatabase = (await import("../src/server/db/index.ts")).closeDatabase;
 });
 
-async function receipt(browser: Browser, supplier: string, number: string, date = currentDay(), book = true, category = "software", note = "") {
+async function receipt(
+  browser: Browser,
+  supplier: string,
+  number: string,
+  date = currentDay(),
+  book = true,
+  category: ExpenseCategory = "software",
+  note = "",
+) {
   const documents = await import("../src/server/modules/belege/index.ts");
   const image = await browser.newPage({ viewport: { width: 620, height: 400 } });
   await image.setContent(`<body style="font: 16px sans-serif; padding: 32px"><h2>${supplier}</h2>

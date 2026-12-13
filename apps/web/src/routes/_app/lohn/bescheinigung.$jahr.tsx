@@ -4,9 +4,10 @@ import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
 import { ElsterSubmit } from "../../../components/ElsterSubmit.tsx";
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
+import { HistoryList } from "../../../components/HistoryList.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { ELSTER_KIND_LABEL, elsterNotice, type ElsterKind } from "../../../lib/elster.ts";
+import { elsterNotice, type ElsterKind } from "../../../lib/elster.ts";
 import { formatDate, formatLongDate } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { getLstb, stornoLstbFn, submitLstbFn, vermerkeLstbFn } from "../../../server/functions/lstb.ts";
@@ -15,6 +16,9 @@ import { JahrAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx"
 import { jahrSchritt, naheJahre } from "../../../lib/jahre.ts";
 import { DatumFeld } from "../../../components/DatumFeld.tsx";
 import { useElsterAuftrag } from "../../../lib/use-elster-auftrag.ts";
+import { nachPruefung } from "../../../lib/felder-pruefen.ts";
+import { FirmendatenFehlen } from "../../../components/FirmendatenFehlen.tsx";
+import { ART, lstbHistory } from "./-bescheinigung-verlauf.ts";
 
 /*
  * Personal › Lohnsteuerbescheinigung (§ 41b EStG): je Mitarbeiter und Jahr die Werte aus den festgeschriebenen
@@ -44,8 +48,6 @@ const STATUS: Record<Mitarbeiter["status"], string> = {
   offen: "noch nicht fertig",
   "nicht-unterstuetzt": "nicht unterstützt",
 };
-
-const ART: Record<"neu" | "korrektur" | "storno", string> = { neu: "Bescheinigung", korrektur: "Korrektur", storno: "Stornierung" };
 
 const zahl = (tausendstel: number) => (tausendstel / 1000).toLocaleString("de-DE", { maximumFractionDigits: 3 });
 
@@ -96,10 +98,7 @@ function LstbPage() {
           <div className="banner banner-danger" role="note">
             <Icon name="alert" />
             <span>
-              Firmendaten: {data.firmenfehler.join(", ")}.{" "}
-              <Link to="/einstellungen" search={{ bereich: "firma" }}>
-                In den Einstellungen ergänzen
-              </Link>
+              <FirmendatenFehlen saetze={data.firmenfehler} />
             </span>
           </div>
         )}
@@ -151,16 +150,7 @@ function MitarbeiterKarte({ data, m }: { data: Data; m: Mitarbeiter }) {
       {m.verlauf.length > 0 && (
         <div>
           <h3 style={{ margin: "0 0 4px" }}>Verlauf</h3>
-          <ul className="small" style={{ margin: 0, paddingLeft: 20 }}>
-            {m.verlauf.map((s) => (
-              <li key={s.id}>
-                {ART[s.art]} · {s.kind === "portal" ? "im ELSTER-Portal übermittelt" : ELSTER_KIND_LABEL[s.kind]} · {formatDate(s.datum)}
-                {s.kind !== "portal" ? (s.ok ? " · OK" : ` · Fehler ${s.code}: ${s.message}`) : ""}
-                {s.transferTicket ? ` · Transferticket ${s.transferTicket}` : ""}
-                {s.grund ? ` · Grund: ${s.grund}` : ""}
-              </li>
-            ))}
-          </ul>
+          <HistoryList label={`Verlauf ${m.name}`} entries={lstbHistory(m.verlauf)} />
         </div>
       )}
     </section>
@@ -297,7 +287,7 @@ function Vermerk({ data, m, art }: { data: Data; m: Mitarbeiter; art: "neu" | "k
     });
   }
   return (
-    <form className="stack" style={{ gap: 8 }} onSubmit={absenden} aria-label={`${titel}: ${m.name}`}>
+    <form noValidate className="stack" style={{ gap: 8 }} onSubmit={nachPruefung(absenden)} aria-label={`${titel}: ${m.name}`}>
       <h3 style={{ margin: 0 }}>{titel}</h3>
       <p className="small muted" style={{ margin: 0 }}>
         {art === "storno"

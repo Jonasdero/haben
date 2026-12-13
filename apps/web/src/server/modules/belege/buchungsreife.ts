@@ -33,7 +33,9 @@ import { today } from "../../today.ts";
 import { belegBuchungstag, totalsOf } from "./belegbuchung.ts";
 import { taxRateDate } from "./average-rate-confirmation.ts";
 import { kursHinweis } from "./kurs.ts";
-import { DocumentError, type Document, type DocumentAmount, type DocumentInput } from "./documents.ts";
+import type { DocumentInput } from "./beleg-schema.ts";
+import { DocumentError } from "./document-error.ts";
+import type { Document, DocumentAmount } from "./documents.ts";
 import { belegKategorie, einzigePosition, ganzPrivat, istEntnahme, privatteil, type Belegposition } from "./positionen.ts";
 import { splitBookingIssues, splitLines } from "./splits.ts";
 

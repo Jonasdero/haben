@@ -21,7 +21,7 @@ function commits(von: string): Commit[] {
     .filter(Boolean)
     .map((eintrag) => {
       const [titel, text = ""] = eintrag.split("\x1f");
-      return { titel: titel.trim(), text };
+      return { titel: titel!.trim(), text };
     });
 }
 

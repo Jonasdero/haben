@@ -205,11 +205,14 @@ describe("Voranmeldung: weniger Hinweise über den Zahlen (#1253, Punkt 32)", ()
 
   it("behält Zeitraum und Firmendaten als eigene Hinweise, solange sie das Senden hindern", () => {
     const oben = hinweise(
-      seite({ periodProblem: "Für Oktober 2026 passt die Voranmeldung nicht zum eingestellten Zeitraum (vierteljährlich).", companyIssues: ["Steuernummer"] }),
+      seite({
+        periodProblem: "Für Oktober 2026 passt die Voranmeldung nicht zum eingestellten Zeitraum (vierteljährlich).",
+        companyIssues: ["In den Firmendaten fehlt Steuernummer."],
+      }),
     );
     expect(banner(oben)).toBe(2);
     expect(oben).toMatch(
-      /<div class="banner" role="status">[\s\S]*?passt die Voranmeldung nicht[\s\S]*?<div class="banner" role="status">[\s\S]*?Firmendaten unvollständig: Steuernummer[\s\S]*?In den Einstellungen ergänzen/,
+      /<div class="banner" role="status">[\s\S]*?passt die Voranmeldung nicht[\s\S]*?<div class="banner" role="status">[\s\S]*?In den Firmendaten fehlt Steuernummer\.[\s\S]*?Zu den Firmendaten/,
     );
   });
 
@@ -409,15 +412,15 @@ describe("Voranmeldung: „In Mein ELSTER eintragen“ nennt, warum der Knopf ge
   const karte = (html: string) => html.slice(html.indexOf("In Mein ELSTER eintragen"), html.indexOf("</section>", html.indexOf("In Mein ELSTER eintragen")));
 
   it("mit unvollständigen Firmendaten: der Satz mit Link über dem gesperrten Knopf", () => {
-    const html = karte(seite({ current: entwurfVonHand, herstellerIdConfigured: false, companyIssues: ["Steuernummer"] }));
-    expect(html).toContain("Firmendaten unvollständig: Steuernummer. <a>In den Einstellungen ergänzen</a>");
-    expect(html.indexOf("Firmendaten unvollständig")).toBeLessThan(html.indexOf("Werte für Mein ELSTER kopieren"));
-    expect(/<button[^>]*>/.exec(html.slice(html.indexOf("Firmendaten unvollständig")))?.[0]).toMatch(/disabled=""[^>]*aria-describedby="/);
+    const html = karte(seite({ current: entwurfVonHand, herstellerIdConfigured: false, companyIssues: ["In den Firmendaten fehlt Steuernummer."] }));
+    expect(html).toContain("In den Firmendaten fehlt Steuernummer. <a>Zu den Firmendaten</a>");
+    expect(html.indexOf("In den Firmendaten")).toBeLessThan(html.indexOf("Werte für Mein ELSTER kopieren"));
+    expect(/<button[^>]*>/.exec(html.slice(html.indexOf("In den Firmendaten")))?.[0]).toMatch(/disabled=""[^>]*aria-describedby="/);
   });
 
   it("ohne Sperre: kein Satz, der Knopf frei", () => {
     const html = karte(seite({ current: entwurfVonHand, herstellerIdConfigured: false }));
-    expect(html).not.toContain("Firmendaten unvollständig");
+    expect(html).not.toContain("In den Firmendaten");
     expect(/<button[^>]*>/.exec(html)?.[0]).not.toContain("disabled");
   });
 });

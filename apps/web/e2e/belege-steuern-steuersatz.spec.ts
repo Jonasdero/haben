@@ -165,7 +165,8 @@ test("Steuersatz: Tippen, Pfeile, Esc, Enter und Tab; Verlassen nur mit Eindeuti
   await expect(positionsZeile().locator(".tag")).toHaveText("Eigener Satz, § 24 UStG");
   await expect(positionsKarte(page).locator(".summen-tabelle")).toContainText("19,50");
 
-  // Tab übernimmt die aktive Zeile und geht weiter: „0“ in einer zweiten Position ist 0 %, der Fokus danach am Entfernen
+  // Tab übernimmt die aktive Zeile und geht weiter: „0“ in einer zweiten Position ist 0 %. Mülleimer und ⋯ stehen in der Linie
+  // über der Position wie in der Rechnung (#355), nach dem Satz der letzten Position kommt „Position hinzufügen“
   await positionHinzufuegen(page);
   const second = rateField(1);
   // Die neue Position übernimmt den Satz der vorigen
@@ -173,8 +174,10 @@ test("Steuersatz: Tippen, Pfeile, Esc, Enter und Tab; Verlassen nur mit Eindeuti
   await second.fill("0");
   await second.press("Tab");
   await expect(second).toHaveValue("0 %");
-  await expect(positionsKarte(page).getByRole("button", { name: "Position 2 entfernen" })).toBeFocused();
+  await expect(positionsKarte(page).getByRole("button", { name: "Position hinzufügen", exact: true })).toBeFocused();
   await positionsKarte(page).getByRole("button", { name: "Position 2 entfernen" }).click();
+  // Den Fokus nimmt der nächste Knopf davor in der Linie: ⋯ von Position 1, ihr Mülleimer fällt mit der letzten Position weg
+  await expect(positionsKarte(page).getByRole("button", { name: "Mehr zu Position 1", exact: true })).toBeFocused();
 });
 
 test("Steuersatz: Bestätigung § 24, sonst bucht Haben nicht; gebucht auf „Abziehbare Vorsteuer“ (Kz 66)", async () => {
@@ -232,7 +235,7 @@ test("Steuersatz nach dem Tag der Leistung: 16 % im 2. Halbjahr 2020, danach mar
   await expect(field).toHaveValue("16\u00a0%");
   await expect(positionsZeile().locator(".field-hint")).toContainText("Eigener Satz, §\u00a024 UStG Gilt nicht am Tag der Leistung.");
   await expect(page.getByRole("checkbox", { name: /Durchschnittssatz/ })).not.toBeChecked();
-  // Die Vorschau der Vorsteuer steht unter „Weitere Angaben“ (#1975)
+  // Die Vorschau der Vorsteuer steht unter „Steuer und Währung“ (#1975)
   await weitereAngabenOeffnen(page);
   await expect(page.getByRole("status", { name: "Vorsteuervorschau" })).toContainText("Abziehbare Vorsteuer 0,00");
   await expect(page.getByText("Noch nicht abziehbar: 16,00\u00a0€ zu 16\u00a0%, erst mit Bestätigung nach § 24 UStG.")).toBeVisible();

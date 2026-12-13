@@ -60,7 +60,7 @@ import { buyerFrom, draftSeller, lineLayoutOf } from "./invoice-document.ts";
 import { directDebitFor } from "./lastschrift.ts";
 import { documentDeliveryAddress } from "./delivery-address.ts";
 import { documentReferences, referenceColumns, referenceFieldsSchema } from "./order-references.ts";
-import { quoteCalculation } from "./quotes.ts";
+import { quoteCalculation } from "./quote-calculation.ts";
 import { outgoingTaxColumns, outgoingTaxDetailsSchema } from "./tax-details.ts";
 import { angebotMitPlatzhaltern, rechnungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 
@@ -283,6 +283,7 @@ function quoteDocument(input: Input, seller: Seller, buyer: Buyer, letterhead: L
     ...(input.priceMode === "brutto" ? { priceMode: input.priceMode } : {}),
     ...(input.groupedNumbering ? { groupedNumbering: true } : {}),
     language: input.language,
+    currency: input.currency,
   };
 }
 

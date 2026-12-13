@@ -1,0 +1,2 @@
+ALTER TABLE "invoices" DROP CONSTRAINT "invoices_exempt_rule";--> statement-breakpoint
+ALTER TABLE "invoices" ADD CONSTRAINT "invoices_exempt_rule" CHECK ("invoices"."exempt_rule" is null or ("invoices"."exempt_rule" = 'leistung' and "invoices"."kind" = 'rechnung' and "invoices"."tax_treatment" in ('steuerfrei', 'ausfuhr', 'steuerfrei_vorsteuer')));

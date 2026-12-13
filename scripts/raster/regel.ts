@@ -27,10 +27,10 @@ const offGrid = (value: string) => [...value.matchAll(PX)].some(([, number]) => 
 export function offGridDeclarations(css: string): Finding[] {
   const code = stripComments(css);
   return [...code.matchAll(PROPERTY)]
-    .filter(([, , value]) => offGrid(value))
+    .filter(([, , value]) => offGrid(value!))
     .map((match) => ({
       line: code.slice(0, match.index).split("\n").length,
-      declaration: `${match[1]}: ${match[2].trim().replace(/\s+/g, " ")}`,
+      declaration: `${match[1]}: ${match[2]!.trim().replace(/\s+/g, " ")}`,
     }));
 }
 
@@ -70,10 +70,10 @@ const offGridStyleValue = (value: string) => (/^-?[\d.]/.test(value) ? Math.abs(
 export function offGridInlineStyles(tsx: string): Finding[] {
   return styleExpressions(tsx).flatMap(({ start, code }) =>
     [...code.matchAll(STYLE_PROPERTY)]
-      .filter(([, , value]) => offGridStyleValue(value))
+      .filter(([, , value]) => offGridStyleValue(value!))
       .map((match) => ({
         line: tsx.slice(0, start + match.index).split("\n").length,
-        declaration: `${match[1]}: ${match[2].replace(/\s+/g, " ")}`,
+        declaration: `${match[1]}: ${match[2]!.replace(/\s+/g, " ")}`,
       })),
   );
 }

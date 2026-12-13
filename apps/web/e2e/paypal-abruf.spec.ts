@@ -171,18 +171,20 @@ test("Zugang prüfen, speichern und erster Abruf: Zahlung, Gebühr und Abbuchung
   // seine Karte gewählt, auch wenn die Adresse „alle“ sagt (#1951)
   await gehe(page, "/bank?konto=alle&filter=alle");
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^PayPal/ })).toHaveAttribute("aria-current", "page");
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(verbindung().getByText(`PayPal · API · ${KONTO}`)).toBeVisible();
 });
 
 test("Anfangsbestand (#2503): ohne ihn steht „Summe seit“ am Saldo, mit ihm der Stand beim Anbieter", async () => {
   // Der Buchungstag folgt der Zeitzone des PayPal-Kontos; aus der Datenbank, damit der Test um Mitternacht nicht wackelt
-  const [{ ersterUmsatz, tagDavor }] = await mitDatenbank(
-    (sql) =>
-      sql<
-        { ersterUmsatz: string; tagDavor: string }[]
-      >`select min(booking_date)::text as "ersterUmsatz", (min(booking_date) - 1)::text as "tagDavor" from bank_transactions`,
-  );
+  const { ersterUmsatz, tagDavor } = (
+    await mitDatenbank(
+      (sql) =>
+        sql<
+          { ersterUmsatz: string; tagDavor: string }[]
+        >`select min(booking_date)::text as "ersterUmsatz", (min(booking_date) - 1)::text as "tagDavor" from bank_transactions`,
+    )
+  )[0]!;
   const karte = () => page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^PayPal/ });
   await gehe(page, "/bank");
   // Gegenrechnung: Zahlung 100,00 − Gebühr 3,00 − Abbuchung 50,00 = 47,00; mit Anfangsbestand 120,00 + 47,00 = 167,00
@@ -206,8 +208,9 @@ test("Anfangsbestand (#2503): ohne ihn steht „Summe seit“ am Saldo, mit ihm 
   expect(await mitDatenbank((sql) => sql`select cutoff::text, amount, source from bank_opening_balances`)).toEqual([
     { cutoff: tagDavor, amount: 12_000, source: "eingabe" },
   ]);
-  await gehe(page, "/bank/verbindungen");
-  await expect(verbindung()).toContainText("167,00");
+  await gehe(page, "/einstellungen?bereich=bank");
+  // Der Bestand steht nur auf der Bankseite; Verbindungen verwaltet den Zugang ohne Salden
+  await expect(verbindung()).not.toContainText("167,00");
   await expect(verbindung()).not.toContainText("Summe seit");
 });
 

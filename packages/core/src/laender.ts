@@ -259,15 +259,20 @@ export const LAENDER = [
 const BEKANNT: ReadonlySet<string> = new Set(LAENDER);
 const namen = new Map<string, Intl.DisplayNames>();
 
+/** Ländernamen in der Sprache, je Sprache einmal angelegt */
+function anzeigeIn(sprache: string): Intl.DisplayNames {
+  const vorhanden = namen.get(sprache);
+  if (vorhanden) return vorhanden;
+  const anzeige = new Intl.DisplayNames([sprache], { type: "region", fallback: "code" });
+  namen.set(sprache, anzeige);
+  return anzeige;
+}
+
 /** Name des Landes in der Sprache `sprache`; einen Code, den Intl nicht kennt, unverändert */
 export function landName(code: string, sprache = "de"): string {
   // Nur Codes der Liste: Intl nennt etwa „ZZ“ „Unbekannte Region“, gespeichert ist aber genau dieser Code
   if (!BEKANNT.has(code)) return code;
-  let anzeige = namen.get(sprache);
-  if (!anzeige) {
-    anzeige = new Intl.DisplayNames([sprache], { type: "region", fallback: "code" });
-    namen.set(sprache, anzeige);
-  }
+  const anzeige = anzeigeIn(sprache);
   try {
     return anzeige.of(code) ?? code;
   } catch {

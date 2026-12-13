@@ -3,9 +3,11 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { Field } from "../../../components/Field.tsx";
+import { CheckboxField } from "../../../components/CheckboxField.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { useAction } from "../../../lib/use-action.ts";
 import { assignIabFn, correctIabFn, type getIabFn, saveIabFn, undoIabFn } from "../../../server/functions/assets.ts";
+import { nachPruefung } from "../../../lib/felder-pruefen.ts";
 
 type IabDaten = Awaited<ReturnType<typeof getIabFn>>;
 type Position = IabDaten["bestand"][number];
@@ -150,7 +152,7 @@ function IabZuordnungsformular({
   return (
     <details>
       <summary>IAB einer Anlage zuordnen</summary>
-      <form className="stack" onSubmit={speichern}>
+      <form noValidate className="stack" onSubmit={nachPruefung(speichern)}>
         <Field label="Investitionsabzugsbetrag">
           {(control) => (
             <select {...control} value={quelle} onChange={(event) => setQuelle(event.currentTarget.value)} required>
@@ -175,16 +177,14 @@ function IabZuordnungsformular({
             </select>
           )}
         </Field>
-        <label>
-          Hinzurechnung in Euro <input name="hinzurechnung" inputMode="decimal" required />
-        </label>
-        <label>
-          Optionale Herabsetzung in Euro <input name="herabsetzung" inputMode="decimal" />
-        </label>
-        <label className="checkbox">
-          <input name="nutzung" type="checkbox" required /> Das bewegliche, abnutzbare Wirtschaftsgut wird mindestens bis zum Ende des Folgejahres vermietet
-          oder zu mindestens 90 % in einer inländischen Betriebsstätte dieses Betriebs genutzt
-        </label>
+        <Field label="Hinzurechnung in Euro">{(control) => <input {...control} name="hinzurechnung" inputMode="decimal" required />}</Field>
+        <Field label="Optionale Herabsetzung in Euro">{(control) => <input {...control} name="herabsetzung" inputMode="decimal" />}</Field>
+        <CheckboxField
+          name="nutzung"
+          required
+          errorName="Bestätigung der Nutzung"
+          label="Das bewegliche, abnutzbare Wirtschaftsgut wird mindestens bis zum Ende des Folgejahres vermietet oder zu mindestens 90 % in einer inländischen Betriebsstätte dieses Betriebs genutzt"
+        />
         <div className="actions">
           <button type="submit" className="btn btn-primary" disabled={busy || !kandidaten.length}>
             IAB zuordnen
@@ -215,7 +215,7 @@ function IabErfassungsformular({
   return (
     <details open={entwurf ? true : undefined}>
       <summary>IAB erfassen</summary>
-      <form className="stack" onSubmit={speichern} key={entwurf?.id ?? String(jahr)}>
+      <form noValidate className="stack" onSubmit={nachPruefung(speichern)} key={entwurf?.id ?? String(jahr)}>
         {!entwurf && (
           <Field label="Erfassung">
             {(control) => (
@@ -226,23 +226,26 @@ function IabErfassungsformular({
             )}
           </Field>
         )}
-        <label>
-          Abzugsjahr <input name="jahr" type="number" defaultValue={entwurf?.jahr ?? jahr} readOnly={Boolean(entwurf)} min={2020} max={2100} required />
-        </label>
-        <label>
-          {art === "neu" ? "Abzugsbetrag in Euro" : "Offener Altbestand in Euro"}{" "}
-          <input name="betrag" inputMode="decimal" defaultValue={entwurf ? formatDecimal(entwurf.betrag) : ""} required />
-        </label>
+        <Field label="Abzugsjahr">
+          {(control) => (
+            <input {...control} name="jahr" type="number" defaultValue={entwurf?.jahr ?? jahr} readOnly={Boolean(entwurf)} min={2020} max={2100} required />
+          )}
+        </Field>
+        <Field label={art === "neu" ? "Abzugsbetrag in Euro" : "Offener Altbestand in Euro"}>
+          {(control) => <input {...control} name="betrag" inputMode="decimal" defaultValue={entwurf ? formatDecimal(entwurf.betrag) : ""} required />}
+        </Field>
         {art === "neu" && (
           <>
-            <label>
-              Voraussichtliche Anschaffungs- oder Herstellungskosten in Euro{" "}
-              <input name="kosten" inputMode="decimal" defaultValue={entwurf?.kosten == null ? "" : formatDecimal(entwurf.kosten)} required />
-            </label>
-            <label>
-              Steuerlicher Gewinn vor IAB in Euro{" "}
-              <input name="gewinn" inputMode="decimal" defaultValue={entwurf?.gewinn == null ? "" : formatDecimal(entwurf.gewinn)} />
-            </label>
+            <Field label="Voraussichtliche Anschaffungs- oder Herstellungskosten in Euro">
+              {(control) => (
+                <input {...control} name="kosten" inputMode="decimal" defaultValue={entwurf?.kosten == null ? "" : formatDecimal(entwurf.kosten)} required />
+              )}
+            </Field>
+            <Field label="Steuerlicher Gewinn vor IAB in Euro">
+              {(control) => (
+                <input {...control} name="gewinn" inputMode="decimal" defaultValue={entwurf?.gewinn == null ? "" : formatDecimal(entwurf.gewinn)} />
+              )}
+            </Field>
             <label className="checkbox">
               <input name="bestand" type="checkbox" defaultChecked={entwurf?.bestandVollstaendig} /> Offene IAB aus diesem Jahr und den drei Vorjahren sind
               vollständig erfasst

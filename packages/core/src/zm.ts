@@ -124,7 +124,7 @@ export function ustIdAufbauProblem(ustId: string): string | null {
  * USt-IdNr., die jemand am Kontakt eintippt; leer ist erlaubt, die Schreibweise wie getippt (Leerzeichen, Punkte und
  * Bindestriche fallen weg, GR gilt als EL). Eine deutsche hat neun Ziffern nach DE, eine aus einem anderen Mitgliedstaat
  * den Aufbau laut BZSt (ustIdAufbauProblem); Länder außerhalb der Tabelle prüft hier keiner. Die deutsche Prüfziffer
- * (MOD 11,10) prüft nur der Import (ustIdImportProblem in @haben/import), nicht das Speichern.
+ * (MOD 11,10) prüfen der Import (ustIdImportProblem in @haben/import) und das Formular (deutscheUstIdFehler), nicht der Server.
  */
 export function ustIdEingabeProblem(raw: string): string | null {
   const ustId = normalizeUstId(raw);
@@ -134,18 +134,50 @@ export function ustIdEingabeProblem(raw: string): string | null {
 }
 
 /**
- * Prüfziffer der deutschen USt-IdNr. (DE und neun Ziffern, die letzte ist die Prüfziffer) nach ISO 7064 MOD 11,10; ERiC
- * weist eine eigene Nummer mit falscher Prüfziffer ab („Ungültige UStIDNr“).
+ * Prüfziffer der deutschen USt-IdNr. (DE und neun Ziffern, die erste nicht 0, die letzte ist die Prüfziffer) nach ISO 7064
+ * MOD 11,10; ERiC weist eine eigene Nummer mit falscher Prüfziffer ab („Ungültige UStIDNr“). Quelle: BMF Österreich,
+ * „Information über die Konstruktionsregeln der Umsatzsteuer-Identifikationsnummern (UID)“, Stand November 2020, DE.
  */
 export function isValidGermanUstId(ustId: string): boolean {
-  const match = /^DE(\d{8})(\d)$/.exec(ustId);
+  const match = /^DE([1-9]\d{7})(\d)$/.exec(ustId);
   if (!match) return false;
-  let product = 10;
-  for (const digit of match[1]!) {
-    const sum = (Number(digit) + product) % 10 || 10;
-    product = (2 * sum) % 11;
-  }
+  const product = [...match[1]!].reduce(mod1110Schritt, 10);
   return (11 - product) % 10 === Number(match[2]);
+}
+
+/** Ein Schritt von MOD 11,10: aus dem Produkt bis hier und der nächsten Ziffer das nächste Produkt */
+function mod1110Schritt(product: number, digit: string): number {
+  const sum = (Number(digit) + product) % 10 || 10;
+  return (2 * sum) % 11;
+}
+
+/**
+ * Die USt-IdNr. so, wie das BZSt sie schreibt (DE123456789): wie normalizeUstId, neun Ziffern allein bekommen DE davor, denn
+ * nur die deutsche Nummer besteht aus neun Ziffern ohne Buchstaben
+ */
+export function formatiereUstId(eingabe: string): string {
+  const nummer = normalizeUstId(eingabe);
+  return /^\d{9}$/.test(nummer) ? `DE${nummer}` : nummer;
+}
+
+/** Was an der eigenen USt-IdNr. der Firmendaten nicht stimmt; leer ist erlaubt (dann gilt die Steuernummer) */
+export function eigeneUstIdFehler(eingabe: string): string | null {
+  const nummer = formatiereUstId(eingabe);
+  if (nummer !== "" && !nummer.startsWith("DE")) return "Die eigene USt-IdNr. beginnt mit DE; das BZSt vergibt sie.";
+  return deutscheUstIdFehler(nummer);
+}
+
+/**
+ * Was an einer deutschen USt-IdNr. (DE…) nicht stimmt, mit Prüfziffer; leer und Nummern anderer Länder lässt sie durch,
+ * deren Aufbau prüft ustIdEingabeProblem
+ */
+export function deutscheUstIdFehler(eingabe: string): string | null {
+  const nummer = formatiereUstId(eingabe);
+  if (!nummer.startsWith("DE") || isValidGermanUstId(nummer)) return null;
+  const ziffern = nummer.slice(2);
+  if (!/^\d{9}$/.test(ziffern)) return `Nach DE folgen neun Ziffern, hier ${/^\d*$/.test(ziffern) ? ziffern.length : "auch andere Zeichen"}.`;
+  if (ziffern.startsWith("0")) return "Nach DE folgt keine 0; stimmt die erste Ziffer?";
+  return "Die Prüfziffer (letzte Ziffer) passt nicht; ist eine Ziffer vertauscht oder vertippt?";
 }
 
 /** Volle Euro der Meldung: Cent fallen weg wie bei den Bemessungsgrundlagen der Voranmeldung */

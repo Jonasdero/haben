@@ -14,7 +14,14 @@ import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 export function entwurfMenue(editor: InvoiceEditorModel, onCopy: (() => void) | null): ActionMenuItem[] {
   const { busy, dirty, id, onDraftPdf, setConfirmingDelete } = editor;
   return [
-    { key: "pdf", label: dirty ? "Speichern und als PDF" : "Entwurf als PDF", icon: "invoice" as const, disabled: busy, onSelect: onDraftPdf },
+    // Sagt, was passiert: herunterladen, bei Änderungen vorher speichern (#355)
+    {
+      key: "pdf",
+      label: dirty ? "Speichern und PDF herunterladen" : "Entwurf als PDF herunterladen",
+      icon: "invoice" as const,
+      disabled: busy,
+      onSelect: onDraftPdf,
+    },
     ...(onCopy ? [{ key: "kopieren", label: "Kopieren", icon: "plus" as const, disabled: busy, onSelect: onCopy }] : []),
     ...(id
       ? [

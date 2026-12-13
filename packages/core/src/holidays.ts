@@ -79,9 +79,20 @@ export function isNonWorkingDay(isoDate: string, bundesland: Bundesland | null):
 
 /** Das Datum selbst oder, wenn es auf Samstag, Sonntag oder einen Feiertag fällt, der nächste Werktag (§ 193 BGB, § 108 Abs. 3 AO) */
 export function naechsterWerktag(isoDate: string, bundesland: Bundesland | null): string {
-  let date = isoDate;
-  while (isNonWorkingDay(date, bundesland)) date = addDays(date, 1);
-  return date;
+  // Die Rekursion bleibt flach: Wochenende und Feiertage ergeben höchstens vier freie Tage in Folge (Karfreitag bis Ostermontag)
+  return isNonWorkingDay(isoDate, bundesland) ? naechsterWerktag(addDays(isoDate, 1), bundesland) : isoDate;
+}
+
+/** Das Datum selbst oder, wenn es auf Samstag, Sonntag oder einen Feiertag fällt, der Werktag davor */
+export function vorigerWerktag(isoDate: string, bundesland: Bundesland | null): string {
+  // Flach wie bei naechsterWerktag
+  return isNonWorkingDay(isoDate, bundesland) ? vorigerWerktag(addDays(isoDate, -1), bundesland) : isoDate;
+}
+
+/** Die arbeitsfreien Tage direkt nach (`richtung` 1) oder vor (−1) dem Datum, vom Datum weg; höchstens vier in Folge */
+export function freieTageInFolge(isoDate: string, bundesland: Bundesland | null, richtung: 1 | -1): string[] {
+  const tag = addDays(isoDate, richtung);
+  return isNonWorkingDay(tag, bundesland) ? [tag, ...freieTageInFolge(tag, bundesland, richtung)] : [];
 }
 
 /**

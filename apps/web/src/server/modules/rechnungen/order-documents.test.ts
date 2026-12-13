@@ -70,7 +70,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
     const quote = await quotes.finalizeQuote(
       actor,
       (
-        await quotes.createQuoteDraft(actor, {
+        await invoices.createQuoteDraft(actor, {
           contactId,
           issueDate: "2026-10-01",
           validUntil: "2026-10-31",
@@ -82,7 +82,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
       ).id,
     );
     await expect(docs.confirmationPdf(quote.id)).rejects.toThrow(/nicht als angenommen/);
-    await quotes.setQuoteDecision(actor, quote.id, "angenommen");
+    await invoices.setQuoteDecision(actor, quote.id, "angenommen");
     const confirmation = await docs.confirmationPdf(quote.id);
     expect(confirmation.filename).toBe("Auftragsbestaetigung-AN-2026-001.pdf");
     expect(Buffer.from(confirmation.pdf.subarray(0, 5)).toString()).toBe("%PDF-");
@@ -118,7 +118,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
     const quote = await quotes.finalizeQuote(
       actor,
       (
-        await quotes.createQuoteDraft(actor, {
+        await invoices.createQuoteDraft(actor, {
           contactId,
           issueDate: "2026-10-01",
           validUntil: "2026-10-31",
@@ -129,7 +129,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
         })
       ).id,
     );
-    await quotes.setQuoteDecision(actor, quote.id, "angenommen");
+    await invoices.setQuoteDecision(actor, quote.id, "angenommen");
     const invoice = await invoices.finalizeInvoice(
       actor,
       (
@@ -159,7 +159,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
     const quote = await quotes.finalizeQuote(
       actor,
       (
-        await quotes.createQuoteDraft(actor, {
+        await invoices.createQuoteDraft(actor, {
           contactId,
           issueDate: "2026-10-01",
           validUntil: "2026-10-31",
@@ -170,7 +170,7 @@ describe.skipIf(!testDatabaseUrl)("Auftragsbestätigung und Lieferschein (Postgr
         })
       ).id,
     );
-    await quotes.setQuoteDecision(actor, quote.id, "angenommen");
+    await invoices.setQuoteDecision(actor, quote.id, "angenommen");
     const invoice = await invoices.finalizeInvoice(
       actor,
       (

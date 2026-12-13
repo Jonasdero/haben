@@ -11,7 +11,7 @@ import {
 } from "@haben/core";
 import { buildUstvaXml, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { and, desc, eq, inArray, sql } from "drizzle-orm";
-import { companyIssues, loadCompany } from "../stammdaten/index.ts";
+import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
 import { PRODUKT_VERSION, uebermitteln, type ElsterVorgang } from "../elster/index.ts";
 import { computeVatFigures } from "./vat-figures.ts";
 import { loadFrequencies, periodProblem } from "./zeitraum.ts";
@@ -312,8 +312,8 @@ export function submitReturn(actor: string, returnId: string, client: ElsterClie
       if (problem) throw new VatError(problem);
       vatReturn = await sendestand(actor, returnId, options.kind);
       const company = await loadCompany();
-      const issues = companyIssues(company);
-      if (issues.length > 0) throw new VatError(`Firmendaten unvollständig: ${issues.join(", ")}.`);
+      const issues = companyIssueSentences(company);
+      if (issues.length > 0) throw new VatError(issues.join(" "));
       const xml = buildUstvaXml({
         period: { year: vatReturn.year, month: vatReturn.month },
         steuernummer13: toElsterSteuernummer(company.steuernummer, company.bundesland!),

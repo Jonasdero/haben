@@ -139,7 +139,7 @@ describe("Übersicht: Reihenfolge der Aufgaben", () => {
     data.appeals = [{ id: "b1", veranlagungszeitraum: 2025, datenart: "DivaBescheidESt", fristende: inTagen(30) }];
     data.afaPending = [{ year: 2025, count: 1 }];
     data.invoices.drafts = 1;
-    data.companyIssues = ["Steuernummer fehlt"];
+    data.companyIssues = ["In den Firmendaten fehlt Steuernummer."];
     data.certificate = null;
     data.backup = {
       failed: [
@@ -417,7 +417,7 @@ describe("Übersicht: Aufgaben zur Bank", () => {
 
 describe("Übersicht: Aufgaben zu den Einstellungen", () => {
   it("Firmendaten, Zertifikat und Backup führen in ihren Bereich", () => {
-    data.companyIssues = ["Steuernummer fehlt", "Anschrift fehlt"];
+    data.companyIssues = ["In den Firmendaten fehlt Anschrift.", "Steuernummer in den Firmendaten: Sie hat zu wenige Ziffern."];
     data.certificate = null;
     data.backup = {
       failed: [{ kind: "backup", run: { at: "2026-11-20T03:00:00Z", message: "Repository nicht erreichbar" } }],
@@ -426,7 +426,10 @@ describe("Übersicht: Aufgaben zu den Einstellungen", () => {
       lastBackup: null,
     };
     const html = render();
-    expect(aufgabe(html, "Firmendaten vervollständigen")).toEqual({ href: "/einstellungen?bereich=firma", detail: "Steuernummer fehlt · Anschrift fehlt" });
+    expect(aufgabe(html, "Firmendaten vervollständigen")).toEqual({
+      href: "/einstellungen?bereich=firma",
+      detail: "In den Firmendaten fehlt Anschrift. Steuernummer in den Firmendaten: Sie hat zu wenige Ziffern.",
+    });
     expect(aufgabe(html, "ELSTER-Zertifikat hinterlegen")).toEqual({
       href: "/einstellungen?bereich=elster",
       detail: "Die .pfx-Datei aus Mein ELSTER wird zum Senden gebraucht",
@@ -454,7 +457,7 @@ describe("Übersicht: Aufgaben zu den Einstellungen", () => {
 
   it("Kleinunternehmer: kein Hinweis auf Firmendaten und Zertifikat", () => {
     data.kleinunternehmer = true;
-    data.companyIssues = ["Steuernummer fehlt"];
+    data.companyIssues = ["In den Firmendaten fehlt Steuernummer."];
     data.certificate = null;
     expect(titel(render())).toEqual([]);
   });

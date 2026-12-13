@@ -3,7 +3,8 @@ import { useEffect, useState } from "react";
 import { readForeignInvoice } from "../server/functions/fremdrechnung.ts";
 import { discardInboxOutgoing, getInboxOutgoing } from "../server/functions/inbox.ts";
 import type { Read } from "./ForeignInvoiceImport.tsx";
-import { dateiOf, eingeliefertOf } from "./postfach-ausgang-helfer.ts";
+import { dateiOf, eingeliefertOf, nummerOf, pdfAnsehen, umgeschaltet } from "./postfach-ausgang-helfer.ts";
+import { useEindeutigeUebernahme } from "./use-eindeutige-uebernahme.ts";
 
 export type Eintrag = Awaited<ReturnType<typeof getInboxOutgoing>>[number];
 
@@ -14,7 +15,7 @@ const meldung = (e: unknown, sonst: string) => (e instanceof Error ? e.message :
 
 /**
  * Zustand und Aktionen der Karte „Zu übernehmen“ (Postfach und REST-API): Liste laden, Auswahl, Formular zum Übernehmen (einzeln oder als
- * Reihe), PDF ansehen, Verwerfen.
+ * Reihe), PDF ansehen, Verwerfen; „Alle eindeutigen übernehmen“ aus useEindeutigeUebernahme.
  */
 export function usePostfachAusgang() {
   const router = useRouter();
@@ -26,6 +27,16 @@ export function usePostfachAusgang() {
   /** Was nach der Rechnung im Formular noch folgt; null: eine einzelne Rechnung, danach geht es zu ihr */
   const [danach, setDanach] = useState<string[] | null>(null);
   const [verwerfen, setVerwerfen] = useState<string[] | null>(null);
+  const eindeutig = useEindeutigeUebernahme({
+    nummerFuer: (id, nummer) => nummer ?? nummerOf(liste.find((e) => e.id === id)?.filename ?? ""),
+    setBusy,
+    setError,
+    danach: async (rest) => {
+      await laden();
+      void router.invalidate();
+      if (rest.length > 0) await oeffnen(rest);
+    },
+  });
 
   async function laden() {
     try {
@@ -66,13 +77,7 @@ export function usePostfachAusgang() {
 
   async function ansehen(id: string) {
     setError(null);
-    try {
-      const url = URL.createObjectURL(await dateiOf(id));
-      window.open(url, "_blank", "noopener");
-      setTimeout(() => URL.revokeObjectURL(url), 60_000);
-    } catch (e) {
-      setError(meldung(e, "Die Datei lässt sich nicht öffnen."));
-    }
+    await pdfAnsehen(id).catch((e) => setError(meldung(e, "Die Datei lässt sich nicht öffnen.")));
   }
 
   async function verwerfenBestaetigt(ids: string[]) {
@@ -103,12 +108,7 @@ export function usePostfachAusgang() {
     void router.invalidate();
   }
 
-  const umschalten = (id: string) =>
-    setGewaehlt((alt) => {
-      const neu = new Set(alt);
-      if (!neu.delete(id)) neu.add(id);
-      return neu;
-    });
+  const umschalten = (id: string) => setGewaehlt((alt) => umgeschaltet(alt, id));
 
   return {
     liste,
@@ -125,6 +125,7 @@ export function usePostfachAusgang() {
     oeffnen,
     ansehen,
     verwerfenBestaetigt,
+    ...eindeutig,
     weiter,
     schliessen,
   };

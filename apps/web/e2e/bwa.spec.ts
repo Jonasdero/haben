@@ -1,5 +1,5 @@
 import { FORM43 } from "@haben/core";
-import { expect, test } from "@playwright/test";
+import { expect, test, type Locator } from "@playwright/test";
 import { SESSION, YEAR } from "./daten.ts";
 import { readFile } from "node:fs/promises";
 
@@ -225,9 +225,13 @@ for (const breite of [320, 390]) {
     const kopf = page.locator(".page-head .actions");
     const vergleich = kopf.getByRole("combobox", { name: "Vergleich", exact: true });
     await expect(vergleich).toHaveValue("vorjahr");
-    const [zeile, auswahl, csv, pdf] = await Promise.all(
-      [kopf, vergleich, kopf.getByRole("link", { name: "CSV" }), kopf.getByRole("link", { name: "PDF" })].map(async (l) => (await l.boundingBox())!),
-    );
+    const box = async (l: Locator) => (await l.boundingBox())!;
+    const [zeile, auswahl, csv, pdf] = await Promise.all([
+      box(kopf),
+      box(vergleich),
+      box(kopf.getByRole("link", { name: "CSV" })),
+      box(kopf.getByRole("link", { name: "PDF" })),
+    ]);
     expect(Math.round(auswahl.width), "Auswahl so breit wie die Zeile").toBe(Math.round(zeile.width));
     // „Vorjahreszeitraum“ ganz zu lesen: die gewählte Option ist nicht breiter als die Auswahl ohne Pfeil und Innenabstand
     const passt = await vergleich.evaluate((el: HTMLSelectElement) => {

@@ -89,7 +89,7 @@ describe.skipIf(!testDatabaseUrl)("§ 35a EStG auf Abschlägen aus dem Zahlungsp
     quotes.finalizeQuote(
       actor,
       (
-        await quotes.createQuoteDraft(actor, {
+        await invoices.createQuoteDraft(actor, {
           contactId,
           issueDate: "2026-10-01",
           validUntil: "2026-10-31",

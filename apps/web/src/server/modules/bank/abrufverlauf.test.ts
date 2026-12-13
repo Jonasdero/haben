@@ -30,6 +30,8 @@ const buchung = (ref: string, date: string, amount: string, status = "BOOK") => 
  */
 describe.skipIf(!testDatabaseUrl)("Abrufverlauf über mehrere Tage, #306 (Postgres)", () => {
   let sync: typeof import("./bank-sync.ts");
+  let zugang: typeof import("./eb-zugang.ts");
+  let verbindungen: typeof import("./eb-verbindungen.ts");
   let sql: postgres.Sql;
   const t0 = today();
   let umsaetze = [buchung("x1", tag(t0, -10), "10.00"), buchung("x2", tag(t0, -3), "20.00")];
@@ -43,6 +45,8 @@ describe.skipIf(!testDatabaseUrl)("Abrufverlauf über mehrere Tage, #306 (Postgr
     });
     Object.assign(process.env, { ENABLE_BANKING_APP_ID: "app-1", ENABLE_BANKING_KEY: privateKey.replace(/\n/g, "\\n") });
     sync = await import("./bank-sync.ts");
+    zugang = await import("./eb-zugang.ts");
+    verbindungen = await import("./eb-verbindungen.ts");
     const { EnableBankingClient } = await import("@haben/import");
     const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
@@ -64,7 +68,7 @@ describe.skipIf(!testDatabaseUrl)("Abrufverlauf über mehrere Tage, #306 (Postgr
       }
       return json({ message: "unbekannt" }, 404);
     }) as typeof fetch;
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: fetchFn }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: fetchFn }));
   }, 60_000);
 
   afterAll(async () => {
@@ -85,7 +89,7 @@ describe.skipIf(!testDatabaseUrl)("Abrufverlauf über mehrere Tage, #306 (Postgr
     await sql`update bank_connections set created_at = ${new Date().toISOString()}::timestamptz where status = 'wartet'`;
     const [pending] = await sql`select state from bank_connections where status = 'wartet'`;
     expect(await sync.completeConnection("test", { state: pending!.state, code: "c" })).toMatchObject({ ok: true });
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     expect(await betraege()).toEqual([-1000, -2000]);
 
     // Derselbe Tag noch einmal: nichts neu
@@ -104,7 +108,7 @@ describe.skipIf(!testDatabaseUrl)("Abrufverlauf über mehrere Tage, #306 (Postgr
     amTag(tag(t0, 2));
     const konflikt = await sync.syncConnection("test", connection!.id, tag(t0, 2));
     expect(konflikt.error).toMatch(/Konflikt mit schon übernommenen Umsätzen: x2\/main: Betrag -20,00\s€ → -21,00\s€/);
-    const [nachher] = await sync.listConnections();
+    const [nachher] = await verbindungen.listConnections();
     expect(nachher!.lastError).toMatch(/Konflikt/);
     expect(nachher!.status).toBe("aktiv");
     expect(await betraege()).toEqual([-1000, -2000, -3000]);

@@ -34,7 +34,15 @@ export function formatEuro(cents: Cents): string {
   return `${formatDecimal(cents)}\u00a0€`;
 }
 
-/** 123456 → "1.234,56" */
+/**
+ * 123456 in der Währung eines Belegs → „1.234,56 €“ oder „1.234,56 CHF“, mit geschütztem Leerzeichen.
+ * Für Beträge, die in einer Fremdwährung stehen können (Rechnung und Angebot, #355, #2063); Euro-Beträge nimmt formatEuro.
+ */
+export function formatCurrency(cents: Cents, currency: string): string {
+  return currency === "EUR" ? formatEuro(cents) : `${formatDecimal(cents)}\u00a0${currency}`;
+}
+
+/** 123456 → "1.234,56", ohne Einheit */
 export function formatDecimal(cents: Cents): string {
   return formatHundredths(cents);
 }

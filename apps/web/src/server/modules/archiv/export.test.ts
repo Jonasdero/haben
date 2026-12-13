@@ -215,7 +215,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
     expect(text(pdf)).toBe("%PDF-Archivtest");
     expect(files["auftragsbestaetigungen/AB-2022-001.pdf"]).toBeUndefined();
     expect(text(files["auftragsbestaetigungen/auftragsbestaetigungen.csv"])).toContain(
-      `AB-2026-001;2026-09-05;Nordwerk Software GmbH;;50,00;9,50;59,50;${sha256(pdf!)};AB-2026-001.pdf;`,
+      `AB-2026-001;2026-09-05;Nordwerk Software GmbH;;50,00;9,50;59,50;EUR;${sha256(pdf!)};AB-2026-001.pdf;`,
     );
   });
 

@@ -1,6 +1,8 @@
 import { MONTHS, formatEuro, type EuerLine } from "@haben/core";
 import { useState } from "react";
 import { barPath, euroAxis, niceTicks, useChartWidth } from "../../lib/chart.ts";
+import { Accordion } from "../../components/Accordion.tsx";
+import { EinklappAbschnitt } from "../../components/firma/EinklappAbschnitt.tsx";
 import { ScrollTable } from "../../components/ScrollTable.tsx";
 import type { Data } from "./-auswertungen-offen.tsx";
 
@@ -166,5 +168,53 @@ export function MonthlyChart({ year, einnahmen, ausgaben }: { year: number; einn
         </div>
       )}
     </div>
+  );
+}
+
+/** Die Werte des Monatsdiagramms als Tabelle, als Zeile zum Aufklappen unter dem Diagramm (#355) */
+export function MonatsTabelle({ year, monthly }: { year: number; monthly: Data["euer"]["monthly"] }) {
+  const [offen, setOffen] = useState(false);
+  const netIn = monthly.einnahmen.reduce((s, v) => s + v, 0);
+  const netOut = monthly.ausgaben.reduce((s, v) => s + v, 0);
+  return (
+    <Accordion inKarte>
+      <EinklappAbschnitt id="monate-tabelle" titel="Als Tabelle" kurz="Einnahmen, Ausgaben und Überschuss je Monat" offen={offen} onOffen={setOffen}>
+        <ScrollTable className="report-table">
+          <caption className="visually-hidden">Einnahmen und Ausgaben je Monat {year}, netto</caption>
+          <thead>
+            <tr>
+              <th scope="col">Monat</th>
+              <th scope="col" className="num">
+                Einnahmen
+              </th>
+              <th scope="col" className="num">
+                Ausgaben
+              </th>
+              <th scope="col" className="num">
+                Überschuss
+              </th>
+            </tr>
+          </thead>
+          <tbody>
+            {MONTHS.map((m, i) => (
+              <tr key={m}>
+                <th scope="row">{m}</th>
+                <td className="num">{formatEuro(monthly.einnahmen[i]!)}</td>
+                <td className="num">{formatEuro(monthly.ausgaben[i]!)}</td>
+                <td className="num">{formatEuro(monthly.einnahmen[i]! - monthly.ausgaben[i]!)}</td>
+              </tr>
+            ))}
+          </tbody>
+          <tfoot>
+            <tr>
+              <th scope="row">Summe</th>
+              <td className="num">{formatEuro(netIn)}</td>
+              <td className="num">{formatEuro(netOut)}</td>
+              <td className="num">{formatEuro(netIn - netOut)}</td>
+            </tr>
+          </tfoot>
+        </ScrollTable>
+      </EinklappAbschnitt>
+    </Accordion>
   );
 }

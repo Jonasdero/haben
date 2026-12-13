@@ -1,89 +1,59 @@
 import { describe, expect, it } from "vitest";
-import {
-  abschnitteFuerFelder,
-  anhaengeKurz,
-  gesamtrabattKurz,
-  planKurz,
-  weitereAngabenKurz,
-  weitereOffen,
-  type WeitereWerte,
-} from "./invoice-editor-abschnitte.ts";
+import { abschnitteFuerFelder, anhaengeKurz, bezugKurz, dokumentKurz, planKurz, steuerKurz, zahlungKurz } from "./invoice-editor-abschnitte.ts";
 
-const rechnung: WeitereWerte = {
-  language: "de",
-  currency: "EUR",
-  exchangeRate: "",
-  format: "zugferd",
-  attachmentsInEInvoice: false,
-  buyerOrderReference: "",
-  sellerOrderReference: "",
-  despatchAdviceReference: "",
-  delivery: false,
-  serviceFrom: "",
-  serviceTo: "",
-};
+const zahlung = { rechnung: true, zahlungsart: "ueberweisung", tage: 14, faellig: "2026-12-25", skonto: false } as const;
+const steuer = { behandlung: "Inland: Regulär (19 %, 7 % oder 0 %)", waehrung: "EUR", kurs: "", grundstueck: false, arbeitskosten: false };
+const bezug = { buyerOrderReference: "", sellerOrderReference: "", despatchAdviceReference: "", delivery: false };
 
-describe("Weitere Angaben im Rechnungs- und Angebotseditor: Überschrift", () => {
-  it("nennt bei der Rechnung Sprache, Währung und Format", () => {
-    expect(weitereAngabenKurz(rechnung)).toBe("Deutsch · EUR · ZUGFeRD");
-    expect(weitereAngabenKurz({ ...rechnung, language: "en", format: "xrechnung-ubl" })).toBe("Englisch · EUR · XRechnung (UBL)");
-    expect(weitereAngabenKurz({ ...rechnung, format: "xrechnung-cii" })).toBe("Deutsch · EUR · XRechnung (CII)");
+describe("Eingeklappte Abschnitte im Rechnungs- und Angebotseditor: Überschrift", () => {
+  it("nennt bei der Zahlung Weg, Ziel, Fälligkeit und Skonto, mit Komma getrennt", () => {
+    expect(zahlungKurz(zahlung)).toBe("Überweisung, 14 Tage, fällig 25.12.2026");
+    expect(zahlungKurz({ ...zahlung, zahlungsart: "lastschrift", skonto: true })).toBe("SEPA-Lastschrift, 14 Tage, fällig 25.12.2026, Skonto");
+    // Ohne gültiges Rechnungsdatum gibt es keine Fälligkeit
+    expect(zahlungKurz({ ...zahlung, faellig: null })).toBe("Überweisung, 14 Tage");
   });
 
-  it("lässt beim Angebot Währung und Format aus, die es dort nicht gibt", () => {
-    expect(weitereAngabenKurz({ ...rechnung, currency: null, format: null })).toBe("Deutsch");
+  it("nennt einen Tag in der Einzahl und ein leeres oder ungültiges Zahlungsziel gar nicht: Am Feld steht der Fehler", () => {
+    expect(zahlungKurz({ ...zahlung, tage: 1, faellig: "2026-12-14" })).toBe("Überweisung, 1 Tag, fällig 14.12.2026");
+    expect(zahlungKurz({ ...zahlung, tage: "", faellig: null })).toBe("Überweisung");
+    expect(zahlungKurz({ ...zahlung, tage: "abc", faellig: null })).toBe("Überweisung");
+    expect(zahlungKurz({ ...zahlung, tage: " 30 ", faellig: null })).toBe("Überweisung, 30 Tage");
   });
 
-  it("nennt bei Fremdwährung den Kurs, sofern gesetzt", () => {
-    expect(weitereAngabenKurz({ ...rechnung, currency: "usd", exchangeRate: " 1,0812 " })).toBe("Deutsch · USD (Kurs 1,0812) · ZUGFeRD");
-    expect(weitereAngabenKurz({ ...rechnung, currency: "USD" })).toBe("Deutsch · USD · ZUGFeRD");
+  it("nennt bei bereits bezahlter Rechnung nur das, beim Angebot nichts", () => {
+    expect(zahlungKurz({ ...zahlung, zahlungsart: "bereits_bezahlt", skonto: true })).toBe("Bereits bezahlt");
+    expect(zahlungKurz({ ...zahlung, rechnung: false })).toBe("");
+  });
+
+  it("nennt die Steuer, eine fremde Währung mit lesbarem Kurs und die Schalter", () => {
+    expect(steuerKurz(steuer)).toBe("Inland: Regulär (19 %, 7 % oder 0 %)");
+    expect(steuerKurz({ ...steuer, waehrung: "usd", kurs: " 1,0812 " })).toBe("Inland: Regulär (19 %, 7 % oder 0 %), USD (Kurs 1,0812)");
     // Ein Kurs, den der Editor nicht liest, steht nicht in der Überschrift: Am Feld steht der Fehler
-    expect(weitereAngabenKurz({ ...rechnung, currency: "USD", exchangeRate: "abc" })).toBe("Deutsch · USD · ZUGFeRD");
-    expect(weitereAngabenKurz({ ...rechnung, currency: "USD", exchangeRate: "0" })).toBe("Deutsch · USD · ZUGFeRD");
-    // Bei Euro gibt es keinen Kurs, auch wenn im Feld noch einer stünde
-    expect(weitereAngabenKurz({ ...rechnung, exchangeRate: "1,08" })).toBe("Deutsch · EUR · ZUGFeRD");
-  });
-
-  it("nennt „Anhänge in die E-Rechnung“, wenn eingeschaltet, gleich nach dem Format", () => {
-    expect(weitereAngabenKurz({ ...rechnung, attachmentsInEInvoice: true, buyerOrderReference: "4500012345" })).toBe(
-      "Deutsch · EUR · ZUGFeRD · Anhänge in der E-Rechnung · Bestellnr. 4500012345",
+    expect(steuerKurz({ ...steuer, waehrung: "USD", kurs: "abc" })).toBe("Inland: Regulär (19 %, 7 % oder 0 %), USD");
+    // Euro ist die Vorgabe und steht nicht da, auch wenn im Feld noch ein Kurs stünde; Storno und Korrektur haben keine eigene Währung
+    expect(steuerKurz({ ...steuer, kurs: "1,08" })).toBe("Inland: Regulär (19 %, 7 % oder 0 %)");
+    expect(steuerKurz({ ...steuer, waehrung: null })).toBe("Inland: Regulär (19 %, 7 % oder 0 %)");
+    // Angebot in Fremdwährung: Währung ohne Kurs
+    expect(steuerKurz({ ...steuer, waehrung: "CHF", kurs: "" })).toBe("Inland: Regulär (19 %, 7 % oder 0 %), CHF");
+    expect(steuerKurz({ ...steuer, grundstueck: true, arbeitskosten: true })).toBe(
+      "Inland: Regulär (19 %, 7 % oder 0 %), Leistung am Grundstück, Arbeitskosten ausgewiesen",
     );
   });
 
-  it("nennt Bestellnummer, Auftragsnummer, Lieferschein, Lieferanschrift und Leistungszeitraum, wenn sie gesetzt sind", () => {
-    expect(
-      weitereAngabenKurz({
-        ...rechnung,
-        buyerOrderReference: " 4500012345 ",
-        sellerOrderReference: "AN-2026-001",
-        despatchAdviceReference: "LS-9",
-        delivery: true,
-        serviceFrom: "2026-11-01",
-        serviceTo: "2026-11-30",
-      }),
-    ).toBe(
-      "Deutsch · EUR · ZUGFeRD · Bestellnr. 4500012345 · Auftragsnr. AN-2026-001 · Lieferschein LS-9 · Lieferanschrift · Leistung 01.11.2026 – 30.11.2026",
+  it("nennt Bestellnummer, Auftragsnummer, Lieferschein und Lieferanschrift, wenn gesetzt, ohne Leerzeichen", () => {
+    expect(bezugKurz(bezug)).toBe("");
+    expect(bezugKurz({ buyerOrderReference: " 4500012345 ", sellerOrderReference: "AN-2026-001", despatchAdviceReference: "LS-9", delivery: true })).toBe(
+      "Bestellnr. 4500012345, Auftragsnr. AN-2026-001, Lieferschein LS-9, Lieferanschrift",
     );
+    expect(bezugKurz({ ...bezug, buyerOrderReference: "   " })).toBe("");
   });
 
-  it("nennt einen halben Leistungszeitraum und einen eintägigen", () => {
-    expect(weitereAngabenKurz({ ...rechnung, serviceFrom: "2026-11-01" })).toContain("Leistung ab 01.11.2026");
-    expect(weitereAngabenKurz({ ...rechnung, serviceTo: "2026-11-30" })).toContain("Leistung bis 30.11.2026");
-    expect(weitereAngabenKurz({ ...rechnung, serviceFrom: "2026-11-05", serviceTo: "2026-11-05" })).toContain("Leistung 05.11.2026");
-    expect(weitereAngabenKurz({ ...rechnung, serviceFrom: "2026-11-05", serviceTo: "2026-11-05" })).not.toContain("–");
-  });
-
-  it("lässt leere Angaben aus Leerzeichen aus", () => {
-    expect(weitereAngabenKurz({ ...rechnung, buyerOrderReference: "   " })).toBe("Deutsch · EUR · ZUGFeRD");
-  });
-});
-
-describe("Weitere Angaben im Editor: Anfangszustand", () => {
-  it("steht offen, wenn der Leistungszeitraum gesetzt oder Pflicht ist, sonst zu", () => {
-    expect(weitereOffen("", "", false)).toBe(false);
-    expect(weitereOffen("2026-11-01", "", false)).toBe(true);
-    expect(weitereOffen("", "2026-11-30", false)).toBe(true);
-    expect(weitereOffen("", "", true)).toBe(true);
+  it("nennt Rechnungsart, E-Rechnungsformat, Anhänge im XML und Sprache; beim Angebot nur die Sprache", () => {
+    expect(dokumentKurz({ art: "Rechnung", format: "zugferd", anhaengeImXml: false, language: "de" })).toBe("Rechnung, ZUGFeRD, Deutsch");
+    expect(dokumentKurz({ art: "Abschlagsrechnung", format: "xrechnung-ubl", anhaengeImXml: true, language: "en" })).toBe(
+      "Abschlagsrechnung, XRechnung (UBL), Anhänge in der E-Rechnung, Englisch",
+    );
+    expect(dokumentKurz({ art: null, format: null, anhaengeImXml: false, language: "de" })).toBe("Deutsch");
   });
 });
 
@@ -99,44 +69,34 @@ describe("Überschriften der eigenen Abschnitte", () => {
     expect(anhaengeKurz(1)).toBe("1 Datei");
     expect(anhaengeKurz(2)).toBe("2 Dateien");
   });
-
-  it("nennt den Gesamtrabatt als Prozentsatz oder Betrag, einen unlesbaren wie getippt", () => {
-    expect(gesamtrabattKurz("")).toBe("");
-    expect(gesamtrabattKurz("   ")).toBe("");
-    expect(gesamtrabattKurz("5 %")).toBe("5 %");
-    expect(gesamtrabattKurz("100")).toBe("100,00 €");
-    expect(gesamtrabattKurz(" abc ")).toBe("abc");
-  });
 });
 
 describe("Fehlerfeld → Abschnitt", () => {
   it("ordnet die Felder der Prüfung im Browser und die Pfade der Prüfung am Server dem Abschnitt zu", () => {
-    for (const feld of [
-      "serviceFrom",
-      "serviceTo",
-      "currency",
-      "exchangeRate",
-      "exchangeRateDate",
-      "language",
-      "format",
-      "buyerOrderReference",
-      "sellerOrderReference",
-      "despatchAdviceReference",
-      "deliveryAddress",
-      "deliveryName",
-      "deliveryStrasse",
-      "deliveryPlz",
-      "deliveryOrt",
-      "deliveryGespeichert",
-    ]) {
-      expect(abschnitteFuerFelder([feld]), feld).toEqual([{ abschnitt: "weitere", feld }]);
+    const erwartet = {
+      zahlung: ["term", "paymentTermDays", "paymentMethod", "paidVia", "paidOn", "mandateId", "bankverbindungId", "skonto"],
+      steuer: ["tax", "taxTreatment", "exemption", "exemptionReason", "currency", "exchangeRate", "exchangeRateDate", "propertyRetention"],
+      bezug: [
+        "buyerOrderReference",
+        "sellerOrderReference",
+        "despatchAdviceReference",
+        "deliveryAddress",
+        "deliveryName",
+        "deliveryOrt",
+        "deliveryGespeichert",
+      ],
+      dokument: ["variant", "advanceType", "format", "attachmentsInEInvoice", "language"],
+      plan: ["plan", "paymentPlan", "paymentPlanInConfirmation"],
+      rabatt: ["discount"],
+    } as const;
+    for (const [abschnitt, felder] of Object.entries(erwartet)) {
+      for (const feld of felder) expect(abschnitteFuerFelder([feld]), feld).toEqual([{ abschnitt, feld }]);
     }
-    for (const feld of ["plan", "paymentPlan", "paymentPlanInConfirmation"]) expect(abschnitteFuerFelder([feld]), feld).toEqual([{ abschnitt: "plan", feld }]);
-    expect(abschnitteFuerFelder(["discount"])).toEqual([{ abschnitt: "rabatt", feld: "discount" }]);
   });
 
   it("lässt Felder offener Bereiche und unbekannte Felder aus", () => {
-    expect(abschnitteFuerFelder(["issueDate", "contact", "term", "skonto", "tax", "validUntil", "kind", "pos-3-menge", "unbekannt"])).toEqual([]);
+    // Kopf und Positionen stehen immer offen
+    expect(abschnitteFuerFelder(["issueDate", "contact", "serviceFrom", "serviceTo", "validUntil", "kind", "pos-3-menge", "unbekannt"])).toEqual([]);
     expect(abschnitteFuerFelder([])).toEqual([]);
   });
 
@@ -148,9 +108,9 @@ describe("Fehlerfeld → Abschnitt", () => {
   });
 
   it("nennt je Abschnitt das erste Feld, in der Reihenfolge der Meldung", () => {
-    expect(abschnitteFuerFelder(["discount", "serviceTo", "currency", "paymentPlan"])).toEqual([
+    expect(abschnitteFuerFelder(["discount", "exchangeRate", "currency", "paymentPlan"])).toEqual([
       { abschnitt: "rabatt", feld: "discount" },
-      { abschnitt: "weitere", feld: "serviceTo" },
+      { abschnitt: "steuer", feld: "exchangeRate" },
       { abschnitt: "plan", feld: "paymentPlan" },
     ]);
   });

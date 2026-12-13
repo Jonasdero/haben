@@ -6,6 +6,7 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { checkCustomPageEmbeddingFn, deleteCustomPageFn, saveCustomPage, type getCustomPages } from "../server/functions/eigene-seiten.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Page = Awaited<ReturnType<typeof getCustomPages>>[number];
 
@@ -110,9 +111,10 @@ export function EigeneSeitenCard({ pages }: { pages: Page[] }) {
 
       {/* key: beim Wechsel der bearbeiteten Seite stehen ihre Werte im Formular */}
       <form
+        noValidate
         key={editing?.id ?? `neu-${saved}`}
         className="form-grid"
-        onSubmit={onSubmit}
+        onSubmit={nachPruefung(onSubmit)}
         aria-label={editing ? `${editing.name} bearbeiten` : "Neue eigene Seite"}
       >
         <Field label="Name im Menü">

@@ -109,7 +109,7 @@ const abweichungen = (schema: Schema, werte: unknown, pfad = ""): string[] => {
   const unter = (k: string) => (pfad ? `${pfad}.${k}` : k);
   const imSchema = Object.keys(eigenschaften).filter((k) => pfad !== "" || !["global", "enabled"].includes(k));
   const anders = [...new Set([...imSchema, ...Object.keys(werte)])].filter((k) => !imSchema.includes(k) || !(k in werte));
-  const darunter = imSchema.flatMap((k) => abweichungen(eigenschaften[k], (werte as Werte)[k], unter(k)));
+  const darunter = imSchema.flatMap((k) => abweichungen(eigenschaften[k]!, (werte as Werte)[k], unter(k)));
   return [...anders.map(unter), ...darunter];
 };
 
@@ -129,8 +129,8 @@ describe.skipIf(helm.status !== 0)("deploy/helm", () => {
     const app = appPod();
     const db = finde(liste(), "StatefulSet", "haben-db").spec.template.spec;
     const images = { app: container(app, "app").image, backup: container(app, "backup").image, db: container(db, "db").image };
-    for (const [name, image] of Object.entries(images)) expect(ohneTag(image)).toBe(ohneTag(compose[name].image));
-    for (const image of [...Object.values(images), app.initContainers?.[0].image]) expect(image?.endsWith(":0.9.0")).toBe(true);
+    for (const [name, image] of Object.entries(images)) expect(ohneTag(image)).toBe(ohneTag(compose[name]!.image));
+    for (const image of [...Object.values(images), app.initContainers?.[0]?.image]) expect(image?.endsWith(":0.9.0")).toBe(true);
   });
 
   // Ein zurückgenommenes Update darf die Datenbank nicht auf die alte PostgreSQL-Version zurücksetzen, und das Backup
@@ -140,7 +140,7 @@ describe.skipIf(helm.status !== 0)("deploy/helm", () => {
     const alle = manifeste(werte);
     const app = finde(alle, "Deployment", "haben").spec.template.spec;
     expect(container(finde(alle, "StatefulSet", "haben-db").spec.template.spec, "db").image).toBe("docker.io/tristanteu/haben-db:0.9.0");
-    expect(app.initContainers?.[0].image).toBe("docker.io/tristanteu/haben-db:0.9.0");
+    expect(app.initContainers?.[0]?.image).toBe("docker.io/tristanteu/haben-db:0.9.0");
     expect(container(app, "app").image).toBe("docker.io/tristanteu/haben:0.8.2");
     expect(container(app, "backup").image).toBe("docker.io/tristanteu/haben-backup:0.9.0");
     const restore = finde(alle, "Deployment", "haben-restore").spec.template.spec;
@@ -173,9 +173,9 @@ describe.skipIf(helm.status !== 0)("deploy/helm", () => {
   test("hängt dieselben Verzeichnisse der App ein und härtet sie wie deploy/compose.yml", () => {
     const c = container(appPod(), "app");
     const ziele = (c.volumeMounts ?? []).map((m) => m.mountPath);
-    const composeZiele = (compose.app.volumes ?? []).map((v) => v.split(":")[1]).filter((z) => z.startsWith("/var/lib/haben"));
+    const composeZiele = (compose.app!.volumes ?? []).map((v) => v.split(":")[1]!).filter((z) => z.startsWith("/var/lib/haben"));
     expect(ziele.filter((z) => z.startsWith("/var/lib/haben")).sort()).toEqual(composeZiele.sort());
-    expect(compose.app.read_only).toBe(true);
+    expect(compose.app!.read_only).toBe(true);
     expect(c.securityContext).toMatchObject({
       readOnlyRootFilesystem: true,
       allowPrivilegeEscalation: false,
@@ -184,7 +184,7 @@ describe.skipIf(helm.status !== 0)("deploy/helm", () => {
     });
     expect(ziele).toContain("/tmp");
     // Compose hängt /tmp als tmpfs ein; dort liegt während eines Aufrufs von ERiC das ELSTER-Zertifikat
-    expect(compose.app.tmpfs).toEqual(["/tmp"]);
+    expect(compose.app!.tmpfs).toEqual(["/tmp"]);
     expect(appPod().volumes.find((v) => v.name === "tmp")?.emptyDir).toEqual({ medium: "Memory" });
   });
 
@@ -285,11 +285,11 @@ describe.skipIf(helm.status !== 0)("deploy/helm", () => {
 
   test("setzt am HTTPRoute dieselben Sicherheits-Header wie das Caddyfile und wartet 60 Sekunden", () => {
     const route = finde(manifeste({ ...basis, httpRoute: { enabled: true, parentRefs: [{ name: "gw" }] } }), "HTTPRoute", "haben");
-    const header = Object.fromEntries(route.spec.rules[0].filters[0].responseHeaderModifier.set.map((h) => [h.name, h.value]));
+    const header = Object.fromEntries(route.spec.rules[0]!.filters[0]!.responseHeaderModifier.set.map((h) => [h.name, h.value]));
     const caddy = readFileSync(join(root, "deploy/Caddyfile"), "utf8");
     for (const [name, wert] of Object.entries(header)) expect(caddy).toContain(`${name} ${wert.includes(" ") ? `"${wert}"` : wert}`);
     expect(header["X-Frame-Options"]).toBe("SAMEORIGIN");
-    expect(route.spec.rules[0].timeouts.request).toBe("60s");
+    expect(route.spec.rules[0]!.timeouts.request).toBe("60s");
   });
 
   test("nimmt mit externer Datenbank die Zugänge aus den Werten und legt keine Datenbank an", () => {
@@ -312,7 +312,7 @@ describe.skipIf(helm.status !== 0)("deploy/helm", () => {
     });
     expect(alle.filter((m) => m.kind === "Secret")).toEqual([]);
     const pod = finde(alle, "Deployment", "haben").spec.template.spec;
-    expect(container(pod, "app").envFrom?.[0].secretRef.name).toBe("a");
+    expect(container(pod, "app").envFrom?.[0]?.secretRef.name).toBe("a");
     expect(variable(container(pod, "backup"), "PGPASSWORD")?.valueFrom?.secretKeyRef.name).toBe("d");
   });
 
@@ -423,7 +423,7 @@ describe.skipIf(helm.status !== 0)("deploy/helm", () => {
       expect(passt(db.spec.podSelector, labels(alle, "StatefulSet", "haben-db"))).toBe(true);
       expect(db.spec.policyTypes).toEqual(["Ingress"]);
       expect(db.spec.ingress).toHaveLength(1);
-      const [regel] = db.spec.ingress;
+      const regel = db.spec.ingress[0]!;
       expect(regel.ports).toEqual([{ port: 5432, protocol: "TCP" }]);
       // Nur aus dem eigenen Namespace und nur diese Installation, nicht eine zweite daneben
       expect(regel.from.every((q) => !q.namespaceSelector && q.podSelector?.matchLabels["app.kubernetes.io/instance"] === "haben")).toBe(true);

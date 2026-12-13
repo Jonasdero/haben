@@ -21,7 +21,7 @@ type Data = Awaited<ReturnType<typeof getAnnualReturns>>;
 type Kapg = NonNullable<Data["kapg"]>;
 type Hinweis = Kapg["kst"]["issues"][number];
 
-const LINK_LABEL = { "/einstellungen": "Zu den Einstellungen", "/abschluss": "Zum Jahresabschluss" } as const;
+const LINK_LABEL = { "/einstellungen": "Zu den Firmendaten", "/abschluss": "Zum Jahresabschluss" } as const;
 const ganzeEuro = (euros: number) => formatEuro(euros * 100);
 
 /** Hinweise einer Erklärung: je Ton ein Kasten, mehrere als Liste darin, statt eines Kastens je Hinweis */
@@ -57,7 +57,10 @@ function HinweisText({ issue }: { issue: Hinweis }) {
     <>
       {issue.text}{" "}
       {issue.link && (
-        <Link to={issue.link} search={issue.link === "/einstellungen" && issue.bereich ? { bereich: issue.bereich } : {}}>
+        <Link
+          to={issue.link}
+          search={issue.link === "/einstellungen" ? { ...(issue.bereich && { bereich: issue.bereich }), ...(issue.feld && { feld: issue.feld }) } : {}}
+        >
           {LINK_LABEL[issue.link]}
         </Link>
       )}

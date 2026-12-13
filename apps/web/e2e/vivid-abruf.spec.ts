@@ -84,11 +84,15 @@ test("Einrichtung", async () => {
 });
 
 test("verlangt den Schlüssel im Formular, bevor Haben Vivid fragt", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(page.getByRole("region", { name: "Zahlungsdienstleister", exact: true }).getByText("Vivid Business")).toHaveCount(0);
+  await expect(karte()).toHaveCount(0);
+  await page.getByRole("button", { name: "Konten hinzufügen" }).click();
+  await page.getByRole("menuitem", { name: "Bank hinzufügen", exact: true }).click();
+  await page.getByRole("radio", { name: "Vivid Business", exact: true }).check();
+  await page.getByRole("button", { name: "Weiter", exact: true }).click();
   await expect(karte().getByText("nicht verbunden", { exact: true })).toBeVisible();
-  await expect(formular()).toBeHidden();
-  await karte().getByText("Vivid Business", { exact: true }).click();
+  await expect(formular()).toBeVisible();
   await formular().getByRole("button", { name: "Verbinden" }).click();
   await expect(formular().getByText("Der API-Schlüssel fehlt.")).toBeVisible();
   await expect(formular().getByLabel("API-Schlüssel")).toBeFocused();
@@ -117,7 +121,7 @@ test("verbindet, legt das Konto an und holt die gebuchten Umsätze ohne die vorg
 });
 
 test("„Jetzt abrufen“ übernimmt die inzwischen gebuchte Zahlung einmal", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await karte().getByRole("heading", { name: "Vivid Business" }).click();
   api.umsaetze = api.umsaetze.map((u) => (u.id === "u-2" ? { ...u, state: "completed", amount: "-8.40" } : u));
   await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
@@ -129,7 +133,7 @@ test("„Jetzt abrufen“ übernimmt die inzwischen gebuchte Zahlung einmal", as
 test("Trennen löscht die Verbindung, die Umsätze bleiben", async () => {
   await karte().getByRole("button", { name: "Trennen" }).click();
   await bestaetigen(page, "Trennen");
-  await expect(karte().getByText("nicht verbunden", { exact: true })).toBeVisible();
+  await expect(karte()).toHaveCount(0);
   await expect(karte().getByRole("button", { name: "Jetzt abrufen" })).toHaveCount(0);
   await gehe(page, "/bank");
   await expect(page.getByText("Kaffee Beispiel").first()).toBeVisible();

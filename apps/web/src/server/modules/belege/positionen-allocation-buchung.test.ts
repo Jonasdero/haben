@@ -1,3 +1,4 @@
+import { EUER_FIELDS } from "@haben/elster";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -24,6 +25,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
   let reports: typeof import("../auswertungen/reports.ts");
   let abgleich: typeof import("../auswertungen/abgleich.ts");
   let bank: typeof import("../bank/index.ts");
+  let annual: typeof import("../jahreserklaerung/annual.ts");
   let sql: postgres.Sql;
   const actor = "test-user";
   let fileSeq = 0;
@@ -35,6 +37,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
     reports = await import("../auswertungen/reports.ts");
     abgleich = await import("../auswertungen/abgleich.ts");
     bank = await import("../bank/index.ts");
+    annual = await import("../jahreserklaerung/annual.ts");
   }, 30_000);
 
   afterAll(async () => {
@@ -50,7 +53,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
 
   const flaeche = { kind: "area", business: 14_770, total: 80_420 } as const;
 
-  async function beleg(mitFlaeche: boolean) {
+  async function beleg(mitFlaeche: boolean, category: "miete" | "arbeitszimmer" = "miete") {
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x53, fileSeq % 256, Math.floor(fileSeq / 256), 61]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `miete-buchung-${fileSeq}.jpg` });
@@ -69,7 +72,7 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
       exchangeRate: null,
       amounts: [{ taxRate: 1900, net: 100_000, tax: 19_000 }],
       positions: [
-        { category: "miete", ownAccountId: null, taxRate: 1900, net: 18_370, description: "Miete September", parentId: null },
+        { category, ownAccountId: null, taxRate: 1900, net: 18_370, description: "Miete September", parentId: null },
         {
           category: "privatentnahme",
           ownAccountId: null,
@@ -143,4 +146,36 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil nach Fläche: Buchung und Steuer
         expect(mit.vatDiff).toEqual([]);
         expect(mit.euerDiff).toEqual([]);
       }, 30_000);
+
+  // Kategorie des Arbeitszimmers (#2391): derselbe Beleg, nur die Kategorie der betrieblichen Position ist eine andere. Der
+  // Anteil darunter bleibt eine Entnahme; 4288 ist das Konto der Kategorie, 4210 das der Miete für Geschäftsräume.
+  it("Arbeitszimmer, SKR03, soll: 18.370 € auf 4288, EÜR-Zeile arbeitszimmer (E6003101) statt miete (E6003201)", async () => {
+    await reset({ kontenrahmen: "SKR03", versteuerung: "soll" });
+    const id = await beleg(true, "arbeitszimmer");
+    const saved = (await documents.getDocument(id))!;
+    expect(saved.positionen[0]?.category).toBe("arbeitszimmer");
+    expect(documents.bookingIssues(saved.document, saved.amounts, "2026-09-20", saved.positionen)).toEqual([]);
+    await documents.bookDocument(actor, id);
+    const betrag = (s: Awaited<ReturnType<typeof stand>>, key: string) => s.ausgaben[key] ?? 0;
+    // Vor der Zahlung steht der Aufwand schon im Journal: § 4 Abs. 5 Satz 1 Nr. 6b EStG bucht auf das Konto der
+    // Kategorie (4288), nicht auf 4210 (Miete für Geschäftsräume); Vorsteuer nur aus dem betrieblichen Anteil (34,90 €)
+    const gebucht = await stand();
+    expect(gebucht.salden["4288"]).toBe(18_370);
+    expect(gebucht.salden["4210"] ?? 0).toBe(0);
+    expect(gebucht.kz66).toBe(3_490);
+    // Die EÜR zählt den Beleg auf Ziel erst mit der Zahlung; dann steht er in der Zeile seiner Kategorie
+    await zahlung(id, 119_000);
+    const bezahlt = await stand();
+    expect(betrag(bezahlt, "ausgabe:arbeitszimmer")).toBe(18_370);
+    expect(betrag(bezahlt, "ausgabe:miete")).toBe(0);
+    // Die Figur arbeitszimmer ist E6003101 der Anlage EÜR, die Figur miete E6003201 (packages/elster/src/euer-felder.ts)
+    expect(EUER_FIELDS.arbeitszimmer.kz).toBe("E6003101");
+    expect(EUER_FIELDS.miete.kz).toBe("E6003201");
+    // Und die Figur der Anlage EÜR selbst (EUER_CATEGORY_FIELDS in jahreserklaerung/annual.ts), nicht nur der Tabellensatz
+    const jahr = await annual.euerYear(2026);
+    expect(jahr.figures.arbeitszimmer).toBe(18_370);
+    expect(jahr.figures.miete ?? 0).toBe(0);
+    expect(bezahlt.kz66).toBe(3_490);
+    expect((await abgleich.euerAbgleich(2026)).zeilen.filter((z) => z.journal !== z.quelle)).toEqual([]);
+  }, 30_000);
 });

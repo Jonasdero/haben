@@ -1,5 +1,6 @@
 import type { Cents } from "@haben/core";
 import { checkEnvelope, envelope, render, vorsatz, type Envelope, type XmlNode } from "./erklaerung.ts";
+import { ust2aStfrei } from "./ust-erklaerung-stfrei.ts";
 import { elsterDecimal, ElsterEingabeError, wholeEuros } from "./xml.ts";
 
 /**
@@ -25,8 +26,15 @@ export interface UstErklaerungFigures {
   vorauszahlungen: Cents;
   /** Steuerfreie innergemeinschaftliche Lieferungen (Kz 41, E3103301) */
   kz41?: Cents;
-  /** Ausfuhrlieferungen (Kz 43, E3103801; bis 2024 zählt E3104201 mit) */
+  /** Weitere steuerfreie Umsätze mit Vorsteuerabzug: Ausfuhr, § 4 Nr. 2 bis 7 (Kz 43, E3103801; bis 2024 zählt die Summenzeile E3104201 sie mit) */
   kz43?: Cents;
+  /**
+   * Darin die Umsätze nach § 4 Nr. 2 bis 7 UStG, in der Erklärung in eigener Zeile „Umsätze nach § ___ UStG“ (Vordruck
+   * 2025 Zeile 42, 2026 Zeile 46): Vorschrift als Text (E3103901, etwa „4 Nr. 2“) und Betrag (E3103902); die Ausfuhr bleibt
+   * in E3103801. Feldkennungen nach der ERiC-Jahresdokumentation E50 2025 und 2026 (ERiC 44.3.6.0, #2883).
+   */
+  kz43Nr2bis7?: Cents;
+  kz43Nr2bis7Vorschrift?: string;
   /** Innergemeinschaftlicher Erwerb: Bemessung und Erwerbsteuer 19 % (Kz 89, E3100902/E3100903) */
   kz89?: Cents;
   tax89?: Cents;
@@ -93,6 +101,7 @@ export function ustErklaerungLeer(f: UstErklaerungFigures): boolean {
     f.vorsteuer,
     f.kz41,
     f.kz43,
+    f.kz43Nr2bis7,
     f.kz89,
     f.tax89,
     f.kz93,
@@ -120,50 +129,6 @@ export interface UstErklaerungXmlInput extends Omit<Envelope, "datenArt"> {
 }
 
 const kz = (wert: Cents | undefined) => wert ?? 0;
-
-/**
- * Steuerfreie Umsätze: mit Vorsteuerabzug die Kz 41 und 43 (Summenzeile entfällt ab 2025, USt_30415 bis 2024),
- * ohne Vorsteuerabzug die Zeilen 46 und 47 (Kz 48). Ab 2025 fällt deren Summenzeile E3104601 weg; die Zeile 49
- * (E3104901/02, zum Gesamtumsatz gehörende) übermittelt Haben nicht.
- */
-function ust2aStfrei(f: UstErklaerungFigures, year: number): XmlNode | false {
-  const mit = kz(f.kz41) !== 0 || kz(f.kz43) !== 0;
-  const ohne = kz(f.kz48Zeile46) !== 0 || kz(f.kz48Zeile47) !== 0;
-  return (
-    (mit || ohne) && [
-      "Ums_stfrei",
-      [
-        [
-          "Tabelle",
-          [
-            mit && [
-              "Mit_VoSt_Abz",
-              [
-                kz(f.kz41) !== 0 && ["Ig_Lfg", [["E3103301", wholeEuros(f.kz41!)]]],
-                kz(f.kz43) !== 0 && ["Ums_stfrei_weit", [["E3103801", wholeEuros(f.kz43!)], year <= 2024 && ["E3104201", wholeEuros(f.kz43!)]]],
-              ],
-            ],
-            ohne && [
-              "Ohne_VoSt_Abz",
-              [
-                [
-                  "Nicht_Ges_Ums",
-                  [
-                    kz(f.kz48Zeile46) !== 0 && ["E3104401", wholeEuros(f.kz48Zeile46!)],
-                    kz(f.kz48Zeile47) !== 0 && ["E3104501", f.kz48Zeile47Nummern ?? ""],
-                    kz(f.kz48Zeile47) !== 0 && ["E3104502", wholeEuros(f.kz48Zeile47!)],
-                    // Bis 2024 die Summe der Zeilen 46 und 47 aus den jeweils abgeschnittenen Werten
-                    year <= 2024 && ["E3104601", `${Number(wholeEuros(f.kz48Zeile46 ?? 0)) + Number(wholeEuros(f.kz48Zeile47 ?? 0))}`],
-                  ],
-                ],
-              ],
-            ],
-          ],
-        ],
-      ],
-    ]
-  );
-}
 
 /*
  * Abschnitte mit Summe stehen nach ihren Zeilen in der Erklärung, nicht nach der Summe: Gutschriften zu 19 % können die

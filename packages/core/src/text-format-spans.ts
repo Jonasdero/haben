@@ -36,12 +36,12 @@ function maskSpans(text: string): { masked: string; contents: string[] } | null 
 
 /** Setzt die Bereiche der Reihe nach wieder ein, im gelesenen Text ohne Backticks, und die einzelnen Backticks; null, wenn einer fehlt, geteilt oder anders lang ist */
 function unmaskSpans(text: string, contents: readonly string[], tick = "`"): string | null {
-  let index = 0;
-  const restored = text.replace(MASKED_SPAN, (masked) => {
-    const content = contents[index++];
-    return content?.length === masked.length - 2 ? `${tick}${content}${tick}` : masked;
-  });
-  return index === contents.length && !restored.includes(SPAN_CONTENT) ? restored.replaceAll(LONE_TICK, "`") : null;
+  const masks = text.match(MASKED_SPAN) ?? [];
+  if (masks.length !== contents.length || masks.some((masked, index) => contents[index]!.length !== masked.length - 2)) return null;
+  // Zwischen den Platzhaltern steht der übrige Text, in derselben Reihenfolge, wie match sie findet
+  const [first, ...gaps] = text.split(MASKED_SPAN);
+  const restored = first + gaps.map((gap, index) => `${tick}${contents[index]}${tick}${gap}`).join("");
+  return restored.includes(SPAN_CONTENT) ? null : restored.replaceAll(LONE_TICK, "`");
 }
 
 /**

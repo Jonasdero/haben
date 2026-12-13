@@ -7,6 +7,8 @@ import { savePlanTemplateSettings } from "../server/functions/company.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { parsePlanRows, PaymentPlanFields, toPlanRows, type PlanRowState } from "./PaymentPlanFields.tsx";
 import { Field } from "./Field.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
+import { AddButton } from "./AddButton.tsx";
 
 interface TemplateState {
   key: number;
@@ -22,7 +24,7 @@ const toState = (templates: PlanTemplate[]): TemplateState[] => templates.map((t
 export function PlanTemplatesCard({ templates }: { templates: PlanTemplate[] }) {
   const router = useRouter();
   const save = useServerFn(savePlanTemplateSettings);
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
   const [items, setItems] = useState(() => toState(templates));
   const parsed = items.map((item) => ({ name: item.name.trim(), ...parsePlanRows(item.rows) }));
   const valid = parsed.every((p) => p.valid && p.name !== "" && p.rows.length > 0);
@@ -30,6 +32,11 @@ export function PlanTemplatesCard({ templates }: { templates: PlanTemplate[] }) 
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    // Den Namen meldet sein Feld (required), die Zahlungen PaymentPlanFields; hier nur, was keine Zeile zeigt
+    if (!valid) {
+      setNotice({ tone: "danger", text: "Jede Vorlage braucht einen Namen und mindestens eine Zahlung mit Anteil." });
+      return;
+    }
     void run(async () => {
       await save({ data: parsed.map(({ name, rows }) => ({ name, rows })) });
       await router.invalidate();
@@ -37,7 +44,7 @@ export function PlanTemplatesCard({ templates }: { templates: PlanTemplate[] }) 
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="plan-templates-heading">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="plan-templates-heading">
       <h2 id="plan-templates-heading">Vorlagen für den Zahlungsplan</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Häufige Zahlungspläne für Angebote, je Zahlung ein Prozentsatz oder fester Betrag; die letzte ist immer der Rest. Im Angebot übernimmst du sie unter
@@ -49,15 +56,7 @@ export function PlanTemplatesCard({ templates }: { templates: PlanTemplate[] }) 
           <legend className="visually-hidden">Vorlage {index + 1}</legend>
           <div className="actions" style={{ alignItems: "end" }}>
             <Field label="Name der Vorlage" style={{ flex: "1 1 12em" }}>
-              {(control) => (
-                <input
-                  {...control}
-                  value={item.name}
-                  maxLength={60}
-                  onChange={(e) => update(item.key, { name: e.target.value })}
-                  aria-invalid={!item.name.trim()}
-                />
-              )}
+              {(control) => <input {...control} value={item.name} maxLength={60} required onChange={(e) => update(item.key, { name: e.target.value })} />}
             </Field>
             <button type="button" className="btn btn-danger" onClick={() => setItems((prev) => prev.filter((i) => i.key !== item.key))}>
               Vorlage entfernen
@@ -72,13 +71,13 @@ export function PlanTemplatesCard({ templates }: { templates: PlanTemplate[] }) 
           Höchstens {PLAN_TEMPLATES_MAX} Vorlagen.
         </p>
       )}
+      {items.length < PLAN_TEMPLATES_MAX && (
+        <AddButton flush onClick={() => setItems((prev) => [...prev, { key: nextKey++, name: "", rows: [] }])}>
+          Vorlage hinzufügen
+        </AddButton>
+      )}
       <div className="actions" style={{ flexWrap: "wrap" }}>
-        {items.length < PLAN_TEMPLATES_MAX && (
-          <button type="button" className="btn btn-dashed" onClick={() => setItems((prev) => [...prev, { key: nextKey++, name: "", rows: [] }])}>
-            + Vorlage hinzufügen
-          </button>
-        )}
-        <button type="submit" className="btn" disabled={busy || !valid}>
+        <button type="submit" className="btn" disabled={busy}>
           Vorlagen speichern
         </button>
       </div>

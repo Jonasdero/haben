@@ -32,6 +32,7 @@ import { JahrAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
 import { ERSTES_JAHR, LETZTES_JAHR, naheJahre } from "../../lib/jahre.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export const Route = createFileRoute("/_app/kasse")({
   validateSearch: z.object({
@@ -188,7 +189,7 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-label="Kassenbuchung eintragen">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label="Kassenbuchung eintragen">
       <h2 style={{ margin: 0, fontSize: 16 }}>Eintragen</h2>
       <div className="form-grid">
         <Field label="Art" describedBy={hintId}>

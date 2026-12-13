@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { detectOwnInvoice, ownInvoiceHint, type OwnCompany, type OwnInvoiceRule, type TextLine } from "./index.ts";
-import { ustIdsIn } from "./identifiers.ts";
+import { occurrences, ustIdsIn } from "./identifiers.ts";
 import { roleBefore } from "./terms.ts";
 
 const company: OwnCompany = {
@@ -166,5 +166,23 @@ describe("USt-IdNrn. im Text", () => {
     expect(ustIdsIn("USt-IdNr. DE 123 456 789 HRB 1234")).toEqual(["DE123456789"]);
     expect(ustIdsIn("IBAN DE89 3704 0044 0532 0130 00")).toEqual([]);
     expect(ustIdsIn("VAT NL123456789B01, ATU12345678, IE6388047V")).toEqual(["NL123456789B01", "ATU12345678", "IE6388047V"]);
+  });
+});
+
+describe("Fundstellen einer Kennung", () => {
+  it("findet die kompakte Kennung auch mit Trennzeichen und klein geschrieben, an ihrer Stelle im Original", () => {
+    expect(occurrences("USt-IdNr. DE 123.456-789, nochmals de123456789", "DE123456789")).toEqual([10, 35]);
+  });
+
+  it("übergeht Fundstellen mitten in einem längeren Wort oder einer längeren Ziffernfolge", () => {
+    expect(occurrences("XDE123456789 DE1234567890 DE123456789", "DE123456789")).toEqual([26]);
+  });
+
+  it("findet auch Fundstellen, die sich überlappen", () => {
+    expect(occurrences("12345 12345 12345", "1234512345")).toEqual([0, 6]);
+  });
+
+  it("sucht keine Kennung unter fünf Zeichen", () => {
+    expect(occurrences("1234 1234", "1234")).toEqual([]);
   });
 });

@@ -1,6 +1,5 @@
 // Positionen im Editor von Rechnung und Angebot: Eingabestand je Zeile und seine Prüfung (InvoiceEditor.tsx)
 import {
-  amountError,
   DISCOUNT_AMOUNT_MAX,
   discountInput,
   formatDecimal,
@@ -175,7 +174,7 @@ export function parseLine(line: LineState): ParsedLine {
 }
 
 /** Felder einer Position mit eigener Prüfung, in der Reihenfolge der Tabelle */
-export const POSITIONS_FELDER = ["beschreibung", "menge", "einzelpreis", "rabatt"] as const;
+export const POSITIONS_FELDER = ["bezeichnung", "menge", "einzelpreis", "rabatt"] as const;
 export type PositionsFeld = (typeof POSITIONS_FELDER)[number];
 
 /** Schlüssel eines Felds der Position für useSubmitCheck */
@@ -184,26 +183,30 @@ export const positionsSchluessel = (key: number, feld: PositionsFeld) => `pos-${
 /** Was die Fehler einer Position braucht; ohne Rabatt (Serienrechnung) bleibt sein Fehler null */
 type PositionsEingabe = Pick<LineState, "description" | "quantity" | "unitPrice"> & { discount?: string };
 
-const PREIS_BEISPIEL = 9500;
-const PREIS_GRENZE = amountError(`einen Einzelpreis von ${formatDecimal(-LINE_UNIT_PRICE_MAX)} bis ${formatDecimal(LINE_UNIT_PRICE_MAX)}`, PREIS_BEISPIEL);
-const RABATT_UNLESBAR = "Rabatt als Prozent (z. B. 5 %) oder Betrag (z. B. 100,00).";
+// Meldungen nennen das Feld mit dem Namen über ihm und sagen knapp, was fehlt oder nicht stimmt; ohne Anrede und ohne
+// Beispiel, die Felder zeigen die Form schon (#355)
+const RABATT_UNLESBAR = "Rabatt muss ein Prozentsatz bis 100 % oder ein Betrag sein.";
 
-function beschreibungFehler(text: string): string | null {
-  const beschreibung = text.trim();
-  if (beschreibung === "") return "Trag die Beschreibung ein.";
-  return beschreibung.length > LINE_DESCRIPTION_MAX ? `Kürz die Beschreibung auf höchstens ${LINE_DESCRIPTION_MAX} Zeichen.` : null;
+function bezeichnungFehler(text: string): string | null {
+  const bezeichnung = text.trim();
+  if (bezeichnung === "") return "Bezeichnung fehlt.";
+  return bezeichnung.length > LINE_DESCRIPTION_MAX ? `Bezeichnung darf höchstens ${LINE_DESCRIPTION_MAX} Zeichen lang sein.` : null;
 }
 
 function mengeFehler(text: string): string | null {
+  if (text.trim() === "") return "Menge fehlt.";
   const menge = parseQuantity(text);
-  if (menge === null || menge <= 0) return "Trag eine Menge über 0 ein, etwa 2 oder 1,5.";
-  return menge > LINE_QUANTITY_MAX ? `Trag eine Menge bis ${formatQuantity(LINE_QUANTITY_MAX)} ein.` : null;
+  if (menge === null || menge <= 0) return "Menge muss eine Zahl über 0 sein.";
+  return menge > LINE_QUANTITY_MAX ? `Menge darf höchstens ${formatQuantity(LINE_QUANTITY_MAX)} sein.` : null;
 }
 
 function einzelpreisFehler(text: string): string | null {
+  if (text.trim() === "") return "Einzelpreis fehlt.";
   const preis = parseEuro(text);
-  if (preis === null) return amountError("den Einzelpreis", PREIS_BEISPIEL);
-  return Math.abs(preis) > LINE_UNIT_PRICE_MAX ? PREIS_GRENZE : null;
+  if (preis === null) return "Einzelpreis ist kein gültiger Betrag.";
+  return Math.abs(preis) > LINE_UNIT_PRICE_MAX
+    ? `Einzelpreis muss zwischen ${formatDecimal(-LINE_UNIT_PRICE_MAX)} und ${formatDecimal(LINE_UNIT_PRICE_MAX)} liegen.`
+    : null;
 }
 
 function rabattFehler(line: PositionsEingabe & { discount: string }): string | null {
@@ -212,7 +215,7 @@ function rabattFehler(line: PositionsEingabe & { discount: string }): string | n
   const problem = lineDiscountProblem({ quantity: parseQuantity(line.quantity) ?? 0, unitPrice: parseEuro(line.unitPrice) ?? 0, discount });
   if (problem) return `${problem}.`;
   return discount?.kind === "betrag" && discount.value > DISCOUNT_AMOUNT_MAX
-    ? `Trag einen Rabatt bis ${formatDecimal(DISCOUNT_AMOUNT_MAX)} ein oder gib ihn in Prozent an.`
+    ? `Rabatt darf als Betrag höchstens ${formatDecimal(DISCOUNT_AMOUNT_MAX)} sein.`
     : null;
 }
 
@@ -222,7 +225,7 @@ function rabattFehler(line: PositionsEingabe & { discount: string }): string | n
  */
 export function positionsFehler(line: PositionsEingabe): Record<PositionsFeld, string | null> {
   return {
-    beschreibung: beschreibungFehler(line.description),
+    bezeichnung: bezeichnungFehler(line.description),
     menge: mengeFehler(line.quantity),
     einzelpreis: einzelpreisFehler(line.unitPrice),
     rabatt: line.discount === undefined ? null : rabattFehler({ ...line, discount: line.discount }),

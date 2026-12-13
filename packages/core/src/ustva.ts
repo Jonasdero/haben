@@ -7,7 +7,7 @@ import { taxOf, type Cents } from "./money.ts";
  * dort volle Euro. Kz 46 und 84 sind Bemessungsgrundlagen von Leistungen, für die du als Empfänger die Steuer
  * schuldest (§ 13b UStG), in vollen Euro; Kz 47 und 85 die Steuer dazu in Cent. Kz 66 ist Vorsteuer, Kz 67
  * die Vorsteuer aus § 13b, beide in Cent. Kz 41 (innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr.) und 43
- * (weitere steuerfreie Umsätze mit Vorsteuerabzug, hier Ausfuhrlieferungen) in vollen Euro; Kz 89 und 93 die
+ * (weitere steuerfreie Umsätze mit Vorsteuerabzug: Ausfuhr und § 4 Nr. 2 bis 7) in vollen Euro; Kz 89 und 93 die
  * Bemessungsgrundlagen steuerpflichtiger innergemeinschaftlicher Erwerbe zu 19 und 7 % in vollen Euro, die Steuer daraus
  * rechnet das Formular wie bei Kz 81 und 86; Kz 61 die Vorsteuer aus dem Erwerb in Cent (Vordruckmuster USt 1 A 2026); Kz 62 die
  * entstandene Einfuhrumsatzsteuer (§ 15 Abs. 1 Satz 1 Nr. 2 UStG) in Cent. Kz 50 nennt zusätzlich, um wie viel Kz 81 und 86
@@ -67,7 +67,7 @@ export interface UstvaFigures {
   kz84: Cents;
   kz85: Cents;
   kz67: Cents;
-  /** Steuerfreie Lieferungen mit Vorsteuerabzug in vollen Euro: innergemeinschaftlich (41), Ausfuhr (43) */
+  /** Steuerfreie Umsätze mit Vorsteuerabzug in vollen Euro: innergemeinschaftlich (41), Ausfuhr und § 4 Nr. 2 bis 7 (43) */
   kz41: Cents;
   kz43: Cents;
   /** Innergemeinschaftlicher Erwerb: Bemessungsgrundlagen in vollen Euro, Steuer daraus, Vorsteuer (61) in Cent */

@@ -8,6 +8,7 @@ import { Field } from "../Field.tsx";
 import { FilePicker } from "../FilePicker.tsx";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { ScrollBox } from "../ScrollTable.tsx";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 const FIELD_NAMES: Record<keyof WisoAccountTotals, string> = {
   openingDebit: "Anfangssaldo Soll",
@@ -44,7 +45,7 @@ export function WisoGoBdCheck() {
       <p className="small muted" style={{ margin: 0 }}>
         Wähle GoBD-Buchungsliste und Summen- und Saldenliste aus demselben Export. Der Abgleich speichert keine Dateien und ändert keine Buchungen.
       </p>
-      <form className="stack" onSubmit={submit}>
+      <form noValidate className="stack" onSubmit={nachPruefung(submit)}>
         <Field label="GoBD-Buchungsliste">
           {(control) => <FilePicker {...control} name="bookings" accept=".csv" required disabled={busy} onChange={reset} />}
         </Field>

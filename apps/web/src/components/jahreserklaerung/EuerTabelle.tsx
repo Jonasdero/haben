@@ -36,7 +36,7 @@ export function EuerTabelle({ data }: { data: Data }) {
           </tbody>
         </ScrollTable>
       </div>
-      <Block title="Zeilen anzeigen" summary="Einnahmen, Ausgaben, Entnahmen und Einlagen, mit Feldkennung" open={false}>
+      <Block id="euer-zeilen" title="Zeilen mit Feldkennung" summary="Einnahmen, Ausgaben, Entnahmen und Einlagen">
         <ScrollTable className="report-table">
           <thead>
             <tr>

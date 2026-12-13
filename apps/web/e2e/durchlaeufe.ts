@@ -93,6 +93,8 @@ export const DURCHLAEUFE = {
   "elster-hintergrund": 68,
   // Rechnung nach § 19 UStG nach dem Wechsel zur Regelbesteuerung (#2014): Kleinunternehmer ausschalten geht nur in einer eigenen Firma
   "kleinunternehmer-wechsel": 69,
+  // Überzahlung eines Kunden und ihre Rückzahlung (#2333)
+  ueberzahlung: 70,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -150,6 +152,7 @@ export const TEILE = {
     "kontakte-ort",
     "elster-hintergrund",
     "kleinunternehmer-wechsel",
+    "ueberzahlung",
   ],
   "mit-daten": ["abzug", "mit-daten"],
   "mit-daten-2": ["abzug", "mit-daten-2"],

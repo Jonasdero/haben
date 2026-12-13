@@ -13,6 +13,8 @@ const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0
 describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Angeboten (Postgres, #415)", () => {
   let attachments: typeof import("./quote-attachments.ts");
   let quotes: typeof import("./quotes.ts");
+  let quoteDrafts: typeof import("./quote-drafts.ts");
+  let quoteDecision: typeof import("./quote-decision.ts");
   let invoiceMail: typeof import("./invoice-mail.ts");
   let mail: typeof import("../mail/mail.ts");
   let storage: typeof import("../../storage.ts");
@@ -26,6 +28,8 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Angeboten (Postgres,
     sql = await setupTestDb();
     attachments = await import("./quote-attachments.ts");
     quotes = await import("./quotes.ts");
+    quoteDrafts = await import("./quote-drafts.ts");
+    quoteDecision = await import("./quote-decision.ts");
     invoiceMail = await import("./invoice-mail.ts");
     mail = await import("../mail/mail.ts");
     storage = await import("../../storage.ts");
@@ -70,7 +74,7 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Angeboten (Postgres,
   });
 
   const draft = () =>
-    quotes.createQuoteDraft(actor, {
+    quoteDrafts.createQuoteDraft(actor, {
       contactId,
       issueDate: "2026-10-01",
       validUntil: "2026-10-31",
@@ -151,7 +155,7 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Angeboten (Postgres,
 
     expect((await attachments.loadQuoteAttachment(attachmentId))?.filename).toBe("agb.pdf");
     // Antwort des Kunden bleibt möglich
-    await quotes.setQuoteDecision(actor, id, "angenommen");
+    await quoteDecision.setQuoteDecision(actor, id, "angenommen");
   });
 
   it("ein gelöschter Entwurf nimmt seine Anhänge und deren Dateien mit, eine geteilte Datei bleibt", async () => {
@@ -161,7 +165,7 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Angeboten (Postgres,
     await attachments.addQuoteAttachment(actor, id, { bytes: pdf("Entwurf"), filename: "entwurf.pdf" });
     await attachments.addQuoteAttachment(actor, id, { bytes: shared, filename: "agb.pdf" });
     await attachments.addQuoteAttachment(actor, keep.id, { bytes: shared, filename: "agb.pdf" });
-    await quotes.deleteQuoteDraft(actor, id);
+    await quoteDrafts.deleteQuoteDraft(actor, id);
     expect(await sql`select quote_id from quote_attachments`).toEqual([{ quote_id: keep.id }]);
     await expect(storage.loadFile(storage.sha256Of(pdf("Entwurf")))).rejects.toThrow();
     expect(new TextDecoder().decode(await storage.loadFile(storage.sha256Of(shared)))).toContain("geteilt");

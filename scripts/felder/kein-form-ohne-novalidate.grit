@@ -1,0 +1,10 @@
+language js(typescript, jsx);
+
+// Jedes <form> trägt `noValidate`: Sonst schiebt der Browser beim Absenden seine eigene Blase vor das Formular („Please fill
+// out this field.“) in seiner Sprache, nicht im Stil von Haben und am Handy schlecht lesbar. Mit `noValidate` prüft
+// `nachPruefung` (apps/web/src/lib/felder-pruefen.ts) oder `useSubmitCheck` die Felder, und der Fehler steht am `Field`
+// (DESIGN.md, Gesperrte Knöpfe). $props sind alle Attribute des Elements als Text.
+or { `<form $props>$children</form>`, `<form $props />` } as $formular where {
+    $props <: not r"(?s).*\bnoValidate\b.*",
+    register_diagnostic(span=$formular, message="Formular ohne noValidate: Der Browser zeigte seine eigene Prüfblase. noValidate setzen und die Felder mit nachPruefung (lib/felder-pruefen.ts) oder useSubmitCheck prüfen (DESIGN.md, Gesperrte Knöpfe).", severity="error")
+}

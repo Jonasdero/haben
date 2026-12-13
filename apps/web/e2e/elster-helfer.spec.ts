@@ -1,6 +1,7 @@
 import { expect, test, type Page } from "@playwright/test";
 import { fileURLToPath } from "node:url";
 import { build } from "vite";
+import type { Ergebnis, formularAusPfad, pruefeWerte } from "../../elster-helfer/src/fill.ts";
 
 /**
  * Die Logik der Erweiterung apps/elster-helfer (src/fill.ts) in einem echten Browser, gegen eine nachgebaute Formularseite von
@@ -10,6 +11,15 @@ import { build } from "vite";
 const FILL = fileURLToPath(new URL("../../elster-helfer/src/fill.ts", import.meta.url));
 
 let helfer: Promise<string> | undefined;
+
+/** Was das Skript aus helferSkript() global ablegt. Die Testdaten sind lose Objekte, darum nimmt `ausfuellen` hier `unknown` */
+type Helfer = {
+  HabenElster: {
+    ausfuellen: (doc: Document, werte: unknown, optionen?: { ueberschreiben?: boolean }) => Ergebnis;
+    formularAusPfad: typeof formularAusPfad;
+    pruefeWerte: typeof pruefeWerte;
+  };
+};
 
 /**
  * fill.ts mit Vite als klassisches Skript, das die Exporte als `HabenElster` global ablegt: So läuft die Logik der
@@ -95,10 +105,7 @@ test("trägt die Werte nach Feldkennung ein, überschreibt nichts und nennt Mehr
     document.getElementById("a")!.addEventListener("change", () => (window as unknown as { melde: (e: string) => void }).melde("change")),
   );
 
-  const ergebnis = await page.evaluate(
-    (werte) => (globalThis as unknown as { HabenElster: { ausfuellen: (d: Document, w: unknown) => unknown } }).HabenElster.ausfuellen(document, werte),
-    WERTE,
-  );
+  const ergebnis = await page.evaluate((werte) => (globalThis as unknown as Helfer).HabenElster.ausfuellen(document, werte), WERTE);
 
   await expect(page.locator("#a")).toHaveValue("80000,00");
   await expect(page.locator("#b")).toHaveValue("1,00");
@@ -126,20 +133,13 @@ test("gesperrte Summe: füllt die freie Einzelposten-Zeile und markiert „Eintr
   await page.evaluate(() => {
     for (const b of document.querySelectorAll("button")) b.addEventListener("click", () => (window as unknown as { klick: () => void }).klick());
   });
-  const ergebnis = await page.evaluate(
-    (werte) =>
-      (globalThis as unknown as { HabenElster: { ausfuellen: (d: Document, w: unknown) => Record<string, unknown[]> } }).HabenElster.ausfuellen(
-        document,
-        werte,
-      ),
-    {
-      ...WERTE,
-      felder: [
-        { kennung: "E6000601", wert: "15770,00", pfad: [], zeile: null },
-        { kennung: "E6000801", wert: "500,00", pfad: [], zeile: null },
-      ],
-    },
-  );
+  const ergebnis = await page.evaluate((werte) => (globalThis as unknown as Helfer).HabenElster.ausfuellen(document, werte), {
+    ...WERTE,
+    felder: [
+      { kennung: "E6000601", wert: "15770,00", pfad: [], zeile: null },
+      { kennung: "E6000801", wert: "500,00", pfad: [], zeile: null },
+    ],
+  });
   await expect(page.locator("#g1")).toHaveValue("Laut Haben");
   await expect(page.locator("#g2")).toHaveValue("15770,00");
   await expect(page.locator("#g3")).toHaveValue("");
@@ -154,7 +154,7 @@ test("gesperrte Summe: füllt die freie Einzelposten-Zeile und markiert „Eintr
 test("Formular und Jahr aus dem Pfad, Prüfung der eingefügten Werte", async ({ page }) => {
   await seite(page);
   const r = await page.evaluate((werte) => {
-    const h = (globalThis as unknown as { HabenElster: Record<string, (x: unknown) => unknown> }).HabenElster;
+    const h = (globalThis as unknown as Helfer).HabenElster;
     return {
       pfad: h.formularAusPfad("/eportal/interpreter/eingabe/euer-2025/Startseite/VAnlageEUER/Betriebseinnahmen"),
       ust: h.formularAusPfad("/eportal/interpreter/eingabe/ust-2025/Startseite"),
@@ -176,20 +176,15 @@ test("Formular und Jahr aus dem Pfad, Prüfung der eingefügten Werte", async ({
 
 test("Auswahl ohne passende Option wird gemeldet statt geraten", async ({ page }) => {
   await seite(page);
-  const ergebnis = await page.evaluate(
-    (werte) =>
-      (globalThis as unknown as { HabenElster: { ausfuellen: (d: Document, w: unknown) => { nichtMoeglich: unknown[] } } }).HabenElster.ausfuellen(
-        document,
-        werte,
-      ),
-    { ...WERTE, felder: [{ kennung: "E6000602", wert: "999", pfad: [], zeile: null }] },
-  );
+  const ergebnis = await page.evaluate((werte) => (globalThis as unknown as Helfer).HabenElster.ausfuellen(document, werte), {
+    ...WERTE,
+    felder: [{ kennung: "E6000602", wert: "999", pfad: [], zeile: null }],
+  });
   expect(ergebnis.nichtMoeglich).toEqual([expect.objectContaining({ kennung: "E6000602", wert: "999" })]);
   await expect(page.locator("#e")).toHaveValue("");
 });
 
-type Helfer = { HabenElster: { ausfuellen: (d: Document, w: unknown, o?: unknown) => Record<string, unknown> } };
-const ausfuellen = (page: Page, werte: unknown, optionen?: unknown) =>
+const ausfuellen = (page: Page, werte: unknown, optionen?: { ueberschreiben?: boolean }) =>
   page.evaluate(([w, o]) => (globalThis as unknown as Helfer).HabenElster.ausfuellen(document, w, o), [werte, optionen] as const);
 
 /** Voranmeldung 2026, Seiten Startseite, Lieferungen und Berechnung, wie Mein ELSTER sie im November 2026 benennt */

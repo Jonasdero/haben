@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Field } from "./Field.tsx";
 import { HOECHSTZAHL } from "./kapg-angaben-pruefung.ts";
+import { AddButton } from "./AddButton.tsx";
 
 /* Anteilseigner in den Angaben zur Körperschaft- und Gewerbesteuererklärung (KapgAngaben.tsx) */
 
@@ -177,11 +178,9 @@ export function KapgAnteilseigner({
       ))}
       {/* Mehr nimmt der Server nicht an (kapgErklaerungSchema) */}
       {personen.length < HOECHSTZAHL ? (
-        <div>
-          <button type="button" className="btn" onClick={() => setPersonen([...personen, { ...leererAnteilseigner }])}>
-            Anteilseigner hinzufügen
-          </button>
-        </div>
+        <AddButton flush onClick={() => setPersonen([...personen, { ...leererAnteilseigner }])}>
+          Anteilseigner hinzufügen
+        </AddButton>
       ) : (
         <p className="small muted">Höchstens {HOECHSTZAHL} Anteilseigner.</p>
       )}

@@ -109,7 +109,7 @@ describe.skipIf(!testDatabaseUrl)("SEPA-Überweisungen (Postgres)", () => {
     const { id } = await documents.uploadDocument(actor, { bytes: einvoice(), filename: "RE-2026-0815.xml" });
     await documents.updateDocument(actor, id, {
       supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654321",
+      supplierUstId: "DE987654328",
       invoiceNumber: "RE-2026/0815",
       documentDate: "2026-09-15",
       dueDate: "2026-09-29",

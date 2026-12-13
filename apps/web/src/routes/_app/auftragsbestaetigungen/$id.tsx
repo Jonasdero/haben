@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { formatCurrency } from "@haben/core";
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
 import { formatDate } from "../../../lib/format.ts";
@@ -15,6 +15,8 @@ export const Route = createFileRoute("/_app/auftragsbestaetigungen/$id")({
 function OrderConfirmationPage() {
   const { confirmation, deliveryNotes } = Route.useLoaderData();
   const schreiben = useBereichAktiv("rechnungserstellung");
+  // Ausgeblendete Lieferscheine (Einstellungen › Bereiche) nehmen den Knopf mit; vorhandene bleiben sichtbar
+  const lieferscheine = useBereichAktiv("/lieferscheine");
   return (
     <>
       <div className="page-head">
@@ -49,10 +51,12 @@ function OrderConfirmationPage() {
               </>
             )}
             <dt>Brutto</dt>
-            <dd className="amount">{formatEuro(confirmation.gross)}</dd>
+            <dd className="amount">{formatCurrency(confirmation.gross, confirmation.currency)}</dd>
           </dl>
         </section>
-        <DeliveryNotesCard notes={deliveryNotes} confirmationId={confirmation.id} canCreate={schreiben} />
+        {(lieferscheine || deliveryNotes.length > 0) && (
+          <DeliveryNotesCard notes={deliveryNotes} confirmationId={confirmation.id} canCreate={schreiben && lieferscheine} />
+        )}
       </div>
     </>
   );

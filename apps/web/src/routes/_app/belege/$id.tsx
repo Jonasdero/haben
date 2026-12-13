@@ -151,8 +151,11 @@ function BelegMeldungen({ data, inhaber, geprueft }: { data: Detail; inhaber: bo
           <Icon name="bank" />
           <span>
             Überweisung erzeugt am {formatDateTime(t.createdAt)}: {formatEuro(t.amount)}
-            {t.skonto > 0 ? ` nach ${formatEuro(t.skonto)} Skonto` : ""}, Ausführung {formatDate(t.executionDate)}, Referenz {t.endToEndId}. Bezahlt ist der
-            Beleg, sobald der <Link to="/bank">Bankabgleich</Link> die Abbuchung zuordnet.
+            {t.skonto > 0 ? ` nach ${formatEuro(t.skonto)} Skonto` : ""}, Ausführung {formatDate(t.executionDate)}, Referenz{" "}
+            <span className="mono nowrap" translate="no">
+              {t.endToEndId}
+            </span>
+            . Bezahlt ist der Beleg, sobald der <Link to="/bank">Bankabgleich</Link> die Abbuchung zuordnet.
           </span>
         </div>
       ))}

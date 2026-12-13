@@ -340,45 +340,47 @@ export function depreciationSchedule(asset: ScheduleAsset, untilYear?: number): 
   const memo = asset.memoValue ? MEMO_VALUE : 0;
 
   const start = asset.opening?.date ?? asset.acquisitionDate;
-  const base = asset.opening ? asset.opening.bookValue : asset.cost;
   const firstYear = Number(start.slice(0, 4));
   const disposalYear = asset.disposalDate ? Number(asset.disposalDate.slice(0, 4)) : null;
+  const cumulativeUntilYearEnd = cumulativeDepreciation(asset, start, memo);
 
-  // Kumulierte Abschreibung nach Monaten bzw. Jahren seit Beginn
-  let cumulativeUntilYearEnd: (year: number) => Cents;
+  const yearRow = (year: number, opening: Cents): ScheduleYear => {
+    const addition = !asset.opening && year === firstYear ? asset.cost : 0;
+    const depreciation = cumulativeUntilYearEnd(year) - cumulativeUntilYearEnd(year - 1);
+    const remaining = opening + addition - depreciation;
+    const isDisposal = disposalYear === year && asset.method !== "sammelposten";
+    return { year, opening, addition, depreciation, disposal: isDisposal ? remaining : 0, closing: isDisposal ? 0 : remaining };
+  };
+  const rows: ScheduleYear[] = [];
+  // Jedes Jahr beginnt beim Buchwert am Ende des Vorjahres
+  let bookValue = asset.opening ? asset.opening.bookValue : 0;
+  for (let year = firstYear; ; year++) {
+    const row = yearRow(year, bookValue);
+    rows.push(row);
+    if (planEnds(row.closing, memo, year, disposalYear, untilYear)) return rows;
+    bookValue = row.closing;
+  }
+}
+
+/** Kumulierte Abschreibung bis zum Ende eines Jahres, nach Monaten bzw. Jahren seit `start` (Anschaffung bzw. Übernahme) */
+function cumulativeDepreciation(asset: ScheduleAsset, start: string, memo: Cents): (year: number) => Cents {
+  const base = asset.opening ? asset.opening.bookValue : asset.cost;
+  const firstYear = Number(start.slice(0, 4));
   if (asset.method === "linear") {
     const startMonth = monthIndex(start);
     const used = asset.opening ? monthIndex(asset.opening.date) - monthIndex(asset.acquisitionDate) : 0;
     const remaining = Math.max(1, asset.usefulLifeMonths! - used);
     const lastMonth = asset.disposalDate ? monthIndex(asset.disposalDate) : Infinity;
-    cumulativeUntilYearEnd = (year) => {
+    return (year) => {
       const months = Math.min(year * 12 + 11, lastMonth) - startMonth + 1;
       return Math.min(Math.round((base * Math.min(Math.max(months, 0), remaining)) / remaining), base - memo);
     };
-  } else if (asset.method === "sammelposten") {
+  }
+  if (asset.method === "sammelposten") {
     // Abgänge ändern den Sammelposten nicht (§ 6 Abs. 2a Satz 3 EStG)
     const usedYears = asset.opening ? firstYear - Number(asset.acquisitionDate.slice(0, 4)) : 0;
     const remaining = Math.max(1, 5 - usedYears);
-    cumulativeUntilYearEnd = (year) => Math.round((base * Math.min(Math.max(year - firstYear + 1, 0), remaining)) / remaining);
-  } else {
-    cumulativeUntilYearEnd = (year) => (year >= firstYear ? base : 0);
+    return (year) => Math.round((base * Math.min(Math.max(year - firstYear + 1, 0), remaining)) / remaining);
   }
-
-  const rows: ScheduleYear[] = [];
-  let bookValue = asset.opening ? asset.opening.bookValue : 0;
-  for (let year = firstYear; ; year++) {
-    const addition = !asset.opening && year === firstYear ? asset.cost : 0;
-    const opening = bookValue;
-    const depreciation = cumulativeUntilYearEnd(year) - cumulativeUntilYearEnd(year - 1);
-    let closing = opening + addition - depreciation;
-    let disposal = 0;
-    if (disposalYear === year && asset.method !== "sammelposten") {
-      disposal = closing;
-      closing = 0;
-    }
-    rows.push({ year, opening, addition, depreciation, disposal, closing });
-    bookValue = closing;
-    if (planEnds(closing, memo, year, disposalYear, untilYear)) break;
-  }
-  return rows;
+  return (year) => (year >= firstYear ? base : 0);
 }

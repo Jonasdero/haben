@@ -62,7 +62,7 @@ export function AnlageFelder({ f, data }: { f: DocumentFormState; data: Detail }
         </Field>
       )}
       <p className="small muted" style={{ gridColumn: "1 / -1", margin: 0 }}>
-        Beim Buchen entsteht die Anlage im <Link to="/anlagen">Anlagenverzeichnis</Link>; abgeschrieben wird ab dem Belegdatum. Degressiv mit dem Höchstsatz;
+        Beim Buchen entsteht die Anlage im <Link to="/anlagen">Anlagenverzeichnis</Link>, abgeschrieben wird ab dem Belegdatum. Degressiv gilt der Höchstsatz.
         Satz und Erinnerungswert änderst du bis zur ersten AfA an der Anlage.
       </p>
     </>

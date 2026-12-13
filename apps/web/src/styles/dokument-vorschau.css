@@ -3,11 +3,11 @@
 .doc-wrap:has(> .vorschau-knopf) > .table-row { grid-column: 2; grid-row: 1; border-top: 0; }
 .doc-wrap > .vorschau-knopf { grid-column: 1; grid-row: 1; align-self: center; justify-self: start; width: 44px; height: 56px; display: grid; place-items: center; overflow: hidden; margin: 4px 0; padding: 0; border: 1px solid var(--line); border-radius: 4px; background: var(--ground); color: var(--muted); cursor: zoom-in; }
 .vorschau-knopf img { width: 100%; height: 100%; object-fit: cover; object-position: top; background: #fff; }
-.card:has(.doc-check) .doc-wrap:has(> .vorschau-knopf) { grid-template-columns: 28px 52px minmax(0, 1fr); }
+.card:has(.doc-check) .doc-wrap:has(> .vorschau-knopf) { grid-template-columns: var(--check-spalte) 52px minmax(0, 1fr); }
 .card:has(.doc-check) .doc-wrap > .vorschau-knopf { grid-column: 2; }
 .card:has(.doc-check) .doc-wrap:has(> .vorschau-knopf) > .table-row { grid-column: 3; }
 .card:has(.vorschau-knopf) .table-row.head:is(.document-cols, .invoice-cols) { padding-left: 64px; }
-.card:has(.doc-check):has(.vorschau-knopf) .table-row.head.document-cols { padding-left: 88px; }
+.card:has(.doc-check):has(.vorschau-knopf) .table-row.head.document-cols { padding-left: calc(var(--check-spalte) + 52px + 8px); }
 /* Neben dem Vorschaubild reichen hier die festen Spalten nicht: zusammenrücken wie am Tablet in styles.css */
 @media (min-width: 761px) and (max-width: 1180px) {
   .card:has(.vorschau-knopf) .document-cols { grid-template-columns: 84px minmax(0, 1.1fr) minmax(0, 1fr) 88px 116px; }

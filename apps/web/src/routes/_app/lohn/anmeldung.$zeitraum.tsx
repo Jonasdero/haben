@@ -17,16 +17,19 @@ import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { ElsterSubmit } from "../../../components/ElsterSubmit.tsx";
 import { EricHinweis } from "../../../components/EricHinweis.tsx";
+import { HistoryList, outcomeError, outcomeStatus } from "../../../components/HistoryList.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { ELSTER_KIND_LABEL, elsterNotice, zahllastFakt, type ElsterKind } from "../../../lib/elster.ts";
-import { formatDate, formatDateTime, formatLongDate } from "../../../lib/format.ts";
+import { formatDate, formatLongDate } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { getLsta, saveLstaTurnusFn, submitLstaFn } from "../../../server/functions/lsta.ts";
 import { Field } from "../../../components/Field.tsx";
 import { ZeitraumAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
 import { zeitraumSchritt } from "../../../lib/jahre.ts";
 import { useElsterAuftrag } from "../../../lib/use-elster-auftrag.ts";
+import { nachPruefung } from "../../../lib/felder-pruefen.ts";
+import { FirmendatenFehlen } from "../../../components/FirmendatenFehlen.tsx";
 
 export const Route = createFileRoute("/_app/lohn/anmeldung/$zeitraum")({
   loader: ({ params }) => {
@@ -88,17 +91,7 @@ function LstaPage() {
       {data.issues.map((issue) => (
         <div key={issue.text} className={`banner ${issue.tone === "info" ? "banner-info" : ""}`} role="status">
           <Icon name={issue.tone === "info" ? "info" : "alert"} />
-          <span>
-            {issue.text}
-            {issue.tone === "error" && issue.text.startsWith("Firmendaten") && (
-              <>
-                {" "}
-                <Link to="/einstellungen" search={{ bereich: "firma" }}>
-                  In den Einstellungen ergänzen
-                </Link>
-              </>
-            )}
-          </span>
+          <span>{issue.companyData ? <FirmendatenFehlen saetze={[issue.text]} /> : issue.text}</span>
         </div>
       ))}
 
@@ -255,15 +248,16 @@ function Turnus({ data }: { data: Data }) {
         {turnus.vorschlag?.grund ?? "Für einen Vorschlag fehlt Haben die Lohnsteuer des Vorjahres."} Maßgeblich ist, was das Finanzamt festlegt.
       </p>
       <form
+        noValidate
         className="actions"
-        onSubmit={(event) => {
+        onSubmit={nachPruefung((event) => {
           event.preventDefault();
           void action.run(async () => {
             await save({ data: { year: turnus.year, turnus: wahl === "vorschlag" ? null : wahl } });
             await router.invalidate();
             action.setNotice({ tone: "ok", text: "Anmeldungszeitraum gespeichert." });
           });
-        }}
+        })}
       >
         <Field label={<>Anmeldungszeitraum {turnus.year}</>}>
           {(control) => (
@@ -364,25 +358,16 @@ function Senden({ data }: { data: Data }) {
       {data.submissions.length > 0 && (
         <section className="card" aria-labelledby="lsta-verlauf-heading">
           <h2 id="lsta-verlauf-heading">Verlauf</h2>
-          <ul className="small" style={{ margin: 0, paddingLeft: 20 }}>
-            {data.submissions.map((entry) => (
-              <li key={entry.id}>
-                {ELSTER_KIND_LABEL[entry.kind]}
-                {entry.berichtigt ? " (Berichtigung)" : ""} {entry.ok ? "OK" : `Fehler ${entry.code}`} · {formatDateTime(entry.createdAt)} · Kz 83{" "}
-                {formatEuro(entry.kennzahlen.kz83)}
-                {entry.transferTicket ? ` · Ticket ${entry.transferTicket}` : ""}
-                {!entry.ok ? ` · ${entry.message}` : ""}
-                {entry.hasPdf && (
-                  <>
-                    {" · "}
-                    <a href={`/api/protokoll/${entry.id}`} target="_blank" rel="noreferrer">
-                      Protokoll
-                    </a>
-                  </>
-                )}
-              </li>
-            ))}
-          </ul>
+          <HistoryList
+            entries={data.submissions.map((entry) => ({
+              id: entry.id,
+              title: `${ELSTER_KIND_LABEL[entry.kind]}${entry.berichtigt ? " (Berichtigung)" : ""}`,
+              facts: [`Kz 83 ${formatEuro(entry.kennzahlen.kz83)}`, entry.transferTicket && `Ticket ${entry.transferTicket}`],
+              error: outcomeError(entry),
+              protocolHref: entry.hasPdf ? `/api/protokoll/${entry.id}` : undefined,
+              status: outcomeStatus(entry.ok, entry.createdAt),
+            }))}
+          />
         </section>
       )}
     </div>

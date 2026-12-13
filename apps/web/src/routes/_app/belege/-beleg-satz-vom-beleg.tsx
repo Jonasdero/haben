@@ -1,5 +1,6 @@
 import { formatTaxRate, parseEuro, type BasisPoints } from "@haben/core";
 import { flushSync } from "react-dom";
+import { AddButton } from "../../../components/AddButton.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { Select } from "../../../components/Select.tsx";
 import { saetzeOhnePosition } from "./-beleg-pruefung.ts";
@@ -40,27 +41,24 @@ const betrag = summenBetrag;
 export function OhnePositionZeilen({ f, data }: { f: DocumentFormState; data: Detail }) {
   const zeilen = saetzeOhnePosition(f, Boolean(f.reverseCharge));
   const gezeigt = [...(f.saetze ?? []).map((s) => s.taxRate), ...zeilen];
+  const neu = naechsterSatz(gezeigt);
   return (
     <>
       {zeilen.map((satz) => (
         <OhnePositionZeile key={satz} f={f} data={data} satz={satz} andere={zeilen.filter((s) => s !== satz)} />
       ))}
-      {!f.readOnly && !f.reverseCharge && naechsterSatz(gezeigt) !== null && (
+      {!f.readOnly && !f.reverseCharge && neu !== null && (
         <tr className="summen-satz-neu">
           <td colSpan={3}>
-            <button
-              type="button"
-              className="btn btn-dashed"
-              onClick={() => {
-                const satz = naechsterSatz(gezeigt)!;
-                flushSync(() => uebernehmen(f, (stand) => ({ ...stand, zusatz: [...stand.zusatz, satz] })));
-                // Der Fokus geht in die neue Zeile, auf die Auswahl des Satzes (WCAG 2.4.3)
-                document.getElementById(`satz-laut-beleg-${satz}`)?.focus();
-              }}
+            {/* Leiser Knopf wie „Überschrift“ und „Gesamtrabatt“ in Rechnung und Angebot (#355) */}
+            <AddButton
+              flush
+              onClick={() => uebernehmen(f, (stand) => ({ ...stand, zusatz: [...stand.zusatz, neu] }))}
+              // Der Fokus geht in die neue Zeile, auf die Auswahl des Satzes (WCAG 2.4.3)
+              fokus={() => document.getElementById(`satz-laut-beleg-${neu}`)}
             >
-              <Icon name="plus" size={16} />
               Steuersatz vom Beleg
-            </button>
+            </AddButton>
           </td>
         </tr>
       )}

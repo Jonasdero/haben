@@ -98,7 +98,10 @@ async function allLines(tx: Tx, invoiceId: string | null, input: DraftInput): Pr
   if (input.variant !== "schluss") return input.lines;
   const { problems, chosen } = await deductionProblems(invoiceId, input, tx);
   if (problems.length > 0) throw new InvoiceError(`${problems.join(", ")}.`);
-  return [...input.lines, ...deductionLinesFor(chosen, input.language ?? "de", input.taxTreatment ?? "regulaer", effectivePriceMode(input))];
+  return [
+    ...input.lines,
+    ...deductionLinesFor(chosen, input.language ?? "de", input.taxTreatment ?? "regulaer", effectivePriceMode(input), input.currency ?? "EUR"),
+  ];
 }
 
 /**
@@ -132,7 +135,9 @@ function draftValues(
     serviceTo: input.serviceTo,
     paymentTermDays: input.paymentTermDays,
     dueDate: invoiceDueDate(input.issueDate, input.paymentTermDays, bundesland),
-    skonto: input.paymentMethod === "bereits_bezahlt" ? [] : sortSkonto(input.skonto ?? []),
+    // Skonto nur in Euro: Der Bankabgleich erkennt ihn am Euro-Betrag (draftSchema); ein Angebot in Fremdwährung kann
+    // keinen mitbringen (#516)
+    skonto: rate.currency !== "EUR" || input.paymentMethod === "bereits_bezahlt" ? [] : sortSkonto(input.skonto ?? []),
     format: input.format,
     intro: input.intro ?? "",
     note: input.note,

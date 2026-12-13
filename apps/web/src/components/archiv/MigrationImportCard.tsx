@@ -22,7 +22,9 @@ import { ImportWaitNotice } from "./FastbillTeile.tsx";
 import { Field } from "../Field.tsx";
 
 import { ausgelassenText } from "./ausgelassen-text.ts";
+import { fehlerPunkte, PunkteListe } from "./PunkteListe.tsx";
 import { type ConnectedSource, type ImportRow, SOURCES } from "./migration-quellen.ts";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 /* Abruf aus einer Quelle mit Fortschritt und Abbruch (Migration.tsx) */
 
@@ -118,7 +120,7 @@ export function ImportCard({
         {config.importHelp}
       </p>
       {accountable && !running && (
-        <form className="stack" onSubmit={onUpload} style={{ gap: 12 }}>
+        <form noValidate className="stack" onSubmit={nachPruefung(onUpload)} style={{ gap: 12 }}>
           <Field label="Exportdatei (ZIP)">{(control) => <FilePicker {...control} inputRef={fileInput} multiple accept=".zip,application/zip" />}</Field>
           <div className="actions">
             <button type="submit" className="btn btn-primary" disabled={action.busy}>
@@ -263,18 +265,7 @@ function ImportProgress({
         </div>
       )}
       <OmittedVouchers progress={progress} />
-      {progress.failed.length > 0 && (
-        <details>
-          <summary className="small">{progress.failed.length} offene Punkte beim Abruf</summary>
-          <ul className="small" style={{ margin: "8px 0 0", paddingLeft: 20 }}>
-            {progress.failed.slice(0, 50).map((f) => (
-              <li key={f.lexofficeId}>
-                {f.number || f.lexofficeId}: {f.message}
-              </li>
-            ))}
-          </ul>
-        </details>
-      )}
+      <PunkteListe titel={`${progress.failed.length} offene Punkte beim Abruf`} noun="Punkte" punkte={fehlerPunkte(progress.failed)} />
     </div>
   );
 }

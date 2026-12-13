@@ -17,7 +17,7 @@ import { withCurrentBuyer, withCurrentSeller } from "./invoice-document.ts";
 import { quoteChoices } from "./quote-choices.ts";
 import { documentDeliveryAddress } from "./delivery-address.ts";
 import { documentReferences, type ReferenceColumns } from "./order-references.ts";
-import { quoteDocumentFor } from "./quotes.ts";
+import { quoteDocumentFor } from "./quote-document.ts";
 import { today } from "../../today.ts";
 import { angebotMitPlatzhaltern, mitVorlage } from "./beleg-platzhalter.ts";
 
@@ -128,13 +128,18 @@ function orderReferencesOf(row: ReferenceColumns): OrderReferences {
 
 /**
  * Inhalt des Lieferscheins ohne Briefpapier: Absender und Kunde mit heutigem Namen und heutiger Anschrift, die übrigen
- * Angaben wie auf dem Beleg, aus dem er kommt
+ * Angaben wie auf dem Beleg, aus dem er kommt. `kind` null: freier Lieferschein ohne vorausgehenden Beleg (#390), ohne Bezug
  */
-export async function deliveryNoteContent(q: Db | Tx, kind: "auftragsbestaetigung" | "rechnung", base: DeliverySource, note: string) {
+export async function deliveryNoteContent(
+  q: Db | Tx,
+  kind: "auftragsbestaetigung" | "rechnung" | null,
+  base: Omit<DeliverySource, "number" | "issueDate"> & Partial<Pick<DeliverySource, "number" | "issueDate">>,
+  note: string,
+) {
   const seller = withCurrentSeller(base.seller, await loadCompany(q));
   const buyer = await withCurrentBuyer(q, base.buyer, base.contactId);
   return {
-    reference: { kind, number: base.number, issueDate: base.issueDate },
+    ...(kind && base.number && base.issueDate ? { reference: { kind, number: base.number, issueDate: base.issueDate } } : {}),
     deliveryDate: base.deliveryDate,
     ...(base.serviceFrom ? { serviceFrom: base.serviceFrom } : {}),
     date: base.date,

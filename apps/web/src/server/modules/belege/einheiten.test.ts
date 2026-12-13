@@ -2,7 +2,7 @@ import type { BasisPoints, Prozent } from "@haben/core";
 import { describe, expectTypeOf, it } from "vitest";
 import type { z } from "zod";
 import type { dauerbelegInputSchema } from "./dauerbelege.ts";
-import type { documentInputSchema } from "./documents.ts";
+import type { documentInputSchema } from "./beleg-schema.ts";
 
 // Geprüft im Typecheck (`bun run typecheck`), zur Laufzeit tut expectTypeOf nichts (#1132).
 describe("Einheiten in den Eingaben der Belege", () => {

@@ -103,7 +103,7 @@ describe("customRateProblem: was gegen einen eigenen Satz spricht", () => {
 
   it("ohne Bestätigung § 24 keine Vorsteuer, mit Hinweis auf ausländische Umsatzsteuer", () => {
     expect(customRateProblem({ ...doc, averageTaxRateApplies: false })).toBe(
-      "7,8 %: Bestätige den Durchschnittssatz nach § 24 UStG. Ausländische Umsatzsteuer ist keine Vorsteuer: dort 0 % wählen und die Steuer im Aufwand lassen.",
+      "7,8 %: Bestätige den Durchschnittssatz nach § 24 UStG. Ausländische Umsatzsteuer ist keine Vorsteuer. Wähle dort 0 % und lass die Steuer im Aufwand.",
     );
   });
 

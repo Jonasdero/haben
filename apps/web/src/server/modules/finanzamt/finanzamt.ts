@@ -16,7 +16,7 @@ import {
 } from "@haben/elster";
 import { desc } from "drizzle-orm";
 import { z } from "zod";
-import { companyIssues, loadCompany } from "../stammdaten/index.ts";
+import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { euerForYear } from "../auswertungen/index.ts";
@@ -128,10 +128,10 @@ export async function listMessages(limit = 50) {
     .limit(limit);
 }
 
-/** Was fehlt, bevor eine Nachricht rausgehen kann */
+/** Was in den Firmendaten fehlt, bevor eine Nachricht rausgehen kann, als ganze Sätze */
 export function messageIssues(company: Awaited<ReturnType<typeof loadCompany>>): string[] {
-  const issues = companyIssues(company);
-  if (company.strasse && !splitStrasse(company.strasse)) issues.push("In der Anschrift fehlt die Hausnummer");
+  const issues = companyIssueSentences(company);
+  if (company.strasse && !splitStrasse(company.strasse)) issues.push("In der Anschrift fehlt die Hausnummer.");
   return issues;
 }
 
@@ -147,7 +147,7 @@ export async function sendMessage(actor: string, rawInput: MessageInput, client:
   const company = await loadCompany();
   if (input.topic === "vorauszahlung") nurEinzelunternehmen(company.rechtsform, "Die Herabsetzung der Einkommensteuer-Vorauszahlungen");
   const issues = messageIssues(company);
-  if (issues.length > 0) throw new FinanzamtError(`Firmendaten unvollständig: ${issues.join(", ")}.`);
+  if (issues.length > 0) throw new FinanzamtError(issues.join(" "));
 
   const absender = {
     steuernummer13: toElsterSteuernummer(company.steuernummer, company.bundesland!),
@@ -189,11 +189,14 @@ export const bankChangeSchema = z.object({
     .refine(isValidIban, "Die IBAN ist ungültig"),
 });
 
-/** Was fehlt, bevor die Bankverbindung geändert werden kann */
-export function bankChangeIssues(company: Awaited<ReturnType<typeof loadCompany>>): string[] {
-  const issues = companyIssues(company).filter((issue) => issue !== "Anschrift unvollständig");
-  if (!company.taxpayer.a) issues.push("Persönliche Angaben (Identifikationsnummer, Name, Geburtsdatum) fehlen");
-  return issues;
+/** Was fehlt, bevor die Bankverbindung geändert werden kann, als ganze Sätze mit dem Bereich der Einstellungen, der es ergänzt */
+export function bankChangeIssues(company: Awaited<ReturnType<typeof loadCompany>>): { text: string; bereich: "firma" | "persoenlich" }[] {
+  return [
+    ...companyIssueSentences(company, [], { ohne: ["anschrift"] }).map((text) => ({ text, bereich: "firma" as const })),
+    ...(company.taxpayer.a
+      ? []
+      : [{ text: "In den persönlichen Angaben fehlen Identifikationsnummer, Name und Geburtsdatum.", bereich: "persoenlich" as const }]),
+  ];
 }
 
 /** Teilt dem Finanzamt eine neue Bankverbindung für alle Steuerarten mit. */
@@ -206,7 +209,7 @@ export async function sendBankChange(
   const { iban } = bankChangeSchema.parse(rawInput);
   const company = await loadCompany();
   const issues = bankChangeIssues(company);
-  if (issues.length > 0) throw new FinanzamtError(`Angaben unvollständig: ${issues.join(", ")}.`);
+  if (issues.length > 0) throw new FinanzamtError(issues.map((issue) => issue.text).join(" "));
   const person = company.taxpayer.a!;
 
   const text = `Neue Bankverbindung für alle Steuerarten: ${iban.replace(/(.{4})/g, "$1 ").trim()}`;

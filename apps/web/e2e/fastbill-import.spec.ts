@@ -60,10 +60,10 @@ test("FastBill: wartende Belege von Ausgaben und Einnahmen per Skript nachreiche
 
   const kasten = page.getByRole("region", { name: "Belege, die FastBill nur im Browser herausgibt" });
   await expect(kasten.locator(".progress-facts")).toContainText("warten auf Beleg2");
-  // Die Liste nennt, ob ein Eintrag Ausgabe oder Einnahme ist
-  await kasten.getByText("2 Einträge ohne Beleg").click();
-  await expect(kasten.getByRole("listitem").filter({ hasText: "L-881" })).toContainText("Ausgabe · 15.02.2024 · L-881 · Software Beispiel");
-  await expect(kasten.getByRole("listitem").filter({ hasText: "GS-2024-4" })).toContainText("Einnahme · 01.03.2024 · GS-2024-4 · Plattform Beispiel GmbH");
+  // Die Liste steht offen (#355) und nennt, ob ein Eintrag Ausgabe oder Einnahme ist
+  await expect(kasten.getByRole("heading", { name: "2 Einträge ohne Beleg" })).toBeVisible();
+  await expect(kasten.getByText(/Ausgabe · 15\.02\.2024 · L-881 · Software Beispiel/)).toBeVisible();
+  await expect(kasten.getByText(/Einnahme · 01\.03\.2024 · GS-2024-4 · Plattform Beispiel GmbH/)).toBeVisible();
   // Das Skript bekommt die Download-Adressen der wartenden Einträge eingesetzt; die Einnahme mit eigener Kennung
   await kasten.getByRole("button", { name: "Skript kopieren" }).click();
   await expect(kasten.getByRole("button", { name: "Kopiert" })).toBeVisible();

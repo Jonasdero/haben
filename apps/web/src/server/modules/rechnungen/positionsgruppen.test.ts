@@ -134,17 +134,17 @@ describe.skipIf(!testDatabaseUrl)("Positionsgruppen (Postgres, #2259)", () => {
       lines,
       ...overrides,
     });
-    expect(await quotes.newQuoteDefaults("2026-11-02")).toMatchObject({ groupedNumbering: false });
-    expect(await quotes.createQuoteDraft(actor, angebot())).toMatchObject({ groupedNumbering: false });
-    const entwurf = await quotes.createQuoteDraft(actor, angebot({ groupedNumbering: true }));
+    expect(await invoices.newQuoteDefaults("2026-11-02")).toMatchObject({ groupedNumbering: false });
+    expect(await invoices.createQuoteDraft(actor, angebot())).toMatchObject({ groupedNumbering: false });
+    const entwurf = await invoices.createQuoteDraft(actor, angebot({ groupedNumbering: true }));
     expect(entwurf).toMatchObject({ groupedNumbering: true });
-    const loaded = (await quotes.getQuote(entwurf.id))!;
+    const loaded = (await invoices.getQuote(entwurf.id))!;
     expect(invoices.quoteDraftInputOf(loaded.quote, loaded.lines)).toMatchObject({ groupedNumbering: true });
 
     const final = await quotes.finalizeQuote(actor, entwurf.id);
     gegliedert((await quotes.loadQuotePdf(final.id))?.pdf);
     expect(await quotes.copyQuote(actor, final.id, "2026-12-01")).toMatchObject({ groupedNumbering: true });
-    await quotes.setQuoteDecision(actor, final.id, "angenommen");
+    await invoices.setQuoteDecision(actor, final.id, "angenommen");
     gegliedert((await orderDocuments.confirmationPdf(final.id)).pdf);
     gegliedert((await lieferscheinZumAngebot(final.id)).pdf);
     expect(await quotes.quoteToInvoice(actor, final.id, "2026-12-01")).toMatchObject({ groupedNumbering: true });

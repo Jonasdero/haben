@@ -1,8 +1,6 @@
-import { createPrivateKey, randomBytes } from "node:crypto";
-import { readFileSync } from "node:fs";
-import { EnableBankingApiError, EnableBankingClient, enableBankingStatement, type Aspsp, type EnableBankingClientOptions } from "@haben/import";
-import { and, desc, eq, gt, isNotNull, max } from "drizzle-orm";
-import { z } from "zod";
+import { randomBytes } from "node:crypto";
+import { EnableBankingApiError, enableBankingStatement } from "@haben/import";
+import { and, eq, gt, isNotNull } from "drizzle-orm";
 import { BankError } from "./bank-error.ts";
 import { storeStatement, type ImportResult } from "./statement-import.ts";
 import { storeBatch } from "./import-batch.ts";
@@ -11,9 +9,11 @@ import { fremdwaehrung, neuAngelegt, nichtMehrAbgerufen } from "./konto-uebernah
 import { freigegebeneKonten, type Gespeichert, kontenSpeichern, kontenZurWahl, offeneWahlErsetzen, wahlPruefen } from "./eb-kontenwahl.ts";
 import { kontokennung } from "./kontokennung.ts";
 import { ABGELAUFEN, abgelaufen, abrufstandSchreiben } from "./eb-abrufstand.ts";
-import { lastOtherBooking } from "./andere-importe.ts";
+import { DAY, syncStart } from "./abruf-beginn.ts";
 import { abrufNachVertrag } from "./vertrag-abruf.ts";
-import { decrypt, encrypt } from "../../crypto.ts";
+import { apiMessage, client, enableBankingConfigured, envCredentials, listBanks, loadSettingsRow } from "./eb-zugang.ts";
+import { zustimmungenBeenden } from "./eb-verbindungen.ts";
+import { encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import type { BankConnectionAccount } from "../../db/schema.ts";
@@ -24,56 +24,10 @@ import { today as todayInGermany } from "../../today.ts";
 /** Urheber im Protokoll für den nächtlichen Abruf */
 export const BANK_SYNC_ACTOR = "system:bankabruf";
 
-/** Längste Zustimmung nach PSD2; viele Banken erlauben 180 Tage */
-const MAX_CONSENT_DAYS = 180;
-/** Folgeabrufe überlappen, damit spät gebuchte Umsätze nicht verloren gehen; Doppelte erkennt der Hash */
-const OVERLAP_DAYS = 7;
-/** Ohne vorhandene Umsätze: ab dem gewählten Tag (Vorgabe Jahresbeginn), und wenn die Bank das ablehnt, die letzten 89 Tage */
-const FALLBACK_HISTORY_DAYS = 89;
 /** Der automatische Abruf läuft höchstens so oft (PSD2 erlaubt ohne Nutzer etwa vier Abrufe am Tag) */
 export const AUTO_SYNC_INTERVAL_MS = 20 * 60 * 60 * 1000;
 /** So lange gilt die Rückleitung der Bank nach dem Start der Verbindung */
 const STATE_MAX_AGE_MS = 60 * 60 * 1000;
-/** Hinweis zum Erneuern der Zustimmung so viele Tage vor Ablauf */
-export const RENEW_WARNING_DAYS = 14;
-
-const DAY = 86_400_000;
-
-export function addDays(date: string, days: number): string {
-  return new Date(Date.parse(`${date}T00:00:00Z`) + days * DAY).toISOString().slice(0, 10);
-}
-
-/** Bankliste je Land, zwischengespeichert; ein neuer Zugang leert sie */
-let bankCache: { country: string; at: number; banks: Aspsp[] } | null = null;
-
-/** Zugang aus der Umgebung (ENABLE_BANKING_APP_ID mit ENABLE_BANKING_KEY oder ENABLE_BANKING_KEY_FILE) */
-function envCredentials(): { applicationId: string; privateKey: string } | null {
-  const e = env();
-  if (!e.ENABLE_BANKING_APP_ID) return null;
-  let privateKey = e.ENABLE_BANKING_KEY?.replace(/\\n/g, "\n");
-  if (!privateKey && e.ENABLE_BANKING_KEY_FILE) privateKey = readFileSync(e.ENABLE_BANKING_KEY_FILE, "utf8");
-  return privateKey ? { applicationId: e.ENABLE_BANKING_APP_ID, privateKey } : null;
-}
-
-async function loadSettingsRow() {
-  const [row] = await db.select().from(schema.enableBankingSettings).where(eq(schema.enableBankingSettings.id, 1));
-  return row ?? null;
-}
-
-/** Zugangsdaten der Enable-Banking-Anwendung: zuerst aus den Einstellungen, sonst aus der Umgebung; null, wenn nicht eingerichtet */
-async function credentials(): Promise<{ applicationId: string; privateKey: string } | null> {
-  const row = await loadSettingsRow();
-  if (row) return { applicationId: row.applicationId, privateKey: decrypt(row.ciphertext).toString("utf8") };
-  return envCredentials();
-}
-
-export async function enableBankingConfigured(): Promise<boolean> {
-  try {
-    return (await credentials()) !== null;
-  } catch {
-    return false;
-  }
-}
 
 /** Für die Einstellungen: woher der Zugang kommt, ohne den Schlüssel */
 export async function enableBankingSettingsSummary() {
@@ -93,96 +47,9 @@ export async function enableBankingSettingsSummary() {
   };
 }
 
-export const enableBankingSettingsSchema = z.object({
-  applicationId: z
-    .string()
-    .trim()
-    .min(1, "Application ID fehlt")
-    .max(100)
-    .regex(/^[A-Za-z0-9-]+$/, "Nur die Application ID, z. B. aus dem Dateinamen der .pem"),
-  /** leer: den gespeicherten Schlüssel behalten */
-  privateKey: z.string().max(20_000).optional(),
-});
-
-/** Prüft den Schlüssel und den Zugang bei Enable Banking und speichert beides verschlüsselt. */
-export async function saveEnableBankingSettings(actor: string, input: z.input<typeof enableBankingSettingsSchema>): Promise<void> {
-  const data = enableBankingSettingsSchema.parse(input);
-  const existing = await loadSettingsRow();
-  const pem = data.privateKey?.trim() ? `${data.privateKey.trim()}\n` : existing ? decrypt(existing.ciphertext).toString("utf8") : null;
-  if (!pem) throw new BankError("Der private Schlüssel (.pem) fehlt.");
-  try {
-    const key = createPrivateKey(pem);
-    if (key.asymmetricKeyType !== "rsa") throw new Error(`erwartet RSA, nicht ${key.asymmetricKeyType}`);
-  } catch (error) {
-    throw new BankError(`Der Schlüssel ist keine gültige .pem-Datei von Enable Banking: ${apiMessage(error)}`);
-  }
-  try {
-    await clientFactory({ applicationId: data.applicationId, privateKey: pem, baseUrl: env().ENABLE_BANKING_API_URL }).aspsps("DE");
-  } catch (error) {
-    throw new BankError(`Enable Banking lehnt den Zugang ab: ${apiMessage(error)}. Passen Application ID und Schlüssel zusammen?`);
-  }
-  const values = { applicationId: data.applicationId, ciphertext: encrypt(new TextEncoder().encode(pem)), updatedAt: new Date() };
-  await withActor(actor, (tx) =>
-    tx
-      .insert(schema.enableBankingSettings)
-      .values({ id: 1, ...values })
-      .onConflictDoUpdate({ target: schema.enableBankingSettings.id, set: values }),
-  );
-  bankCache = null;
-}
-
-/** Entfernt den Zugang aus den Einstellungen; ein Zugang aus der Umgebung gilt danach wieder. */
-export async function deleteEnableBankingSettings(actor: string): Promise<void> {
-  await withActor(actor, (tx) => tx.delete(schema.enableBankingSettings).where(eq(schema.enableBankingSettings.id, 1)));
-  bankCache = null;
-}
-
 /** Rückleitung nach der Freigabe bei der Bank; muss in der Enable-Banking-Anwendung eingetragen sein */
 export function callbackUrl(): string {
   return `${env().BETTER_AUTH_URL.replace(/\/+$/, "")}/api/bank/callback`;
-}
-
-/** Für Tests austauschbar: baut den API-Client */
-let clientFactory = (options: EnableBankingClientOptions) => new EnableBankingClient(options);
-
-export function setEnableBankingClientFactory(factory: (options: EnableBankingClientOptions) => EnableBankingClient) {
-  clientFactory = factory;
-}
-
-async function client(): Promise<EnableBankingClient> {
-  let creds;
-  try {
-    creds = await credentials();
-  } catch (error) {
-    throw new BankError(`Der Schlüssel für Enable Banking ist nicht lesbar: ${error instanceof Error ? error.message : String(error)}`);
-  }
-  if (!creds) throw new BankError("Der automatische Abruf ist nicht eingerichtet (Einstellungen › Bank).");
-  return clientFactory({ ...creds, baseUrl: env().ENABLE_BANKING_API_URL });
-}
-
-function apiMessage(error: unknown): string {
-  if (error instanceof EnableBankingApiError || error instanceof BankError) return error.message;
-  return error instanceof Error ? error.message : String(error);
-}
-
-/** Banken eines Landes, eine Stunde zwischengespeichert */
-export async function listBanks(country = "DE") {
-  if (!bankCache || bankCache.country !== country || Date.now() - bankCache.at > 60 * 60 * 1000) {
-    try {
-      bankCache = { country, at: Date.now(), banks: await (await client()).aspsps(country) };
-    } catch (error) {
-      throw new BankError(`Bankliste nicht abrufbar: ${apiMessage(error)}`);
-    }
-  }
-  return bankCache.banks
-    .map((bank) => ({
-      name: bank.name,
-      country: bank.country,
-      logo: bank.logo ?? null,
-      psuTypes: bank.psu_types ?? ["personal"],
-      maxConsentDays: Math.min(MAX_CONSENT_DAYS, Math.floor((bank.maximum_consent_validity ?? MAX_CONSENT_DAYS * 86_400) / 86_400)),
-    }))
-    .sort((a, b) => a.name.localeCompare(b.name, "de"));
 }
 
 /**
@@ -331,54 +198,6 @@ async function verbunden(actor: string, connection: { id: string; aspspName: str
   };
 }
 
-/**
- * Beginn eines Folgeabrufs: sieben Tage vor dem letzten Abruf, aber nicht in Tage, die schon eine Datei abdeckt.
- * Sonst kämen deren Umsätze mit dem anders formatierten Verwendungszweck der API ein zweites Mal (wie beim
- * ersten Abruf, siehe syncStart). Reicht die Datei über heute hinaus, ab heute. Nie vor „Umsätze abrufen ab“:
- * Beim Umzug unter dem Jahr stehen die Tage davor in der alten Buchhaltung, und die Überlappung holte sie sonst
- * mit dem zweiten Abruf doch noch (z. B. erster Abruf ab 01.11., zweiter am 02.11. ab 26.10.).
- */
-export function followUpStart(syncedTo: string, lastFileBooking: string | null, today: string, fetchFrom?: string): string {
-  const overlap = addDays(syncedTo, -OVERLAP_DAYS);
-  const afterFile = lastFileBooking ? addDays(lastFileBooking, 1) : null;
-  const from = !afterFile || afterFile <= overlap ? overlap : afterFile > today ? today : afterFile;
-  return fetchFrom && fetchFrom > from ? fetchFrom : from;
-}
-
-/**
- * Erster Abruf eines Kontos: ab dem beim Verbinden selbst gewählten Tag (Umzug unter dem Jahr), aber nie in Tage, die
- * schon Umsätze haben: Die Bank formatiert den Verwendungszweck in der API oft anders als in der Datei, dann passten
- * die Hashes nicht. Ohne gewählten Tag (Vorgabe im Formular, Verbindungen von vor Migration 0087) am Tag nach dem
- * letzten vorhandenen Umsatz, sonst ab Jahresbeginn.
- * fallback: die letzten 89 Tage, wenn die Bank einen weiter zurückliegenden Beginn ablehnt, nie vor dem gewählten Tag;
- * nicht im Anschluss an vorhandene Umsätze, dort ließe er still eine Lücke.
- */
-export function firstSyncStart(latestBooking: string | null, fetchFrom: string | undefined, today: string): { from: string; fallback: string | null } {
-  const afterLatest = latestBooking ? addDays(latestBooking, 1) : null;
-  // Nahtlos an vorhandene Umsätze (auch wenn sie genau bis vor den gewählten Tag reichen);
-  // ohne Rückfall, der ließe still eine Lücke dazwischen
-  if (afterLatest && (!fetchFrom || afterLatest >= fetchFrom)) return { from: afterLatest, fallback: null };
-  const from = fetchFrom ?? `${today.slice(0, 4)}-01-01`;
-  const recent = addDays(today, -FALLBACK_HISTORY_DAYS);
-  return { from, fallback: recent > from ? recent : null };
-}
-
-/** Erster Tag des Abrufs für ein Konto; format ist der Abrufweg, dessen eigene Importe nicht als Datei zählen */
-export async function syncStart(
-  account: BankConnectionAccount,
-  today: string,
-  format: "enablebanking" | "fints" = "enablebanking",
-): Promise<{ from: string; fallback: string | null }> {
-  if (account.syncedTo) {
-    return { from: followUpStart(account.syncedTo, await lastOtherBooking(db, account.bankAccountId, format), today, account.fetchFrom), fallback: null };
-  }
-  const [latest] = await db
-    .select({ date: max(schema.bankTransactions.bookingDate) })
-    .from(schema.bankTransactions)
-    .where(eq(schema.bankTransactions.bankAccountId, account.bankAccountId));
-  return firstSyncStart(latest?.date ?? null, account.fetchFrom, today);
-}
-
 /** Hinweis, wenn die Bank keine Kennung des Kontos nennt: dann gilt der Weg ohne Importvertrag */
 export const OHNE_KONTOKENNUNG = "Die Bank nennt keine Kennung des Kontos (identification_hash): gespeichert wie bisher, ohne Importvertrag (#306).";
 
@@ -519,59 +338,4 @@ export async function runDueBankSyncs(now = new Date()): Promise<{ synced: numbe
     }
   }
   return summary;
-}
-
-/** Verbindungen für die Bankseite, ohne Sitzungskennung */
-export async function listConnections() {
-  const rows = await db
-    .select({
-      id: schema.bankConnections.id,
-      aspspName: schema.bankConnections.aspspName,
-      psuType: schema.bankConnections.psuType,
-      status: schema.bankConnections.status,
-      validUntil: schema.bankConnections.validUntil,
-      accounts: schema.bankConnections.accounts,
-      releasedAccounts: schema.bankConnections.releasedAccounts,
-      lastSyncAt: schema.bankConnections.lastSyncAt,
-      lastError: schema.bankConnections.lastError,
-      createdAt: schema.bankConnections.createdAt,
-    })
-    .from(schema.bankConnections)
-    .orderBy(desc(schema.bankConnections.createdAt));
-  // Namen wie unter Bank: umbenannte Konten nicht mit dem Namen vom Verbinden zeigen
-  const known = await db
-    .select({ id: schema.bankAccounts.id, name: schema.bankAccounts.name, excludedAt: schema.bankAccounts.excludedAt })
-    .from(schema.bankAccounts);
-  const names = new Map(known.map((a) => [a.id, a.name]));
-  const excluded = new Set(known.filter((a) => a.excludedAt).map((a) => a.id));
-  return rows
-    .filter((r) => r.status !== "wartet")
-    .map(({ releasedAccounts, ...r }) => ({
-      ...r,
-      // Eine offene Wahl ruft nie ab, ihr Ablauf steht deshalb nicht in der Zeile (#2168)
-      status: r.status === "wahl" && abgelaufen(r.validUntil) ? ("abgelaufen" as const) : r.status,
-      /** „Konten wählen“ ohne neue Anmeldung: Haben kennt mehr als ein freigegebenes Konto (#2168) */
-      kontenwahl: (r.status === "wahl" || r.status === "aktiv") && !abgelaufen(r.validUntil) && releasedAccounts.length > 1,
-      accounts: r.accounts.map((a) => ({ ...a, name: names.get(a.bankAccountId) ?? a.name, excluded: excluded.has(a.bankAccountId) })),
-      validUntil: r.validUntil?.toISOString() ?? null,
-      lastSyncAt: r.lastSyncAt?.toISOString() ?? null,
-      createdAt: r.createdAt.toISOString(),
-      renewSoon: r.status === "aktiv" && r.validUntil !== null && r.validUntil.getTime() - Date.now() < RENEW_WARNING_DAYS * DAY,
-    }));
-}
-
-/** Beendet abgelöste Zustimmungen auch bei Enable Banking; schlägt das fehl, laufen sie einfach aus */
-export async function zustimmungenBeenden(sitzungen: string[]): Promise<void> {
-  if (sitzungen.length === 0 || !(await enableBankingConfigured())) return;
-  for (const sitzung of sitzungen) await (await client()).deleteSession(sitzung).catch(() => undefined);
-}
-
-/** Trennt eine Verbindung: Zustimmung bei Enable Banking beenden und Eintrag löschen. Umsätze bleiben. */
-export async function removeConnection(actor: string, id: string): Promise<void> {
-  const [connection] = await db.select().from(schema.bankConnections).where(eq(schema.bankConnections.id, id));
-  if (!connection) throw new BankError("Verbindung nicht gefunden.");
-  if (connection.ciphertext && (await enableBankingConfigured())) {
-    await (await client()).deleteSession(decrypt(connection.ciphertext).toString("utf8")).catch(() => undefined);
-  }
-  await withActor(actor, (tx) => tx.delete(schema.bankConnections).where(eq(schema.bankConnections.id, id)));
 }

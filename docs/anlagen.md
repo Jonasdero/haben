@@ -211,7 +211,7 @@ Haben bucht den Erlös auf „Erlöse aus Verkäufen Sachanlagevermögen … (be
 | Ausfuhr (§ 4 Nr. 1a UStG) | 8827 | 4844 |
 | innergemeinschaftliche Lieferung (§ 4 Nr. 1b UStG) | 8828 | 4848 |
 | Kleinunternehmer | 8829 | 4849 |
-| 7 %, steuerfrei nach § 4 Nr. 8 ff., § 13b, Drittland, nicht steuerbar | das Erlöskonto der Rechnung wie ohne das Feld | ebenso |
+| 7 %, steuerfrei nach § 4 Nr. 2 bis 7 und Nr. 8 ff., § 13b, Drittland, nicht steuerbar | das Erlöskonto der Rechnung wie ohne das Feld | ebenso |
 
 In der EÜR steht der Erlös mit der Zahlung in Zeile 19 „Veräußerung oder Entnahme von Anlagevermögen“, der Restbuchwert getrennt als Ausgabe ([amtliche Anleitung EÜR 2025, Zeile 19](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025)). Als Kleinunternehmer zählt er nicht in Zeile 12 und nicht im [Gesamtumsatz](auswertungen.md#gesamtumsatz-nach--19-ustg) ([§ 19 Abs. 2 Satz 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__19.html)).
 

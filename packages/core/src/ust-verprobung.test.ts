@@ -76,6 +76,21 @@ describe.each(["SKR03", "SKR04"] as const)("Umsatzsteuer-Verprobung %s", (kr: Ko
       ]);
     });
 
+    it("mehr als 4.096 Teilsummen der „keineVSt“-Zeilen: Die Lücke gilt als gefüllt, statt lange zu rechnen", () => {
+      const beleg = totalsFromTaxes([{ rate: 1900, base: 1_000_00, tax: 190_00 }]);
+      // 150,05 € statt 190,00 € Vorsteuer: Lücke 39,95 €, die keine Auswahl aus 10 €, 20 €, 40 € … trifft
+      const zeilen = mitVorsteuer(documentPosting(beleg, "buero", kr, "einzelunternehmen", "bank"), 1900, 150_05);
+      const aufwand = zeilen.find((z) => z.taxCode === "VSt19" && z.account !== ACCOUNTS[kr].vorsteuer[1900])!;
+      const nullProzent = (anzahl: number) => Array.from({ length: anzahl }, (_, k) => ({ ...aufwand, taxCode: "keineVSt" as const, debit: 10_00 * 2 ** k }));
+      // Zwölf Zeilen ergeben genau 4.096 Teilsummen: noch gerechnet, keine füllt die Lücke, die Vorsteuer fällt auf
+      expect(verprobeBuchung(kr, "soll", [...zeilen, ...nullProzent(12)])).toEqual([
+        { satz: 1900, art: "vorsteuer", bemessung: 1_000_00, steuer: 150_05, erwartet: 190_00 },
+      ]);
+      // Dreizehn ergeben 8.192: Die Buchung gilt als anteilig, geprüft wird nur die Obergrenze; weitere ändern daran nichts
+      expect(verprobeBuchung(kr, "soll", [...zeilen, ...nullProzent(13)])).toEqual([]);
+      expect(verprobeBuchung(kr, "soll", [...zeilen, ...nullProzent(14)])).toEqual([]);
+    });
+
     it("Gutschrift mit Position zu 0 % und zu wenig Vorsteuer: fällt auf", () => {
       const gutschrift = totalsFromTaxes([
         { rate: 0, base: -100_00, tax: 0 },

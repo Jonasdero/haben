@@ -96,7 +96,7 @@ test("eBay verbinden, ohne Dubletten abrufen und Löschmeldungen dokumentieren",
   try {
     expect(await sql`select amount from bank_transactions order by amount`).toEqual([{ amount: -3993 }, { amount: -1006 }, { amount: 4999 }]);
     expect(JSON.stringify(await sql`select counterparty_name,purpose from bank_transactions`)).not.toContain("nicht-speichern");
-    await page.goto("/bank/verbindungen");
+    await page.goto("/einstellungen?bereich=bank");
     await page.getByRole("button", { name: "eBay jetzt abrufen" }).click();
     await expect(page.getByText("eBay: Abruf durchgelaufen.")).toBeVisible();
     expect(await sql`select count(*)::int as n from bank_transactions`).toEqual([{ n: 3 }]);

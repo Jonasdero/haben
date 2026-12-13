@@ -173,6 +173,19 @@ test("Markierte neu auslesen in der Reihenfolge der Liste; Anhalten wartet den l
   await page.getByLabel("Lieferant 1 markieren").check();
   await page.getByLabel("Lieferant 3 markieren").check();
   await expect(leiste()).toContainText("2 ausgewählt");
+  // Das Kästchen steht an der Innenkante der Liste, der Spaltenkopf bündig mit dem Text der Zeilen (auch neben dem Vorschaubild)
+  const kanten = await page.getByLabel("Lieferant 1 markieren").evaluate((input) => {
+    const karte = input.closest(".card")!;
+    const stil = getComputedStyle(karte);
+    const innen = karte.getBoundingClientRect().left + Number.parseFloat(stil.borderLeftWidth) + Number.parseFloat(stil.paddingLeft);
+    const zelle = input.closest(".doc-wrap")!.querySelector(".table-row > *")!;
+    const kopf = karte.querySelector(".table-row.head > *")!;
+    return {
+      kaestchen: Math.round(input.getBoundingClientRect().left - innen),
+      kopf: Math.round(kopf.getBoundingClientRect().left - zelle.getBoundingClientRect().left),
+    };
+  });
+  expect(kanten).toEqual({ kaestchen: 0, kopf: 0 });
   festhalten = true;
   await leiste().getByRole("button", { name: "Neu auslesen" }).click();
   await expect(leiste()).toContainText("1 wartet · 1 wird ausgelesen");

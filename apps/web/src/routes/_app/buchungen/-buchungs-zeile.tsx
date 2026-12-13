@@ -102,7 +102,7 @@ function zelle(meldung: ZeilenMeldung, key: number, field: ManualField) {
   return { "aria-invalid": text ? true : undefined, "aria-describedby": text ? meldungsId(key, field) : undefined };
 }
 
-/** Die Meldungen der Zeile untereinander in einer Tabellenzeile darunter, in der Reihenfolge der Zellen (wie PositionsMeldungen) */
+/** Die Meldungen der Zeile untereinander in einer Tabellenzeile darunter, in der Reihenfolge der Zellen */
 function ZeilenMeldungen({ meldung, rowKey, spalten }: { meldung: ZeilenMeldung; rowKey: number; spalten: number }) {
   const texte = ZEILEN_FELDER.flatMap((field) => {
     const text = meldung(field);

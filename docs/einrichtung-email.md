@@ -2,7 +2,7 @@
 title: "E-Mail-Versand in Haben einrichten: SMTP oder Microsoft 365"
 description: >-
   Rechnungen, Angebote, Mahnungen und Fristerinnerungen per E-Mail versenden: Zugang über SMTP
-  oder für Microsoft 365 über Microsoft Graph einrichten.
+  oder für Microsoft 365 über Microsoft Graph einrichten, auch für den Abruf von Belegen aus Microsoft 365.
 ---
 
 # E-Mail-Versand
@@ -103,5 +103,27 @@ Dann **Speichern** und **Test-Mail senden**; sie geht an die Adresse für Erinne
 | „Microsoft 365 hat die Mail abgelehnt“ (400) | Ungültiger Empfänger oder Inhalt |
 | „Microsoft 365 ist überlastet“ (429) | Haben hat nach der Wartezeit von Microsoft dreimal versucht (höchstens 30 Sekunden). Später erneut senden. |
 | „Keine Verbindung zu Microsoft 365“ | Netzwerk oder Zeitüberschreitung. Haben wiederholt dann **nicht** von selbst: Die Mail ist vielleicht doch angekommen, prüfe „Gesendete Elemente“, bevor du erneut sendest |
+
+### Belege aus Microsoft 365 abholen
+
+Dieselbe App holt auch [Belege per E-Mail](belege.md#postfach-in-microsoft-365) aus einem Postfach im Tenant. Dafür bekommt sie zusätzlich die Rolle `Application Mail.ReadWrite`, beschränkt auf das Postfach für Rechnungen:
+
+```powershell
+New-ManagementScope -Name "Haben Rechnungseingang" -RecipientRestrictionFilter "PrimarySmtpAddress -eq 'rechnungen@firma.example'"
+New-ManagementRoleAssignment -App <Objekt-ID der Unternehmensanwendung> -Role "Application Mail.ReadWrite" -CustomResourceScope "Haben Rechnungseingang"
+Test-ServicePrincipalAuthorization -Identity <Objekt-ID der Unternehmensanwendung> -Resource rechnungen@firma.example
+```
+
+Fehlt der Dienstprinzipal, weil du in Schritt 3 den tenantweiten Weg gewählt hast, legst du ihn zuerst nach Schritt 4 an.
+
+Ein eigener Bereich hält das Lesen vom Senden getrennt: Die App liest dann nur dieses Postfach, auch wenn sie aus anderen sendet. Tenantweit ginge es mit der Graph-Berechtigung `Mail.ReadWrite` (Application); dann liest die App jedes Postfach, und der Bereich oben wirkt nicht mehr, weil Microsoft die Rechte aus Entra ID und Exchange vereinigt. Wie beim Versand ist der Abruf gegen einen nachgebauten Endpunkt getestet, nicht gegen einen echten Tenant. Quellen: [RBAC for Applications in Exchange Online](https://learn.microsoft.com/en-us/exchange/permissions-exo/application-rbac), [List messages](https://learn.microsoft.com/en-us/graph/api/user-list-messages?view=graph-rest-1.0), [Get MIME content of a message](https://learn.microsoft.com/en-us/graph/outlook-get-mime-message).
+
+| Meldung beim Abruf | Ursache und Abhilfe |
+| --- | --- |
+| „Die App darf das Postfach … nicht lesen“ (403) | Die Rolle `Application Mail.ReadWrite` fehlt für dieses Postfach, oder die Änderung ist noch nicht wirksam (bis zu 2 Stunden) |
+| „Das Postfach … oder der Ordner wurde nicht gefunden“ (404) | Adresse des Postfachs falsch, bei einer Alias-Adresse den Benutzerprinzipalnamen eintragen. Kommt sie nur einmal, wurde wohl eine Mail während des Abrufs in Outlook verschoben; der nächste Abruf holt den Rest |
+| „Den Ordner … gibt es im Postfach … nicht“ | Ordnername falsch geschrieben; Unterordner mit „/“ angeben |
+| „Für Microsoft 365 nutzt Haben den Zugang aus dem E-Mail-Versand“ | Der Versand läuft über SMTP; für den Abruf muss er über Microsoft 365 laufen |
+| „Die Liste aus dem Postfach … hat mehr als 50 Seiten“ | Mehr als 50.000 ungelesene Mails im Ordner. Alte Mails als gelesen markieren oder einen eigenen Ordner für Belege nehmen |
 
 SMTP-Passwort, Client Secret und privater Schlüssel liegen verschlüsselt in der Datenbank; sie stehen nicht im Audit-Log und werden nie angezeigt. Tenant, Client, Fingerabdruck und Postfach stehen im Audit-Log, sie sind keine Geheimnisse. Sichere `HABEN_ENCRYPTION_KEY` wie sonst getrennt vom Backup.

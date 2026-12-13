@@ -1,4 +1,4 @@
-import { type ReactNode, useEffect, useId, useRef } from "react";
+import { type ReactNode, useId, useLayoutEffect, useRef } from "react";
 import { createPortal } from "react-dom";
 import { useSwipeToClose } from "../lib/use-swipe-to-close.ts";
 import { returnsFocusOnClose } from "../lib/vorschau.ts";
@@ -43,7 +43,8 @@ export function PreviewDialog({
   const designSheet = useRef<HTMLDivElement>(null);
   const designSwipe = useSwipeToClose(designSheet, onToggleDesign, SHEET_MEDIA);
 
-  useEffect(() => {
+  // Vor dem ersten Bild öffnen: useWidthStep misst erst nach diesem Commit (Callback-Ref) und läse im geschlossenen Dialog 0 (#3008)
+  useLayoutEffect(() => {
     replaced.current = false;
     const dialog = ref.current;
     if (dialog && !dialog.open) dialog.showModal();

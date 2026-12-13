@@ -248,7 +248,7 @@ describe.skipIf(!testDatabaseUrl)("Hauptbuch, Transaktionen und Sperre der Firme
       const quote = await quotes.finalizeQuote(
         actor,
         (
-          await quotes.createQuoteDraft(actor, {
+          await invoices.createQuoteDraft(actor, {
             contactId,
             issueDate: `${year}-06-01`,
             validUntil: `${year}-06-30`,

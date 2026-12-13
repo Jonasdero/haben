@@ -197,7 +197,7 @@ describe.skipIf(!testDatabaseUrl)("Weitere Zahlungskonten an Rechnung, Angebot u
   });
 
   it("Angebot: Wahl im Angebot, beim Festschreiben im Verkäufer, und die Rechnung aus dem Angebot übernimmt sie", async () => {
-    const quote = await quotes.createQuoteDraft(actor, {
+    const quote = await invoices.createQuoteDraft(actor, {
       contactId,
       bankverbindungId: nordId,
       issueDate: "2026-09-05",

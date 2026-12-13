@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { amountError, formatDeduction, formatEuro, formatHundredths, parseEuro, prozentText, taxOf } from "./money.ts";
+import { amountError, formatCurrency, formatDeduction, formatEuro, formatHundredths, parseEuro, prozentText, taxOf } from "./money.ts";
 
 describe("Hundertstel ohne Einheit", () => {
   it("schreibt Prozent wie Euro mit zwei Nachkommastellen", () => {
@@ -129,5 +129,13 @@ describe("prozentText (#2623)", () => {
     expect(prozentText(81.63)).toBe("81,63");
     expect(prozentText(39.98)).toBe("39,98");
     expect(prozentText(0.5)).toBe("0,50");
+  });
+});
+
+describe("formatCurrency", () => {
+  it("schreibt Euro wie formatEuro, eine Fremdwährung mit ihrem Code, beides mit geschütztem Leerzeichen", () => {
+    expect(formatCurrency(123456, "EUR")).toBe(formatEuro(123456));
+    expect(formatCurrency(123456, "CHF")).toBe("1.234,56\u00a0CHF");
+    expect(formatCurrency(-50, "USD")).toBe("-0,50\u00a0USD");
   });
 });

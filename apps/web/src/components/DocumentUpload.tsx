@@ -72,7 +72,7 @@ export function DocumentUpload({ aiAvailable, knopfRef }: { aiAvailable: boolean
           )}
         </div>
         <p id={hintId} className="small muted" style={{ margin: 0, textAlign: "center" }}>
-          PDF, Foto oder E-Rechnung (XRechnung, ZUGFeRD), bis 20 MB. E-Rechnungen liest Haben direkt aus
+          PDF, Foto oder E-Rechnung (XRechnung, ZUGFeRD), bis 20 MB. <span className="nowrap">E-Rechnungen</span> liest Haben direkt aus
           {aiAvailable ? ", andere Belege liest die KI vor; du bestätigst immer selbst." : "; andere Belege füllst du von Hand aus."}
         </p>
         <div className="actions" style={{ justifyContent: "center" }}>

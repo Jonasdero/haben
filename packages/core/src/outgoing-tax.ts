@@ -19,7 +19,8 @@ export function outgoingTaxDetailConflict(
 ): "exemption" | "foreignPlace" | null {
   const a = first?.exemption;
   const b = second?.exemption;
-  if (treatment === "steuerfrei" && a && b && (a.number !== b.number || (a.letter || "") !== (b.letter || ""))) return "exemption";
+  if ((treatment === "steuerfrei" || treatment === "steuerfrei_vorsteuer") && a && b && (a.number !== b.number || (a.letter || "") !== (b.letter || "")))
+    return "exemption";
   if (
     (treatment === "reverse_charge" || treatment === "drittland" || treatment === "eu_sonstige") &&
     first?.foreignPlace &&
@@ -44,6 +45,9 @@ export function outgoingTaxClassification(treatment: TaxTreatment, details: Outg
   switch (treatment) {
     case "steuerfrei":
       return { kind: "section4", provision: details?.exemption ?? null, ancillary: details?.ancillary ?? null };
+    case "steuerfrei_vorsteuer":
+      // § 4 Nr. 2 bis 7 zieht § 19 Abs. 2 Satz 1 nie ab; auch ohne Zuordnung (eigener Hinweis zu Nr. 3 bis 7) im Gesamtumsatz
+      return details?.exemption ? { kind: "section4", provision: details.exemption, ancillary: null } : { kind: "domestic" };
     case "reverse_charge":
     case "drittland":
     case "eu_sonstige": {
@@ -74,3 +78,22 @@ export function section4Note(provision: Section4Provision | null | undefined): s
   if (!provision) return null;
   return `Steuerfreie Leistung nach § 4 Nr. ${provision.number}${provision.letter ? ` Buchst. ${provision.letter}` : ""} UStG.`;
 }
+
+/**
+ * Befreiungen mit Vorsteuerabzug zur Auswahl (#2883): Vorschrift und Hinweis auf der Rechnung, damit niemand den Text
+ * tippt. § 8 UStG: https://www.gesetze-im-internet.de/ustg_1980/__8.html. Weitere Nummern aus § 4 Nr. 3 bis 7 erst bei Bedarf.
+ */
+export const VORSTEUER_BEFREIUNGEN = [
+  {
+    key: "luftfahrt",
+    label: "Luftfahrt (§ 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG)",
+    exemption: { number: "2" },
+    note: "Steuerfrei nach § 4 Nr. 2 i. V. m. § 8 Abs. 2 UStG.",
+  },
+  {
+    key: "seeschifffahrt",
+    label: "Seeschifffahrt (§ 4 Nr. 2 i. V. m. § 8 Abs. 1 UStG)",
+    exemption: { number: "2" },
+    note: "Steuerfrei nach § 4 Nr. 2 i. V. m. § 8 Abs. 1 UStG.",
+  },
+] as const satisfies readonly { key: string; label: string; exemption: Section4Provision; note: string }[];

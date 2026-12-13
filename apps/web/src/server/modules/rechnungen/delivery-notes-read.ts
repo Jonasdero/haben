@@ -1,10 +1,11 @@
 import { deliveryRemainder, overDeliveries } from "@haben/core";
 import { buildDeliveryNoteDraftPdf } from "@haben/dokumente";
-import { and, count, desc, eq, inArray, isNull, or, sql } from "drizzle-orm";
+import { and, count, desc, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { loadLetterhead, withCustomLayout } from "../stammdaten/index.ts";
 import { byReference, deliveredByConfirmation, draftContent, orderState, withDetail } from "./delivery-notes.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
+import { enthaelt, stornoUndErsatz } from "./delivery-notes-list.ts";
 import type { ExternalReference } from "./external-reference.ts";
 
 /*
@@ -20,11 +21,45 @@ type DraftRow = typeof drafts.$inferSelect;
 type ConfirmationRow = typeof confirmations.$inferSelect;
 type FinalRow = Pick<
   typeof finals.$inferSelect,
-  "id" | "number" | "issueDate" | "orderConfirmationId" | "replacesId" | "document" | "externalSource" | "externalId"
+  "id" | "number" | "issueDate" | "contactId" | "orderConfirmationId" | "replacesId" | "document" | "externalSource" | "externalId"
 >;
 
 /** Verweis auf einen Lieferschein für Storno und Korrektur (#2711) */
 type NoteRef = { id: string; number: string };
+
+/** Freier Entwurf (#390): Empfänger und Positionen stehen in ihm selbst, ohne bestellte und gelieferte Mengen */
+function freeDraftNote(draft: DraftRow, customer: string, replaces: NoteRef | null) {
+  const lines = draft.lines.map((line) => ({
+    position: line.position,
+    description: line.description ?? "",
+    unit: line.unit ?? "",
+    itemNumber: line.itemNumber ?? "",
+    ordered: null,
+    delivered: null,
+    quantity: line.quantity,
+    addedDetail: "",
+    baseDetail: "",
+    detail: line.detail ?? "",
+  }));
+  return {
+    status: "draft" as const,
+    id: draft.id,
+    number: null,
+    issueDate: draft.issueDate,
+    deliveryDate: draft.deliveryDate,
+    note: draft.note,
+    deliveryAddress: draft.deliveryAddress,
+    externalSource: draft.externalSource,
+    externalId: draft.externalId,
+    confirmation: null,
+    customer,
+    contactId: draft.contactId,
+    recipient: draft.recipient,
+    replaces,
+    lines,
+    overDeliveries: [],
+  };
+}
 
 function draftNote(draft: DraftRow, confirmation: ConfirmationRow, delivered: Map<string, number>, replaces: NoteRef | null) {
   const byPosition = new Map(draft.lines.map((line) => [line.position, line]));
@@ -51,6 +86,9 @@ function draftNote(draft: DraftRow, confirmation: ConfirmationRow, delivered: Ma
     externalSource: draft.externalSource,
     externalId: draft.externalId,
     confirmation: { id: confirmation.id, number: confirmation.number, customer: confirmation.document.buyer.name, land: confirmation.document.buyer.land },
+    customer: confirmation.document.buyer.name,
+    contactId: null,
+    recipient: null,
     replaces,
     lines,
     overDeliveries: overDeliveries(lines),
@@ -72,7 +110,14 @@ function finalNote(row: FinalRow, cancelled: string | null, replacedBy: NoteRef 
     cancelled,
     replacedBy,
     replaces,
-    confirmation: { id: row.orderConfirmationId, number: document.reference.number, customer: document.buyer.name, land: document.buyer.land },
+    // Ohne Bestätigung (#390) ist der Kunde der Empfänger aus dem Dokument
+    confirmation:
+      row.orderConfirmationId && document.reference
+        ? { id: row.orderConfirmationId, number: document.reference.number, customer: document.buyer.name, land: document.buyer.land }
+        : null,
+    customer: document.buyer.name,
+    contactId: row.contactId,
+    recipient: null,
     lines: document.lines.map(({ addedDetail, ...line }) => ({
       ...line,
       detail: line.detail ?? "",
@@ -98,6 +143,7 @@ export async function getDeliveryNotes(ids: string[]) {
         id: finals.id,
         number: finals.number,
         issueDate: finals.issueDate,
+        contactId: finals.contactId,
         orderConfirmationId: finals.orderConfirmationId,
         replacesId: finals.replacesId,
         document: finals.document,
@@ -107,38 +153,41 @@ export async function getDeliveryNotes(ids: string[]) {
       .from(finals)
       .where(inArray(finals.id, ids)),
   ]);
-  const confirmationIds = [...new Set(draftRows.map((d) => d.orderConfirmationId))];
+  const confirmationIds = [...new Set(draftRows.flatMap((d) => (d.orderConfirmationId ? [d.orderConfirmationId] : [])))];
   const finalIds = finalRows.map((f) => f.id);
   const predecessorIds = [...new Set([...draftRows, ...finalRows].flatMap((row) => (row.replacesId ? [row.replacesId] : [])))];
-  const [confirmationRows, delivered, stornos, ersatz, vorgaenger] = await Promise.all([
+  // Kunde eines freien Entwurfs (#390): der eingetippte Empfänger oder der Name des Kontakts
+  const contactIds = [...new Set(draftRows.flatMap((d) => (d.contactId ? [d.contactId] : [])))];
+  const [confirmationRows, delivered, { cancelled, replacedBy }, vorgaenger, kontakte] = await Promise.all([
     confirmationIds.length ? db.select().from(confirmations).where(inArray(confirmations.id, confirmationIds)) : [],
     deliveredByConfirmation(db, confirmationIds),
-    finalIds.length
-      ? db
-          .select({ deliveryNoteId: schema.deliveryNoteCancellations.deliveryNoteId, date: schema.deliveryNoteCancellations.date })
-          .from(schema.deliveryNoteCancellations)
-          .where(inArray(schema.deliveryNoteCancellations.deliveryNoteId, finalIds))
-      : [],
-    finalIds.length
-      ? db.select({ id: finals.id, replacesId: finals.replacesId, number: finals.number }).from(finals).where(inArray(finals.replacesId, finalIds))
-      : [],
+    stornoUndErsatz(finalIds),
     predecessorIds.length ? db.select({ id: finals.id, number: finals.number }).from(finals).where(inArray(finals.id, predecessorIds)) : [],
+    contactIds.length
+      ? db.select({ id: schema.contacts.id, name: schema.contacts.name }).from(schema.contacts).where(inArray(schema.contacts.id, contactIds))
+      : [],
   ]);
+  const kontaktName = new Map(kontakte.map((k) => [k.id, k.name]));
   const confirmationOf = new Map(confirmationRows.map((c) => [c.id, c]));
-  const stornoAm = new Map(stornos.map((row) => [row.deliveryNoteId, row.date]));
-  const ersatzOf = new Map(ersatz.map((row) => [row.replacesId!, { id: row.id, number: row.number }]));
   const vorgaengerOf = new Map(vorgaenger.map((row) => [row.id, row.number]));
   const ref = (id: string | null): NoteRef | null => (id ? { id, number: vorgaengerOf.get(id) ?? "" } : null);
   // Der Korrekturentwurf zählt seinen Vorgänger nicht als geliefert; je solchem Entwurf eine eigene Abfrage (selten)
   const deliveredForDraft = new Map<string, Map<string, number>>();
   for (const draft of draftRows) {
-    if (draft.replacesId) deliveredForDraft.set(draft.id, await deliveredByConfirmation(db, [draft.orderConfirmationId], draft.replacesId));
+    if (draft.replacesId && draft.orderConfirmationId)
+      deliveredForDraft.set(draft.id, await deliveredByConfirmation(db, [draft.orderConfirmationId], draft.replacesId));
   }
-  const notes = new Map<string, ReturnType<typeof draftNote> | ReturnType<typeof finalNote>>([
+  const notes = new Map<string, ReturnType<typeof draftNote> | ReturnType<typeof freeDraftNote> | ReturnType<typeof finalNote>>([
     ...draftRows.map(
-      (d) => [d.id, draftNote(d, confirmationOf.get(d.orderConfirmationId)!, deliveredForDraft.get(d.id) ?? delivered, ref(d.replacesId))] as const,
+      (d) =>
+        [
+          d.id,
+          d.orderConfirmationId
+            ? draftNote(d, confirmationOf.get(d.orderConfirmationId)!, deliveredForDraft.get(d.id) ?? delivered, ref(d.replacesId))
+            : freeDraftNote(d, d.recipient?.name ?? kontaktName.get(d.contactId ?? "") ?? "", ref(d.replacesId)),
+        ] as const,
     ),
-    ...finalRows.map((f) => [f.id, finalNote(f, stornoAm.get(f.id) ?? null, ersatzOf.get(f.id) ?? null, ref(f.replacesId))] as const),
+    ...finalRows.map((f) => [f.id, finalNote(f, cancelled(f.id), replacedBy(f.id), ref(f.replacesId))] as const),
   ]);
   return ids.flatMap((id) => notes.get(id) ?? []);
 }
@@ -167,30 +216,8 @@ export async function listDeliveryNotes(filter: { confirmationId: string } | { q
       .where(of(finals.orderConfirmationId))
       .orderBy(desc(finals.numberYear), desc(finals.numberCounter)),
   ]);
-  // Storno und Ersatz in eigenen Abfragen: In einer Unterabfrage qualifiziert Drizzle die äußere id nicht (#2711)
-  const [stornos, ersatz, vorgaenger] = await Promise.all([
-    done.length
-      ? db
-          .select({ deliveryNoteId: schema.deliveryNoteCancellations.deliveryNoteId, date: schema.deliveryNoteCancellations.date })
-          .from(schema.deliveryNoteCancellations)
-          .where(
-            inArray(
-              schema.deliveryNoteCancellations.deliveryNoteId,
-              done.map((n) => n.id),
-            ),
-          )
-      : [],
-    done.length
-      ? db
-          .select({ id: finals.id, replacesId: finals.replacesId, number: finals.number })
-          .from(finals)
-          .where(
-            inArray(
-              finals.replacesId,
-              done.map((n) => n.id),
-            ),
-          )
-      : [],
+  const [{ cancelled, replacedBy }, vorgaenger] = await Promise.all([
+    stornoUndErsatz(done.map((n) => n.id)),
     [...open, ...done].some((n) => n.replacesId)
       ? db
           .select({ id: finals.id, number: finals.number })
@@ -198,8 +225,6 @@ export async function listDeliveryNotes(filter: { confirmationId: string } | { q
           .where(inArray(finals.id, [...new Set([...open, ...done].flatMap((n) => (n.replacesId ? [n.replacesId] : [])))]))
       : [],
   ]);
-  const stornoAm = new Map(stornos.map((row) => [row.deliveryNoteId, row.date]));
-  const ersatzOf = new Map(ersatz.map((row) => [row.replacesId!, { id: row.id, number: row.number }]));
   const vorgaengerOf = new Map(vorgaenger.map((row) => [row.id, row.number]));
   const replacesNumber = (replacesId: string | null) => (replacesId ? (vorgaengerOf.get(replacesId) ?? null) : null);
   return [
@@ -214,8 +239,8 @@ export async function listDeliveryNotes(filter: { confirmationId: string } | { q
     ...done.map((n) => ({
       ...n,
       status: "final" as const,
-      cancelled: stornoAm.get(n.id) ?? null,
-      replacedBy: ersatzOf.get(n.id)?.number ?? null,
+      cancelled: cancelled(n.id),
+      replacedBy: replacedBy(n.id)?.number ?? null,
       replacesNumber: replacesNumber(n.replacesId),
     })),
   ];
@@ -272,7 +297,7 @@ export async function listDeliveryNoteIds(query: {
 /** Festgeschriebene Lieferscheine, neueste zuerst; wahlweise ein Jahr und ein Teil von Nummer, Kunde oder Nummer der Bestätigung (MCP) */
 export async function listFinalDeliveryNotes(filter: { year?: number; search?: string }) {
   const customer = sql<string>`${finals.document} #>> '{buyer,name}'`;
-  const confirmationNumber = sql<string>`${finals.document} #>> '{reference,number}'`;
+  const confirmationNumber = sql<string | null>`${finals.document} #>> '{reference,number}'`;
   const term = filter.search?.trim();
   const rows = await db
     .select({
@@ -287,24 +312,12 @@ export async function listFinalDeliveryNotes(filter: { year?: number; search?: s
     .where(
       and(
         filter.year ? eq(finals.numberYear, filter.year) : undefined,
-        term ? or(...[finals.number, customer, confirmationNumber].map((field) => sql`strpos(lower(${field}), lower(${term})) > 0`)) : undefined,
+        term ? enthaelt([sql`${finals.number}`, customer, confirmationNumber], term) : undefined,
       ),
     )
     .orderBy(desc(finals.numberYear), desc(finals.numberCounter));
-  // Storno und Ersatz in eigenen Abfragen, wie in listDeliveryNotes (#2711)
-  const ids = rows.map((row) => row.id);
-  const [stornos, ersatz] = await Promise.all([
-    ids.length
-      ? db
-          .select({ deliveryNoteId: schema.deliveryNoteCancellations.deliveryNoteId, date: schema.deliveryNoteCancellations.date })
-          .from(schema.deliveryNoteCancellations)
-          .where(inArray(schema.deliveryNoteCancellations.deliveryNoteId, ids))
-      : [],
-    ids.length ? db.select({ id: finals.id, replacesId: finals.replacesId, number: finals.number }).from(finals).where(inArray(finals.replacesId, ids)) : [],
-  ]);
-  const stornoAm = new Map(stornos.map((row) => [row.deliveryNoteId, row.date]));
-  const ersatzOf = new Map(ersatz.map((row) => [row.replacesId!, { id: row.id, number: row.number }]));
-  return rows.map((row) => ({ ...row, cancelled: stornoAm.get(row.id) ?? null, replacedBy: ersatzOf.get(row.id)?.number ?? null }));
+  const { cancelled, replacedBy } = await stornoUndErsatz(rows.map((row) => row.id));
+  return rows.map((row) => ({ ...row, cancelled: cancelled(row.id), replacedBy: replacedBy(row.id)?.number ?? null }));
 }
 
 /**

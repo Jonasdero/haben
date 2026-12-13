@@ -3,7 +3,7 @@ import { gewerbesteuertermine, vorauszahlungstermine } from "./fristen.ts";
 import { addDays } from "./holidays.ts";
 import { postenAus, type LiquiditaetsPosten } from "./liquiditaet.ts";
 import type { Cents } from "./money.ts";
-import { dueDate, periodKey, periodLabel, periodRange, type VatPeriod } from "./period.ts";
+import { dueDate, monthOfDate, monthsBetween, periodKey, periodLabel, periodRange, type VatPeriod } from "./period.ts";
 import type { Steuerart } from "./steuerzahlung.ts";
 import type { Bundesland } from "./steuernummer.ts";
 import { filingPeriodOfMonth, frequencyAt, type VatFrequencySetting } from "./voranmeldungszeitraum.ts";
@@ -33,11 +33,15 @@ export const VORAUSZAHLUNGS_ARTEN: readonly VorauszahlungsArt[] = ["est", "soli"
  * `gewerbesteuertermine`.
  */
 export function vorauszahlungsTermineZwischen(art: VorauszahlungsArt, von: string, bis: string, bundesland: Bundesland | null): string[] {
-  const termine: string[] = [];
-  for (let year = Number(von.slice(0, 4)); year <= Number(bis.slice(0, 4)); year++) {
-    termine.push(...(art === "gewst" ? gewerbesteuertermine(year, bundesland) : vorauszahlungstermine(year, bundesland)));
-  }
-  return termine.filter((t) => t >= von && t <= bis);
+  return jahreZwischen(von, bis)
+    .flatMap((year) => (art === "gewst" ? gewerbesteuertermine(year, bundesland) : vorauszahlungstermine(year, bundesland)))
+    .filter((t) => t >= von && t <= bis);
+}
+
+/** Die Jahre von `von` bis `bis` (Daten JJJJ-MM-TT), beide einschließlich; leer, wenn `bis` davor liegt */
+function jahreZwischen(von: string, bis: string): number[] {
+  const erstes = Number(von.slice(0, 4));
+  return Array.from({ length: Number(bis.slice(0, 4)) - erstes + 1 }, (_, i) => erstes + i);
 }
 
 /**
@@ -108,20 +112,14 @@ export function offeneUstZeitraeume(input: {
 }): UstZeitraum[] {
   const erledigt = new Set(input.abgegeben.map(periodKey));
   const zeitraeume = new Map<string, UstZeitraum>();
-  let { year, month } = input.ab;
   // Ein Zeitraum ist frühestens einen Monat nach seinem Ende fällig: Monate bis zum Ende des Horizonts genügen
-  while (`${year}-${String(month).padStart(2, "0")}` <= input.bis.slice(0, 7)) {
+  for (const { year, month } of monthsBetween(input.ab, monthOfDate(input.bis))) {
     const zeitraum = filingPeriodOfMonth({ year, month }, frequencyAt(input.frequencies, { year, month }));
     const key = zeitraum && periodKey(zeitraum);
     if (zeitraum && key && !erledigt.has(key) && !zeitraeume.has(key)) {
       const faellig = dueDate(zeitraum, input.bundesland, dauerfristActive(input.dauerfrist, zeitraum.year));
       const { start, end } = periodRange(zeitraum);
       if (faellig <= input.bis) zeitraeume.set(key, { zeitraum, von: start, bis: end, faellig });
-    }
-    month += 1;
-    if (month === 13) {
-      year += 1;
-      month = 1;
     }
   }
   return [...zeitraeume.values()];
@@ -167,7 +165,7 @@ export function sondervorauszahlungsPosten(input: {
   foundedOn: string | null;
 }): LiquiditaetsPosten[] {
   const posten: LiquiditaetsPosten[] = [];
-  for (let year = Number(input.heute.slice(0, 4)); year <= Number(input.bis.slice(0, 4)); year++) {
+  for (const year of jahreZwischen(input.heute, input.bis)) {
     const termin = sondervorauszahlungTermin(input.frequencies, year, input.bundesland, input.foundedOn)?.datum;
     if (!termin || termin > input.bis || input.gezahlt.has(year) || !dauerfristActive(input.dauerfrist, year)) continue;
     const eigene = input.dauerfrist.find((s) => s.year === year && s.sondervorauszahlung !== null);

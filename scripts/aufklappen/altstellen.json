@@ -1,0 +1,44 @@
+{
+  "apps/web/src/components/BankCsvZuordnung.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/BelegUmsatzsteuer.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/EbayLoeschmeldungen.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/InboxCard.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/LatestVersionCard.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/LayoutZuordnung.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/OutgoingTaxFields.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/UstIdBestaetigungCard.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/VorsteuerAnteil.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/WeitereAngaben.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/components/ZugaengeCard.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/routes/_app/-bank-konto.tsx": {
+    "<details>": 1
+  },
+  "apps/web/src/routes/_app/anlagen/-iab.tsx": {
+    "<details>": 2
+  },
+  "apps/web/src/routes/_app/belege/-beleg-bezahlung.tsx": {
+    "<details>": 1
+  }
+}

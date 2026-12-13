@@ -10,6 +10,7 @@ import { Field } from "./Field.tsx";
 import { IbanInput } from "./IbanInput.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { ScrollTable } from "./ScrollTable.tsx";
+import { AddButton } from "./AddButton.tsx";
 
 interface Row {
   id: string;
@@ -138,11 +139,9 @@ export function BankverbindungenCard({ bankverbindungen }: { bankverbindungen: R
         </ScrollTable>
       )}
       {offen === null ? (
-        <div className="actions">
-          <button type="button" className="btn btn-dashed" onClick={() => oeffnen(null)}>
-            + Zahlungskonto
-          </button>
-        </div>
+        <AddButton flush onClick={() => oeffnen(null)}>
+          Zahlungskonto hinzufügen
+        </AddButton>
       ) : (
         <form ref={form} onSubmit={onSubmit} className="stack" aria-label={offen === "neu" ? "Neues Zahlungskonto" : "Zahlungskonto bearbeiten"} noValidate>
           <div className="form-row cols-2">

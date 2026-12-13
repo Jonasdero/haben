@@ -1,5 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe } from "./warten.ts";
 
@@ -13,6 +14,7 @@ test.use({ storageState: SESSION });
 
 test("Datumsfeld ist so hoch wie sein Nachbar und zeigt das Datum deutsch", async ({ page }) => {
   await gehe(page, "/rechnungen/neu");
+  await editorAbschnittOeffnen(page, "Zahlung");
   const nachbar = await page.getByLabel("Zahlungsziel in Tagen").boundingBox();
   const feld = page.getByLabel("Rechnungsdatum");
   await feld.fill("3.11.2026");
@@ -23,6 +25,7 @@ test("Datumsfeld ist so hoch wie sein Nachbar und zeigt das Datum deutsch", asyn
 
 test("Fälligkeit und Skontofrist folgen dem sichtbaren Rechnungsdatum", async ({ page }) => {
   await gehe(page, "/rechnungen/neu");
+  await editorAbschnittOeffnen(page, "Zahlung");
   const feld = page.getByLabel("Rechnungsdatum");
   const ziel = page.getByLabel("Zahlungsziel in Tagen");
   await feld.fill("08.12.2026");
@@ -37,8 +40,8 @@ test("Fälligkeit und Skontofrist folgen dem sichtbaren Rechnungsdatum", async (
   await expect(skonto.getByText(/^bis /)).toBeVisible();
 
   await feld.fill("31.04.2026");
-  await expect(ziel).toHaveAccessibleDescription("–");
-  await expect(skonto.getByText("–", { exact: true })).toBeVisible();
+  await expect(ziel).toHaveAccessibleDescription("Fälligkeit ergibt sich aus dem Rechnungsdatum.");
+  await expect(skonto.getByText("Die Frist ergibt sich aus dem Rechnungsdatum.", { exact: true })).toBeVisible();
   await feld.fill("01.04.2026");
   await expect(ziel).toHaveAccessibleDescription("fällig 21.04.2026");
   await expect(skonto.getByText(/^bis 06.04.2026/)).toBeVisible();
@@ -104,6 +107,7 @@ test("Formular mit Prüfung beim Absenden speichert nicht mit dem alten Datum", 
   await gehe(page, "/rechnungen/neu");
   const feld = page.getByLabel("Rechnungsdatum");
   await feld.fill("abc");
+  await editorAbschnittOeffnen(page, "Zahlung");
   await page.getByLabel("Zahlungsziel in Tagen").fill("21");
   await page.getByRole("button", { name: "Speichern", exact: true }).first().click();
   await expect(feld).toBeFocused();

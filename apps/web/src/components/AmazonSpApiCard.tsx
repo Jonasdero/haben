@@ -10,6 +10,7 @@ import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Select } from "./Select.tsx";
 import { type getAmazonSpSettings, removeAmazonSpConnectionFn, saveAmazonSpConnectionFn, saveAmazonZeitplanFn } from "../server/functions/amazon.ts";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Data = Awaited<ReturnType<typeof getAmazonSpSettings>>;
 
@@ -129,7 +130,7 @@ export function AmazonSpApiCard({
               </p>
             ))}
           </div>
-          <form className="stack" onSubmit={onZeitplanSubmit} aria-label="Automatischer Abruf">
+          <form noValidate className="stack" onSubmit={nachPruefung(onZeitplanSubmit)} aria-label="Automatischer Abruf">
             <label className="checkbox">
               <input type="checkbox" checked={aktiv} onChange={(event) => setAktiv(event.target.checked)} />
               Zeitplan aktiv
@@ -178,7 +179,7 @@ export function AmazonSpApiCard({
           Lege je Marktplatz ein Amazon-Konto an (Konto verbinden › Zahlungsdienstleister hinzufügen › Amazon); dann holt der Abruf die Abrechnungen.
         </p>
       )}
-      <form className="stack" onSubmit={onSubmit}>
+      <form noValidate className="stack" onSubmit={nachPruefung(onSubmit)}>
         <Field label={`Client-ID${behalten}`} hint="Aus der App im Solution Provider Portal; alle drei Werte liegen verschlüsselt in der Datenbank.">
           {(control) => <input {...control} name="clientId" type="text" autoComplete="off" />}
         </Field>

@@ -53,6 +53,5 @@ export function naechstesPersonenkonto(rolle: PersonenkontoRolle, vergeben: Iter
   const belegt = new Set([...vergeben].filter((nr) => nr >= von && nr <= bis));
   const hoechste = Math.max(von - 1, ...belegt);
   if (hoechste < bis) return hoechste + 1;
-  for (let nr = von; nr <= bis; nr++) if (!belegt.has(nr)) return nr;
-  return null;
+  return Array.from({ length: bis - von + 1 }, (_, i) => von + i).find((nr) => !belegt.has(nr)) ?? null;
 }

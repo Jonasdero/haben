@@ -17,13 +17,14 @@ permissions:
 
 jobs:
   bump:
-    uses: firsttris/workflows/.github/workflows/bump-version.yml@b66b54d43031638de35c4eb115a7fda258b3f58f # main
+    uses: firsttris/workflows/.github/workflows/bump-version.yml@80d01693bfd67ede6a436d544eaded8b8b1124c0 # main
     with:
       bump: ${{ inputs.bump }}
     # Das Ruleset auf main (Pull Request, Status-Checks) lehnt Pushes mit dem GITHUB_TOKEN ab (GH013);
-    # der Deploy Key steht auf seiner Bypass-Liste. Mit ihm startet der Tag release.yml von selbst.
+    # der Deploy Key steht auf seiner Bypass-Liste. Mit ihm startet der Tag release.yml von selbst. Er liegt im
+    # Environment release, das der Job setzt; übergeben werden muss er trotzdem, sonst ist er dort leer.
     secrets:
-      deploy-key: ${{ secrets.BUMP_DEPLOY_KEY }}
+      BUMP_DEPLOY_KEY: ${{ secrets.BUMP_DEPLOY_KEY }}
     permissions:
       contents: write
       actions: write

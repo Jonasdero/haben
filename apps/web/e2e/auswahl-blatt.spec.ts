@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
 import { kundeWaehlen } from "./einrichtung.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { HANDY } from "./kopfzeile.ts";
 import { gehe } from "./warten.ts";
 
@@ -22,6 +23,12 @@ async function load(page: Page, mode: "hell" | "dunkel"): Promise<void> {
   await page.addInitScript((m) => localStorage.setItem("haben-modus", m), mode);
   await gehe(page, "/rechnungen/neu");
   await expect(page.locator("html")).toHaveAttribute("data-mode", mode === "hell" ? "light" : "dark");
+}
+
+/** Klappt „Steuer und Währung“ auf und gibt die Auswahl „Umsatzsteuer“ zurück (#355) */
+async function umsatzsteuerFeld(page: Page): Promise<Locator> {
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
+  return page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
 }
 
 async function expectNoViolations(page: Page, area: Locator): Promise<void> {
@@ -55,7 +62,7 @@ test.describe("Handy: Liste als Blatt von unten", () => {
   for (const mode of ["hell", "dunkel"] as const) {
     test(`Auswahl: Blatt mit Titel und Haken, schließt per Wahl, Tipp daneben, Esc und Wischen (${mode})`, async ({ page, browserName }) => {
       await load(page, mode);
-      const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+      const field = await umsatzsteuerFeld(page);
       await field.scrollIntoViewIfNeeded();
       const before = await field.textContent();
       const scrolled = await page.evaluate(() => window.scrollY);
@@ -216,7 +223,7 @@ test.describe("Handy: Liste als Blatt von unten", () => {
 
   test("Auswahl: per Tastatur im Blatt wählen", async ({ page }) => {
     await load(page, "hell");
-    const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+    const field = await umsatzsteuerFeld(page);
     await field.focus();
     await page.keyboard.press("Alt+ArrowDown");
     const list = (await sheetOf(field)).getByRole("listbox");
@@ -232,7 +239,7 @@ test.describe("Handy: Liste als Blatt von unten", () => {
 
   test("Auswahl: Tab im Blatt übernimmt, schließt und geht vom Feld aus weiter", async ({ page }) => {
     await load(page, "hell");
-    const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+    const field = await umsatzsteuerFeld(page);
     await field.focus();
     await page.keyboard.press("Alt+ArrowDown");
     const list = (await sheetOf(field)).getByRole("listbox");
@@ -342,7 +349,7 @@ test.describe("Handy: Liste als Blatt von unten", () => {
     // Niedrig, damit die Liste rollt: Ende ist erst nach Rollen zu sehen, in beiden Darstellungen
     await page.setViewportSize({ width: 1024, height: 500 });
     await load(page, "hell");
-    const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+    const field = await umsatzsteuerFeld(page);
     await field.click();
     await field.press("End");
     const active = page.locator(`[id="${await field.getAttribute("aria-activedescendant")}"]`);
@@ -433,7 +440,7 @@ test.describe("Handy: Liste als Blatt von unten", () => {
 
   test("Wird das Fenster bei offener Liste breiter, wird aus dem Blatt das Popover", async ({ page }) => {
     await load(page, "hell");
-    const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+    const field = await umsatzsteuerFeld(page);
     await field.tap();
     await expect(await sheetOf(field)).toBeVisible();
     await page.setViewportSize({ width: 1024, height: 812 });
@@ -452,7 +459,7 @@ test.describe("Desktop: Liste weicht nach links aus", () => {
   /** Das Feld rückt an den rechten Rand seiner Spalte; `width` bekommt das Feld und gibt die Mindestbreite der Liste */
   async function prepare(page: Page, mode: "hell" | "dunkel", width: (field: { x: number; width: number }) => number) {
     await load(page, mode);
-    const field = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+    const field = await umsatzsteuerFeld(page);
     await field.evaluate((button) => Object.assign((button.parentElement as HTMLElement).style, { alignSelf: "flex-end", width: "240px" }));
     await field.scrollIntoViewIfNeeded();
     const f = await boxOf(field);

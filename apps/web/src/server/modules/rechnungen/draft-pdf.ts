@@ -10,7 +10,8 @@ import { buyerFrom, documentFor, draftSeller } from "./invoice-document.ts";
 import { loadReplacement } from "./invoice-replacement.ts";
 import { getInvoice } from "./invoices.ts";
 import { timesheetEntries } from "./stundennachweis.ts";
-import { getQuote, quoteDocumentFor } from "./quotes.ts";
+import { quoteDocumentFor } from "./quote-document.ts";
+import { getQuote } from "./quotes-read.ts";
 import { angebotMitPlatzhaltern, rechnungMitPlatzhaltern } from "./beleg-platzhalter.ts";
 
 /*

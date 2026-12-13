@@ -103,6 +103,29 @@ describe.skipIf(!testDatabaseUrl)("MCP: Lieferscheine lesen (Postgres)", () => {
     expect(await werkzeuge.lieferschein({ id: erster.id }, link)).toMatchObject({ storniert: "2026-10-10", ersetztDurch: null, ersetzt: null });
   });
 
+  it("zeigt einen freien Lieferschein ohne Auftragsbestätigung (#390)", async () => {
+    const { id } = await rechnungen.createFreeDeliveryNoteDraft("test-user", "2026-10-05");
+    await rechnungen.updateFreeDeliveryNoteDraft("test-user", id, {
+      issueDate: "2026-10-05",
+      deliveryDate: "2026-10-05",
+      note: "",
+      deliveryAddress: null,
+      contactId: null,
+      recipient: { name: "Messebau Nord GmbH", strasse: "Halle 4", plz: "30521", ort: "Hannover", land: "DE" },
+      lines: [{ description: "Leihgerät", quantity: 2_000, unit: "Stk." }],
+    });
+    await rechnungen.finalizeDeliveryNote("test-user", id);
+    expect(await werkzeuge.lieferschein({ id }, link)).toMatchObject({
+      nummer: "LS-2026-001",
+      kunde: "Messebau Nord GmbH",
+      auftragsbestaetigung: null,
+      positionen: [{ position: 1, bezeichnung: "Leihgerät", menge: "2 Stk." }],
+    });
+    expect((await werkzeuge.lieferscheine({ limit: 50, offset: 0 }, link)).lieferscheine).toMatchObject([
+      { nummer: "LS-2026-001", kunde: "Messebau Nord GmbH" },
+    ]);
+  });
+
   it("nennt beim Ersatz den Vorgänger und beim Alten den Ersatz", async () => {
     const contact = await contacts.createContact(actor, {
       kundennummer: "",

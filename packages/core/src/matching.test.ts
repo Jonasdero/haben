@@ -152,6 +152,67 @@ describe("suggestMatches", () => {
     expect(suggestMatches({ ...tx, amount: 1_000, purpose: "x", counterpartyIban: null, counterpartyName: "Fremd" }, [invoice()])).toEqual([]);
   });
 
+  it("Überzahlung mit Rechnungsnummer: keine Punkte für den Betrag, zugeordnet wird der offene Betrag", () => {
+    const [best] = suggestMatches({ ...tx, amount: 500_000, counterpartyIban: null, counterpartyName: "Erika Muster" }, [invoice()]);
+    expect(best).toMatchObject({ score: 40, reasons: ["Rechnungsnummer im Verwendungszweck"], amount: 476_000 });
+  });
+
+  describe("Punkte je Hinweis", () => {
+    it("Beleg: Betrag 50, Überweisung aus Haben 60, Nummer 40, IBAN 30, Name 15, Datum 10", () => {
+      const doc: OpenItem = {
+        type: "document",
+        id: "b4",
+        number: "RE-0815",
+        date: "2026-11-04",
+        open: -11_900,
+        partyName: "Büro Müller",
+        partyIbans: ["DE02120300000000202051"],
+        references: ["HABEN-0A1B2C3D4E5F6071"],
+      };
+      const debit = {
+        bookingDate: "2026-11-06",
+        amount: -11_900,
+        counterpartyName: "Büro Müller GmbH",
+        counterpartyIban: "DE02 1203 0000 0000 2020 51",
+        purpose: "RE-0815",
+        endToEndId: "HABEN-0A1B2C3D4E5F6071",
+      };
+      expect(suggestMatches(debit, [doc])[0]).toMatchObject({
+        score: 205,
+        reasons: [
+          "Betrag stimmt exakt",
+          "Überweisung aus Haben (HABEN-0A1B2C3D4E5F6071)",
+          "Rechnungsnummer im Verwendungszweck",
+          "IBAN des Lieferanten",
+          "Name passt",
+          "Datum passt (± 5 Tage)",
+        ],
+      });
+    });
+
+    it("Rechnung: Bestellnummer 60, Konto der Rechnung 10 nach der Schwelle", () => {
+      const item = invoice({ orderReferences: ["ORD-12345"], zielIban: "DE02120300000000202051", partyIbans: [] });
+      const zahlung = { ...tx, counterpartyName: "Stripe", purpose: "Payment for Order ORD-12345", kontoIban: "DE02 1203 0000 0000 2020 51" };
+      expect(suggestMatches(zahlung, [item])[0]).toMatchObject({
+        score: 120,
+        reasons: ["Betrag stimmt exakt", "Bestellnummer im Verwendungszweck (ORD-12345)", "Auf das Konto der Rechnung"],
+      });
+    });
+
+    it("Teilbetrag 5 und Kursdifferenz 30", () => {
+      expect(suggestMatches({ ...tx, amount: 200_000 }, [invoice()])[0]).toMatchObject({
+        score: 5 + 40 + 30 + 15,
+        reasons: ["Teilbetrag des offenen Betrags", "Rechnungsnummer im Verwendungszweck", "IBAN bekannt vom Kontakt", "Name passt"],
+      });
+      const usd = invoice({ currency: "USD", open: 9249, partyIbans: [] });
+      expect(suggestMatches({ ...tx, amount: 9180, counterpartyIban: null }, [usd])[0]).toMatchObject({
+        score: 30 + 40 + 15,
+        reasons: ["Betrag passt bis auf eine Kursdifferenz (USD)", "Rechnungsnummer im Verwendungszweck", "Name passt"],
+        exchangeDifference: -69,
+      });
+    });
+  });
+
   it("Rechnungsnummer ohne Trennzeichen", () => {
     expect(purposeContainsNumber("Rg.Nr. 2026031 vielen Dank", "2026-031")).toBe(true);
     expect(purposeContainsNumber("Abschlag 12", "12")).toBe(false);

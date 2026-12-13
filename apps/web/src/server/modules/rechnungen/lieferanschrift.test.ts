@@ -157,13 +157,13 @@ describe.skipIf(!testDatabaseUrl)("Lieferanschrift an Rechnung und Angebot (Post
     expect(ohneOrt.success).toBe(false);
     const plz = invoices.draftSchema.safeParse(invoiceDraft({ deliveryAddress: { ...LAGER, plz: "8033" } }));
     expect(plz.error?.issues[0]).toMatchObject({ path: ["deliveryAddress", "plz"] });
-    expect(quotes.quoteDraftSchema.safeParse(quoteDraft({ deliveryAddress: { ...LAGER, land: "de" } })).success).toBe(false);
+    expect(invoices.quoteDraftSchema.safeParse(quoteDraft({ deliveryAddress: { ...LAGER, land: "de" } })).success).toBe(false);
     // Im Ausland ist die PLZ freier Text
     expect(invoices.draftSchema.safeParse(invoiceDraft({ deliveryAddress: { ...LAGER, plz: "1015 CJ", land: "NL" } })).success).toBe(true);
   });
 
   it("speichert die Lieferanschrift am Angebot, sperrt sie beim Festschreiben und übernimmt sie in Kopie und Rechnung", async () => {
-    const created = await quotes.createQuoteDraft(actor, quoteDraft({ deliveryAddress: LAGER }));
+    const created = await invoices.createQuoteDraft(actor, quoteDraft({ deliveryAddress: LAGER }));
     expect(created.deliveryAddress).toEqual(LAGER);
     const final = await quotes.finalizeQuote(actor, created.id);
     await expect(sql`update quotes set delivery_address = null where id = ${final.id}`).rejects.toThrow(/festgeschrieben/);
@@ -172,8 +172,8 @@ describe.skipIf(!testDatabaseUrl)("Lieferanschrift an Rechnung und Angebot (Post
   });
 
   it("zeigt die Lieferanschrift in Auftragsbestätigung und Lieferschein", async () => {
-    const quote = await quotes.finalizeQuote(actor, (await quotes.createQuoteDraft(actor, quoteDraft({ deliveryAddress: LAGER }))).id);
-    await quotes.setQuoteDecision(actor, quote.id, "angenommen");
+    const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, quoteDraft({ deliveryAddress: LAGER }))).id);
+    await invoices.setQuoteDecision(actor, quote.id, "angenommen");
     const confirmation = pdfText((await orderDocuments.confirmationPdf(quote.id)).pdf);
     const note = pdfText((await lieferscheinZumAngebot(quote.id)).pdf);
     const final = await invoices.finalizeInvoice(

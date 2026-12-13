@@ -14,11 +14,17 @@ import { euerAusJournal } from "./euer-journal.ts";
 
 /** Zeilen aus den Buchungen des Anlagenverzeichnisses */
 const ANLAGE: EuerLineKey[] = ["afa", "sonderAfa", "gwg", "sammelposten", "restbuchwert", "anlagenabgang", "privateKfz", "ustEntnahmen"];
-const EINNAHMEN_IM_MONAT = new Set<EuerLineKey>(["einnahmenKleinunternehmer", "einnahmenSteuerpflichtig", "einnahmenSteuerfrei", "kursgewinne"]);
+const EINNAHMEN_IM_MONAT = new Set<EuerLineKey>([
+  "einnahmenKleinunternehmer",
+  "einnahmenSteuerpflichtig",
+  "einnahmenSteuerfrei",
+  "kursgewinne",
+  "sonstigeEinnahmen",
+]);
 const AUSGABEN_IM_MONAT = (key: EuerLineKey) =>
   key.startsWith("ausgabe:") ||
   key.startsWith("pauschale:") ||
-  ["personal", "kursverluste", "steuerNebenleistungen", "schuldzinsen", "schuldzinsenAnlage"].includes(key);
+  ["personal", "kursverluste", "steuerNebenleistungen", "schuldzinsen", "schuldzinsenAnlage", "sonstigeAusgaben"].includes(key);
 
 export async function euerAusDemJournal(year: number, q: Db | Tx, { ohneManuelle = false } = {}): Promise<EuerResult> {
   const { summe, monate } = await euerAusJournal(year, q, ohneManuelle);

@@ -1,7 +1,7 @@
 import { abziehbarerAnteil, compactIban, formatDecimal, formatHundredths, ibanProblem, isKapitalgesellschaft, type Rechtsform } from "@haben/core";
 import { getRouteApi, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
+import { useCallback, useEffect, useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
 import { useAction } from "../../lib/use-action.ts";
 import { emailFehler, useSubmitCheck } from "../../lib/use-submit-check.ts";
@@ -12,11 +12,13 @@ import { PrivatanteilVorgaben, privatanteilFehler, privatanteilTexte } from "../
 import { parseSkontoRows, toSkontoRows } from "../SkontoFields.tsx";
 import { type FirmaAbschnitt, useOffeneAbschnitte } from "./EinklappAbschnitt.tsx";
 import { Bankverbindung } from "./Bankverbindung.tsx";
+import { ElsterLuecken, insFeld, useLeereElsterFelder } from "./ElsterLuecken.tsx";
 import { firmaDaten } from "./firma-daten.ts";
 import { Handelsregister } from "./Handelsregister.tsx";
 import { dunningErrors, Mahnwesen } from "./Mahnwesen.tsx";
 import { RechnungenAngebote } from "./RechnungenAngebote.tsx";
 import { Anschrift, Postanschrift, postanschriftAus, postanschriftFehler, Unternehmen } from "./Stammdaten.tsx";
+import { useSteuerangaben } from "./steuerangaben.ts";
 import { Steuern, useRegelbesteuerung } from "./Steuern.tsx";
 
 const route = getRouteApi("/_app/einstellungen");
@@ -32,7 +34,7 @@ const abschnittVonFeld = (feld: string): FirmaAbschnitt | null =>
         : null;
 
 export function CompanyForm() {
-  const { company, issues, letterIssues, locks, regelbesteuerung } = route.useLoaderData();
+  const { company, missingFields, taxNumberIssue, letterIssues, locks, regelbesteuerung } = route.useLoaderData();
   const router = useRouter();
   const save = useServerFn(saveCompany);
   const { busy, notice, run } = useAction();
@@ -44,16 +46,16 @@ export function CompanyForm() {
   const fee = (level: "1" | "2" | "3") => (company.dunning.fees[level] ? formatDecimal(company.dunning.fees[level]) : "");
   const [fees, setFees] = useState({ "1": fee("1"), "2": fee("2"), "3": fee("3") });
   const [email, setEmail] = useState(company.email);
-  // USt-IdNr. und IBAN hier, weil die Prüfung beim Speichern sie braucht und das Feld die IBAN formatiert
-  const [ustId, setUstId] = useState(company.ustId);
+  // IBAN hier, weil die Prüfung beim Speichern sie braucht und das Feld sie formatiert; Steuernummer und USt-IdNr. in useSteuerangaben
   const [iban, setIban] = useState(ibanAnzeige(company.iban));
   const [privatanteile, setPrivatanteile] = useState(() => privatanteilTexte(company.privateShares));
   const [postanschrift, setPostanschrift] = useState(() => postanschriftAus(company));
+  const steuer = useSteuerangaben(company);
   const { abschnitt, aufklappen } = useOffeneAbschnitte(letterIssues.length > 0);
   const regel = useRegelbesteuerung(company, regelbesteuerung);
   const fehler = {
+    ...steuer.fehler,
     email: emailFehler(email),
-    ustId: ustIdFehler(company.ustId, ustId),
     iban: ibanFehler(company.iban, iban),
     ...dunningErrors(baseRate, fees),
     ...privatanteilFehler(privatanteile, gesellschaft),
@@ -61,6 +63,7 @@ export function CompanyForm() {
     ...regel.fehler,
   };
   const { form: checkScope, error, check } = useSubmitCheck(fehler);
+  const elster = useElsterFormular(checkScope, company);
 
   // Wer zur GmbH oder UG wechselt, hat die Pflichtangaben noch nicht eingetragen: Das Handelsregister steht dann offen
   function wechseln(neu: Rechtsform) {
@@ -75,6 +78,7 @@ export function CompanyForm() {
     if (mitFehler.length > 0) flushSync(() => aufklappen(mitFehler));
     if (!check()) return;
     const form = new FormData(event.currentTarget);
+    steuer.insFormular(form);
     const skonto = parseSkontoRows(skontoRows);
     void run(async () => {
       if (!skonto.valid) throw new Error("Skonto: je Stufe einen Satz (z. B. 2) und eine Frist in Tagen angeben.");
@@ -84,22 +88,39 @@ export function CompanyForm() {
   }
 
   return (
-    <form ref={checkScope} className="card form-card" onSubmit={onSubmit} aria-labelledby="company-heading" noValidate>
+    <form
+      ref={elster.ref}
+      className="card form-card"
+      onSubmit={onSubmit}
+      onInput={elster.pruefen}
+      onChange={elster.pruefen}
+      aria-labelledby="company-heading"
+      noValidate
+    >
       <div className="form-card-head">
         <h2 id="company-heading">Firmendaten</h2>
-        {issues.length > 0 && <div className="banner">Für ELSTER fehlt noch: {issues.join(", ")}.</div>}
+        <ElsterLuecken missingFields={missingFields} taxNumberIssue={taxNumberIssue} />
       </div>
 
-      <Unternehmen company={company} eingetragen={rechtsform === "ek"} email={email} onEmail={setEmail} error={error} />
+      <Unternehmen company={company} eingetragen={rechtsform === "ek"} email={email} onEmail={setEmail} error={error} elsterLeer={elster.leer} />
 
-      <Anschrift company={company} />
+      <Anschrift company={company} {...steuer.anschrift} elsterLeer={elster.leer} />
       <Postanschrift company={company} werte={postanschrift} onWerte={setPostanschrift} error={error} {...abschnitt("company-postanschrift")} />
 
       {(gesellschaft || rechtsform === "ek") && (
         <Handelsregister company={company} einzelkaufmann={rechtsform === "ek"} letterIssues={letterIssues} {...abschnitt("company-register")} />
       )}
 
-      <Steuern company={company} locks={locks} rechtsform={rechtsform} onRechtsform={wechseln} ustId={ustId} onUstId={setUstId} regel={regel} error={error} />
+      <Steuern
+        company={company}
+        locks={locks}
+        rechtsform={rechtsform}
+        onRechtsform={wechseln}
+        {...steuer.felder(error)}
+        regel={regel}
+        error={error}
+        elsterLeer={elster.leer}
+      />
 
       <Bankverbindung company={company} iban={iban} onIban={setIban} error={error} />
 
@@ -128,15 +149,23 @@ export function CompanyForm() {
 }
 
 /**
- * Wie der Server (firma-daten.ts sendet die Nummer nur ohne Leerzeichen, companySchema prüft sie): Die eigene
- * USt-IdNr. vergibt das Bundeszentralamt für Steuern, immer DE und neun Ziffern. Eine gespeicherte, die nicht
- * passt, hält das Speichern anderer Felder nicht auf (#914).
+ * Was das Formular für ELSTER braucht: welche Felder leer sind (useLeereElsterFelder) und, kommt man über „Zu den
+ * Firmendaten“ mit `feld` (Jahreserklärung, E-Bilanz), den Fokus in dieses Feld beim Laden, wie beim Klick im Hinweis
+ * oben. `ref` gehört ans Formular und gibt es auch an useSubmitCheck weiter.
  */
-function ustIdFehler(bisher: string, ustId: string): string | null {
-  const wieGesendet = (nummer: string) => nummer.trim().toUpperCase().replace(/\s/g, "");
-  if (wieGesendet(bisher) === wieGesendet(ustId)) return null;
-  const nummer = wieGesendet(ustId);
-  return nummer === "" || /^DE\d{9}$/.test(nummer) ? null : "Die eigene USt-IdNr. hat die Form DE123456789.";
+function useElsterFormular(checkScope: (element: HTMLElement | null) => void, company: Parameters<typeof useLeereElsterFelder>[1]) {
+  const form = useRef<HTMLFormElement | null>(null);
+  // Stabil, sonst riefe React den Ref bei jedem Rendern neu auf; checkScope setzt nur einen eigenen Ref und bleibt gleich
+  // biome-ignore lint/correctness/useExhaustiveDependencies: checkScope ist je Rendern neu, wirkt aber gleich
+  const ref = useCallback((element: HTMLFormElement | null) => {
+    form.current = element;
+    checkScope(element);
+  }, []);
+  const { feld } = route.useSearch();
+  useEffect(() => {
+    if (feld) insFeld(form.current, feld);
+  }, [feld]);
+  return { ref, ...useLeereElsterFelder(form, company) };
 }
 
 /** Wie der Server (saveCompanyIn): Prüfziffer und Länge, eine gespeicherte, die nicht passt, hält das Speichern nicht auf */

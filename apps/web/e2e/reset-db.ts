@@ -42,7 +42,7 @@ async function createTestLogin(admin: postgres.Sql, application: URL, migration:
     if (!exists) {
       const [query] =
         await transaction`select format('create role %I login password %L', ${role}::text, ${decodeURIComponent(application.password)}::text) as statement`;
-      await transaction.unsafe(query.statement);
+      await transaction.unsafe(query!.statement);
     }
   });
 }

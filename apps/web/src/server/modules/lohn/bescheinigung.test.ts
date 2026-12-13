@@ -231,9 +231,9 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
     await firma("SKR03", "ist", "");
     const id = await lohn.saveEmployee(actor, null, GGF);
     for (const m of [1, 2, 3]) await abrechnen(2026, m);
-    expect((await lohn.lstbUebersicht(2026, heute)).firmenfehler).toContain("Name des Finanzamts fehlt");
+    expect((await lohn.lstbUebersicht(2026, heute)).firmenfehler).toEqual(["In den Firmendaten fehlt Finanzamt."]);
     await expect(lohn.vermerkeLstb(actor, { employeeId: id, year: 2026, art: "neu", datum: heute, transferTicket: "et1" }, heute)).rejects.toThrow(
-      /Finanzamts/,
+      "In den Firmendaten fehlt Finanzamt.",
     );
   }, 120_000);
 

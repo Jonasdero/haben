@@ -10,8 +10,12 @@ export function mailChoices(
   settings: Awaited<ReturnType<typeof loadMailSettings>>,
   kind: MailTemplateKind,
   language: MailLanguage,
-  values: Record<string, string>,
+  documentValues: Record<string, string>,
+  senderName: string,
 ) {
+  // Ohne Profilnamen liefert SSO die E-Mail-Adresse (oidc.ts). Sie gehört nicht in die Grußformel.
+  const absender = senderName.includes("@") ? "" : senderName.trim().replace(/\s+/g, " ");
+  const values = { ...documentValues, absender };
   return mailTemplateChoices(settings?.templates, settings?.namedTemplates, kind, language).map((c) => ({
     id: c.id,
     name: c.name,

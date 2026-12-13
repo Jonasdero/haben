@@ -1,4 +1,4 @@
-import { DUNNING_LEVELS } from "@haben/core";
+import { BELEG_PLATZHALTER, DUNNING_LEVELS } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
@@ -11,10 +11,14 @@ import { archiveTextBlock, getTextBlocks, removeTextBlock, saveTextBlock } from 
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { ContactCombobox, type ContactChoice } from "../../../components/ContactCombobox.tsx";
 import { Field } from "../../../components/Field.tsx";
+import { PlaceholderField } from "../../../components/PlaceholderField.tsx";
+import { SERIE_ZEITRAUM } from "../../../components/beleg-platzhalter-werte.ts";
+import { placeholderGroups } from "../../../lib/placeholders.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../../lib/use-neu-aus-adresse.ts";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { z } from "zod/mini";
+import { nachPruefung } from "../../../lib/felder-pruefen.ts";
 
 export const Route = createFileRoute("/_app/textbausteine/")({
   // neu=1: „Neuer Textbaustein“ aus der Schnellsuche (#1052)
@@ -28,6 +32,9 @@ type Data = Awaited<ReturnType<typeof getTextBlocks>>;
 type Block = Data["blocks"][number];
 
 const KIND_LABEL = { kopf: "Kopftext", fuss: "Fußtext" } as const;
+
+/** Ein Baustein kann in jeden Beleg: alle Platzhalter von Rechnung und Angebot, dazu die wiederkehrender Rechnungen */
+const PLACEHOLDERS = [...placeholderGroups(BELEG_PLATZHALTER), SERIE_ZEITRAUM];
 /** Belegarten für „Standard für“ (#1494), die Mahnung je Stufe (#1678), wie text_blocks.standard_fuer */
 const STANDARD_LABEL = {
   rechnung: "Rechnungen",
@@ -78,7 +85,7 @@ function TextBlockForm({ block, contacts, onDone }: { block: Block | null; conta
 
   const title = block ? "Textbaustein bearbeiten" : "Neuer Textbaustein";
   return (
-    <form className="card" onSubmit={onSubmit} aria-label={title}>
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label={title}>
       <h2 style={{ margin: 0, fontSize: 16 }}>{title}</h2>
       <div className="form-grid">
         <Field label="Bezeichnung" hint="Nur für die Auswahl, erscheint nicht auf dem Beleg.">
@@ -102,18 +109,14 @@ function TextBlockForm({ block, contacts, onDone }: { block: Block | null; conta
             </select>
           )}
         </Field>
-        <Field
+        <PlaceholderField
           label="Text"
-          hint={
-            <>
-              In Rechnung und Angebot gelten Platzhalter wie {"{nummer}"}, {"{betrag}"}, {"{faellig}"} oder {"{iban}"}, eingesetzt in der Vorschau und beim
-              Festschreiben (Liste im Editor unter den Positionen); in wiederkehrenden Rechnungen auch {"{monat}"} oder {"{zeitraum}"}.
-            </>
-          }
+          placeholders={PLACEHOLDERS}
+          hint="In Rechnung und Angebot siehst du die Werte in der Vorschau. In Mahnungen gilt nur {ansprechpartner}, in wiederkehrenden Rechnungen gibt es zusätzliche Platzhalter."
           style={{ gridColumn: "1 / -1" }}
         >
           {(control) => <FormattedTextarea {...control} name="text" rows={5} defaultValue={block?.text ?? ""} maxLength={2000} required />}
-        </Field>
+        </PlaceholderField>
         <Field label="Kunde (optional)" hint="Bei Belegen an diesen Kunden steht der Baustein in der Auswahl oben." style={{ gridColumn: "1 / -1" }}>
           {(control) => (
             <ContactCombobox {...control} rolle="kunde" contacts={contacts} contactId={contactId} placeholder="Für alle Kunden" onChoose={setContactId} />
@@ -121,7 +124,7 @@ function TextBlockForm({ block, contacts, onDone }: { block: Block | null; conta
         </Field>
         <Field
           label="Standard für"
-          hint="Füllt neue Belege dieser Art vor: ein Kopftext die Einleitung, ein Fußtext den Hinweis (bei der Mahnung den Schlusstext, je Stufe eigens; beim Lieferschein nur ein Fußtext). Ein neuer Standard löst den bisherigen derselben Art ab; ein Standard gilt für alle Kunden. Platzhalter wie {nummer} setzt Haben nur in Rechnung und Angebot ein, in Mahnung und Lieferschein stehen sie wörtlich."
+          hint="Füllt neue Belege dieser Art vor: ein Kopftext die Einleitung, ein Fußtext den Hinweis (bei der Mahnung den Schlusstext, je Stufe eigens; beim Lieferschein nur ein Fußtext). Ein neuer Standard löst den bisherigen derselben Art ab; ein Standard gilt für alle Kunden."
           style={{ gridColumn: "1 / -1" }}
         >
           {(control) => (

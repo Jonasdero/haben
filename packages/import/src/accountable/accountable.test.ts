@@ -437,7 +437,27 @@ describe("Buchung und Daten.xlsx-Zeile verknüpfen", () => {
   });
 
   it("bildet jeden Buchungscode auf eine Kategorie ab, die Haben kennt", () => {
-    const codes = ["0420", "4280", "4288", "4670", "4806", "4909", "4910", "4920", "4925", "4930", "4964", "4970", "4635", "0480", "0490"];
+    const codes = [
+      "0420",
+      "4280",
+      "4288",
+      "4670",
+      "4806",
+      "4909",
+      "4910",
+      "4920",
+      "4925",
+      "4930",
+      "4964",
+      "4970",
+      "4635",
+      "4710",
+      "4730",
+      "6710",
+      "6740",
+      "0480",
+      "0490",
+    ];
     for (const code of codes) {
       const category = categoryForCode(code, 1000);
       expect(category, code).not.toBeNull();
@@ -446,6 +466,8 @@ describe("Buchung und Daten.xlsx-Zeile verknüpfen", () => {
     expect(categoryForCode("0420", 1000)).toBe("buero");
     expect(categoryForCode("4910", 1000)).toBe("porto");
     expect(categoryForCode("4970", 1000)).toBe("geldverkehr");
+    expect(categoryForCode("4710", 1000)).toBe("verpackung");
+    expect(categoryForCode("6740", 1000)).toBe("ausgangsfrachten");
     expect(categoryForCode("9999", 1000)).toBeNull();
   });
 

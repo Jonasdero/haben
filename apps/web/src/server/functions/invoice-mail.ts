@@ -25,9 +25,12 @@ const outgoing = z.discriminatedUnion("kind", [
 export const getMailDraft = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator(target)
-  .handler(({ data }) =>
-    data.kind === "rechnung" ? invoiceMailDraft(data.id) : data.kind === "angebot" ? quoteMailDraft(data.id) : dunningMailDraft(data.id),
-  );
+  .handler(({ data, context }) => {
+    const { name } = context.user;
+    if (data.kind === "rechnung") return invoiceMailDraft(data.id, name);
+    if (data.kind === "angebot") return quoteMailDraft(data.id, name);
+    return dunningMailDraft(data.id, name);
+  });
 
 export const sendDocumentMail = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

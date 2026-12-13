@@ -5,7 +5,7 @@ import { geprueft } from "../../errors.ts";
 import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
 import { attachmentFileProblem, storeAttachmentFile, type AttachmentFile } from "./attachment-store.ts";
 import { putNumberFormats } from "./number-formats.ts";
-import { QuoteError } from "./quotes.ts";
+import { QuoteError } from "./quote-error.ts";
 
 /*
  * Nummernformate und Standardanhänge aus der Einstellungsdatei einer anderen Instanz (#488) in der Transaktion des

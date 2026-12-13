@@ -41,19 +41,26 @@ function abschnittsende(von: string, k: number): string {
 }
 
 /**
+ * Enden der Monatsabschnitte bis zum ersten, der `bis` erreicht, höchstens MAX_TEILLEISTUNGEN_13B + 1: Mehr braucht keine
+ * Prüfung, eine längere Liste heißt schon „zu viele“.
+ */
+function abschnittsendenBis(von: string, bis: string): string[] {
+  const enden: string[] = [];
+  for (let k = 1; ; k += 1) {
+    const ende = abschnittsende(von, k);
+    enden.push(ende);
+    // Vergleich der Schreibweise JJJJ-MM-TT
+    if (ende >= bis || k > MAX_TEILLEISTUNGEN_13B) return enden;
+  }
+}
+
+/**
  * Monatsenden der Teilleistungen von `von` bis `bis`, je Monatsabschnitt eines (auch doppelt, wenn zwei Abschnitte im
  * selben Monat enden): Beispiel 15.01.–14.04. ergibt Februar, März, April, Beginn am Monatsersten wie Kalendermonate.
  * Die Zählung bricht nach MAX_TEILLEISTUNGEN_13B + 1 Abschnitten ab; mehr als die Grenze heißt dann „zu viele“.
  */
 export function teilleistungsmonate(von: string, bis: string): string[] {
-  const enden: string[] = [];
-  for (let k = 1; enden.length <= MAX_TEILLEISTUNGEN_13B; k += 1) {
-    const ende = abschnittsende(von, k);
-    // Vergleich der Schreibweise JJJJ-MM-TT
-    enden.push(monatsendeVon(ende < bis ? ende : bis));
-    if (ende >= bis) break;
-  }
-  return enden;
+  return abschnittsendenBis(von, bis).map((ende) => monatsendeVon(ende < bis ? ende : bis));
 }
 
 /**
@@ -61,13 +68,10 @@ export function teilleistungsmonate(von: string, bis: string): string[] {
  * (nur ab zwei Abschnitten, sonst null) und danach, für die Meldung. Höchstens MAX_TEILLEISTUNGEN_13B + 1 Abschnitte.
  */
 function naechsteAbschnittsenden(von: string, bis: string): { vorher: string | null; nachher: string } | null {
-  let vorher: string | null = null;
-  for (let k = 1; ; k += 1) {
-    const ende = abschnittsende(von, k);
-    if (ende === bis) return null;
-    if (ende > bis || k > MAX_TEILLEISTUNGEN_13B) return { vorher: k > 2 ? vorher : null, nachher: ende };
-    vorher = ende;
-  }
+  const enden = abschnittsendenBis(von, bis);
+  const nachher = enden.at(-1)!;
+  if (nachher === bis) return null;
+  return { vorher: enden.length > 2 ? enden.at(-2)! : null, nachher };
 }
 
 const deutsch = (datum: string) => `${datum.slice(8, 10)}.${datum.slice(5, 7)}.${datum.slice(0, 4)}`;

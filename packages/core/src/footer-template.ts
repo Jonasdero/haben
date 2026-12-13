@@ -1,4 +1,5 @@
 import type { LegalInfo } from "./geschaeftsbrief.ts";
+import type { PlaceholderCatalog } from "./placeholders.ts";
 import { type FormattedTextRun, literalSpans, parseTextFormatting } from "./text-format.ts";
 
 /** Eigene Fußzeile der Belege (#113): Spalten als Text mit Platzhaltern und Auszeichnungen, gleich für PDF und Vorschau */
@@ -27,6 +28,30 @@ export type LegalPlaceholder = (typeof LEGAL_PLACEHOLDERS)[number];
 export const FOOTER_PLACEHOLDERS = [...CONTACT_PLACEHOLDERS, ...LEGAL_PLACEHOLDERS] as const;
 export type FooterPlaceholder = (typeof FOOTER_PLACEHOLDERS)[number];
 export type FooterValues = Record<FooterPlaceholder, string>;
+
+/** Die Platzhalter am Feld jeder Spalte (PlaceholderField), die Registerangaben nur bei GmbH und UG */
+export const FOOTER_PLACEHOLDER_SPECS = {
+  firma: { label: "Firmenname", group: "Anschrift und Kontakt" },
+  adresszusatz: { label: "Adresszusatz", group: "Anschrift und Kontakt" },
+  strasse: { label: "Straße und Hausnummer", group: "Anschrift und Kontakt" },
+  plz: { label: "PLZ", group: "Anschrift und Kontakt" },
+  ort: { label: "Ort", group: "Anschrift und Kontakt" },
+  email: { label: "E-Mail", group: "Anschrift und Kontakt" },
+  telefon: { label: "Telefon", group: "Anschrift und Kontakt" },
+  bank: { label: "Name der Bank", group: "Bankverbindung" },
+  kontoinhaber: { label: "Kontoinhaber", group: "Bankverbindung", description: "ohne Angabe der Firmenname" },
+  iban: { label: "IBAN", group: "Bankverbindung" },
+  bic: { label: "BIC", group: "Bankverbindung" },
+  steuernummer: { label: "Steuernummer", group: "Steuer" },
+  ustid: { label: "USt-IdNr.", group: "Steuer" },
+  weee: { label: "WEEE-Reg.-Nr.", group: "Steuer" },
+  rechtsform: { label: "Rechtsform", group: "Registerangaben" },
+  sitz: { label: "Sitz", group: "Registerangaben" },
+  registergericht: { label: "Registergericht", group: "Registerangaben" },
+  registernummer: { label: "Registernummer", group: "Registerangaben" },
+  geschaeftsfuehrung: { label: "Geschäftsführung", group: "Registerangaben" },
+  aufsichtsratsvorsitz: { label: "Vorsitz des Aufsichtsrats", group: "Registerangaben" },
+} as const satisfies PlaceholderCatalog<FooterPlaceholder>;
 
 export const MIN_FOOTER_COLUMNS = 2;
 export const MAX_FOOTER_COLUMNS = 4;

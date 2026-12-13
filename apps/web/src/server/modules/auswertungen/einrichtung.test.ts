@@ -170,7 +170,7 @@ describe.skipIf(!testDatabaseUrl)("Fragen zur Einrichtung (Postgres, #266)", () 
   it("liest den alten Stand als Menüpunkte und lässt eine Auswahl einzelner Punkte ohne Antwort stehen", async () => {
     // Vor den einzelnen Menüpunkten stand die Frage in der Spalte
     await withActor(actor, (tx) => company.setEinrichtung(tx, { ausgeblendeteBereiche: ["angebote", "kasse"], fragenAt: new Date() }));
-    expect((await einrichtung.einrichtungStand(today)).stand.ausgeblendet).toEqual(["/angebote", "/auftragsbestaetigungen", "/kasse"]);
+    expect((await einrichtung.einrichtungStand(today)).stand.ausgeblendet).toEqual(["/angebote", "/auftragsbestaetigungen", "/kasse", "/lieferscheine"]);
 
     await company.saveBereiche(actor, ["/angebote", "/darlehen", "/kasse"]);
     await einrichtung.einrichtungSpeichern(actor, { ...nichts, bereiche: { kasse: true, personal: false } }, today);

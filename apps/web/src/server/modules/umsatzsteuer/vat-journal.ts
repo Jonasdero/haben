@@ -5,6 +5,7 @@ import {
   kennzahlenAusJournal,
   leereJournalKennzahlen,
   periodRange,
+  STEUERFREI_NACH_LEISTUNG,
   type Cents,
   type JournalKennzahlen,
   type JournalZeile,
@@ -12,7 +13,7 @@ import {
   type VatPeriod,
   type Versteuerung,
 } from "@haben/core";
-import { and, asc, eq, gte, lt, notInArray, or, sql } from "drizzle-orm";
+import { and, eq, gte, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
 import { invoiceTaxReader } from "../rechnungen/index.ts";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { belegAusAlterVersion } from "./alte-version.ts";
@@ -54,40 +55,7 @@ export async function kennzahlenAusDemJournal(
   q: Db | Tx,
 ): Promise<{ kennzahlen: JournalKennzahlen; zahlungsanteil: SteuerfreiTeil; anzahlungsanteil: SteuerfreiTeil }> {
   const { start, end } = periodRange(period);
-  const e = schema.journalEntries;
-  const l = schema.journalLines;
-  const rows = await q
-    .select({
-      id: e.id,
-      sourceType: e.sourceType,
-      sourceId: e.sourceId,
-      reversesId: e.reversesId,
-      kontenrahmen: e.kontenrahmen,
-      alt: belegAusAlterVersion,
-      account: l.account,
-      debit: l.debit,
-      credit: l.credit,
-      taxCode: l.taxCode,
-      basis: l.basis,
-      invoiceDate: schema.invoices.issueDate,
-      correctsId: schema.invoices.correctsId,
-      advanceType: schema.invoices.advanceType,
-      invoiceId: schema.invoices.id,
-      variant: schema.invoices.variant,
-      serviceFrom: schema.invoices.serviceFrom,
-      serviceTo: schema.invoices.serviceTo,
-      treatment: schema.invoices.taxTreatment,
-      // Zahlung oder Bareinnahme auf eine Rechnung
-      zahlungFuer: sql<string | null>`coalesce(${schema.allocations.invoiceId}, ${schema.cashEntries.invoiceId})`,
-    })
-    .from(l)
-    .innerJoin(e, eq(e.id, l.entryId))
-    .leftJoin(schema.writeOffs, and(eq(e.sourceType, "ausbuchung"), eq(e.sourceId, schema.writeOffs.id)))
-    .leftJoin(schema.allocations, and(eq(e.sourceType, "allocation"), eq(e.sourceId, schema.allocations.id)))
-    .leftJoin(schema.cashEntries, and(eq(e.sourceType, "kasse"), eq(e.sourceId, schema.cashEntries.id)))
-    .leftJoin(schema.invoices, or(eq(schema.invoices.id, schema.writeOffs.invoiceId), and(eq(e.sourceType, "invoice"), eq(e.sourceId, schema.invoices.id))))
-    .where(and(gte(e.date, start), lt(e.date, end), notInArray(e.sourceType, ["eroeffnung", "asset"])))
-    .orderBy(asc(e.id));
+  const rows = await buchungszeilenImZeitraum(q, start, end);
   const buchungen = new Map<string, Buchung>();
   const taxes = invoiceTaxReader(q);
   const kette = kettenLeser(taxes, q);
@@ -109,7 +77,7 @@ export async function kennzahlenAusDemJournal(
         : null;
       const mode = rechnung ? await taxes.postingMode(rechnung) : versteuerung;
       const anfang = rechnung ? await taxes.original(rechnung) : r.zahlungFuer ? await kette(r.zahlungFuer) : null;
-      const steuerfrei = anfang?.taxTreatment === "steuerfrei" || anfang?.taxTreatment === "ausfuhr";
+      const steuerfrei = !!anfang?.taxTreatment && STEUERFREI_NACH_LEISTUNG.includes(anfang.taxTreatment);
       b = {
         id: r.id,
         sourceType: r.sourceType,
@@ -129,6 +97,50 @@ export async function kennzahlenAusDemJournal(
   // Belege mit § 13b oder Erwerb von vor #551 (#1396) und Zahlungen bei Ist von vor #552 (#1502) mit der
   // Bemessungsgrundlage wie heute
   return summeDerBuchungen(await belegeWieHeute(await zahlungenWieHeute([...buchungen.values()], q), q));
+}
+
+/** Die getrennten Datumsbereiche halten die Suche im Journal und in den §-4-Zuordnungen indexierbar. */
+function buchungszeilenImZeitraum(q: Db | Tx, start: string, end: string) {
+  const e = schema.journalEntries;
+  const l = schema.journalLines;
+  const a = schema.allocations;
+  const zeilen = () =>
+    q
+      .select({
+        id: sql<string>`${e.id}`.as("journal_entry_id"),
+        sourceType: e.sourceType,
+        sourceId: e.sourceId,
+        reversesId: e.reversesId,
+        kontenrahmen: e.kontenrahmen,
+        alt: belegAusAlterVersion,
+        account: l.account,
+        debit: l.debit,
+        credit: l.credit,
+        taxCode: l.taxCode,
+        basis: l.basis,
+        invoiceDate: schema.invoices.issueDate,
+        correctsId: schema.invoices.correctsId,
+        advanceType: schema.invoices.advanceType,
+        invoiceId: schema.invoices.id,
+        variant: schema.invoices.variant,
+        serviceFrom: schema.invoices.serviceFrom,
+        serviceTo: schema.invoices.serviceTo,
+        treatment: schema.invoices.taxTreatment,
+        // Zahlung oder Bareinnahme auf eine Rechnung
+        zahlungFuer: sql<string | null>`coalesce(${schema.allocations.invoiceId}, ${schema.cashEntries.invoiceId})`,
+      })
+      .from(l)
+      .innerJoin(e, eq(e.id, l.entryId))
+      .leftJoin(schema.writeOffs, and(eq(e.sourceType, "ausbuchung"), eq(e.sourceId, schema.writeOffs.id)))
+      .leftJoin(schema.allocations, and(eq(e.sourceType, "allocation"), eq(e.sourceId, schema.allocations.id)))
+      .leftJoin(schema.cashEntries, and(eq(e.sourceType, "kasse"), eq(e.sourceId, schema.cashEntries.id)))
+      .leftJoin(schema.invoices, or(eq(schema.invoices.id, schema.writeOffs.invoiceId), and(eq(e.sourceType, "invoice"), eq(e.sourceId, schema.invoices.id))));
+  const journal = zeilen().where(
+    and(gte(e.date, start), lt(e.date, end), notInArray(e.sourceType, ["eroeffnung", "asset"]), or(isNull(a.serviceDate), isNotNull(a.reversesId))),
+  );
+  // Direkte §-4-Erlöse zählen am Leistungstag. Gegenbuchungen bleiben an ihrem Journal-Datum (#782).
+  const direkt = zeilen().where(and(eq(e.sourceType, "allocation"), isNull(a.reversesId), gte(a.serviceDate, start), lt(a.serviceDate, end)));
+  return journal.unionAll(direkt).orderBy(sql`journal_entry_id`);
 }
 
 /** Kennzahlen und die Teile von Kz 43 und 48 über die Buchungen eines Zeitraums, je Kontenrahmen und Verfahren der Buchung */

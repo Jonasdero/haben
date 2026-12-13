@@ -68,7 +68,7 @@ export function LeereListe({ data }: { data: Data }) {
   const text = leereListeText(filter, data.transactions.length, offen, hatUmsaetze);
   return (
     text && (
-      <p className="muted" style={{ margin: 0, padding: "16px 20px" }}>
+      <p className="muted" style={{ margin: 0, padding: "16px var(--card-pad)" }}>
         {text}
         {hatUmsaetze && filterGesetzt(search.filter, search.suche, search) && (
           <>

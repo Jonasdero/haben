@@ -66,7 +66,7 @@ const ohneAbzug = (beleg: Beleg, saetze: { vorsteuerAnteil: string }[]): boolean
 
 /** Hinweis am Privatanteil (#1261): Vorsteuer nennt er wie die Steuerspalte nur, wenn es einen Abzug gibt */
 export const privatanteilHinweis = (beleg: Beleg, saetze: { vorsteuerAnteil: string }[]): string =>
-  `Z. B. beim Handyvertrag: nur der betriebliche Teil wird ${betrieblicherTeil(!ohneAbzug(beleg, saetze))}.`;
+  `Etwa beim Handyvertrag: Nur der betriebliche Teil wird ${betrieblicherTeil(!ohneAbzug(beleg, saetze))}.`;
 
 interface VorsteuerRow {
   key: number;
@@ -191,7 +191,7 @@ export function VorsteuerAnteil(props: Props) {
             ? "Als Kleinunternehmer ist kein Vorsteuerabzug möglich."
             : booked
               ? `Gespeicherter Beleganteil: ${formatVorsteuerAnteil(defaultShare)} %.`
-              : `Leer = Firmenvorgabe (${company.ohneVorsteuerabzug ? "0" : "100"} %). Wirtschaftlich zugeordneter Anteil, unabhängig vom Privatanteil.`
+              : `Leer gilt die Firmenvorgabe von ${company.ohneVorsteuerabzug ? "0" : "100"} %. Der Anteil folgt der wirtschaftlichen Zuordnung, nicht dem Privatanteil.`
         }
       />
       {!blocked && (

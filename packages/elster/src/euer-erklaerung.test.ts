@@ -432,6 +432,14 @@ describe("Anlage EÜR (E77) mit AVEÜR", () => {
     expect(tag(erstattet, "E6004301")).toBe("-200,00");
   });
 
+  it.each([2023, 2024, 2025, 2026])("übermittelt Verpackung und Transport in Kz 227 der Anlage EÜR %i (#2971)", (year) => {
+    const kosten = { arbeitsmittel: 10_00, verpackungTransport: 123_45, werbung: 20_00, uebrige: 5_00 };
+    const xml = buildEuerXml({ ...base, year, allgemein, figures: kosten, anlagen: [] });
+    expect(xml).toMatch(/<\/Arbeitsmittel>\s*<Verpackung_Transport>\s*<Sum>\s*<E6004414>123,45<\/E6004414>\s*<\/Sum>\s*<\/Verpackung_Transport>\s*<Werbung>/);
+    expect(tag(xml, "E6004901")).toBe("5,00");
+    expect(tag(xml, "E6005301")).toBe("158,45");
+  });
+
   it("übermittelt Schuldzinsen aus Darlehen in den Zeilen 55 und 56, zwischen Werbung und Vorsteuer", () => {
     const mitZinsen = { ...figures, werbung: 10_000, schuldzinsenAnlage: 48_000, schuldzinsen: 24_000, vorsteuer: 5_000 };
     const xml = buildEuerXml({ ...base, allgemein, figures: mitZinsen, anlagen: [] });

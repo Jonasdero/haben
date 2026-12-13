@@ -28,6 +28,7 @@ import { buchungsdatumFehler } from "./-buchungsdatum.ts";
 import { BuchungsZeile, SCHLUESSEL_NAME, sevdeskEroeffnungZeilen, useZeilen } from "./-buchungs-zeile.tsx";
 import { buchungsFehler, buchungsMeldungen, zellenSchluessel } from "./-buchungs-pruefung.ts";
 import { DatumFeld } from "../../../components/DatumFeld.tsx";
+import { AddButton } from "../../../components/AddButton.tsx";
 
 export const Route = createFileRoute("/_app/buchungen/neu")({
   loader: () => getManualEntryForm(),
@@ -278,14 +279,12 @@ function ManualEntryForm({ data }: { data: Data }) {
           entfernen={entfernen}
         />
 
-        {/* Anfügen einer Zeile steht unter der Tabelle, nicht neben „Buchen“ (DESIGN.md, Knöpfe: btn-dashed); bei der
+        {/* Anfügen einer Zeile steht unter der Tabelle, nicht neben „Buchen“ (DESIGN.md, Knöpfe: AddButton); bei der
             Höchstzahl steht die Grenze an seiner Stelle (Gesperrte Knöpfe) */}
         {rows.length < MANUAL_MAX_LINES ? (
-          <div>
-            <button type="button" className="btn btn-dashed" onClick={addRow}>
-              + Zeile
-            </button>
-          </div>
+          <AddButton flush onClick={addRow}>
+            Zeile hinzufügen
+          </AddButton>
         ) : (
           <p className="small muted" style={{ margin: 0 }}>
             Höchstens {MANUAL_MAX_LINES} Zeilen je Buchung.

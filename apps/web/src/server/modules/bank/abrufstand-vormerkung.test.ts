@@ -26,6 +26,8 @@ const buchung = (ref: string, date: string, amount: string, status = "BOOK") => 
 
 describe.skipIf(!testDatabaseUrl)("Vormerkung am ersten Tag des Abrufs, #306 (Postgres)", () => {
   let sync: typeof import("./bank-sync.ts");
+  let zugang: typeof import("./eb-zugang.ts");
+  let verbindungen: typeof import("./eb-verbindungen.ts");
   let sql: postgres.Sql;
   const t0 = today();
   const calls: URL[] = [];
@@ -40,6 +42,8 @@ describe.skipIf(!testDatabaseUrl)("Vormerkung am ersten Tag des Abrufs, #306 (Po
     });
     Object.assign(process.env, { ENABLE_BANKING_APP_ID: "app-1", ENABLE_BANKING_KEY: privateKey.replace(/\n/g, "\\n") });
     sync = await import("./bank-sync.ts");
+    zugang = await import("./eb-zugang.ts");
+    verbindungen = await import("./eb-verbindungen.ts");
     const { EnableBankingClient } = await import("@haben/import");
     const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
@@ -64,7 +68,7 @@ describe.skipIf(!testDatabaseUrl)("Vormerkung am ersten Tag des Abrufs, #306 (Po
       }
       return json({ message: "unbekannt" }, 404);
     }) as typeof fetch;
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: fetchFn }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: fetchFn }));
   }, 60_000);
 
   afterAll(async () => {
@@ -77,7 +81,7 @@ describe.skipIf(!testDatabaseUrl)("Vormerkung am ersten Tag des Abrufs, #306 (Po
     await sync.startConnection("test", { aspspName: "Testbank", country: "DE", psuType: "business", fetchFrom: tag(t0, -1) });
     const [pending] = await sql`select state from bank_connections where status = 'wartet'`;
     expect((await sync.completeConnection("test", { state: pending!.state, code: "c" })).ok).toBe(true);
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
 
     // Die Bank bucht die Vormerkung mit ihrem Tag
     umsaetze[0] = buchung("x1", tag(t0, -1), "20.00");

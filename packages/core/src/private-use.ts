@@ -75,12 +75,10 @@ export function privateUseMonths(car: { acquisitionDate: string; openingDate?: s
   const startDate = car.openingDate && car.openingDate > car.acquisitionDate ? car.openingDate : car.acquisitionDate;
   const start = Number(startDate.slice(0, 4)) * 12 + Number(startDate.slice(5, 7)) - 1;
   const end = car.disposalDate ? Number(car.disposalDate.slice(0, 4)) * 12 + Number(car.disposalDate.slice(5, 7)) - 1 : Infinity;
-  const months: number[] = [];
-  for (let m = 1; m <= 12; m++) {
+  return Array.from({ length: 12 }, (_, i) => i + 1).filter((m) => {
     const index = year * 12 + m - 1;
-    if (index >= start && index <= end) months.push(m);
-  }
-  return months;
+    return index >= start && index <= end;
+  });
 }
 
 /** Erlöskonten der Kfz-Nutzung. Vor dem Echtbetrieb mit dem Steuerberater abgleichen. */

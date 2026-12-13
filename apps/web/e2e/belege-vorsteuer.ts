@@ -1,5 +1,6 @@
 import { waehleKategorie } from "./kategorie.ts";
 import { expect, test, type Browser, type Page } from "@playwright/test";
+import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
@@ -108,7 +109,7 @@ function privatanteilVorschauPruefen(getPage: () => Page) {
       // Der Privatanteil ist eine Unterzeile „davon privat“ der Position (#1975), abgespalten über ihr Menü
       await positionsKarte(page).getByRole("button", { name: "Mehr zu Position 1", exact: true }).click();
       await page.getByRole("menuitem", { name: "Privatanteil abspalten", exact: true }).click();
-      const privat = positionsKarte(page).getByLabel("Privatanteil Position 1 in Prozent", { exact: true });
+      const privat = positionsKarte(page).getByLabel("Prozent privat Position 1", { exact: true });
       await privat.fill("20");
       await expect(preview).toContainText("Abziehbare Vorsteuer 15,20");
       await expect(preview).toContainText("(nach Privatanteil)");
@@ -157,7 +158,7 @@ function einfuhrumsatzsteuerPruefen(getPage: () => Page, durchlauf: Durchlauf) {
   });
 }
 
-async function firmenvorgabe(sql: ReturnType<typeof postgres>, value: boolean) {
+async function firmenvorgabe(sql: postgres.Sql, value: boolean) {
   await sql.begin(async (tx) => {
     await tx`select set_config('haben.actor', 'e2e-vorsteuer', true)`;
     await tx`update company set ohne_vorsteuerabzug=${value}`;
@@ -184,7 +185,7 @@ async function belegAnlegen(page: Page, browser: Browser): Promise<string> {
   await page.getByLabel("Belegdatum").fill(currentDay());
   await waehleKategorie(page.getByLabel("Kategorie"), "software");
   await nettoEintragen(page, "100,00");
-  // Vorsteueranteil und Vorschau stehen unter „Weitere Angaben“ (#1975)
+  // Vorsteueranteil und Vorschau stehen unter „Steuer und Währung“ (#1975)
   await weitereAngabenOeffnen(page);
   return new URL(page.url()).pathname;
 }

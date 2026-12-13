@@ -33,6 +33,20 @@ describe("Angebot", () => {
     expect(data.labels.columns.net).toBe("Brutto");
   });
 
+  it("druckt die Beträge in der Währung des Angebots (#2063)", () => {
+    const { lines, totals } = sampleDocument();
+    const data = quotePdfData(sampleQuote({ currency: "CHF", lines, totals }));
+    expect(data.totals.gross.value).toBe("17.409,58\u00a0CHF");
+    expect(data.lines[0]?.net).toBe("14.440,00\u00a0CHF");
+    expect(data.totals.rows[0]?.value).toBe("14.629,90\u00a0CHF");
+  });
+
+  it("druckt auch die Auftragsbestätigung in der Währung des Angebots (#2063)", () => {
+    const { lines, totals } = sampleDocument();
+    const data = confirmationPdfData(sampleQuote({ currency: "CHF", lines, totals }), "2026-10-05");
+    expect(data.totals.gross.value).toBe("17.409,58\u00a0CHF");
+  });
+
   it("zeigt bei Kleinunternehmern den Hinweis statt der Steuer", () => {
     const data = quotePdfData(sampleQuote({ taxTreatment: "kleinunternehmer" }));
     expect(data.totals.rows).toHaveLength(1);

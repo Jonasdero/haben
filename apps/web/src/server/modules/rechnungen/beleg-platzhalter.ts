@@ -1,6 +1,6 @@
 import type { BELEG_PLATZHALTER } from "@haben/core";
 import { gruppierteIban } from "@haben/core";
-import { type InvoiceDocument, invoiceKindTitle, type NumberedConfirmationDocument, type QuoteDocument, texts } from "@haben/dokumente";
+import { type Buyer, type InvoiceDocument, invoiceKindTitle, type NumberedConfirmationDocument, type QuoteDocument, texts } from "@haben/dokumente";
 import type { Company } from "../stammdaten/index.ts";
 
 /*
@@ -18,6 +18,11 @@ export function fillTemplate(template: string, values: Record<string, string>): 
 
 type Werte = Record<keyof typeof BELEG_PLATZHALTER, string>;
 
+/** Namen aus dem Beleg, auch für den Versand. */
+export function kundenNamen(buyer: Buyer | null) {
+  return { kunde: buyer?.name ?? "", ansprechpartner: buyer?.ansprechpartner?.name ?? "" };
+}
+
 function gemeinsameWerte(doc: InvoiceDocument | NumberedConfirmationDocument, t: ReturnType<typeof texts>) {
   const { serviceFrom: von, serviceTo: bis } = doc;
   const leistungszeitraum = von && bis && von !== bis ? `${t.date(von)} – ${t.date(bis)}` : von || bis ? t.date((von ?? bis)!) : "";
@@ -26,7 +31,7 @@ function gemeinsameWerte(doc: InvoiceDocument | NumberedConfirmationDocument, t:
     nummer: doc.number || t.draft.mark,
     datum: t.date(doc.issueDate),
     leistungszeitraum,
-    kunde: doc.buyer.name,
+    ...kundenNamen(doc.buyer),
     firma: doc.seller.name,
     iban: doc.seller.iban ? gruppierteIban(doc.seller.iban) : "",
     bic: doc.seller.bic ?? "",
@@ -46,7 +51,8 @@ export function rechnungsWerte(doc: InvoiceDocument): Werte {
 }
 
 export function angebotsWerte(doc: QuoteDocument): Werte {
-  const t = texts(doc.language);
+  // Betrag in der Währung des Angebots wie im PDF (#2063)
+  const t = texts(doc.language, doc.currency);
   return { ...gemeinsameWerte(doc, t), art: t.titles.angebot, betrag: t.money(doc.totals.gross), faellig: "", gueltig: t.date(doc.validUntil) };
 }
 
@@ -61,7 +67,7 @@ export function mitPlatzhaltern<D extends InvoiceDocument | NumberedConfirmation
 
 /** Festgeschriebene Auftragsbestätigung (#1572): Werte der bestätigten Auswahl und ihrer eigenen Nummer */
 export function bestaetigungMitPlatzhaltern(doc: NumberedConfirmationDocument): NumberedConfirmationDocument {
-  const t = texts(doc.language);
+  const t = texts(doc.language, doc.currency);
   return mitPlatzhaltern(doc, { ...gemeinsameWerte(doc, t), art: t.confirmation, betrag: t.money(doc.totals.gross), faellig: "", gueltig: "" });
 }
 

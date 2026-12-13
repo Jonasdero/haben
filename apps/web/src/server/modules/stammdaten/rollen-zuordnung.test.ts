@@ -29,7 +29,6 @@ describe.skipIf(!testDatabaseUrl)("Rollen bei der Zuordnung von Kontakten (Postg
   let contacts: typeof import("./contacts.ts");
   let blocks: typeof import("./text-blocks.ts");
   let invoices: typeof import("../rechnungen/index.ts");
-  let quotes: typeof import("../rechnungen/quotes.ts");
   let recurring: typeof import("../rechnungen/recurring.ts");
   let documents: typeof import("../belege/documents.ts");
   let dauer: typeof import("../belege/dauerbelege.ts");
@@ -41,7 +40,6 @@ describe.skipIf(!testDatabaseUrl)("Rollen bei der Zuordnung von Kontakten (Postg
     contacts = await import("./contacts.ts");
     blocks = await import("./text-blocks.ts");
     invoices = await import("../rechnungen/index.ts");
-    quotes = await import("../rechnungen/quotes.ts");
     recurring = await import("../rechnungen/recurring.ts");
     documents = await import("../belege/documents.ts");
     dauer = await import("../belege/dauerbelege.ts");
@@ -110,7 +108,7 @@ describe.skipIf(!testDatabaseUrl)("Rollen bei der Zuordnung von Kontakten (Postg
       meldung: /ist kein Kunde/,
       speichern: async (contactId, id) => {
         const input = { contactId, issueDate: "2026-10-01", validUntil: "2026-10-31", serviceFrom: null, serviceTo: null, note: "", lines: [zeile] };
-        return id ? (await quotes.updateQuoteDraft(actor, id, input)).id : (await quotes.createQuoteDraft(actor, input)).id;
+        return id ? (await invoices.updateQuoteDraft(actor, id, input)).id : (await invoices.createQuoteDraft(actor, input)).id;
       },
     },
     {

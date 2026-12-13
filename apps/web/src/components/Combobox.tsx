@@ -52,6 +52,7 @@ export function Combobox<T>({
   placeholder,
   disabled = false,
   required = false,
+  name,
   "aria-describedby": describedBy,
   "aria-invalid": invalid = false,
   className = "",
@@ -81,6 +82,8 @@ export function Combobox<T>({
   placeholder?: string;
   disabled?: boolean;
   required?: boolean;
+  /** Name des Feldes, unter dem ein Fehler vom Server es findet (Editor: `fokussiere`) */
+  name?: string;
   "aria-describedby"?: string | undefined;
   "aria-invalid"?: boolean | undefined;
   className?: string;
@@ -125,6 +128,7 @@ export function Combobox<T>({
     <div className={`combobox${className ? ` ${className}` : ""}`} style={fieldEndStyle(icons)}>
       <input
         id={id}
+        name={name}
         role="combobox"
         aria-label={label}
         ref={field}

@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { formatCurrency } from "@haben/core";
 import { formatDate } from "../lib/format.ts";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 
@@ -14,14 +14,14 @@ export function InvoiceDeductsCard({ editor }: { editor: InvoiceEditorModel }) {
         </p>
       ) : customerAbschlaege.length === 0 ? (
         <p className="small muted" style={{ margin: 0 }}>
-          Für diesen Kunden gibt es keine offenen festgeschriebenen Abschlagsrechnungen.
+          Für diesen Kunden gibt es keine offenen festgeschriebenen Abschlagsrechnungen in dieser Währung.
         </p>
       ) : (
         customerAbschlaege.map((a) => (
           <label key={a.id} className="checkbox">
             <input type="checkbox" checked={deducts.includes(a.id)} onChange={(e) => toggleDeduct(a.id, e.target.checked)} />
             <span>
-              Abschlagsrechnung {a.number} vom {formatDate(a.issueDate)} · {formatEuro(a.gross)}
+              Abschlagsrechnung {a.number} vom {formatDate(a.issueDate)} · {formatCurrency(a.gross, a.currency)}
             </span>
           </label>
         ))

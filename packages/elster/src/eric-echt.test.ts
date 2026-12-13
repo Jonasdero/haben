@@ -185,7 +185,7 @@ const anlagen = (year: number): AveuerAnlage[] => [
 /** Alle Felder der EÜR, die Haben füllt; AfA, Sammelposten und Restbuchwert passend zu den Anlagen oben */
 const alleEuerFelder: EuerFigures = {
   sonderAfa: 20_000,
-  // Zeilen 39 und 48 (#312)
+  // Miete und Erhaltungsaufwendungen (#312)
   miete: 1_200_000,
   // Kz 222 (#2363): Pfad und Reihenfolge von E6004304 prüft hier ERiC gegen das Schema E77
   mieteLeasing: 18_000,
@@ -211,6 +211,7 @@ const alleEuerFelder: EuerFigures = {
   beitraegeVersicherungen: 45_000,
   edv: 60_000,
   arbeitsmittel: 25_000,
+  verpackungTransport: 12_345,
   werbung: 35_000,
   // Schuldzinsen aus Darlehen: zur Finanzierung von Anlagevermögen und übrige
   schuldzinsenAnlage: 48_000,

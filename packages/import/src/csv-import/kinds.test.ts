@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { ARTICLE_FIELDS, articleCandidates } from "./articles.ts";
 import { ASSET_FIELDS, assetCandidates } from "./assets.ts";
-import { CONTACT_FIELDS, contactCandidates } from "./contacts.ts";
+import { CONTACT_FIELDS, contactCandidates, ustIdImportProblem } from "./contacts.ts";
 import { type ImportField, suggestMapping } from "./mapping.ts";
 import { planCounts, planRows } from "./plan.ts";
 import { readCsvTable } from "./read.ts";
@@ -157,6 +157,11 @@ describe("Kontakte", () => {
     expect(rows[2]!.errors).toEqual(["Name fehlt (Firma oder Vor- und Nachname)"]);
     expect(rows[3]!.errors).toEqual([expect.stringMatching(/^Firma: beginnt mit „=“/)]);
     expect(rows[4]!.errors).toEqual([expect.stringMatching(/^Ort: beginnt mit „=“/)]);
+  });
+
+  it("nennt bei einer deutschen USt-IdNr. mit 0 nach DE den Grund statt der Prüfziffer", () => {
+    // DE012345679 hätte nach MOD 11,10 eine passende Prüfziffer, die 0 vergibt das BZSt aber nicht
+    expect(ustIdImportProblem("DE012345679")).toBe("USt-IdNr.: „DE012345679“ hat nach DE eine 0, die vergibt das BZSt nicht");
   });
 
   it("lehnt eine Zeile mit mehr Werten als Spalten ab: ein Trennzeichen ohne Anführungszeichen verschiebt die Werte", () => {

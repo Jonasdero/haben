@@ -1,9 +1,8 @@
 import { compactIban, isValidIban, joinEmails, MAX_EMAIL_RECIPIENTS, splitEmails } from "@haben/core";
-import type { IncomingInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "../../db/index.ts";
-import type { Extraction } from "./extraction-schema.ts";
+import { extractionSchema } from "./extraction-schema.ts";
 
 /**
  * Vorschlag für einen neuen Lieferanten aus dem Beleg (#329, #330): aus der E-Rechnung Name, Anschrift, USt-IdNr. und
@@ -47,9 +46,48 @@ function landOf(raw: string | null | undefined): string | undefined {
 }
 
 /** Nur gesetzte Felder, damit ein leerer Wert das Formular nicht überschreibt */
-function present(fields: SupplierSuggestion["contact"]): SupplierSuggestion["contact"] {
+function present(fields: Partial<Record<keyof SupplierSuggestion["contact"], string | null | undefined>>): SupplierSuggestion["contact"] {
   return Object.fromEntries(Object.entries(fields).filter(([, value]) => typeof value === "string" && value.trim() !== "")) as SupplierSuggestion["contact"];
 }
+
+// Früher gespeicherte Verkäuferadressen haben deutsche Feldnamen.
+const textfeld = z.string().nullish();
+const rechnungsabsender = z.object({
+  isCreditNote: z.boolean(),
+  iban: textfeld,
+  seller: z
+    .object({
+      name: textfeld,
+      vatId: textfeld,
+      street: textfeld,
+      postalCode: textfeld,
+      city: textfeld,
+      country: textfeld,
+      email: textfeld,
+      iban: textfeld,
+      ustId: textfeld,
+      strasse: textfeld,
+      plz: textfeld,
+      ort: textfeld,
+      land: textfeld,
+    })
+    .nullish(),
+});
+
+// Der Kontaktvorschlag braucht nur die Lieferantenangaben. Ältere Auslesungen können einzelne davon auslassen.
+const kiAbsender = extractionSchema
+  .pick({
+    lieferant: true,
+    lieferantUstId: true,
+    lieferantStrasse: true,
+    lieferantPlz: true,
+    lieferantOrt: true,
+    lieferantLand: true,
+    lieferantEmail: true,
+    lieferantIban: true,
+    lieferantIbanFundstelle: true,
+  })
+  .partial();
 
 export async function supplierSuggestion(documentId: string): Promise<SupplierSuggestion> {
   const [doc] = await db
@@ -58,9 +96,10 @@ export async function supplierSuggestion(documentId: string): Promise<SupplierSu
     .where(eq(schema.documents.id, documentId));
   if (!doc?.extraction) return { contact: {}, iban: null };
   if (doc.extractedBy === "zugferd" || doc.extractedBy === "xrechnung") {
-    const invoice = doc.extraction as unknown as IncomingInvoice;
-    // Ältere Belege in documents.extraction wurden vor @speicherstadt/einvoice 0.3 mit deutschen Feldnamen gespeichert
-    const seller = invoice.seller as (IncomingInvoice["seller"] & { ustId?: string; strasse?: string; plz?: string; ort?: string; land?: string }) | undefined;
+    const parsed = rechnungsabsender.safeParse(doc.extraction);
+    if (!parsed.success) return { contact: {}, iban: null };
+    const invoice = parsed.data;
+    const seller = invoice.seller;
     return {
       contact: present({
         name: seller?.name,
@@ -76,7 +115,9 @@ export async function supplierSuggestion(documentId: string): Promise<SupplierSu
     };
   }
   if (doc.extractedBy === "ki") {
-    const extraction = doc.extraction as unknown as Extraction;
+    const parsed = kiAbsender.safeParse(doc.extraction);
+    if (!parsed.success) return { contact: {}, iban: null };
+    const extraction = parsed.data;
     return {
       // Anschrift und E-Mail wie von der KI gelesen, ungültige Angaben lässt emailOf/landOf weg; die Längen wie im Kontaktformular
       contact: present({

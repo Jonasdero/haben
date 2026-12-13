@@ -55,7 +55,7 @@
         </a:PostalTradeAddress>
         <a:URIUniversalCommunication><a:URIID schemeID="EM">einvoice@netzwerk-hosting.example</a:URIID></a:URIUniversalCommunication>
         <a:SpecifiedTaxRegistration><a:ID schemeID="FC">143/123/45678</a:ID></a:SpecifiedTaxRegistration>
-        <a:SpecifiedTaxRegistration><a:ID schemeID="VA">DE987654321</a:ID></a:SpecifiedTaxRegistration>
+        <a:SpecifiedTaxRegistration><a:ID schemeID="VA">DE987654328</a:ID></a:SpecifiedTaxRegistration>
       </a:SellerTradeParty>
       <a:BuyerTradeParty><a:Name>Erika Mustermann</a:Name></a:BuyerTradeParty>
     </a:ApplicableHeaderTradeAgreement>

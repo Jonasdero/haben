@@ -57,7 +57,7 @@ const beleg = {
 /**
  * Nur Belege mit der Angabe „Erstattet bereits Bezahltes“: dieselbe Angabe, an der die Buchung die Vorsteuer auf das
  * Zwischenkonto legt (belegbuchung.ts). Sie wird nur an einer Gutschrift über die Bank zugelassen
- * (documents.ts, erstattetBezahltesProblem), und ohne sie gilt wie bei jedem Beleg das Belegdatum — die
+ * (erstattetBezahltesProblem in belege/buchungsreife.ts), und ohne sie gilt wie bei jedem Beleg das Belegdatum — die
  * Voranmeldung und die Buchung entscheiden damit an derselben Angabe.
  *
  * Aus einem Umzug übernommene Belege lässt Haben aus, weil ihre Steuer im bisherigen Programm schon angemeldet ist.

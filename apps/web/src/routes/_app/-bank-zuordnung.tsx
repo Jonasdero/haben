@@ -5,6 +5,7 @@ import { BankDuplicateNotice } from "../../components/BankDuplicateNotice.tsx";
 import { GebuehrWahl, zuordnenText } from "../../components/BankGebuehr.tsx";
 import { BuchungsVorschlag } from "../../components/BuchungsVorschlag.tsx";
 import { DarlehenFelder } from "../../components/DarlehenFelder.tsx";
+import { UeberzahlungFelder } from "../../components/UeberzahlungFelder.tsx";
 import { DauerbelegVorschlaege } from "../../components/DauerbelegVorschlaege.tsx";
 import { Field } from "../../components/Field.tsx";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
@@ -42,7 +43,8 @@ export function AllocationPanel({ detail, nextOpenId, gebuehr, ...optionen }: Op
   if (detail.privat)
     return (
       <aside ref={z.panel} className="card" aria-label="Umsatz" style={{ gap: 16 }}>
-        <PrivatUmsatz tx={tx} busy={busy} notice={notice} onAufheben={() => void run(() => aufrufe.unmarkPrivatFn({ data: { transactionId: tx.id } }))} />
+        <UmsatzKopf tx={tx} />
+        <PrivatUmsatz busy={busy} notice={notice} onAufheben={() => void run(() => aufrufe.unmarkPrivatFn({ data: { transactionId: tx.id } }))} />
         {duplicateNotice}
       </aside>
     );
@@ -197,6 +199,7 @@ function Auswahl({ z }: { z: Zuordnung }) {
         <BuchungsartWahl
           directKinds={optionen.directKinds}
           gesellschaft={z.gesellschaft}
+          ueberzahlung={optionen.ueberzahlungOptionen.angeboten}
           ausgabe={tx.amount < 0}
           value={directKind}
           onChange={wahl.setDirectKind}
@@ -211,12 +214,25 @@ function Auswahl({ z }: { z: Zuordnung }) {
       {mode === "direct" && directKind === "darlehen" && (
         <DarlehenFelder options={optionen.darlehenOptionen} value={wahl.darlehen} onChange={wahl.setDarlehen} />
       )}
+      {mode === "direct" && directKind === "ueberzahlung" && (
+        <UeberzahlungFelder
+          ausgabe={tx.amount < 0}
+          ueberzahlungen={optionen.ueberzahlungOptionen.offen}
+          value={wahl.overpaymentId}
+          onChange={wahl.setOverpaymentId}
+        />
+      )}
       {mode === "direct" && (directKind === "kategorie" || directKind === "aufladung") && (
         <DirektKategorieFelder
           kind={directKind}
           options={optionen.kategorieOptionen}
           value={wahl.kategorie}
           amount={wahl.signedAmount}
+          buchungstag={tx.bookingDate}
+          befreiungFehler={error("befreiung")}
+          leistungsdatumFehler={error("leistungstag")}
+          hilfsumsatzFehler={error("hilfsumsatz")}
+          vollzahlungFehler={error("vollzahlung")}
           onChange={wahl.setKategorie}
         />
       )}
@@ -276,8 +292,12 @@ function Knoepfe({ z }: { z: Zuordnung }) {
           type="button"
           className="btn btn-primary"
           style={{ flexGrow: 1 }}
-          // Ohne Darlehen steht „Noch kein Darlehen angelegt“ mit Link darüber (DESIGN.md, Gesperrte Knöpfe)
-          disabled={busy || (mode === "direct" && wahl.directKind === "darlehen" && !wahl.darlehen.loanId)}
+          // Ohne Darlehen bzw. offene Überzahlung steht der Grund darüber (DESIGN.md, Gesperrte Knöpfe)
+          disabled={
+            busy ||
+            (mode === "direct" && wahl.directKind === "darlehen" && !wahl.darlehen.loanId) ||
+            (mode === "direct" && wahl.directKind === "ueberzahlung" && z.tx.amount < 0 && !wahl.overpaymentId)
+          }
           onClick={() => void z.submitAllocation()}
         >
           {zuordnenText({
@@ -308,7 +328,7 @@ function WeitereWege({ z }: { z: Zuordnung }) {
           <ReassignmentField detail={z.detail} label="Aufgehobene Zuordnung für den Posten" gesellschaft={z.gesellschaft} {...rest.quellen.payment} />
           <ReassignmentField
             detail={z.detail}
-            label={rest.angebot.feeRest ? "Aufgehobene Zuordnung für die Gebühr" : "Aufgehobene Zuordnung für die Kursdifferenz"}
+            label={`Aufgehobene Zuordnung für ${rest.angebot.feeRest ? "die Gebühr" : rest.angebot.ueberzahlung ? "die Überzahlung" : "die Kursdifferenz"}`}
             gesellschaft={z.gesellschaft}
             {...rest.quellen.rest}
           />
@@ -321,7 +341,8 @@ function WeitereWege({ z }: { z: Zuordnung }) {
         mitSammel={wahl.mode === "other" || rest.target?.id === sammelrechnung?.documentId}
         angebot={rest.angebot}
         busy={busy}
-        onFeeRest={() => void rest.bookRestAsFee()}
+        onFeeRest={() => void rest.bookRestAs("gebuehren")}
+        onUeberzahlung={() => void rest.bookRestAs("ueberzahlung")}
         onSammel={(documentId) => void run(() => aufrufe.feesFn({ data: { transactionId: tx.id, documentId } }))}
         onRest={(kind) => void rest.bookRest(kind)}
         onKorrektur={() => {

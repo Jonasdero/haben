@@ -24,6 +24,8 @@ const buchung = (ref: string, date: string, amount: string, status = "BOOK") => 
 
 describe.skipIf(!testDatabaseUrl)("Zu viele Abrufe (429) beim Abruf, #306 (Postgres)", () => {
   let sync: typeof import("./bank-sync.ts");
+  let zugang: typeof import("./eb-zugang.ts");
+  let verbindungen: typeof import("./eb-verbindungen.ts");
   let sql: postgres.Sql;
   const t0 = today();
   const state = { zuViele: true };
@@ -38,6 +40,8 @@ describe.skipIf(!testDatabaseUrl)("Zu viele Abrufe (429) beim Abruf, #306 (Postg
     });
     Object.assign(process.env, { ENABLE_BANKING_APP_ID: "app-1", ENABLE_BANKING_KEY: privateKey.replace(/\n/g, "\\n") });
     sync = await import("./bank-sync.ts");
+    zugang = await import("./eb-zugang.ts");
+    verbindungen = await import("./eb-verbindungen.ts");
     const { EnableBankingClient } = await import("@haben/import");
     const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = new URL(String(input));
@@ -61,7 +65,7 @@ describe.skipIf(!testDatabaseUrl)("Zu viele Abrufe (429) beim Abruf, #306 (Postg
       }
       return json({ message: "unbekannt" }, 404);
     }) as typeof fetch;
-    sync.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: fetchFn, sleep: async () => {} }));
+    zugang.setEnableBankingClientFactory((o) => new EnableBankingClient({ ...o, fetch: fetchFn, sleep: async () => {} }));
   }, 60_000);
 
   afterAll(async () => {
@@ -73,7 +77,7 @@ describe.skipIf(!testDatabaseUrl)("Zu viele Abrufe (429) beim Abruf, #306 (Postg
     const [pending] = await sql`select state from bank_connections where status = 'wartet'`;
     const result = await sync.completeConnection("test", { state: pending!.state, code: "c" });
     expect(result.ok).toBe(false);
-    const [connection] = await sync.listConnections();
+    const [connection] = await verbindungen.listConnections();
     expect({ status: connection!.status, syncedTo: connection!.accounts[0]!.syncedTo ?? null }).toEqual({ status: "aktiv", syncedTo: null });
 
     state.zuViele = false;

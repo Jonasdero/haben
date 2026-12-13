@@ -80,7 +80,7 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
     const { id } = await documents.uploadDocument(actor, { bytes, filename: "RE-2026-0815.xml" });
     await documents.updateDocument(actor, id, {
       supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654321",
+      supplierUstId: "DE987654328",
       supplierContactId: contactId,
       invoiceNumber: "RE-2026/0815",
       documentDate: "2026-09-15",

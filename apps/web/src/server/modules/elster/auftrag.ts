@@ -52,7 +52,7 @@ export async function starteAuftrag<R>(options: { schluessel: string; vorgang: V
   // Nachrichtentexte können länger als ein Btree-Eintrag sein und gehören nicht nochmals ins Audit-Log.
   const schluessel = createHash("sha256").update(options.schluessel).digest("hex");
   await verwaisteAbschliessen(schluessel);
-  if (vorgang === "send") await unklareMelden(schluessel);
+  if (vorgang === "send") await unklareMelden(schluessel, actor);
   const vorhanden = await laufender(schluessel, vorgang);
   if (vorhanden) return { auftrag: vorhanden };
   if (aktiveAuftraege.size >= MAX_AUFTRAEGE)
@@ -130,8 +130,8 @@ async function laufender(schluessel: string, vorgang: Vorgang): Promise<string |
 }
 
 /** Eine unklare Echtübermittlung derselben Abgabe meldet der nächste Sendeversuch einmal, statt zu senden */
-async function unklareMelden(schluessel: string): Promise<void> {
-  const [unklar] = await withActor(SYSTEM, (tx) =>
+async function unklareMelden(schluessel: string, actor: string): Promise<void> {
+  const [unklar] = await withActor(actor, (tx) =>
     tx
       .update(schema.elsterJobs)
       .set({ acknowledgedAt: new Date() })

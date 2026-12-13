@@ -27,7 +27,7 @@ export function EstSection({ year, est }: { year: number; est: NonNullable<Data[
         <p className="small muted" style={{ margin: 0 }}>
           Die Einkommensteuererklärung gibst du in Mein ELSTER ab. Haben liefert den Gewinn aus der Anlage EÜR für {anlage}; alles andere trägst du dort ein.
         </p>
-        <Issues issues={est.issues} />
+        <Issues issues={est.issues} warnungId="est-warnung" />
         <ScrollTable className="report-table">
           <tbody>
             <Row label="Anlage" value={anlage} text />
@@ -44,7 +44,11 @@ export function EstSection({ year, est }: { year: number; est: NonNullable<Data[
         )}
       </div>
       <div className="stack sticky-panel">
-        <MeinElsterWerte load={() => loadWerte({ data: { form: "est", year } })} label={`${anlage} ${year}`} sperrgrund={sperrgrund(est.issues)} />
+        <MeinElsterWerte
+          load={() => loadWerte({ data: { form: "est", year } })}
+          label={`${anlage} ${year}`}
+          sperrgrund={sperrgrund(est.issues, "est-warnung")}
+        />
       </div>
     </section>
   );

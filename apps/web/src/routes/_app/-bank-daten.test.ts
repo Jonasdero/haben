@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   bankStand,
+  type Allocation,
   type Data,
   filterGesetzt,
   fortschrittText,
@@ -16,17 +17,58 @@ import {
   restAngebot,
   umsatzGrenzeText,
   umsatzZaehler,
+  zuordnungText,
 } from "./-bank-daten.ts";
 
 // Rechnung über 119,00 €, Korrektur über −23,80 €, der Kunde zahlt 95,20 € (#1398)
 const korrektur = { id: "k1", number: "RE-2026-0002", open: -2380 };
 const rechnung = (openCorrections?: (typeof korrektur)[]) =>
   ({ type: "invoice", id: "r1", number: "RE-2026-0001", date: "2026-11-02", open: 11_900, partyName: "Kunde", partyIbans: [], openCorrections }) as Posten;
+const geschaeft = { ueberzahlung: true };
 const zahlung = (open: number) => ({ id: "t1", amount: open, open, bookingDate: "2026-11-06" }) as Detail["transaction"];
+
+describe("Eingang über dem offenen Betrag einer Rechnung (#2333)", () => {
+  it("bietet den Rest als Überzahlung an, nicht als Skonto oder Gebühr", () => {
+    const angebot = restAngebot(rechnung(), zahlung(14_280), geschaeft);
+    expect(angebot.ueberzahlung).toBe(2_380);
+    expect([angebot.feeRest, angebot.restKinds, angebot.exchangeDifference]).toEqual([0, [], 0]);
+  });
+
+  it("nicht bei genauer Zahlung, Teilzahlung, einem Ausgang, einem Beleg oder einer Rechnung in Fremdwährung", () => {
+    expect(restAngebot(rechnung(), zahlung(11_900), geschaeft).ueberzahlung).toBe(0);
+    expect(restAngebot(rechnung(), zahlung(9_520), geschaeft).ueberzahlung).toBe(0);
+    expect(restAngebot(rechnung(), zahlung(-14_280), geschaeft).ueberzahlung).toBe(0);
+    expect(restAngebot({ ...rechnung(), type: "document" } as Posten, zahlung(14_280), geschaeft).ueberzahlung).toBe(0);
+    const usd = restAngebot({ ...rechnung(), currency: "USD" } as Posten, zahlung(14_280), geschaeft);
+    expect([usd.ueberzahlung, usd.exchangeDifference]).toEqual([0, 2_380]);
+  });
+
+  it("nicht bei einer offenen Korrektur, die den Rest nicht ausgleicht: zuerst die Korrektur verrechnen", () => {
+    const andere = { id: "k0", number: "RE-2026-0003", open: -1_000 };
+    const angebot = restAngebot(rechnung([andere]), zahlung(14_280), geschaeft);
+    expect([angebot.korrektur, angebot.ueberzahlung]).toEqual([undefined, 0]);
+  });
+
+  it("nicht, wenn das Konto keine Überzahlung anbietet (privates Konto)", () => {
+    expect(restAngebot(rechnung(), zahlung(14_280), { ueberzahlung: false }).ueberzahlung).toBe(0);
+  });
+});
+
+describe("Zuordnung einer Überzahlung in der Liste (#2333)", () => {
+  const zeile = (amount: number, overpaymentId: string | null, ueberzahlungVom: string | null) =>
+    ({ kind: "ueberzahlung", amount, overpaymentId, ueberzahlungVom }) as Allocation;
+
+  it("nennt Überzahlung und Rückzahlung, auch die Gegenzeile einer aufgehobenen Rückzahlung", () => {
+    expect(zuordnungText(zeile(20_00, null, null), false)).toBe("Überzahlung");
+    expect(zuordnungText(zeile(-20_00, null, null), false)).toBe("Überzahlung");
+    expect(zuordnungText(zeile(-20_00, "u1", "2026-10-05"), false)).toBe("Rückzahlung Überzahlung vom 05.10.2026");
+    expect(zuordnungText(zeile(20_00, "u1", "2026-10-05"), false)).toBe("Rückzahlung Überzahlung vom 05.10.2026");
+  });
+});
 
 describe("Rest einer Zahlung mit offener Korrektur (#1398)", () => {
   it("bietet bei „Rechnung minus Korrektur“ die Korrektur an statt Skonto, Forderungsausfall oder Gebühr", () => {
-    const angebot = restAngebot(rechnung([korrektur]), zahlung(9520));
+    const angebot = restAngebot(rechnung([korrektur]), zahlung(9520), geschaeft);
     expect(angebot.korrektur).toEqual({ corrections: [korrektur], skonto: 0 });
     expect(angebot.restKinds).toEqual([]);
     expect(angebot.feeRest).toBe(0);
@@ -35,7 +77,7 @@ describe("Rest einer Zahlung mit offener Korrektur (#1398)", () => {
 
   it("wählt unter mehreren offenen Korrekturen die, die den Rest genau ausgleicht", () => {
     const andere = { id: "k0", number: "RE-2026-0003", open: -1000 };
-    expect(restAngebot(rechnung([andere, korrektur]), zahlung(9520)).korrektur?.corrections).toEqual([korrektur]);
+    expect(restAngebot(rechnung([andere, korrektur]), zahlung(9520), geschaeft).korrektur?.corrections).toEqual([korrektur]);
   });
 
   it("nimmt mehrere Korrekturen zusammen, wenn erst ihre Summe den Rest ausgleicht", () => {
@@ -43,7 +85,7 @@ describe("Rest einer Zahlung mit offener Korrektur (#1398)", () => {
       { id: "k1", number: "RE-2026-0002", open: -1190 },
       { id: "k2", number: "RE-2026-0003", open: -1190 },
     ];
-    const angebot = restAngebot(rechnung(halb), zahlung(9520));
+    const angebot = restAngebot(rechnung(halb), zahlung(9520), geschaeft);
     expect(angebot.korrektur?.corrections).toEqual(halb);
     expect(angebot.restKinds).toEqual([]);
   });
@@ -52,7 +94,7 @@ describe("Rest einer Zahlung mit offener Korrektur (#1398)", () => {
     // 95,20 € nach der Korrektur, 2 % Skonto = 1,90 €, gezahlt 93,30 € in der Frist
     const frist = { days: 10, percent: 200, until: "2026-11-12", paidBy: "2026-11-12", amount: 190, payable: 9330 };
     const mitSkonto = { ...rechnung([korrektur]), skontoNachKorrektur: [frist] } as Posten;
-    const angebot = restAngebot(mitSkonto, zahlung(9330));
+    const angebot = restAngebot(mitSkonto, zahlung(9330), geschaeft);
     expect(angebot.korrektur).toMatchObject({ corrections: [korrektur], skonto: 190 });
     expect(angebot.restKinds).not.toContain("skonto");
     expect(angebot.feeRest).toBe(0);
@@ -61,27 +103,27 @@ describe("Rest einer Zahlung mit offener Korrektur (#1398)", () => {
   it("bietet bei einer offenen Korrektur, die den Rest nicht ausgleicht, keinen Rest als Skonto oder Forderungsausfall an (#2136)", () => {
     // Bis #2136 stand hier Skonto und Forderungsausfall über den ganzen Rest von 29,00 €. Ausbuchen lässt sich aber nur der
     // Stand nach der Korrektur (5,20 €); den ganzen Rest weist der Server ab. Die Gebühr eines Dienstleisters bleibt.
-    const angebot = restAngebot(rechnung([korrektur]), zahlung(9000));
+    const angebot = restAngebot(rechnung([korrektur]), zahlung(9000), geschaeft);
     expect(angebot.korrektur).toBeUndefined();
     expect(angebot.restKinds).toEqual([]);
     expect(angebot.feeRest).toBe(-2900);
   });
 
   it("bleibt bei Skonto und Forderungsausfall ohne offene Korrektur", () => {
-    const angebot = restAngebot(rechnung(), zahlung(9520));
+    const angebot = restAngebot(rechnung(), zahlung(9520), geschaeft);
     expect(angebot.korrektur).toBeUndefined();
     expect(angebot.restKinds).toEqual(["skonto", "forderungsausfall"]);
   });
 
   it("bietet bei einer Rechnung in Fremdwährung auch keine Kursdifferenz an", () => {
     const usd = { ...rechnung([korrektur]), currency: "USD" } as Posten;
-    const angebot = restAngebot(usd, zahlung(9520));
+    const angebot = restAngebot(usd, zahlung(9520), geschaeft);
     expect(angebot.korrektur?.corrections).toEqual([korrektur]);
     expect(angebot.exchangeDifference).toBe(0);
   });
 
   it("bietet bei voller Zahlung keine Korrektur an", () => {
-    expect(restAngebot(rechnung([korrektur]), zahlung(11_900)).korrektur).toBeUndefined();
+    expect(restAngebot(rechnung([korrektur]), zahlung(11_900), geschaeft).korrektur).toBeUndefined();
   });
 });
 

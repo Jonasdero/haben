@@ -475,6 +475,13 @@ describe.skipIf(!testDatabaseUrl)("E-Bilanz (Postgres)", () => {
       expect(overview?.issues).toContainEqual({ tone: "fehler", text: expect.stringContaining(`Konto ${k.fremd}`) });
       await expect(ebilanz.submitEbilanz(actor, 2026, new EricGeprueftClient(), { kind: "validate", today })).rejects.toThrow(`Konto ${k.fremd}`);
     });
+
+    it("fehlende Firmendaten nennen das erste leere Feld für den Link", async () => {
+      await setup(kontenrahmen, "ist");
+      await sql`update company set name = ''`;
+      const overview = await ebilanz.ebilanzOverview(2026, today);
+      expect(overview?.issues).toContainEqual(expect.objectContaining({ tone: "fehler", text: "In den Firmendaten fehlt Firmenname.", feld: "name" }));
+    });
   });
 
   it("Einzelunternehmen haben keine E-Bilanz", async () => {

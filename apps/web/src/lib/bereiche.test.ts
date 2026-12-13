@@ -9,6 +9,7 @@ describe("ausblendungLesen", () => {
       "/auftragsbestaetigungen",
       "/darlehen",
       "/leistungen",
+      "/lieferscheine",
       "/lohn",
       "/sv-meldeportal",
       "mahnwesen",
@@ -39,6 +40,6 @@ describe("ausblendungNachAntworten", () => {
   });
 
   it("übersetzt dabei alte Stände", () => {
-    expect(ausblendungNachAntworten(["angebote"], { kasse: false })).toEqual(["/angebote", "/auftragsbestaetigungen", "/kasse"]);
+    expect(ausblendungNachAntworten(["angebote"], { kasse: false })).toEqual(["/angebote", "/auftragsbestaetigungen", "/kasse", "/lieferscheine"]);
   });
 });

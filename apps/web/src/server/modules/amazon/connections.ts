@@ -11,7 +11,7 @@ import { berlinHour } from "../mail/index.ts";
 import { AMAZON_INTERVALLE, AMAZON_PRUEF_STUNDE, type AmazonIntervall, type AmazonZeitplan, type LetztePruefung, naechstePruefung } from "./zeitplan-regeln.ts";
 
 /*
- * Zugang zur Selling Partner API von Amazon (Geld › Verbindungen, #1947).
+ * Zugang zur Selling Partner API von Amazon (Einstellungen › Bank, #1947).
  *
  * Wer Haben betreibt, registriert sich im Solution Provider Portal als privater Entwickler, legt eine private App mit
  * der Rolle „Finance and Accounting“ an und autorisiert sie selbst; dabei zeigt Amazon das Refresh-Token
@@ -142,7 +142,7 @@ export async function saveAmazonZeitplan(actor: string, input: z.input<typeof am
       .where(eq(schema.amazonSpConnections.id, "amazon"))
       .returning({ id: schema.amazonSpConnections.id }),
   );
-  if (rows.length === 0) throw new AmazonSpError("Der Amazon-Zugang ist nicht eingerichtet (Geld › Verbindungen).");
+  if (rows.length === 0) throw new AmazonSpError("Der Amazon-Zugang ist nicht eingerichtet (Einstellungen › Bank).");
 }
 
 /** Schreibt den Stand einer Prüfung; `updatedAt` bleibt unberührt, es gehört zum Zugang */

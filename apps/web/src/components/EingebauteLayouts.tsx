@@ -4,6 +4,7 @@ import { Field } from "./Field.tsx";
 import { FormDialog } from "./FormDialog.tsx";
 import { LayoutOptionFields } from "./LayoutOptionFields.tsx";
 import { Segmented } from "./Segmented.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 const DOWNLOAD = "/api/belegvorlagen";
 
@@ -62,7 +63,7 @@ function DownloadForm({ design, onDone }: { design: LetterheadDesign; onDone: ()
   }
 
   return (
-    <form className="builtin-download" onSubmit={onSubmit}>
+    <form noValidate className="builtin-download" onSubmit={nachPruefung(onSubmit)}>
       <p className="small muted" style={{ margin: 0 }}>
         Als Grundlage für ein eigenes Layout. Die Auswahl hier ändert die Gestaltung nicht.
       </p>

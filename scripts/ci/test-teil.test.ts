@@ -40,6 +40,7 @@ describe("Vitest-Teile nach Gewicht (scripts/ci/test-teil.ts)", () => {
     expect(brauchtIsolation(`// ${"@vitest-"}environment jsdom`)).toBe(true);
     expect(brauchtIsolation("await setupTestDb({ freshDb: true });")).toBe(true);
     expect(brauchtIsolation("await pruefwertMail.runDuePruefwertMail(now);")).toBe(true);
+    expect(brauchtIsolation('const { setEnableBankingClientFactory } = await import("./eb-zugang.ts");')).toBe(true);
   });
 
   it("parst gültige Teilangaben und lehnt ungültige ab", () => {

@@ -16,6 +16,9 @@ import {
   syncStoreNow,
   type getStoreConnections,
 } from "../server/functions/stores.ts";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
+
+const SPALTE = { display: "flex", flexDirection: "column", gap: 12 } as const;
 
 type Settings = Awaited<ReturnType<typeof getStoreConnections>>;
 type Connection = Settings["connections"][number];
@@ -121,7 +124,7 @@ function StoreForm({ store, connection, contacts }: { store: Store; connection: 
   }
 
   return (
-    <form onSubmit={onSubmit} onChange={onKeyChosen} aria-labelledby={`${prefix}-heading`} style={{ display: "flex", flexDirection: "column", gap: 12 }}>
+    <form noValidate onSubmit={nachPruefung(onSubmit)} onChange={onKeyChosen} aria-labelledby={`${prefix}-heading`} style={SPALTE}>
       <h3 id={`${prefix}-heading`}>{label}</h3>
       <StoreAnleitung store={store} />
       {connection && (

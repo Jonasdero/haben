@@ -125,3 +125,29 @@ export function verschiebeZeilen(zeilen: Zeile[], blocks: ListBlock[], from: num
   const nach = einheitVon[to]! === von && to > from ? von + 1 : einheitVon[to]!;
   return nach < einheiten.length ? moveBlock(zeilen, einheiten, von, nach) : zeilen;
 }
+
+/**
+ * Ein Block aufgeteilt für den Editor (#355): `vorne` bis vor die erste Alternative, die Alternativen (Indizes der
+ * Positionen in ihrer Reihenfolge) und `danach` ihre Zeilen, je Alternative ihre Position mit Überschrift und
+ * Zwischensumme. Ohne Alternativen ist alles `vorne`.
+ */
+export function alternativenImBlock(zeilen: readonly Zeile[]): { vorne: Zeile[]; alternativen: number[]; danach: Zeile[] } {
+  const erste = zeilen.findIndex((z, i) => i > 0 && z.art === "position" && z.line !== zeilen[0]!.line);
+  const ab = erste < 0 ? zeilen.length : zeilen[erste - 1]!.art === "ueberschrift" ? erste - 1 : erste;
+  const danach = zeilen.slice(ab);
+  return { vorne: zeilen.slice(0, ab), alternativen: [...new Set(danach.map((z) => z.line))], danach };
+}
+
+/**
+ * Die Positionen mit den Schlüsseln `keys` in der Reihenfolge, die `update` ihnen gibt, an denselben Stellen der Liste;
+ * alle übrigen bleiben, wo sie sind. Für die Alternativen einer Hauptposition, die nur untereinander tauschen (#355).
+ */
+export function tauscheUntereinander<L extends { key: number }>(lines: readonly L[], keys: ReadonlySet<number>, update: (keys: number[]) => number[]): L[] {
+  const stellen = lines.flatMap((line, i) => (keys.has(line.key) ? [i] : []));
+  const neu = update(stellen.map((i) => lines[i]!.key));
+  const next = [...lines];
+  stellen.forEach((stelle, j) => {
+    next[stelle] = lines.find((line) => line.key === neu[j])!;
+  });
+  return next;
+}

@@ -8,7 +8,7 @@ description: >-
 
 # Entscheidung: Fläche an der Entnahme
 
-**Status:** umgesetzt mit dem Pull Request zu [#2721](https://github.com/Speicherstadt/haben/issues/2721), Entscheidung des Maintainers vom 08.12.2026.
+**Status:** umgesetzt mit dem Pull Request zu [#2721](https://github.com/Speicherstadt/haben/issues/2721), für die Positionen der Dauerbelege mit dem zu [#2812](https://github.com/Speicherstadt/haben/issues/2812) (Nachtrag vom 10.12.2026); Entscheidung des Maintainers vom 08.12.2026.
 **Bezug:** [Position gehört zu einer Position](positionen-parent-id.md), [Privatanteil mit zwei Nachkommastellen](privatanteil-nachkommastellen.md), [Rundung des Privatanteils](privatanteil-rundung.md), [Belege: Nach Fläche](../belege.md#nach-fläche), [#2721](https://github.com/Speicherstadt/haben/issues/2721).
 
 **Anlass:** Wer ein häusliches Arbeitszimmer absetzen darf (§ 4 Abs. 5 Satz 1 Nr. 6b EStG), teilt die Miete der Wohnung nach der Fläche, etwa 14,77 von 80,42 qm. Das ergibt 18,3661 % betrieblich. Mit einem Satz von zwei Nachkommastellen ([#2623](https://github.com/Speicherstadt/haben/issues/2623)) musste man selbst runden, und nach dem Speichern öffnete die Entnahme als Betrag. Woraus der Satz entstand, ging verloren.

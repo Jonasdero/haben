@@ -11,17 +11,42 @@ import { STEUER_KONTEN } from "./steuerzahlung.ts";
  * Konten aus dem DATEV-Kontenrahmen 2026 (SKR03 Art.-Nr. 11174, SKR04 Art.-Nr. 11175).
  */
 
-/** „Umsatzsteuer laufendes Jahr“: SKR03 1789, SKR04 3840. Haben bebucht es nicht, eine Kanzlei im Abschluss schon. */
-const UST_LAUFENDES_JAHR: Record<Kontenrahmen, string> = { SKR03: "1789", SKR04: "3840" };
+/** „Umsatzsteuer laufendes Jahr“ im Abschluss einer Kanzlei. */
+const UST_LAUFENDES_JAHR = { SKR03: "1789", SKR04: "3840" } as const;
+
+const FORDERUNGEN_VORJAHRE = { SKR03: ["1546"], SKR04: ["1422", "1425"] } as const;
+const DATEV_FORDERUNGEN_VERBINDLICHKEITEN = {
+  SKR03: ["1545", ...FORDERUNGEN_VORJAHRE.SKR03, "1797"],
+  SKR04: ["1420", ...FORDERUNGEN_VORJAHRE.SKR04, "3860"],
+} as const;
 
 /**
- * Konten, über die die Umsatzsteuer mit dem Finanzamt verrechnet wird: Vorauszahlungen, Sondervorauszahlung (1/11),
- * laufendes Jahr, Vorjahr und frühere Jahre. SKR03 1780, 1781, 1789, 1790, 1791; SKR04 3820, 3830, 3840, 3841, 3845.
+ * Rechnet das Finanzamt eine Erstattung mit einer Zahlung auf, zählt beides in der EÜR (Anleitung 2025, Zeilen 18 und 58).
+ * Erkennbar am Ausgleich zwischen Vorauszahlung und Vorjahren. Die Anrechnung der Sondervorauszahlung und der Abschluss
+ * über „Umsatzsteuer laufendes Jahr“ bleiben außen vor (#2948).
  */
+export function istUstAufrechnung(kr: Kontenrahmen, zeilen: readonly { account: string }[]): boolean {
+  const vorauszahlung = ACCOUNTS[kr].ustVorauszahlung;
+  const vorjahre: readonly string[] = [STEUER_KONTEN[kr].ustVorjahr, STEUER_KONTEN[kr].ustFruehereJahre, ...FORDERUNGEN_VORJAHRE[kr]];
+  return (
+    zeilen.some((z) => z.account === vorauszahlung) &&
+    zeilen.some((z) => vorjahre.includes(z.account)) &&
+    zeilen.every((z) => z.account === vorauszahlung || vorjahre.includes(z.account))
+  );
+}
+
+/** Vorauszahlungen und Sondervorauszahlung, Jahresabrechnung, Umsatzsteuerforderungen und -verbindlichkeiten. */
 export function ustVerrechnungskonten(kontenrahmen: Kontenrahmen): readonly string[] {
   const a = ACCOUNTS[kontenrahmen];
   const steuer = STEUER_KONTEN[kontenrahmen];
-  return [a.ustVorauszahlung, a.sondervorauszahlung, UST_LAUFENDES_JAHR[kontenrahmen], steuer.ustVorjahr, steuer.ustFruehereJahre];
+  return [
+    a.ustVorauszahlung,
+    a.sondervorauszahlung,
+    UST_LAUFENDES_JAHR[kontenrahmen],
+    steuer.ustVorjahr,
+    steuer.ustFruehereJahre,
+    ...DATEV_FORDERUNGEN_VERBINDLICHKEITEN[kontenrahmen],
+  ];
 }
 
 /**
@@ -32,6 +57,16 @@ export function ustVerrechnungskonten(kontenrahmen: Kontenrahmen): readonly stri
 export const DATEV_13B_OHNE_SATZ: Readonly<Record<Kontenrahmen, { vorsteuer: string; ust: string }>> = {
   SKR03: { vorsteuer: "1578", ust: "1785" },
   SKR04: { vorsteuer: "1408", ust: "3835" },
+};
+
+/**
+ * Umsatzsteuer aus inländischen Umsätzen in übernommenen Journalen, einschließlich im Inland steuerpflichtiger
+ * EU-Lieferungen und noch nicht fälliger Steuer (DATEV EÜR 2026, Art. 11079 S. 8–9, Art. 11080 S. 10–11).
+ * Mit der Zahlung des Kunden oder der Rückzahlung an ihn wirkt sie in der Anlage EÜR, Kennzahl 140.
+ */
+export const DATEV_UST_AUS_UMSAETZEN: Record<Kontenrahmen, ReadonlySet<string>> = {
+  SKR03: new Set(["1760", "1762", "1764", "1770", "1777", "1778", "1798"]),
+  SKR04: new Set(["3800", "3807", "3808", "3810", "3812", "3814", "3831"]),
 };
 
 /** Kontenbereiche „von-bis“ oder einzelne Konten, durch Leerzeichen getrennt */

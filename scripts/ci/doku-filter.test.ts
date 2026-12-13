@@ -19,7 +19,7 @@ const GIT_UMGEBUNG = {
 const filterSkript = (): string => {
   const zeilen = readFileSync(new URL("../../.github/workflows/ci.yml", import.meta.url), "utf8").split("\n");
   const start = zeilen.findIndex((z) => z.trim() === "- id: filter") + 2;
-  const einzug = zeilen[start].length - zeilen[start].trimStart().length;
+  const einzug = zeilen[start]!.length - zeilen[start]!.trimStart().length;
   const ende = zeilen.findIndex((z, i) => i >= start && z.trim() !== "" && z.length - z.trimStart().length < einzug);
   return zeilen.slice(start, ende).join("\n");
 };

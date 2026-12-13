@@ -1,4 +1,4 @@
-import { formatEuro, inCentRange, parseEuroSearchRange } from "@haben/core";
+import { formatCurrency, inCentRange, parseEuroSearchRange } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 
 import { z } from "zod/mini";
@@ -37,6 +37,13 @@ function QuotesPage() {
       )
     : quotes;
   const offen = quotes.filter((q) => q.listStatus === "offen");
+  // Je Währung eine Summe, ohne Umrechnung: Ein Angebot in CHF zählt nicht in die Euro-Summe (#2063)
+  const offenSummen = [...new Set(offen.map((q) => q.currency))].sort().map((currency) =>
+    formatCurrency(
+      offen.filter((q) => q.currency === currency).reduce((summe, q) => summe + q.net, 0),
+      currency,
+    ),
+  );
   return (
     <>
       <div className="page-head">
@@ -55,8 +62,7 @@ function QuotesPage() {
       </p>
       {offen.length > 0 && (
         <p className="muted" style={{ marginTop: 0 }}>
-          {offen.length} {offen.length === 1 ? "Angebot wartet" : "Angebote warten"} auf Antwort, zusammen {formatEuro(offen.reduce((s, q) => s + q.net, 0))}{" "}
-          netto.
+          {offen.length} {offen.length === 1 ? "Angebot wartet" : "Angebote warten"} auf Antwort, zusammen {offenSummen.join(" und ")} netto.
         </p>
       )}
       {quotes.length > 0 && (
@@ -100,7 +106,7 @@ function QuotesPage() {
                 <div className="mono small">{quote.number ?? "–"}</div>
                 <div>{quote.customer}</div>
                 <div className="muted small">{formatDate(quote.validUntil)}</div>
-                <div className="num">{formatEuro(quote.gross)}</div>
+                <div className="num">{formatCurrency(quote.gross, quote.currency)}</div>
                 <div>
                   <QuoteStatus quote={quote} />
                   {quote.mailed && (

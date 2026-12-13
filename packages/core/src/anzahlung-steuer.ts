@@ -1,9 +1,9 @@
 import type { BasisPoints } from "./money.ts";
 import type { TaxShare } from "./posting.ts";
-import type { TaxTreatment } from "./treatment.ts";
+import { STEUERFREI_NACH_LEISTUNG, type TaxTreatment } from "./treatment.ts";
 
 /** § 18b UStG: EU-Leistungen und innergemeinschaftliche Lieferungen behalten ihre gesonderten Meldezeitpunkte. */
-export const advanceUsesPayments = (treatment: TaxTreatment) => ["regulaer", "steuerfrei", "ausfuhr"].includes(treatment);
+export const advanceUsesPayments = (treatment: TaxTreatment) => treatment === "regulaer" || STEUERFREI_NACH_LEISTUNG.includes(treatment);
 
 export interface AdvanceVatEvent {
   date: string;
@@ -37,11 +37,8 @@ export function advanceVatDifference(before: readonly AdvanceVatChange[], after:
     [after, 1],
   ] as const) {
     for (const { date, shares } of changes) {
-      let rates = days.get(date);
-      if (!rates) {
-        rates = new Map();
-        days.set(date, rates);
-      }
+      const rates = days.get(date) ?? new Map<number, TaxShare>();
+      days.set(date, rates);
       for (const share of shares) {
         const previous = rates.get(share.rate) ?? { rate: share.rate, base: 0, tax: 0 };
         rates.set(share.rate, { rate: share.rate, base: previous.base + sign * share.base, tax: previous.tax + sign * share.tax });
@@ -128,8 +125,8 @@ export function advanceVatSchedule(total: readonly TaxShare[], events: readonly 
     ),
   ];
   const s: Stand = { paid: [], writtenOff: [], amount: [...total], flagged: [], claims: new Map(), performed: 0 };
-  let previous: TaxShare[] = [];
-  const changes: AdvanceVatChange[] = [];
+  // Stand je Tag mit Ereignissen; die Änderung eines Tages ist der Unterschied zum Stand davor
+  const targets: AdvanceVatChange[] = [];
   for (const [date, day] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
     for (const e of day) {
       s.paid.push(...(e.paid ?? []));
@@ -146,14 +143,15 @@ export function advanceVatSchedule(total: readonly TaxShare[], events: readonly 
       if (s.performed <= 0) return sum(s.paid, rate, key);
       return sum(s.amount, rate, key) - sum(s.writtenOff, rate, key) + held(rate, key);
     };
-    const target = rates.map((rate) => ({ rate, base: taxable(rate, "base"), tax: taxable(rate, "tax") }));
+    targets.push({ date, shares: rates.map((rate) => ({ rate, base: taxable(rate, "base"), tax: taxable(rate, "tax") })) });
+  }
+  return targets.flatMap(({ date, shares: target }, i) => {
+    const previous = targets[i - 1]?.shares ?? [];
     const shares = target
       .map((t) => ({ rate: t.rate, base: t.base - sum(previous, t.rate, "base"), tax: t.tax - sum(previous, t.rate, "tax") }))
       .filter((t) => t.base !== 0 || t.tax !== 0);
-    if (shares.length) changes.push({ date, shares });
-    previous = target;
-  }
-  return changes;
+    return shares.length ? [{ date, shares }] : [];
+  });
 }
 
 /** Steuerplan neuer Anzahlungen und Vorauszahlungen (advanceVatSchedule, „plan“). */

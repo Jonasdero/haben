@@ -1,5 +1,5 @@
 import type { Cents } from "./money.ts";
-import { isQuarter, lastMonthOfPeriod, monthsOfPeriod, quarterOfMonth, type VatPeriod } from "./period.ts";
+import { isQuarter, lastMonthOfPeriod, monthIndex, monthsBack, monthsFrom, monthsOfPeriod, previousPeriod, quarterOfMonth, type VatPeriod } from "./period.ts";
 
 /**
  * Voranmeldungszeitraum nach § 18 Abs. 2 UStG: das Kalendervierteljahr, der Kalendermonat bei mehr als 9.000 € Steuer im
@@ -34,10 +34,10 @@ const order = (s: Pick<VatFrequencySetting, "year" | "fromMonth">) => s.year * 1
  */
 export function frequencyAt(settings: readonly VatFrequencySetting[], { year, month }: VatPeriod): VatFrequency {
   const at = year * 100 + month;
-  let found: VatFrequencySetting | undefined;
-  for (const setting of settings) {
-    if (order(setting) <= at && (!found || order(setting) > order(found))) found = setting;
-  }
+  // Bei gleichem Beginn gilt die erste Einstellung
+  const found = settings
+    .filter((setting) => order(setting) <= at)
+    .reduce<VatFrequencySetting | undefined>((latest, setting) => (!latest || order(setting) > order(latest) ? setting : latest), undefined);
   return found?.frequency ?? DEFAULT_VAT_FREQUENCY;
 }
 
@@ -56,8 +56,8 @@ export function periodMatchesFrequency(settings: readonly VatFrequencySetting[],
 /** Alle Voranmeldungszeiträume eines Jahres nach der Einstellung, in zeitlicher Reihenfolge */
 export function filingPeriodsOfYear(settings: readonly VatFrequencySetting[], year: number): VatPeriod[] {
   const periods: VatPeriod[] = [];
-  for (let month = 1; month <= 12; month++) {
-    const period = filingPeriodOfMonth({ year, month }, frequencyAt(settings, { year, month }));
+  for (const month of monthsFrom({ year, month: 1 }, 12)) {
+    const period = filingPeriodOfMonth(month, frequencyAt(settings, month));
     if (period && !periods.some((p) => p.month === period.month)) periods.push(period);
   }
   return periods;
@@ -68,23 +68,15 @@ export function filingPeriodsOfYear(settings: readonly VatFrequencySetting[], ye
  * bei vierteljährlicher das letzte volle Quartal. null, wenn in den zwei Jahren davor keiner abgelaufen ist (befreit).
  */
 export function latestEndedPeriod(settings: readonly VatFrequencySetting[], today: VatPeriod): VatPeriod | null {
-  let { year, month } = today;
-  for (let i = 0; i < 24; i++) {
-    month -= 1;
-    if (month === 0) {
-      year -= 1;
-      month = 12;
-    }
-    const period = filingPeriodOfMonth({ year, month }, frequencyAt(settings, { year, month }));
-    if (period && lastMonthOfPeriod(period).month === month) return period;
+  for (const month of monthsBack(previousPeriod(today), 24)) {
+    const period = filingPeriodOfMonth(month, frequencyAt(settings, month));
+    if (period && lastMonthOfPeriod(period).month === month.month) return period;
   }
   return null;
 }
 
 /** Zeiträume als Zahl JJJJMM, damit sie sich vergleichen und in einer Menge führen lassen */
 const periodNumber = (period: VatPeriod) => period.year * 100 + period.month;
-
-const nextMonth = ({ year, month }: VatPeriod): VatPeriod => (month === 12 ? { year: year + 1, month: 1 } : { year, month: month + 1 });
 
 /**
  * Zählt der Zeitraum für Voranmeldung und Fristen (#2103)? Ab dem ersten Buchungsmonat (`start`), denn davor war nichts
@@ -109,13 +101,11 @@ export function zaehlendeZeitraeume(
   bis: VatPeriod,
   kleinunternehmerAm: (letzterMonat: VatPeriod) => boolean = () => false,
 ): VatPeriod[] {
-  const periods: VatPeriod[] = [];
   // Monat für Monat; ein Zeitraum kommt mit seinem letzten Monat dazu
-  for (let monat = start; periodNumber(monat) < periodNumber(bis); monat = nextMonth(monat)) {
+  return monthsFrom(start, Math.max(0, monthIndex(bis) - monthIndex(start))).flatMap((monat) => {
     const period = filingPeriodOfMonth(monat, frequencyAt(settings, monat));
-    if (period && lastMonthOfPeriod(period).month === monat.month && zeitraumZaehlt(settings, start, period, kleinunternehmerAm(monat))) periods.push(period);
-  }
-  return periods;
+    return period && lastMonthOfPeriod(period).month === monat.month && zeitraumZaehlt(settings, start, period, kleinunternehmerAm(monat)) ? [period] : [];
+  });
 }
 
 /**
@@ -138,15 +128,9 @@ export function openFilingPeriod(
 /** Die Zeiträume der letzten `months` Monate bis einschließlich `today`, neueste zuerst; befreite Monate fehlen */
 export function recentFilingPeriods(settings: readonly VatFrequencySetting[], today: VatPeriod, months = 13): VatPeriod[] {
   const periods: VatPeriod[] = [];
-  let { year, month } = today;
-  for (let i = 0; i < months; i++) {
-    const period = filingPeriodOfMonth({ year, month }, frequencyAt(settings, { year, month }));
+  for (const month of monthsBack(today, months)) {
+    const period = filingPeriodOfMonth(month, frequencyAt(settings, month));
     if (period && !periods.some((p) => p.year === period.year && p.month === period.month)) periods.push(period);
-    month -= 1;
-    if (month === 0) {
-      year -= 1;
-      month = 12;
-    }
   }
   return periods;
 }

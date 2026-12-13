@@ -114,7 +114,7 @@ ELSTER braucht dazu deine persönlichen Angaben, also Steuer-ID, Name und Geburt
 
 ## Verlauf
 
-Jede Prüfung und Übermittlung speichert Haben mit Text, Transfer-Ticket und dem gesendeten XML; ändern oder löschen lässt sich das nicht. Ein Übertragungsprotokoll als PDF gibt es für Nachrichten nicht, das Transfer-Ticket ist der Nachweis.
+Jede Prüfung und Übermittlung speichert Haben mit Text, Transfer-Ticket und dem gesendeten XML; ändern oder löschen lässt sich das nicht. Der Verlauf zeigt je Nachricht Betreff, Ergebnis und Zeitpunkt, ein Klick auf den Betreff den vollen Text. Ein Übertragungsprotokoll als PDF gibt es für Nachrichten nicht, das Transfer-Ticket ist der Nachweis.
 
 ??? info "Absender und Zeichensatz"
 

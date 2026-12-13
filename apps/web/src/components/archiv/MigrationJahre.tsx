@@ -1,5 +1,8 @@
 import { currentYear, MONTHS, formatEuro } from "@haben/core";
 import { Link } from "@tanstack/react-router";
+import { useState } from "react";
+import { Accordion } from "../Accordion.tsx";
+import { EinklappAbschnitt } from "../firma/EinklappAbschnitt.tsx";
 import { Icon } from "../Icon.tsx";
 import { ScrollBox } from "../ScrollTable.tsx";
 import { Status } from "../Status.tsx";
@@ -13,7 +16,7 @@ type VatMonth = MigrationData["years"][number]["vat"][number];
 const SPECIAL_COLUMNS = [
   { key: "kz21", label: "Kz 21", title: "Sonstige Leistungen ins EU-Ausland (Reverse Charge)" },
   { key: "kz41", label: "Kz 41", title: "Innergemeinschaftliche Lieferungen" },
-  { key: "kz43", label: "Kz 43", title: "Steuerfreie Ausfuhrlieferungen" },
+  { key: "kz43", label: "Kz 43", title: "Weitere steuerfreie Umsätze mit Vorsteuerabzug (Ausfuhr, § 4 Nr. 2 bis 7)" },
   { key: "kz45", label: "Kz 45", title: "Nicht steuerbare Leistungen ins Drittland" },
   { key: "kz60", label: "Kz 60", title: "Umsätze, für die der Empfänger die Steuer nach § 13b UStG schuldet" },
   { key: "kz87", label: "Kz 87", title: "Umsätze zu 0 % nach § 12 Abs. 3 UStG (Photovoltaik)" },
@@ -148,52 +151,7 @@ export function YearCheck({ year, versteuerung, product }: { year: MigrationData
           {year.vatIssue}
         </p>
       )}
-      {year.vat.length > 0 && (
-        <details>
-          <summary>Umsatzsteuer je Monat zum Vergleich mit den übermittelten Voranmeldungen</summary>
-          <ScrollBox label={`Umsatzsteuer je Monat ${year.year}`}>
-            <table className="data-table" style={{ marginTop: 8 }}>
-              <thead>
-                <tr>
-                  <th>Monat</th>
-                  <th className="num">Kz 81</th>
-                  <th className="num">Kz 86</th>
-                  <th className="num">Kz 66</th>
-                  {specialColumns(year.vat).map((c) => (
-                    <th key={c.key} className="num" title={c.title}>
-                      {c.label}
-                    </th>
-                  ))}
-                  <th className="num">Andere Sätze</th>
-                </tr>
-              </thead>
-              <tbody>
-                {year.vat.map((m) => (
-                  <tr key={m.month}>
-                    <td>{MONTHS[Number(m.month.slice(5)) - 1]}</td>
-                    <td className="num">{formatEuro(m.kz81)}</td>
-                    <td className="num">{formatEuro(m.kz86)}</td>
-                    <td className="num">{formatEuro(m.kz66)}</td>
-                    {specialColumns(year.vat).map((c) => (
-                      <td key={c.key} className="num">
-                        {formatEuro(m[c.key])}
-                      </td>
-                    ))}
-                    <td className="num">{formatEuro(m.otherBase)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </ScrollBox>
-          <p className="small muted">
-            Aus den übernommenen Belegen berechnet:{" "}
-            {versteuerung === "ist" ? "Einnahmen nach Zahlungsdatum (Ist-Versteuerung)" : "Einnahmen nach Rechnungsdatum (Soll-Versteuerung)"}, Ausgaben
-            (Vorsteuer, § 13b, innergemeinschaftlicher Erwerb) nach Belegdatum. Kz 21, 41 und 60 zählen immer nach Belegdatum. „Steuerfrei“ gehört in Kz 48,
-            wenn die Umsätze nach § 4 Nr. 8–29 UStG steuerfrei sind, als Kleinunternehmer ab 2025, und fehlt bei Kleinunternehmern vor 2025 ganz; „OSS“ meldest
-            du nicht in der Voranmeldung. Kleine Abweichungen entstehen, wenn in {product} nachträglich korrigiert wurde.
-          </p>
-        </details>
-      )}
+      {year.vat.length > 0 && <UmsatzsteuerJeMonat year={year} versteuerung={versteuerung} product={product} />}
       {year.year === currentYear() && year.lastInvoiceNumber && (
         <p className="small" style={{ margin: 0 }}>
           Deine Rechnungsnummern sollen lückenlos weiterlaufen: Stelle die nächste Nummer in den{" "}
@@ -204,5 +162,67 @@ export function YearCheck({ year, versteuerung, product }: { year: MigrationData
         </p>
       )}
     </section>
+  );
+}
+
+/**
+ * Umsatzsteuer je Monat zum Vergleich mit den übermittelten Voranmeldungen: ein seltener Abgleich, darum zu in der Karte des
+ * Jahres (#355, `Accordion inKarte`), die Zahl der Monate als Auskunft
+ */
+function UmsatzsteuerJeMonat({ year, versteuerung, product }: { year: MigrationData["years"][number]; versteuerung: "ist" | "soll"; product: string }) {
+  const [offen, setOffen] = useState(false);
+  return (
+    <Accordion inKarte>
+      <EinklappAbschnitt
+        id={`ust-monate-${year.year}`}
+        titel="Umsatzsteuer je Monat"
+        kurz={`${year.vat.length} ${year.vat.length === 1 ? "Monat" : "Monate"}`}
+        offen={offen}
+        onOffen={setOffen}
+        ebene={4}
+      >
+        <ScrollBox label={`Umsatzsteuer je Monat ${year.year}`}>
+          <table className="data-table">
+            <thead>
+              <tr>
+                <th>Monat</th>
+                <th className="num">Kz 81</th>
+                <th className="num">Kz 86</th>
+                <th className="num">Kz 66</th>
+                {specialColumns(year.vat).map((c) => (
+                  <th key={c.key} className="num" title={c.title}>
+                    {c.label}
+                  </th>
+                ))}
+                <th className="num">Andere Sätze</th>
+              </tr>
+            </thead>
+            <tbody>
+              {year.vat.map((m) => (
+                <tr key={m.month}>
+                  <td>{MONTHS[Number(m.month.slice(5)) - 1]}</td>
+                  <td className="num">{formatEuro(m.kz81)}</td>
+                  <td className="num">{formatEuro(m.kz86)}</td>
+                  <td className="num">{formatEuro(m.kz66)}</td>
+                  {specialColumns(year.vat).map((c) => (
+                    <td key={c.key} className="num">
+                      {formatEuro(m[c.key])}
+                    </td>
+                  ))}
+                  <td className="num">{formatEuro(m.otherBase)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </ScrollBox>
+        <p className="small muted">
+          Aus den übernommenen Belegen berechnet:{" "}
+          {versteuerung === "ist" ? "Einnahmen nach Zahlungsdatum (Ist-Versteuerung)" : "Einnahmen nach Rechnungsdatum (Soll-Versteuerung)"}, Ausgaben
+          (Vorsteuer, § 13b, innergemeinschaftlicher Erwerb) nach Belegdatum. Kz 21, 41 und 60 zählen immer nach Belegdatum. „Steuerfrei“ gehört in Kz 48, wenn
+          die Umsätze nach § 4 Nr. 8–29 UStG steuerfrei sind, als Kleinunternehmer ab 2025, und fehlt bei Kleinunternehmern vor 2025 ganz; „OSS“ meldest du
+          nicht in der Voranmeldung. Kleine Abweichungen entstehen, wenn in {product} nachträglich korrigiert wurde.
+        </p>
+      </EinklappAbschnitt>
+    </Accordion>
   );
 }

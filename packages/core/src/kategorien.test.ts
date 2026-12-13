@@ -21,6 +21,9 @@ const NEU: [ExpenseCategory, string, string, "sonstigeAufwendungen" | "personala
   ["geraeteMiete", "4960", "6835", "sonstigeAufwendungen", `${OC}.leaseMoveable.other`],
   ["geraeteLeasing", "4965", "6840", "sonstigeAufwendungen", `${OC}.leasingAll.moveable.other`],
   ["betriebsbedarf", "4980", "6850", "sonstigeAufwendungen", `${OC}.miscellaneous`],
+  // Kosten der Warenabgabe (#2918): E-Bilanz „Frachten / Verpackung“
+  ["verpackung", "4710", "6710", "sonstigeAufwendungen", `${OC}.freight`],
+  ["ausgangsfrachten", "4730", "6740", "sonstigeAufwendungen", `${OC}.freight`],
   ["reparatur", "4805", "6470", "sonstigeAufwendungen", `${OC}.fixing`],
   ["kfzSonstige", "4580", "6570", "sonstigeAufwendungen", `${OC}.vehicles`],
   ["berufsgenossenschaft", "4138", "6120", "personalaufwand", `${SOCIAL}.socExp.other`],

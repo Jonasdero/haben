@@ -1,5 +1,5 @@
 import { kleinunternehmerForMonth } from "../stammdaten/index.ts";
-import { leereEuerAusJournal, type EuerAusJournal, type Kontenrahmen } from "@haben/core";
+import { isKapitalgesellschaft, leereEuerAusJournal, type EuerAusJournal, type Kontenrahmen, type Rechtsform } from "@haben/core";
 import { and, asc, eq, gte, inArray, lt, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { imEuerJahr } from "./euer-jahreswechsel.ts";
@@ -71,10 +71,13 @@ async function anlagenverkaeufe(q: Db | Tx, ids: string[]): Promise<Set<string>>
   return result;
 }
 
-/** Kontenrahmen der Firma: für einen Beleg ganz ohne Buchung die einzige Angabe zum Rahmen (aus Lexoffice übernommen) */
-async function firmenKontenrahmen(q: Db | Tx): Promise<Kontenrahmen> {
-  const [firma] = await q.select({ kontenrahmen: schema.company.kontenrahmen }).from(schema.company).limit(1);
-  return firma?.kontenrahmen ?? "SKR03";
+/**
+ * Kontenrahmen und Rechtsform der Firma. Der Kontenrahmen ist für einen Beleg ganz ohne Buchung die einzige Angabe zum
+ * Rahmen (aus Lexoffice übernommen), die Rechtsform entscheidet über Erfolgskonten ohne Zeile in Importen (#2650).
+ */
+async function firma(q: Db | Tx): Promise<{ kontenrahmen: Kontenrahmen; rechtsform: Rechtsform | null }> {
+  const [row] = await q.select({ kontenrahmen: schema.company.kontenrahmen, rechtsform: schema.company.rechtsform }).from(schema.company).limit(1);
+  return { kontenrahmen: row?.kontenrahmen ?? "SKR03", rechtsform: row?.rechtsform ?? null };
 }
 
 export interface EuerJournal {
@@ -102,6 +105,7 @@ function imZeitraum(year: number, ohneManuelle: boolean) {
  */
 export async function euerAusJournal(year: number, q: Db | Tx = db, ohneManuelle = false, beitraege?: EuerBeitraege): Promise<EuerJournal> {
   const kuMonate = await Promise.all(Array.from({ length: 12 }, (_, i) => kleinunternehmerForMonth(year, i + 1, q)));
+  const { kontenrahmen: belegKontenrahmen, rechtsform } = await firma(q);
   const buchungenImJahr = await buchungen(q, imZeitraum(year, ohneManuelle));
   // Vorauszahlung für Dezember bzw. das vierte Quartal vom 1. bis 10. Januar im Vorjahr (euer-jahreswechsel.ts)
   const jahr = await imEuerJahr(year, buchungenImJahr, q);
@@ -159,6 +163,7 @@ export async function euerAusJournal(year: number, q: Db | Tx = db, ohneManuelle
     anlagen,
     anlagenverkaeufe: await anlagenverkaeufe(q, rechnungIds),
     zaehler: { ungeklaerteImporte: 0 },
+    nachKontoart: rechtsform !== null && isKapitalgesellschaft(rechtsform),
     ursprung: new Map(),
     mitKonten: beitraege !== undefined,
   };
@@ -170,7 +175,6 @@ export async function euerAusJournal(year: number, q: Db | Tx = db, ohneManuelle
     dazu(monate[Number(b.date.slice(5, 7)) - 1]!, beitrag);
   }
   // Verrechnungen (#274) wie eine Zahlung im Monat der Aufrechnung; der Rahmen dient nur einem Beleg ganz ohne Buchung
-  const belegKontenrahmen = verrechnet.length > 0 ? await firmenKontenrahmen(q) : "SKR03";
   for (const v of verrechnet) {
     const beitrag = meldenVerrechnung(beitraege, v, belegKontenrahmen, await wirkungVerrechnung(lauf, v, belegKontenrahmen));
     dazu(summe, beitrag);

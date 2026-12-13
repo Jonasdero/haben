@@ -29,10 +29,11 @@ const zeile = (markup: string, label: string) => {
   return treffer![0];
 };
 
-/** Alles vor und alles in der eingeklappten Gruppe „Zeilen anzeigen“ */
+/** Alles vor und alles in der eingeklappten Zeile mit den Einzelzeilen (Accordion in der Karte, #355) */
+const GRUPPE = '<div class="accordion accordion-in-karte">';
 const teile = (markup: string) => {
-  const index = markup.indexOf("<details");
-  expect(index, "keine Gruppe „Zeilen anzeigen“").toBeGreaterThan(-1);
+  const index = markup.indexOf(GRUPPE);
+  expect(index, "keine Zeile zum Aufklappen").toBeGreaterThan(-1);
   return { davor: markup.slice(0, index), gruppe: markup.slice(index) };
 };
 
@@ -48,8 +49,9 @@ describe("UstTabelle", () => {
   });
 
   it("klappt die Gruppe zu", () => {
-    expect(teile(html(UstTabelle)).gruppe).toMatch(/^<details class="est-block">/);
-    expect(teile(html(UstTabelle)).gruppe).toContain("Zeilen anzeigen");
+    const { gruppe } = teile(html(UstTabelle));
+    expect(gruppe).toMatch(/<details(?![^>]*\bopen)[^>]*>/);
+    expect(gruppe).toContain("Zeilen mit Kennzahl");
   });
 
   it("nennt eine Erstattung Erstattung", () => {
@@ -110,7 +112,7 @@ describe("EuerTabelle", () => {
     expect(zeile(davor, "Summe Betriebsausgaben")).toContain("1.000,00");
     expect(zeile(davor, "Gewinn")).toContain("5.092,80");
     expect(davor).not.toContain("E6000401");
-    expect(gruppe).toMatch(/^<details class="est-block">/);
+    expect(gruppe).toContain("Zeilen mit Feldkennung");
     expect(gruppe).toContain("E6000401");
     expect(gruppe).toContain("E6006601");
   });

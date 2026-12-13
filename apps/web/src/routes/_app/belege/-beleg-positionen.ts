@@ -6,6 +6,7 @@ import {
   PRIVATENTNAHME,
   restLautBeleg,
   taxOf,
+  steuerJePosition,
   type BasisPoints,
   type Cents,
   type ExpenseCategory,
@@ -166,7 +167,8 @@ export function wechsleBasis(positionen: PositionState[], basis: Basis): Positio
   const mitAnteil = new Set(positionen.filter(istAnteil).map((p) => p.parentKey));
   // Wer den Rundungscent zuerst nimmt: betrieblich, dann mit Privatanteil, zuletzt ganz privat (keine Vorsteuer)
   const rang = (p: PositionState) => (p.category === PRIVATENTNAHME ? 2 : mitAnteil.has(p.key) ? 1 : 0);
-  const steuer = basis === "brutto" ? steuerJePosition(positionen.filter(umrechnen), rang) : null;
+  const zeilen = positionen.filter(umrechnen).map((p) => ({ key: p.key, taxRate: p.taxRate, net: p.net!, rang: rang(p) }));
+  const steuer = basis === "brutto" ? steuerJePosition(zeilen) : null;
   return positionen.map((p) => {
     // Ein eingegebener Privatanteil bleibt derselbe Betrag und steht danach brutto bzw. netto im Feld
     if (p.privatBetrag !== null) {
@@ -182,41 +184,6 @@ export function wechsleBasis(positionen: PositionState[], basis: Basis): Positio
     const anteil = steuer?.get(p.key);
     return { ...p, betrag: anteil === undefined ? betragText(p.net!, p.taxRate, basis) : formatDecimal(p.net! + anteil) };
   });
-}
-
-/**
- * Steuer je Satz aus der Summe der Netto auf die Positionen: jede ihre eigene, gerundet; was zur Steuer des Satzes fehlt, in
- * einzelnen Cent an die Positionen mit dem größten Rundungsrest in dieser Richtung, nach `rang`. Zuerst an die betrieblichen,
- * dann an die mit Privatanteil, beide auch ohne oder gegen ihren Rest, solange ihr Vorzeichen bleibt (abweichen kann jede
- * nur um diesen einen Cent): So verschiebt sich keine Entnahme und keine Vorsteuer, wo es eine betriebliche Position gibt,
- * und eine ganz private nimmt nur einen Cent, den sonst keine nehmen kann. Kein Brutto weicht mehr als einen Cent von
- * Netto plus eigener Steuer ab, auch mit Gutschrift im Satz kippt kein Vorzeichen.
- */
-function steuerJePosition(positionen: readonly PositionState[], rang: (p: PositionState) => number): Map<number, Cents> {
-  const jePosition = new Map<number, Cents>();
-  for (const taxRate of new Set(positionen.map((p) => p.taxRate))) {
-    const satz = positionen.filter((p) => p.taxRate === taxRate);
-    const eigene = satz.map((p) => taxOf(p.net!, taxRate));
-    // Rundungsrest je Position in Zehntausendstel Cent: genau minus gerundet
-    const rest = satz.map((p, i) => p.net! * taxRate - eigene[i]! * 10_000);
-    const offen =
-      taxOf(
-        satz.reduce((summe, p) => summe + p.net!, 0),
-        taxRate,
-      ) - eigene.reduce((summe, t) => summe + t, 0);
-    const richtung = Math.sign(offen);
-    const reihe = satz
-      .map((_, i) => i)
-      .filter((i) => {
-        const net = satz[i]!.net!;
-        if (Math.sign(rest[i]!) === richtung) return true;
-        return net !== 0 && rang(satz[i]!) < 2 && (eigene[i]! + richtung) * Math.sign(net) >= 0;
-      })
-      .sort((a, b) => rang(satz[a]!) - rang(satz[b]!) || richtung * (rest[b]! - rest[a]!));
-    for (const i of reihe.slice(0, Math.abs(offen))) eigene[i] = eigene[i]! + richtung;
-    for (const [i, p] of satz.entries()) jePosition.set(p.key, eigene[i]!);
-  }
-  return jePosition;
 }
 
 /**
@@ -361,7 +328,10 @@ export function positionenFuerSpeichern(positionen: readonly PositionState[], ba
   const zeilen = gefuellt(positionen).flatMap((p) => {
     const anteil = anteilVon(positionen, p.key);
     const privat = anteil ? entnahme(p, anteil, basis) : null;
+    const gesamt = basis === "brutto" ? nettoSteuer(p, basis) : null;
+    const rundungscent = gesamt ? gesamt.tax - taxOf(gesamt.net, p.taxRate) : undefined;
     const position = {
+      ...(rundungscent !== undefined && Math.abs(rundungscent) <= 1 ? { rundungscent } : {}),
       category: (p.category || null) as ExpenseCategory | null,
       ownAccountId: p.ownAccountId || null,
       kost1Id: p.kost1Id || null,

@@ -185,18 +185,26 @@ export function issueDateBeforeLastFinalized(
   contactId: string | null = null,
 ): FinalizedCircleRef | null {
   if (!issueDate) return null;
-  const circle = counterCircle(running, issueDate);
-  let last = byCircle[circleKey(circle, contactId)];
-  if (!last && running) {
-    const suffix = contactId === null ? null : `:${contactId}`;
-    const years = Object.keys(byCircle)
-      .filter((key) => (suffix === null ? !key.includes(":") : key.endsWith(suffix)))
-      .map((key) => Number(key.split(":")[0]))
-      .filter((y) => y > 0);
-    if (years.length > 0) last = byCircle[circleKey(Math.max(...years), contactId)];
-  }
+  const last = lastFinalized(byCircle, running, counterCircle(running, issueDate), contactId);
   if (!last || issueDate >= last.issueDate) return null;
   return last;
+}
+
+/** Zuletzt festgeschriebene Rechnung im Kreis; beim durchlaufenden Zähler vor dessen erster die des jüngsten Jahres */
+function lastFinalized(
+  byCircle: Record<string, FinalizedCircleRef>,
+  running: boolean,
+  circle: number,
+  contactId: string | null,
+): FinalizedCircleRef | undefined {
+  const last = byCircle[circleKey(circle, contactId)];
+  if (last || !running) return last;
+  const suffix = contactId === null ? null : `:${contactId}`;
+  const years = Object.keys(byCircle)
+    .filter((key) => (suffix === null ? !key.includes(":") : key.endsWith(suffix)))
+    .map((key) => Number(key.split(":")[0]))
+    .filter((y) => y > 0);
+  return years.length > 0 ? byCircle[circleKey(Math.max(...years), contactId)] : last;
 }
 
 /**

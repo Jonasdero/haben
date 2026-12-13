@@ -17,24 +17,24 @@ const text = (path: string) => readFileSync(join(root, path), "utf8");
 
 // Liste („NAME=wert“ oder nur „NAME“) oder Objekt; Variablen, die Coolify selbst auswertet (SERVICE_URL_APP_3000), zählen nicht
 const namen = (environment: ComposeService["environment"]) =>
-  (Array.isArray(environment) ? environment.map((e) => e.split("=")[0]) : Object.keys(environment ?? {})).filter((name) => !name.startsWith("SERVICE_"));
+  (Array.isArray(environment) ? environment.map((e) => e.split("=")[0]!) : Object.keys(environment ?? {})).filter((name) => !name.startsWith("SERVICE_"));
 const ausCompose = (service: ComposeService): Dienst => ({
   image: service.image ?? "",
   variablen: namen(service.environment),
-  ziele: (service.volumes ?? []).map((v) => v.split(":")[1]),
+  ziele: (service.volumes ?? []).map((v) => v.split(":")[1]!),
   entrypoint: (service.entrypoint ?? []).join("\n"),
 });
 const compose = (path: string) => {
   const { services } = Bun.YAML.parse(text(path)) as Compose;
-  return { app: ausCompose(services.app), db: ausCompose(services.db), backup: ausCompose(services.backup) };
+  return { app: ausCompose(services.app!), db: ausCompose(services.db!), backup: ausCompose(services.backup!) };
 };
 
 // Unraid (dockerMan): je Container eine XML-Datei mit <Repository> und <Config Type="Variable|Path" Target="…">
 const unraidVorlage = (path: string): Dienst => {
   const xml = text(path);
   const configs = [...xml.matchAll(/<Config ([^>]*?)\/?>/g)].map((m) => ({
-    type: m[1].match(/Type="([^"]*)"/)?.[1],
-    target: m[1].match(/Target="([^"]*)"/)?.[1] ?? "",
+    type: m[1]!.match(/Type="([^"]*)"/)?.[1],
+    target: m[1]!.match(/Target="([^"]*)"/)?.[1] ?? "",
   }));
   return {
     image: xml.match(/<Repository>([^<]*)<\/Repository>/)?.[1] ?? "",
@@ -174,7 +174,7 @@ describe.each(["deploy/synology/compose.yml", "deploy/truenas/compose.yml"])("%s
         { mode: 0o700 },
       );
       // Compose löst $$ zu $ auf; nur der Schlüsselpfad zeigt hier auf künstliche Dateien.
-      const skript = (vorlage.app.entrypoint?.[2] ?? "").replaceAll("$$", "$").replaceAll("/run/haben", ordner);
+      const skript = (vorlage.app!.entrypoint?.[2] ?? "").replaceAll("$$", "$").replaceAll("/run/haben", ordner);
       const lauf = spawnSync("sh", ["-c", skript], {
         env: { ...process.env, DATABASE_URL: adresse, MIGRATION_DATABASE_URL: migration, PATH: `${ordner}:${process.env.PATH}` },
         encoding: "utf8",
@@ -196,7 +196,7 @@ describe("deploy/compose.yml – S3-Region", () => {
     const { services } = Bun.YAML.parse(text("deploy/compose.yml")) as { services: Record<string, { environment?: Record<string, string> }> };
     // biome-ignore lint/suspicious/noTemplateCurlyInString: Variable für Compose, kein Template-String
     const erwartet = "${AWS_DEFAULT_REGION:-}";
-    expect(services.backup.environment?.AWS_DEFAULT_REGION).toBe(erwartet);
-    expect(services.restore.environment?.AWS_DEFAULT_REGION).toBe(erwartet);
+    expect(services.backup!.environment?.AWS_DEFAULT_REGION).toBe(erwartet);
+    expect(services.restore!.environment?.AWS_DEFAULT_REGION).toBe(erwartet);
   });
 });

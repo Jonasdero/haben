@@ -107,6 +107,14 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     expect(md).toContain("ELSTER-Zertifikat ist hinterlegt, gültig bis 31.03.2028");
   });
 
+  it("nennt bei einem Postfach in Microsoft 365 den Dienst statt eines Servers", async () => {
+    await seed();
+    await sql`update inbox_settings set transport = 'graph', host = null, port = null, secure = null, ciphertext = null, username = 'rechnungen@example.com'`;
+    const md = JSON.stringify(doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now));
+    expect(md).toContain("Postfach rechnungen@example.com auf Microsoft 365 (Graph)");
+    expect(md).not.toContain("auf null");
+  });
+
   it("nennt den Zähler je Kunde nur an der Art, für die er läuft (#1426)", async () => {
     await seed();
     await sql`update company set invoice_counter_per_customer = true`;

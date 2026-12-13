@@ -12,6 +12,7 @@ import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
  */
 describe.skipIf(!testDatabaseUrl)("Forderungsausfall in E3106101 (Postgres)", () => {
   let annual: typeof import("./annual.ts");
+  let ustErklaerung: typeof import("./ust-erklaerung.ts");
   let pruefen: typeof import("./erklaert-pruefen.ts");
   let vat: typeof import("../umsatzsteuer/index.ts");
   let bank: typeof import("../bank/index.ts");
@@ -24,6 +25,7 @@ describe.skipIf(!testDatabaseUrl)("Forderungsausfall in E3106101 (Postgres)", ()
   beforeAll(async () => {
     sql = await setupTestDb();
     annual = await import("./annual.ts");
+    ustErklaerung = await import("./ust-erklaerung.ts");
     pruefen = await import("./erklaert-pruefen.ts");
     vat = await import("../umsatzsteuer/index.ts");
     bank = await import("../bank/index.ts");
@@ -98,7 +100,7 @@ describe.skipIf(!testDatabaseUrl)("Forderungsausfall in E3106101 (Postgres)", ()
       await rechnung();
       await forderungsausfall(ausgefallen.id, "2025-10-05");
 
-      const ust = await annual.ustYear(2025);
+      const ust = await ustErklaerung.ustYear(2025);
       expect(await kz50DerMonate()).toBe(150_000);
       expect(ust.figures).toMatchObject({ base19: 100_000, tax19: 19_000, base7: 50_000, tax7: 3_500, kz50: 150_000 });
       const { xml, figures } = await geprueft();
@@ -114,7 +116,7 @@ describe.skipIf(!testDatabaseUrl)("Forderungsausfall in E3106101 (Postgres)", ()
     const inv = await rechnung();
     await forderungsausfall(inv.id, "2025-10-05");
 
-    expect((await annual.ustYear(2025)).figures.kz50).toBe(0);
+    expect((await ustErklaerung.ustYear(2025)).figures.kz50).toBe(0);
   });
 
   it("Soll (SKR04): heben sich Rechnung und Forderungsausfall im Jahr auf, steht die Zeile zu 19 % mit 0 da", async () => {
@@ -122,7 +124,7 @@ describe.skipIf(!testDatabaseUrl)("Forderungsausfall in E3106101 (Postgres)", ()
     const inv = await rechnung();
     await forderungsausfall(inv.id, "2025-10-05");
 
-    expect((await annual.ustYear(2025)).figures).toMatchObject({ base19: 0, base7: 0, kz50: 150_000 });
+    expect((await ustErklaerung.ustYear(2025)).figures).toMatchObject({ base19: 0, base7: 0, kz50: 150_000 });
     const { xml } = await geprueft();
     expect(xml).toContain("<E3003303>0</E3003303>");
     expect(xml).toContain("<E3106101>1500</E3106101>");
@@ -136,7 +138,7 @@ describe.skipIf(!testDatabaseUrl)("Forderungsausfall in E3106101 (Postgres)", ()
     const [w] = await bank.listWriteOffs({ invoiceId: inv.id });
     await bank.reverseWriteOff(actor, w!.id, "2025-11-03");
 
-    expect((await annual.ustYear(2025)).figures).toMatchObject({ base19: 200_000, base7: 100_000, kz50: 150_000 });
+    expect((await ustErklaerung.ustYear(2025)).figures).toMatchObject({ base19: 200_000, base7: 100_000, kz50: 150_000 });
   });
 
   it("Soll (SKR04), vierteljährlich: Ausfall und Wiedereingang im selben Quartal heben sich auf, wie in Kz 50 des Quartals", async () => {
@@ -150,7 +152,7 @@ describe.skipIf(!testDatabaseUrl)("Forderungsausfall in E3106101 (Postgres)", ()
 
     // Die Voranmeldung für das 4. Quartal meldet keine Kz 50; die Summe der Voranmeldungen des Jahres ist 0
     expect((await vat.computeVatFigures({ year: 2025, month: 44 })).kz50).toBe(0);
-    expect((await annual.ustYear(2025)).figures).toMatchObject({ base19: 200_000, base7: 100_000, kz50: 0 });
+    expect((await ustErklaerung.ustYear(2025)).figures).toMatchObject({ base19: 200_000, base7: 100_000, kz50: 0 });
   });
 
   it("Abgleich: Kz 650 zählt nur, wenn die übermittelte Erklärung sie festhält", async () => {

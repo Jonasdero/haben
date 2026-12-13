@@ -1,4 +1,4 @@
-import { type FocusEvent, useEffect, useRef, type ReactNode } from "react";
+import { type FocusEvent, useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
 /**
@@ -18,6 +18,9 @@ export function FormDialog({ open, title, onClose, children }: { open: boolean; 
 
 function OpenFormDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null);
+  // Eigene ID je Dialog: Öffnet ein Dialog einen zweiten (Nachricht aus „Alle Nachrichten“), nennt sonst der Name des
+  // ersten auch den zweiten
+  const titleId = useId();
 
   useEffect(() => {
     const dialog = ref.current;
@@ -34,14 +37,18 @@ function OpenFormDialog({ title, onClose, children }: { title: string; onClose: 
     <dialog
       ref={ref}
       className="form-dialog"
-      aria-labelledby="form-dialog-title"
-      onClose={onClose}
+      aria-labelledby={titleId}
+      // React reicht `close` über das Portal an einen Dialog weiter, in dem dieser im Baum steht (Nachricht aus „Alle n
+      // Nachrichten“); nur das eigene Schließen zählt, sonst ginge der äußere mit zu
+      onClose={(event) => {
+        if (event.target === event.currentTarget) onClose();
+      }}
       onFocus={fokusSichtbarHalten}
       // React reicht das Absenden über das Portal an ein Formular weiter, in dem der Dialog im Baum steht (etwa der Stift der
       // Kontaktauswahl im Beleg oder in der Fremdrechnung); dieses schickte sonst mit ab
       onSubmit={(event) => event.stopPropagation()}
     >
-      <h2 id="form-dialog-title">{title}</h2>
+      <h2 id={titleId}>{title}</h2>
       {children}
     </dialog>
   );

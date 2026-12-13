@@ -24,7 +24,7 @@ export async function* orderConfirmationFiles(year: number): AsyncGenerator<Arch
     const { pdf } = file!;
     const path = uniquePath(paths, `${folder}/${safeName(number, 60)}.pdf`);
     yield { path, content: pdf, compress: false };
-    const { buyer, quoteReference, totals } = document;
+    const { buyer, quoteReference, totals, currency } = document;
     rows.push([
       number,
       issueDate,
@@ -33,6 +33,7 @@ export async function* orderConfirmationFiles(year: number): AsyncGenerator<Arch
       money(totals.net),
       money(totals.tax),
       money(totals.gross),
+      currency ?? "EUR",
       createHash("sha256").update(pdf).digest("hex"),
       path.slice(folder.length + 1),
       id,
@@ -40,7 +41,7 @@ export async function* orderConfirmationFiles(year: number): AsyncGenerator<Arch
   }
   yield {
     path: `${folder}/${folder}.csv`,
-    content: csv(["Nummer", "Datum", "Kunde", "Angebot", "Netto", "USt", "Brutto", "SHA-256 PDF", "Datei PDF", "ID"], rows),
+    content: csv(["Nummer", "Datum", "Kunde", "Angebot", "Netto", "USt", "Brutto", "Währung", "SHA-256 PDF", "Datei PDF", "ID"], rows),
     compress: true,
   };
 }

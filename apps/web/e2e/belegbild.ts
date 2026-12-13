@@ -108,7 +108,7 @@ function html(title: string): string {
     <p class="gruss">Vielen Dank, dass Sie mit ${title} telefonieren.<br>Ihr Geschäftskundenteam</p>
     <footer>
       <div>${title}<br>Hafenallee 10, 28217 Bremen<br>Geschäftsführung: Jana Beispiel</div>
-      <div>Amtsgericht Bremen, HRB 31415<br>USt-IdNr. DE298765432<br>Steuernummer 60 145 12345</div>
+      <div>Amtsgericht Bremen, HRB 31415<br>USt-IdNr. DE298765435<br>Steuernummer 60 145 12345</div>
       <div>Postbank<br>IBAN DE02 1001 0010 0006 8201 01<br>BIC PBNKDEFFXXX</div>
     </footer>
   </body></html>`;

@@ -150,12 +150,14 @@ test("Einrichtung", async () => {
 test("Einstellungen › Bank zeigt, dass FinTS eingerichtet ist, ohne die Nummer", async () => {
   await gehe(page, "/einstellungen?bereich=bank");
   const karte = page.getByRole("region", { name: "Kontoabruf über FinTS" });
-  await expect(karte.getByRole("status")).toHaveText("Eingerichtet. Unter Bank verbindest du deine Bank mit „Konto verbinden › Bank hinzufügen“.");
+  await expect(karte.getByText("Eingerichtet", { exact: true })).toBeVisible();
+  await karte.getByRole("button", { name: "Kontoabruf über FinTS", exact: true }).click();
+  await expect(karte.getByRole("status")).toHaveText("Eingerichtet. Unter Verbindungen verbindest du deine Bank mit „Konten hinzufügen › Bank hinzufügen“.");
   await expect(page.getByText(FINTS_PRODUKT_E2E)).toHaveCount(0);
 });
 
 test("prüft den Zugang im Formular, bevor Haben die Bank fragt", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   // Ohne Konto und ohne Verbindung erscheint das Formular trotzdem im Bereich „Automatischer Abruf“
   await fintsVerbinden();
   const form = abruf().getByRole("form", { name: "Über FinTS verbinden" });
@@ -227,7 +229,7 @@ test("„Jetzt abrufen“ über der Liste fragt die TAN ab, wenn die Bank sie ve
 
 // Bis #1951 klappte der Knopf „Über FinTS verbinden“ oben das Formular auch zu; das tut jetzt „Abbrechen“ im Formular
 test("„Bank hinzufügen › FinTS“ öffnet nach abgebrochenem „Zugang ändern“ ein leeres Formular", async () => {
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   const form = page.getByRole("form", { name: "Über FinTS verbinden" });
   await (await punkt(zeile("Testbank"), "Zugang ändern")).click();
   await expect(form.getByLabel("Bankleitzahl")).toHaveValue("12030000");
@@ -252,7 +254,7 @@ test("„Bank hinzufügen › FinTS“ öffnet nach abgebrochenem „Zugang änd
 test("„Bank hinzufügen › FinTS“ bei offenem „Zugang ändern“ öffnet ein leeres Formular für eine neue Bank (Review #1951)", async () => {
   // Bis #1951 klappte „Über FinTS verbinden“ das Formular von „Zugang ändern“ zu; das Menü darf nicht die Angaben der
   // bestehenden Verbindung als neue Bank anbieten
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   const form = page.getByRole("form", { name: "Über FinTS verbinden" });
   await (await punkt(zeile("Testbank"), "Zugang ändern")).click();
   await expect(form.getByLabel("Bankleitzahl")).toHaveValue("12030000");
@@ -273,7 +275,7 @@ test("nach einer abgelehnten PIN den Zugang ändern und dabei ein Konto dazunehm
   } finally {
     await sql.end();
   }
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   // Der Fehler steht als Auskunft unter „Fehlgeschlagen“, „Zugang ändern“ am Ende der Zeile löst ihn
   await expect(zeile("Testbank").locator(".spalte-status")).toHaveText(/Fehlgeschlagen\s*Abruf fehlgeschlagen: PIN ungültig\. \(9942\)/);
   await zeile("Testbank").getByRole("button", { name: "Zugang ändern" }).click();
@@ -356,7 +358,7 @@ test("erneut verbinden, bei der TAN für die Umsätze abgebrochen: die bisherige
 
   // Gleiche ID, Stand des letzten Abrufs wie vorher, auch nach dem Neuladen (#1617)
   expect(await verbindungsIds()).toEqual(ids);
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await expect(zuletzt(zeile("Testbank"))).toHaveText(vorher);
   await abrufKnopf(zeile("Testbank")).click();
   await freigabe().getByLabel("TAN", { exact: true }).fill("123456");
@@ -372,7 +374,7 @@ test("Trennen löscht die Verbindung, die Umsätze bleiben", async () => {
   await expect(abruf()).toBeHidden();
   await gehe(page, "/bank?konto=alle&filter=alle");
   await expect(page.getByText("RE-2026-0050").first()).toBeVisible();
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
 });
 
 test("erneut verbinden, bei der Wahl des TAN-Verfahrens abgebrochen: die bisherige Verbindung bleibt, wie sie ist", async () => {
@@ -530,7 +532,7 @@ test("„Jetzt abrufen“ und „Zugang ändern“ sind gesperrt, solange oben �
   const grund = `„Zugang ändern“ und „Jetzt abrufen“ ${sobald}`;
   try {
     await status("fehler");
-    await gehe(page, "/bank/verbindungen");
+    await gehe(page, "/einstellungen?bereich=bank");
     await fintsVerbinden();
     await expect(form).toBeVisible();
     await knoepfeStand(z, true, grund, ["Zugang ändern", "Jetzt abrufen"]);
@@ -566,7 +568,7 @@ test("„Jetzt abrufen“ und „Zugang ändern“ sind gesperrt, solange oben �
 
 test("FinTS im Dialog „Wie verbinden?“ ist gesperrt, solange eine Zeile „Rufe ab …“ zeigt", async () => {
   // Sonst ersetzte ein Schritt beim Verbinden den, mit dem die Bank auf den Abruf antwortet (#1660)
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   const grund = "„Über FinTS verbinden“ geht wieder, sobald der Abruf für Testbank fertig ist.";
   let loslassen!: () => void;
   const gehalten = new Promise<void>((fertig) => {
@@ -601,7 +603,7 @@ test("zweite Verbindung über FinTS zu einer anderen Bank", async () => {
     konten: [{ iban: ZWEIT_GIRO, nummer: "5407324924", name: "Geschäftskonto" }],
     umsaetze: { [ZWEIT_GIRO]: [] },
   });
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await fintsVerbinden();
   await zugangEingeben("12345", zweit, ZWEIT_BLZ);
   await freigabe().getByLabel("TAN-Verfahren").selectOption({ label: "chipTAN manuell" });
@@ -681,7 +683,7 @@ test("Zeigt eine Zeile „Rufe ab …“, nennen die übrigen den Grund ihrer ge
   });
   try {
     await sql`update fints_connections set status = 'fehler', last_error = 'Abruf fehlgeschlagen: PIN ungültig. (9942)' where bank_name = 'Zweitbank'`;
-    await gehe(page, "/bank/verbindungen");
+    await gehe(page, "/einstellungen?bereich=bank");
     await expect(await punkt(oben, "Zugang ändern")).toBeEnabled();
     await zu();
     await page.route(
@@ -720,7 +722,7 @@ test("zweite Verbindung zu einer Bank mit demselben Namen", async () => {
     konten: [{ iban: DRITT_GIRO, nummer: "0532013001", name: "Girokonto" }],
     umsaetze: { [DRITT_GIRO]: [] },
   });
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   await fintsVerbinden();
   await zugangEingeben("12345", dritt, DRITT_BLZ);
   await freigabe().getByLabel("TAN-Verfahren").selectOption({ label: "chipTAN manuell" });
@@ -800,7 +802,7 @@ test("Eine Verbindung über Enable Banking ohne Konto bleibt sichtbar und lässt
   } finally {
     await sql.end();
   }
-  await gehe(page, "/bank/verbindungen");
+  await gehe(page, "/einstellungen?bereich=bank");
   const leer = banken().locator("tbody tr").filter({ hasText: "Leerbank" });
   await expect(leer).toBeVisible();
   await expect(leer).toContainText("Abruf · kein Konto in Haben");

@@ -1,4 +1,5 @@
-export { SevdeskClient, SevdeskApiError, SEVDESK_DEFAULT_BASE_URL, type SevdeskClientOptions } from "./client.ts";
+export { SevdeskClient, SevdeskApiError } from "./client.ts";
+export { SEVDESK_DEFAULT_BASE_URL, type SevdeskClientOptions } from "./anfragen.ts";
 export type {
   SevAccountingType,
   SevAsset,

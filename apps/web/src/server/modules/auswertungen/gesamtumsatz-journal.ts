@@ -6,7 +6,20 @@ import { turnoverRange, unknownTurnover, type GesamtumsatzItem } from "./gesamtu
 
 type JournalLine = typeof schema.journalLines.$inferSelect;
 type Journal = typeof schema.journalEntries.$inferSelect & { lines: JournalLine[] };
-const outgoingCodes = new Set(["USt19", "USt7", "frei", "KU", "Steuerfrei", "RC", "RC13bBau", "Drittland", "NichtSteuerbar", "IGL", "Ausfuhr"]);
+const outgoingCodes = new Set([
+  "USt19",
+  "USt7",
+  "frei",
+  "KU",
+  "Steuerfrei",
+  "RC",
+  "RC13bBau",
+  "Drittland",
+  "NichtSteuerbar",
+  "IGL",
+  "Ausfuhr",
+  "SteuerfreiVSt",
+]);
 const incomingCodes = new Set([
   "VSt19",
   "VSt7",

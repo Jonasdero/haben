@@ -1,11 +1,11 @@
 import { createHash } from "node:crypto";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { strToU8, zipSync } from "fflate";
 import { testClient } from "../src/server/test-db-client.ts";
 import { USER } from "./daten.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { durchlaufSeite, SETUP_CODE } from "./einrichtung.ts";
-import { gehe } from "./warten.ts";
+import { abgearbeitet, gehe } from "./warten.ts";
 
 /**
  * Eigener Durchlauf zu #266: Fragen zur Einrichtung nach dem ersten Konto, ausgeblendete Bereiche in Navigation und
@@ -156,7 +156,7 @@ test("Auftragsbestätigungen lassen sich ohne die Angebote ausblenden", async ()
   const karte = page.getByRole("region", { name: "Bereiche im Menü" });
   const verkauf = karte.getByRole("checkbox", { name: "Verkauf", exact: true });
   const auftragsbestaetigungen = karte.getByRole("checkbox", { name: "Auftragsbestätigungen", exact: true });
-  await expect(auftragsbestaetigungen).toHaveAccessibleDescription("Blendet auch die Lieferscheine und die Knöpfe am Angebot aus");
+  await expect(auftragsbestaetigungen).toHaveAccessibleDescription("Blendet auch die Knöpfe am Angebot aus");
   await auftragsbestaetigungen.uncheck();
   await expect(page.getByText("Auftragsbestätigungen ist ausgeblendet.")).toBeVisible();
   // Nur ein Teil der Gruppe ist ausgeblendet: Der Schalter der Gruppe steht halb
@@ -243,6 +243,178 @@ test("Die fünf neuen Bereiche sind sichtbar und lassen sich ein- und ausblenden
   await gehe(page, "/rechnungen");
   await expect(page.getByRole("link", { name: "Neue Rechnung" })).toHaveCount(2);
   await expect(reiter.getByRole("link", { name: "Mahnwesen" })).toBeVisible();
+});
+
+/*
+ * Schnell hintereinander gesetzte Haken (#2964): Die Tests halten „Bereiche speichern“ an, damit der Stand nach einem
+ * Speichern erst ankommt, wenn der nächste Haken schon gesetzt ist.
+ */
+const funktion = (name: string) => page.getByRole("region", { name: "Funktionen" }).getByRole("checkbox", { name, exact: true });
+const serverFunktion = (url: URL) => url.pathname.startsWith("/_serverFn/");
+const halbeSekunde = () => new Promise((weiter) => setTimeout(weiter, 500));
+
+/** Fängt „Bereiche speichern“ ab; `weiter` entscheidet je Anfrage (ab 1 gezählt), wann und wie sie weitergeht. Liefert die Rümpfe. */
+async function speichernAnhalten(weiter: (nummer: number, route: Route) => Promise<void>): Promise<string[]> {
+  const gespeichert: string[] = [];
+  await page.route(serverFunktion, async (route) => {
+    const anfrage = route.request().postData() ?? "";
+    if (route.request().method() !== "POST" || !anfrage.includes("ausgeblendet")) return route.fallback();
+    gespeichert.push(anfrage);
+    await weiter(gespeichert.length, route);
+  });
+  return gespeichert;
+}
+
+/** Merkt sich ab jetzt bei jedem Bild, ob einer der Haken wieder gesetzt ist, auch nur für ein Bild */
+async function ruecksprungMerken(haken: Locator): Promise<void> {
+  await haken.evaluateAll((elemente: HTMLInputElement[]) => {
+    const fenster = window as unknown as { zurueckgesprungen?: boolean };
+    fenster.zurueckgesprungen = false;
+    const nachsehen = () => {
+      if (!elemente.every((element) => element.isConnected)) return;
+      if (elemente.some((element) => element.checked)) fenster.zurueckgesprungen = true;
+      requestAnimationFrame(nachsehen);
+    };
+    requestAnimationFrame(nachsehen);
+  });
+}
+const zurueckgesprungen = () => page.evaluate(() => (window as unknown as { zurueckgesprungen?: boolean }).zurueckgesprungen);
+
+/** Blendet ohne Verzögerung wieder ein und prüft nach dem Neuladen, dass es gespeichert ist; die folgenden Tests brauchen alles sichtbar */
+async function wiederEinblenden(haken: Locator[], letzteMeldung: string): Promise<void> {
+  for (const schalter of haken) await schalter.check();
+  await expect(page.getByText(letzteMeldung)).toBeVisible();
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  for (const schalter of haken) await expect(schalter).toBeChecked();
+}
+
+test("Schnell gesetzte Haken bleiben stehen und sind alle gespeichert, auch wenn der Stand nach dem ersten Speichern später kommt (#2964)", async () => {
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  const mahnwesen = funktion("Mahnwesen");
+  const schreiben = funktion("Rechnungen schreiben");
+  const artikel = page.getByRole("region", { name: "Bereiche im Menü" }).getByRole("checkbox", { name: "Artikel", exact: true });
+  for (const haken of [mahnwesen, schreiben, artikel]) await expect(haken).toBeChecked();
+
+  // Das erste Speichern geht erst nach dem zweiten Klick hinaus, jedes weitere eine halbe Sekunde später: Der neu geladene
+  // Stand mit nur dem ersten Bereich kommt so sicher an, während der zweite Haken noch auf sein Speichern wartet
+  const freigabe = Promise.withResolvers<void>();
+  const gespeichert = await speichernAnhalten(async (nummer, route) => {
+    await (nummer === 1 ? freigabe.promise : halbeSekunde());
+    await route.fallback();
+  });
+  await mahnwesen.uncheck();
+  await schreiben.uncheck();
+  await ruecksprungMerken(mahnwesen.or(schreiben));
+  freigabe.resolve();
+  // Der dritte Klick kommt, während das zweite Speichern wartet; ginge er vom Stand nach dem ersten aus, fehlte „Rechnungen schreiben“
+  await expect.poll(() => gespeichert.length).toBe(2);
+  await abgearbeitet(page);
+  await artikel.uncheck();
+  await expect(page.getByText("Artikel ist ausgeblendet.")).toBeVisible();
+  expect(gespeichert).toHaveLength(3);
+  const sprang = await zurueckgesprungen();
+  await page.unroute(serverFunktion);
+
+  // Erst der gespeicherte Stand, dann der Rücksprung: So zeigt ein Fehlschlag zuerst, ob ein Klick verloren ging
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  for (const haken of [mahnwesen, schreiben, artikel]) await expect(haken).not.toBeChecked();
+  expect(sprang).toBe(false);
+  await wiederEinblenden([mahnwesen, schreiben, artikel], "Artikel steht wieder im Menü.");
+});
+
+test("Scheitert das zweite von zwei schnellen Speichern, gilt wieder der nach dem ersten geladene Stand (#2964)", async () => {
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  const mahnwesen = funktion("Mahnwesen");
+  const schreiben = funktion("Rechnungen schreiben");
+  await expect(mahnwesen).toBeChecked();
+  await expect(schreiben).toBeChecked();
+
+  // Das erste Speichern geht erst nach dem zweiten Klick hinaus und klappt, das zweite bricht ab
+  const freigabe = Promise.withResolvers<void>();
+  const gespeichert = await speichernAnhalten(async (nummer, route) => {
+    if (nummer > 1) return route.abort();
+    await freigabe.promise;
+    await route.fallback();
+  });
+  await mahnwesen.uncheck();
+  await schreiben.uncheck();
+  freigabe.resolve();
+  await expect(page.getByRole("region", { name: "Funktionen" }).getByRole("alert")).toBeVisible();
+  expect(gespeichert).toHaveLength(2);
+  // Mahnwesen ist gespeichert und bleibt aus, nur der Haken mit dem gescheiterten Speichern springt zurück
+  await expect(mahnwesen).not.toBeChecked();
+  await expect(schreiben).toBeChecked();
+  await page.unroute(serverFunktion);
+
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  await expect(mahnwesen).not.toBeChecked();
+  await expect(schreiben).toBeChecked();
+  await wiederEinblenden([mahnwesen], "Mahnwesen ist wieder sichtbar.");
+});
+
+test("Scheitert das erste von zwei schnellen Speichern, springt kein Haken zurück und das zweite speichert beide (#2964)", async () => {
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  const mahnwesen = funktion("Mahnwesen");
+  const schreiben = funktion("Rechnungen schreiben");
+  await expect(mahnwesen).toBeChecked();
+  await expect(schreiben).toBeChecked();
+
+  // Das erste Speichern bricht erst nach dem zweiten Klick ab, das zweite geht eine halbe Sekunde später durch
+  const freigabe = Promise.withResolvers<void>();
+  const gespeichert = await speichernAnhalten(async (nummer, route) => {
+    if (nummer > 1) {
+      await halbeSekunde();
+      return route.fallback();
+    }
+    await freigabe.promise;
+    await route.abort();
+  });
+  await mahnwesen.uncheck();
+  await schreiben.uncheck();
+  await ruecksprungMerken(mahnwesen.or(schreiben));
+  freigabe.resolve();
+  await expect(page.getByText("Rechnungen schreiben ist ausgeblendet.")).toBeVisible();
+  expect(gespeichert).toHaveLength(2);
+  expect(await zurueckgesprungen()).toBe(false);
+  await page.unroute(serverFunktion);
+
+  // Das zweite Speichern hat den ganzen Stand gespeichert, also auch Mahnwesen
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  await expect(mahnwesen).not.toBeChecked();
+  await expect(schreiben).not.toBeChecked();
+  await wiederEinblenden([mahnwesen, schreiben], "Rechnungen schreiben ist wieder sichtbar.");
+});
+
+test("Lädt die Archivsuche daneben die Seite neu, während ein Haken auf sein Speichern wartet, bleibt er stehen (#2964)", async () => {
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  const mahnwesen = funktion("Mahnwesen");
+  const archiv = page.getByRole("checkbox", { name: "Archiv durchsuchen" });
+  await expect(mahnwesen).toBeChecked();
+  await expect(archiv).toBeChecked();
+
+  // Das Speichern der Bereiche wartet, bis die Archivsuche gespeichert und die Seite mit dem alten Stand neu geladen ist
+  const freigabe = Promise.withResolvers<void>();
+  const gespeichert = await speichernAnhalten(async (_nummer, route) => {
+    await freigabe.promise;
+    await route.fallback();
+  });
+  await mahnwesen.uncheck();
+  await ruecksprungMerken(mahnwesen);
+  await archiv.uncheck();
+  await expect(page.getByText("Archivsuche ausgeschaltet.")).toBeVisible();
+  await abgearbeitet(page);
+  freigabe.resolve();
+  await expect(page.getByText("Mahnwesen ist ausgeblendet.")).toBeVisible();
+  expect(gespeichert).toHaveLength(1);
+  expect(await zurueckgesprungen()).toBe(false);
+  await page.unroute(serverFunktion);
+
+  await gehe(page, "/einstellungen?bereich=bereiche");
+  await expect(mahnwesen).not.toBeChecked();
+  await archiv.check();
+  await expect(page.getByText("Archivsuche eingeschaltet.")).toBeVisible();
+  await wiederEinblenden([mahnwesen], "Mahnwesen ist wieder sichtbar.");
+  await expect(archiv).toBeChecked();
 });
 
 test("Fragen erneut durchgehen: vorausgefüllt, geänderte Rechtsform erst nach Rückfrage", async () => {

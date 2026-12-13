@@ -48,8 +48,9 @@ export async function lieferschein({ id }: { id: string }, link: Link) {
     nummer: note.number,
     datum: note.issueDate,
     lieferdatum: note.deliveryDate,
-    kunde: note.confirmation.customer,
-    auftragsbestaetigung: note.confirmation.number,
+    kunde: note.customer,
+    // null beim freien Lieferschein ohne Bestätigung (#390)
+    auftragsbestaetigung: note.confirmation?.number ?? null,
     // Storno und Korrektur (#2711): ersetzt nennt den Vorgänger, ersetztDurch den neueren Lieferschein
     storniert: note.status === "final" ? note.cancelled : null,
     ersetztDurch: note.status === "final" ? (note.replacedBy?.number ?? null) : null,

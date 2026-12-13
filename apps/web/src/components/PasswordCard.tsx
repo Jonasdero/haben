@@ -5,6 +5,7 @@ import { PASSWORT_MIN } from "../lib/passwort.ts";
 import { useAction } from "../lib/use-action.ts";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 const errorMessages: Partial<Record<string, string>> = {
   INVALID_PASSWORD: "Das bisherige Passwort stimmt nicht.",
@@ -55,7 +56,7 @@ export function PasswordCard() {
           </span>
         </div>
       )}
-      <form className="stack" method="post" onSubmit={onSubmit}>
+      <form noValidate className="stack" method="post" onSubmit={nachPruefung(onSubmit)}>
         <Field label="Bisheriges Passwort">
           {(control) => <input {...control} name="currentPassword" type="password" autoComplete="current-password" required />}
         </Field>

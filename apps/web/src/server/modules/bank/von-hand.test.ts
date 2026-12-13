@@ -207,7 +207,7 @@ describe.skipIf(!testDatabaseUrl)("Umsätze von Hand (Postgres, #1867)", () => {
   });
 
   it("lässt den ersten Abruf am Tag nach dem letzten eingetragenen Umsatz beginnen", async () => {
-    const { syncStart } = await import("./bank-sync.ts");
+    const { syncStart } = await import("./abruf-beginn.ts");
     await bank.umsatzEintragen(actor, eintrag({ bookingDate: "2026-03-03" }));
     await bank.umsatzEintragen(actor, eintrag({ bookingDate: "2026-03-20", amount: 2_380_00 }));
     const konto = { uid: "x", iban: GIRO, name: "Geschäftskonto", bankAccountId: kontoId, syncedTo: null };

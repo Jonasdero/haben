@@ -1,4 +1,5 @@
-import { TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
+import { leistungsdatum, TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
+import { formatDate } from "../lib/format.ts";
 
 /** Hinweise im Rechnungseditor (#1253): Klartext zuerst, Paragraf daneben; nur Anzeige, sie ändern nichts an Buchung oder Steuer */
 
@@ -49,20 +50,39 @@ export function serviceHintState(editor: {
   return editor.variant === null && editor.currency === "EUR" && vatPayable ? "normal" : "rechnung";
 }
 
-const ZEITRAUM = "Tag oder Zeitraum der Leistung, wenn er vom Rechnungsdatum abweicht. Beide leer: Auf der Rechnung steht das Rechnungsdatum.";
-// Bei Soll § 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG, bei Ist Buchst. b: https://www.gesetze-im-internet.de/ustg_1980/__13.html
-// Kleinunternehmer sehen den Satz in der Vorgabe nicht (Behandlung „kleinunternehmer“); „regulaer“ lehnt das Festschreiben dort ab (`outgoingTaxIssues`)
-const NORMAL =
-  "Tag oder Zeitraum der Leistung. Beide leer: Auf der Rechnung steht das Rechnungsdatum; eine Zahlung vor der Leistung erkennt Haben dann nicht als Vorauszahlung. Eingetragen, auch am Rechnungsdatum: Die Steuer auf eine Zahlung vor der Leistung entsteht im Voranmeldungszeitraum der Zahlung.";
-const ANGEBOT = "Geplanter Leistungszeitraum. Leer: steht nicht im Angebot.";
+const ANGEBOT = "Leer: steht nicht im Angebot.";
+const TEILLEISTUNG = { von: "Tag der erbrachten Teilleistung, Pflicht.", bis: "Nur bei einem Zeitraum: sein letzter Tag, er zählt dann als Leistungstag." };
+const ISO_TAG = /^\d{4}-\d{2}-\d{2}$/;
+const tag = (value: string) => (ISO_TAG.test(value) ? value : null);
 
-/** Text je Feld und Zustand: Nur bei erbrachter Teilleistung unterscheiden sich die Felder, dort ist allein „Leistung von“ Pflicht */
-export const SERVICE_HINT_TEXT: Record<ServiceHintState, { von: string; bis: string }> = {
-  angebot: { von: ANGEBOT, bis: ANGEBOT },
-  teilleistung: { von: "Tag der erbrachten Teilleistung, Pflicht.", bis: "Nur bei einem Zeitraum: sein letzter Tag, er zählt dann als Leistungstag." },
-  normal: { von: NORMAL, bis: NORMAL },
-  rechnung: { von: ZEITRAUM, bis: ZEITRAUM },
-};
+/** Was der Hinweis zum Leistungszeitraum liest: ISO-Tage, leer oder ungültig als "" */
+export type ServiceDates = { issueDate: string; serviceFrom: string; serviceTo: string };
+
+/**
+ * Text je Feld (#355): statt der Regel das Datum, das gerade gilt, eine Zeile unter den Feldern. Leer gilt das Rechnungsdatum
+ * (`leistungsdatum`); an einer normalen Rechnung macht erst ein eingetragener Tag eine frühere Zahlung zur Vorauszahlung, bei
+ * einem Zeitraum zählt sein Ende (§ 13 Abs. 1 Nr. 1 Buchst. a Satz 4 UStG, `advanceProcedure`). Kleinunternehmer sehen den Satz
+ * zur Vorauszahlung nicht (Behandlung „kleinunternehmer“ ist nicht `vatPayable`). Nur bei erbrachter Teilleistung unterscheiden
+ * sich die Felder, dort ist allein „Leistung von“ Pflicht
+ */
+export function serviceHintText(state: ServiceHintState, dates: ServiceDates): { von: string; bis: string } {
+  if (state === "angebot") return { von: ANGEBOT, bis: ANGEBOT };
+  if (state === "teilleistung") return TEILLEISTUNG;
+  const von = tag(dates.serviceFrom);
+  const bis = tag(dates.serviceTo);
+  const beleg = tag(dates.issueDate);
+  const normal = state === "normal";
+  const teile =
+    !von && !bis
+      ? [`Leer gilt das Rechnungsdatum${beleg ? ` (${formatDate(beleg)})` : ""}.`, normal && "Erst mit Leistungstag erkennt Haben eine Vorauszahlung."]
+      : [
+          von && bis && von !== bis ? `Leistungszeitraum ${formatDate(von)} bis ${formatDate(bis)}.` : `Leistungsdatum ${formatDate((von ?? bis) as string)}.`,
+          normal &&
+            `Zahlungen vor dem ${formatDate(leistungsdatum({ belegdatum: beleg ?? "", leistungVon: von, leistungBis: bis }))} gelten als Vorauszahlung.`,
+        ];
+  const satz = teile.filter(Boolean).join(" ");
+  return { von: satz, bis: satz };
+}
 
 export const ADVANCE_DOCS = "https://haben.app/rechnungen.html#vorauszahlung-auf-normale-rechnungen";
 
@@ -73,21 +93,13 @@ export const serviceHintIds = (state: ServiceHintState) =>
     : { von: "invoice-service-hint", bis: "invoice-service-hint" };
 
 /** Hinweis unter „Leistung von“ und „Leistung bis“; die Felder verweisen mit `serviceHintIds` darauf */
-export function ServiceHint({ state }: { state: ServiceHintState }) {
+export function ServiceHint({ state, dates }: { state: ServiceHintState; dates: ServiceDates }) {
   const ids = serviceHintIds(state);
-  const text = SERVICE_HINT_TEXT[state];
+  const text = serviceHintText(state, dates);
   return (
     <>
       <span id={ids.von} className="field-hint" style={{ gridColumn: "1 / -1" }}>
-        {text.von}
-        {state === "normal" && (
-          <>
-            {" "}
-            <a href={ADVANCE_DOCS} target="_blank" rel="noreferrer">
-              Vorauszahlung auf normale Rechnungen
-            </a>
-          </>
-        )}
+        {state === "normal" ? <MitVorauszahlungLink text={text.von} /> : text.von}
       </span>
       {ids.bis !== ids.von && (
         <span id={ids.bis} className="field-hint" style={{ gridColumn: "1 / -1" }}>
@@ -98,15 +110,42 @@ export function ServiceHint({ state }: { state: ServiceHintState }) {
   );
 }
 
+/** Das Wort „Vorauszahlung“ im Satz führt in die Doku, statt eines eigenen „Mehr zur …“ dahinter */
+function MitVorauszahlungLink({ text }: { text: string }) {
+  const [vor, nach] = text.split("Vorauszahlung");
+  if (nach === undefined) return text;
+  return (
+    <>
+      {vor}
+      <a href={ADVANCE_DOCS} target="_blank" rel="noreferrer">
+        Vorauszahlung
+      </a>
+      {nach}
+    </>
+  );
+}
+
 export const FOREIGN_CURRENCY_DOCS = "https://haben.app/rechnungen.html#rechnungen-in-fremdwährung";
+export const QUOTE_CURRENCY_DOCS = "https://haben.app/angebote.html#angebote-in-fremdwährung";
 
 /** Hinweis bei einer Fremdwährung, drei kurze Sätze; Einzelheiten stehen in der Doku, `id` verbindet ihn mit Währung und Kurs */
-export function ForeignCurrencyHint({ currencyCode, rateInfo }: { currencyCode: string; rateInfo: string | null }) {
+export function ForeignCurrencyHint({ currencyCode, rateInfo, quote = false }: { currencyCode: string; rateInfo: string | null; quote?: boolean }) {
+  if (quote) {
+    return (
+      <span id="invoice-currency-hint" className="small" style={{ gridColumn: "1 / -1" }}>
+        Beträge in {currencyCode || "der Fremdwährung"}. Ein Angebot trägt keinen Kurs: Den Kurs bekommt die Rechnung daraus nach dem Monat der Leistung. Ein
+        Zahlungsplan mit Abschlägen geht nur ohne deutsche Umsatzsteuer.{" "}
+        <a href={QUOTE_CURRENCY_DOCS} target="_blank" rel="noreferrer">
+          Angebote in Fremdwährung
+        </a>
+      </span>
+    );
+  }
   return (
     <span id="invoice-currency-hint" className="small" style={{ gridColumn: "1 / -1" }}>
       {rateInfo && <strong>{rateInfo}. </strong>}
       Beträge in {currencyCode || "der Fremdwährung"}, die Umsatzsteuer zusätzlich in Euro. Gebucht wird in Euro; leerer Kurs = Umsatzsteuer-Umrechnungskurs des
-      Leistungsmonats, sobald veröffentlicht. Kein GiroCode, keine Abschlags- oder Schlussrechnung, keine Mahnung aus Haben.{" "}
+      Leistungsmonats, sobald veröffentlicht. Kein GiroCode, keine Mahnung; Abschläge nur ohne deutsche Steuer oder als Teilleistung.{" "}
       <a href={FOREIGN_CURRENCY_DOCS} target="_blank" rel="noreferrer">
         Rechnungen in Fremdwährung
       </a>

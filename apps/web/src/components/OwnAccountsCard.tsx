@@ -8,6 +8,7 @@ import { archiveOwnAccountFn, createOwnAccountFn, deleteOwnAccountFn, type getOw
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Overview = Awaited<ReturnType<typeof getOwnAccounts>>;
 type Row = Overview["accounts"][number];
@@ -179,15 +180,16 @@ function OwnAccountRow({ account: a, busy, run, onDelete }: { account: Row; busy
       <div style={{ minWidth: 0, overflowWrap: "anywhere" }}>
         {editing !== null ? (
           <form
+            noValidate
             className="actions own-account-rename"
-            onSubmit={(e) => {
+            onSubmit={nachPruefung((e) => {
               e.preventDefault();
               void run(async () => {
                 await rename({ data: { id: a.id, name: editing } });
                 setEditing(null);
                 await router.invalidate();
               }, "Name geändert.");
-            }}
+            })}
           >
             <input aria-label={`Name von Konto ${a.account}`} value={editing} maxLength={80} onChange={(e) => setEditing(e.target.value)} autoFocus />
             <button type="submit" className="btn btn-sm btn-primary" disabled={busy}>

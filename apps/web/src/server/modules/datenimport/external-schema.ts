@@ -96,6 +96,7 @@ const taxCodes = [
   "VSt13b",
   "IGL",
   "Ausfuhr",
+  "SteuerfreiVSt",
   "IGE19",
   "IGE7",
   "VStIGE",

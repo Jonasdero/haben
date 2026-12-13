@@ -1,4 +1,4 @@
-import { ACCOUNTS } from "@haben/core";
+import { ACCOUNTS, isKapitalgesellschaft } from "@haben/core";
 import { eq, sql } from "drizzle-orm";
 import { createHash, randomUUID } from "node:crypto";
 import { withActor } from "../../db/actor.ts";
@@ -8,6 +8,7 @@ import { addImportedCashEntries, lockCash, type ImportedCashEntry } from "../ban
 import { openBooks, post } from "../buchhaltung/index.ts";
 import type { ExternalImport, ExternalInvoice, ExternalQuote } from "./external-schema.ts";
 import { checkBelegLinks, ExternalImportError, validateExternalImport } from "./external-validation.ts";
+import { ohneEuerZeileAblehnen } from "./external-ohne-zeile.ts";
 import { prepareExternalSettlements, storeExternalSettlements } from "./external-settlement-store.ts";
 
 /** Quellidentität und Hash sind unabhängig von JSON-Eigenschaftsreihenfolgen. */
@@ -131,8 +132,10 @@ export async function runExternalImport(
     const previous = await tx.select().from(schema.externalImports).where(eq(schema.externalImports.source, parsed.source));
     const known = new Map(previous.map((r) => [`${r.kind}:${r.externalId}`, r]));
     checkBelegLinks(parsed.entries, new Set(previous.flatMap((r) => (r.kind === "invoice" ? [r.externalId] : []))));
+    const neu = parsed.entries.filter((e) => !known.has(`${e.kind}:${e.externalId}`));
+    if (!isKapitalgesellschaft(company.rechtsform)) await ohneEuerZeileAblehnen(tx, company.kontenrahmen, neu);
     const settlements = await prepareExternalSettlements(tx, parsed.source, company.kontenrahmen, parsed, previous);
-    if (parsed.entries.some((e) => e.kind === "journal" && !known.has(`journal:${e.externalId}`))) {
+    if (neu.some((e) => e.kind === "journal")) {
       const [taken] = await tx.execute<{ id: string }>(sql`select v.id from external_imports o
         join lexoffice_vouchers v on v.id=o.voucher_id where o.source=${parsed.source}
         and (exists (select 1 from invoices i where i.lexoffice_voucher_id=v.id)

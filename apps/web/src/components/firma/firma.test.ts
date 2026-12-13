@@ -1,6 +1,9 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import { privatanteilKurz } from "../PrivatanteilVorgaben.tsx";
 import { abschnittAusAnker } from "./EinklappAbschnitt.tsx";
+import { ElsterLuecken } from "./ElsterLuecken.tsx";
 import { handelsregisterKurz, mahnwesenKurz } from "./kurzwerte.ts";
 
 describe("Kurzwerte der einklappbaren Abschnitte der Firmendaten (#1253)", () => {
@@ -24,5 +27,16 @@ describe("Kurzwerte der einklappbaren Abschnitte der Firmendaten (#1253)", () =>
     expect(abschnittAusAnker("company-dunning")).toBe("company-dunning");
     expect(abschnittAusAnker("company-bank")).toBeNull();
     expect(abschnittAusAnker("")).toBeNull();
+  });
+});
+
+describe("ElsterLuecken", () => {
+  it("rendert den Hinweis als statischen Banner ohne role=status, damit NoticeBanner im Formular eindeutig bleibt", () => {
+    expect(renderToStaticMarkup(createElement(ElsterLuecken, { missingFields: [], taxNumberIssue: null }))).toBe("");
+    const html = renderToStaticMarkup(createElement(ElsterLuecken, { missingFields: ["einkunftsart", "taetigkeit"], taxNumberIssue: null }));
+    expect(html).toContain("Für ELSTER fehlen noch ");
+    expect(html).toContain("Einkunftsart");
+    expect(html).toContain("Art des Betriebs");
+    expect(html).not.toContain('role="status"');
   });
 });

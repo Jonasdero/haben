@@ -277,7 +277,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnung kopieren (Postgres)", () => {
     quotes.finalizeQuote(
       actor,
       (
-        await quotes.createQuoteDraft(actor, {
+        await invoices.createQuoteDraft(actor, {
           contactId,
           issueDate: "2026-09-15",
           validUntil: "2026-10-15",
@@ -295,7 +295,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnung kopieren (Postgres)", () => {
     expect(original.quoteId).toBe(quote.id);
     const copy = await kopieren.copyInvoice(actor, original.id, heute);
     expect(copy).toMatchObject({ quoteId: null, variant: null, gross: original.gross });
-    expect((await quotes.getQuote(quote.id))!.quote.invoiceId).toBe(original.id);
+    expect((await invoices.getQuote(quote.id))!.quote.invoiceId).toBe(original.id);
   });
 
   it("lehnt Abschlagsrechnungen ab", async () => {

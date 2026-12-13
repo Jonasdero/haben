@@ -2,18 +2,14 @@ import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import {
   amountError,
-  compactIban,
   emailText,
   evatrPruefbar,
-  ibanProblem,
+  formatiereUstId,
   type KommunikationEintrag,
   kontaktwege,
-  normalizeUstId,
   parseEuro,
   parsePersonenkonto,
-  plzProblem,
   telefonText,
-  ustIdEingabeProblem,
 } from "@haben/core";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { UstIdHinweis } from "./UstIdHinweis.tsx";
@@ -30,6 +26,7 @@ import { ContactAddressFields } from "./ContactAddressFields.tsx";
 import type { BankverbindungOption } from "./BankverbindungField.tsx";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { VerlassenNachfragen } from "./VerlassenNachfragen.tsx";
+import { ibanFehler, plzFehler, ustIdFehler } from "./contact-form-pruefung.ts";
 
 const EMPTY: ContactInput = {
   kundennummer: "",
@@ -137,11 +134,14 @@ export function ContactForm({
     setAndereGeaendert(true);
   };
   const [iban, setIban] = useState(ibanAnzeige(initial.iban));
-  const pruefung = useSubmitCheck({
-    plz: plzFehler(contact, land, plz),
-    ustId: ustIdFehler(contact, ustId),
-    iban: ibanFehler(contact, iban),
-  });
+  const pruefung = useSubmitCheck(
+    {
+      plz: plzFehler(contact, land, plz),
+      ustId: ustIdFehler(contact, ustId),
+      iban: ibanFehler(contact, iban),
+    },
+    { feldregeln: true },
+  );
   const { busy, notice, form, onSubmit } = useKontaktSpeichern({
     contact,
     onSaved,
@@ -156,6 +156,7 @@ export function ContactForm({
 
   return (
     <form
+      noValidate
       onInput={(event) => {
         setFelderGeaendert(formularStand(event.currentTarget) !== ausgangsstand.current);
       }}
@@ -325,24 +326,6 @@ function useKontaktSpeichern({
   return { busy, notice, form, onSubmit };
 }
 
-/** Wie der Server (assertPlz): Eine gespeicherte PLZ, die nicht passt, hält das Speichern anderer Felder nicht auf (#914) */
-function plzFehler(contact: Contact | null, land: string, plz: string): string | null {
-  if (contact && contact.plz === plz.trim() && contact.land === land) return null;
-  return plzProblem(land, plz);
-}
-
-/** Wie der Server (assertUstId): Aufbau je Land, eine gespeicherte, die nicht passt, hält das Speichern nicht auf */
-function ustIdFehler(contact: Contact | null, ustId: string): string | null {
-  if (contact && normalizeUstId(contact.ustId) === normalizeUstId(ustId)) return null;
-  return ustIdEingabeProblem(ustId);
-}
-
-/** Wie der Server (assertIban): Prüfziffer und Länge, eine gespeicherte, die nicht passt, hält das Speichern nicht auf */
-function ibanFehler(contact: Contact | null, iban: string): string | null {
-  if (contact && compactIban(contact.iban) === compactIban(iban)) return null;
-  return ibanProblem(iban);
-}
-
 /** Die Eingaben des Formulars, wie sie gespeichert werden, oder der erste Fehler, den schon der Browser erkennt */
 function kontaktEingaben(form: FormData, ownSkonto: boolean, skontoRows: SkontoRow[], kommunikation: KommunikationEintrag[]): ContactInput | Error {
   const text = (name: keyof ContactInput) => String(form.get(name) ?? "").trim();
@@ -386,7 +369,7 @@ function textFields(text: (name: keyof ContactInput) => string) {
     plz: text("plz"),
     ort: text("ort"),
     land: text("land").toUpperCase() || "DE",
-    ustId: text("ustId").replace(/\s/g, "").toUpperCase(),
+    ustId: formatiereUstId(text("ustId")),
     iban: text("iban").replace(/\s/g, "").toUpperCase(),
     leitwegId: text("leitwegId"),
     unsereLieferantennummer: text("unsereLieferantennummer"),

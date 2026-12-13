@@ -1,5 +1,4 @@
 import {
-  BASE_RATE_LIMITS,
   BUNDESLAENDER,
   BELEGKATEGORIEN,
   eigenerSatz,
@@ -9,20 +8,20 @@ import {
   RECHTSFORM_KEYS,
   privatZulaessig,
   legalInfoGaps,
-  MAX_DUNNING_FEE,
   skontoProblem,
   skontoStufenSchema,
   toElsterSteuernummer,
   SteuernummerError,
   type Versteuerung,
-  inBasisPoints,
-  inCents,
+  isKapitalgesellschaft,
   type Cents,
 } from "@haben/core";
 import { and, desc, eq, gte, lt, lte, min, sql } from "drizzle-orm";
 import { z } from "zod";
+import { mahnwesenEingabe } from "../../db/jsonb.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { joinWithAnd, COMPANY_FIELD_LABEL, type CompanyField } from "../../../lib/company-fields.ts";
 
 /**
  * Anteil in Prozent mit höchstens zwei Nachkommastellen (#2623): Haben nimmt zwei Stellen an und rundet nicht selbst — die
@@ -144,19 +143,7 @@ export const companySchema = z
     tageskurs: z.boolean().optional(),
     /** Vorgabe für den Privatanteil je Belegkategorie in Prozent */
     privateShares: z.partialRecord(z.enum(BELEGKATEGORIEN), prozentZweiStellen).default({}),
-    dunning: z
-      .object({
-        baseRate: inBasisPoints(z.number().int().min(BASE_RATE_LIMITS.min).max(BASE_RATE_LIMITS.max)).nullable(),
-        fees: z.object({
-          "1": inCents(z.number().int().min(0).max(MAX_DUNNING_FEE)),
-          "2": inCents(z.number().int().min(0).max(MAX_DUNNING_FEE)),
-          "3": inCents(z.number().int().min(0).max(MAX_DUNNING_FEE)),
-        }),
-        deadlineDays: z.number().int().min(1).max(60),
-        /** Basiszinssatz zum 1. Januar und 1. Juli bei der Bundesbank abrufen (opt-in); fehlt = unverändert */
-        autoBaseRate: z.boolean().optional(),
-      })
-      .default({ baseRate: null, fees: { "1": 0, "2": 0, "3": 0 }, deadlineDays: 10 }),
+    dunning: mahnwesenEingabe.default({ baseRate: null, fees: { "1": 0, "2": 0, "3": 0 }, deadlineDays: 10 }),
   })
   // Eine Kapitalgesellschaft hat kein Privat: privat Genutztes ist dort Arbeitslohn oder verdeckte Gewinnausschüttung
   .refine((c) => privatZulaessig(c.rechtsform) || Object.values(c.privateShares).every((share) => !share), {
@@ -216,23 +203,77 @@ export function lastDayOfMonth(year: number, month: number): string {
   return new Date(Date.UTC(year, month, 0)).toISOString().slice(0, 10);
 }
 
-/** Was fehlt, bevor eine Voranmeldung gesendet werden kann. */
-export function companyIssues(company: Company): string[] {
-  const issues: string[] = [];
-  if (!company.name) issues.push("Name fehlt");
-  if (!company.strasse || !company.plz || !company.ort) issues.push("Anschrift unvollständig");
-  if (!company.bundesland) issues.push("Bundesland fehlt");
-  if (!company.steuernummer) {
-    issues.push("Steuernummer fehlt");
-  } else if (company.bundesland) {
-    try {
-      toElsterSteuernummer(company.steuernummer, company.bundesland);
-    } catch (error) {
-      if (error instanceof SteuernummerError) issues.push(error.message);
-      else throw error;
-    }
+export { COMPANY_FIELD_LABEL, type CompanyField };
+
+/** Leere Felder, ohne die keine Voranmeldung und keine Erklärung an das Finanzamt geht */
+export function missingCompanyFields(company: Company): Exclude<CompanyField, "einkunftsart" | "taetigkeit">[] {
+  const felder: Exclude<CompanyField, "einkunftsart" | "taetigkeit">[] = [];
+  if (!company.name) felder.push("name");
+  if (!company.strasse || !company.plz || !company.ort) felder.push("anschrift");
+  if (!company.bundesland) felder.push("bundesland");
+  if (!company.steuernummer) felder.push("steuernummer");
+  return felder;
+}
+
+/**
+ * Leere Felder, die erst die Jahreserklärung braucht: Einkunftsart für die Anlage EÜR (nicht bei GmbH und UG) und Art
+ * des Betriebs, bei GmbH und UG der Gegenstand des Unternehmens für die Gewerbesteuererklärung.
+ */
+export function missingAnnualFields(company: Company): CompanyField[] {
+  return [
+    ...(company.einkunftsart || isKapitalgesellschaft(company.rechtsform) ? [] : ["einkunftsart" as const]),
+    ...(company.taetigkeit.trim() ? [] : ["taetigkeit" as const]),
+  ];
+}
+
+/** Was an einer eingetragenen Steuernummer nicht stimmt; null, solange sie fehlt oder das Bundesland fehlt */
+export function taxNumberIssue(company: Company): string | null {
+  if (!company.steuernummer || !company.bundesland) return null;
+  try {
+    toElsterSteuernummer(company.steuernummer, company.bundesland);
+    return null;
+  } catch (error) {
+    if (error instanceof SteuernummerError) return error.message;
+    throw error;
   }
-  return issues;
+}
+
+/**
+ * Was in den Firmendaten fehlt, als ganze Sätze: einer für alle leeren Felder, einer für eine Steuernummer, die nicht
+ * passt. Eine Seite zeigt so einen Hinweis mit einem Link statt einer Zeile je Feld. `weitere` sind leere Felder,
+ * die nur die jeweilige Erklärung braucht, etwa Einkunftsart und Art des Betriebs für die Anlage EÜR. `ohne` lässt
+ * Felder weg, die ein Vorgang nicht braucht (die Anschrift beim Ändern der Bankverbindung), `zusaetzlich` nennt leere
+ * Angaben ohne eigenen Sprung ins Feld mit ihrer Beschriftung, etwa das Finanzamt für die Lohnsteuerbescheinigung.
+ */
+export function companyIssueSentences(
+  company: Company,
+  weitere: CompanyField[] = [],
+  optionen: { ohne?: CompanyField[]; zusaetzlich?: string[] } = {},
+): string[] {
+  return companyIssuesWithField(company, weitere, optionen).map(({ text }) => text);
+}
+
+/**
+ * Wie `companyIssueSentences`, dazu je Satz das Feld, in das ein Link springt: das erste leere, bei der Steuernummer
+ * sie selbst. Nennt der Satz nur Angaben aus `zusaetzlich`, gibt es kein Feld.
+ */
+export function companyIssuesWithField(
+  company: Company,
+  weitere: CompanyField[] = [],
+  { ohne = [], zusaetzlich = [] }: { ohne?: CompanyField[]; zusaetzlich?: string[] } = {},
+): { text: string; feld?: CompanyField }[] {
+  const felder = [...missingCompanyFields(company), ...weitere].filter((feld) => !ohne.includes(feld));
+  const namen = [...felder.map((feld) => COMPANY_FIELD_LABEL[feld]), ...zusaetzlich];
+  const fehler = taxNumberIssue(company);
+  return [
+    ...(namen.length > 0 ? [{ text: missingSentence(namen), ...(felder[0] && { feld: felder[0] }) }] : []),
+    ...(fehler ? [{ text: `Steuernummer in den Firmendaten: ${fehler}`, feld: "steuernummer" as const }] : []),
+  ];
+}
+
+/** „In den Firmendaten fehlen Firmenname, Anschrift und Steuernummer.“ */
+function missingSentence(felder: string[]): string {
+  return `In den Firmendaten ${felder.length === 1 ? "fehlt" : "fehlen"} ${joinWithAnd(felder)}.`;
 }
 
 /** Was auf einer Rechnung als Absender fehlt (§ 14 UStG und Zahlungsangaben). */

@@ -5,7 +5,9 @@ import { today } from "../../today.ts";
 import { ownAccountAssignmentProblem } from "../eigene-konten/index.ts";
 import { listCostCenters, type CostCenterAssignment } from "../kostenstellen/index.ts";
 import { getContact, loadCompany } from "../stammdaten/index.ts";
-import { DocumentError, uploadDocument, type Document, type DocumentAmount, type DocumentInput, type UploadResult } from "./documents.ts";
+import type { DocumentInput } from "./beleg-schema.ts";
+import { DocumentError } from "./document-error.ts";
+import { uploadDocument, type Document, type DocumentAmount, type UploadResult } from "./documents.ts";
 import { formularansicht } from "./beleg-eingabe.ts";
 import { loadPositionen, type Belegposition } from "./positionen.ts";
 

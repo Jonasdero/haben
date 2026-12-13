@@ -1,6 +1,7 @@
 import {
   MAIL_DEFAULT_CHOICE_NAME,
   MAIL_LANGUAGES,
+  MAIL_PLACEHOLDERS,
   MAIL_TEMPLATE_KINDS,
   MAX_NAMED_MAIL_TEMPLATES,
   mailTemplateFallback,
@@ -16,6 +17,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState, type FormEvent } from "react";
 import { flushSync } from "react-dom";
+import { placeholderGroups } from "../lib/placeholders.ts";
 import { useAction } from "../lib/use-action.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { saveMailTemplatesFn, type getMailSettings } from "../server/functions/mail.ts";
@@ -23,9 +25,19 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Optionsfelder } from "./Optionsfelder.tsx";
+import { asCombobox, PlaceholderField } from "./PlaceholderField.tsx";
 import { Select } from "./Select.tsx";
+import { AddButton } from "./AddButton.tsx";
 
 type Data = Awaited<ReturnType<typeof getMailSettings>>;
+
+/** Platzhalter in Betreff und Text je Gruppe der Art; ohne Werte, denn die Vorlage gilt für jeden Versand */
+const PLACEHOLDERS = {
+  rechnung: placeholderGroups(MAIL_PLACEHOLDERS.rechnung),
+  angebot: placeholderGroups(MAIL_PLACEHOLDERS.angebot),
+  mahnung: placeholderGroups(MAIL_PLACEHOLDERS.mahnung),
+};
+const placeholdersFor = (kind: MailTemplateKind) => PLACEHOLDERS[MAIL_TEMPLATE_KINDS[kind].group];
 
 /** Wert der Vorgabe in der Auswahl „Vorlage“; die benannten haben ihre Kennung */
 const STANDARD = "standard";
@@ -242,15 +254,15 @@ function TemplateActions({
           Höchstens {MAX_NAMED_MAIL_TEMPLATES} weitere Vorlagen.
         </p>
       )}
+      {count < MAX_NAMED_MAIL_TEMPLATES && (
+        <AddButton flush disabled={busy} onClick={onAdd}>
+          Vorlage hinzufügen
+        </AddButton>
+      )}
       <div className="actions" style={{ flexWrap: "wrap" }}>
         {activeName !== null && (
           <button type="button" className="btn btn-danger" disabled={busy} onClick={() => setRemoving(true)}>
             Vorlage entfernen
-          </button>
-        )}
-        {count < MAX_NAMED_MAIL_TEMPLATES && (
-          <button type="button" className="btn btn-dashed" disabled={busy} onClick={onAdd}>
-            + Vorlage hinzufügen
           </button>
         )}
         <button type="submit" className="btn btn-primary" disabled={busy}>
@@ -271,25 +283,14 @@ function TemplateActions({
   );
 }
 
-/** Ein Satz zum Zweck; Rückfall und Platzhalter zum Aufklappen */
+/** Zweck und Rückfall; die Platzhalter stehen am Feld */
 function TemplatesIntro() {
   return (
-    <>
-      <p className="small muted" style={{ margin: 0 }}>
-        Betreff und Text der E-Mails je Art und Sprache des Belegs. „{MAIL_DEFAULT_CHOICE_NAME}“ ist der Vorschlag beim Versand; weitere Vorlagen, etwa je
-        Leistung, wählst du beim Versand aus.
-      </p>
-      <details className="small muted">
-        <summary style={{ cursor: "pointer" }}>Rückfall und Platzhalter</summary>
-        <p style={{ margin: "8px 0 0" }}>
-          Leer gilt die allgemeine Vorlage (etwa Rechnung für eine Abschlagsrechnung), sonst der Standardtext. Eine weitere Vorlage zu „Rechnung (allgemein)“
-          gilt auch für die übrigen Rechnungen; ihr leerer Betreff oder Text nimmt den von „{MAIL_DEFAULT_CHOICE_NAME}“ für die Art des Belegs. Platzhalter:{" "}
-          {"{art}"} (Rechnung, Abschlagsrechnung, Stornorechnung …), {"{nummer}"}, {"{datum}"}, {"{betrag}"}, {"{faellig}"}, {"{zahlbar}"} (Zahlungsfrist samt
-          Skonto bei Rechnungen mit Betrag und Zahlungsart Überweisung; bei Lastschrift und „Bereits bezahlt“ leer), {"{kunde}"}, {"{firma}"}; bei Angeboten
-          {"{gueltig}"}; bei Mahnungen {"{stufe}"} und {"{frist}"}, {"{betrag}"} ist dort der offene Gesamtbetrag. Mahnungen gibt es nur auf Deutsch.
-        </p>
-      </details>
-    </>
+    <p className="small muted" style={{ margin: 0 }}>
+      Betreff und Text der E-Mails je Art und Sprache des Belegs. „{MAIL_DEFAULT_CHOICE_NAME}“ ist der Vorschlag beim Versand; weitere Vorlagen, etwa je
+      Leistung, wählst du beim Versand aus. Leer gilt die allgemeine Vorlage (etwa Rechnung für eine Abschlagsrechnung), sonst der Standardtext. Mahnungen gibt
+      es nur auf Deutsch.
+    </p>
   );
 }
 
@@ -315,12 +316,14 @@ function DefaultFields({
   };
   return (
     <>
-      <Field label="Betreff" hint={hint("subject")}>
-        {(control) => <input {...control} value={value.subject} onChange={(e) => set("subject", e.target.value)} placeholder={fallback("subject").text} />}
-      </Field>
-      <Field label="Text" hint={hint("body")}>
+      <PlaceholderField label="Betreff" hint={hint("subject")} placeholders={placeholdersFor(kind)} value={value.subject}>
+        {(control) => (
+          <input {...asCombobox(control)} value={value.subject} onChange={(e) => set("subject", e.target.value)} placeholder={fallback("subject").text} />
+        )}
+      </PlaceholderField>
+      <PlaceholderField label="Text" hint={hint("body")} placeholders={placeholdersFor(kind)} value={value.body}>
         {(control) => <textarea {...control} value={value.body} onChange={(e) => set("body", e.target.value)} rows={6} placeholder={fallback("body").text} />}
-      </Field>
+      </PlaceholderField>
     </>
   );
 }
@@ -344,12 +347,24 @@ function NamedFields({
       <Field label="Name" hint="Erscheint beim Versand in der Auswahl, etwa „Wartung“ oder „Webdesign“" error={error}>
         {(control) => <input {...control} ref={nameInput} value={template.name} onChange={(e) => onChange({ name: e.target.value })} maxLength={60} />}
       </Field>
-      <Field label="Betreff" hint={`Leer: Betreff der Vorlage „${MAIL_DEFAULT_CHOICE_NAME}“`}>
-        {(control) => <input {...control} value={template.subject} onChange={(e) => onChange({ subject: e.target.value })} placeholder={standard.subject} />}
-      </Field>
-      <Field label="Text" hint={`Leer: Text der Vorlage „${MAIL_DEFAULT_CHOICE_NAME}“`}>
+      <PlaceholderField
+        label="Betreff"
+        hint={`Leer: Betreff der Vorlage „${MAIL_DEFAULT_CHOICE_NAME}“`}
+        placeholders={placeholdersFor(template.kind)}
+        value={template.subject}
+      >
+        {(control) => (
+          <input {...asCombobox(control)} value={template.subject} onChange={(e) => onChange({ subject: e.target.value })} placeholder={standard.subject} />
+        )}
+      </PlaceholderField>
+      <PlaceholderField
+        label="Text"
+        hint={`Leer: Text der Vorlage „${MAIL_DEFAULT_CHOICE_NAME}“`}
+        placeholders={placeholdersFor(template.kind)}
+        value={template.body}
+      >
         {(control) => <textarea {...control} value={template.body} onChange={(e) => onChange({ body: e.target.value })} rows={6} placeholder={standard.body} />}
-      </Field>
+      </PlaceholderField>
     </>
   );
 }

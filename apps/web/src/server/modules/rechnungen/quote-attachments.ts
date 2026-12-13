@@ -1,6 +1,7 @@
 import { schema } from "../../db/index.ts";
 import { attachmentStore, type Attachment } from "./attachment-store.ts";
-import { lockDraft, QuoteError } from "./quotes.ts";
+import { QuoteError } from "./quote-error.ts";
+import { lockDraft } from "./quote-lock.ts";
 
 /**
  * Zusätzliche Anhänge an Angeboten (#415): PDF-Dateien wie AGB, Widerrufsbelehrung oder auftragsspezifische

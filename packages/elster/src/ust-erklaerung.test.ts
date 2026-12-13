@@ -110,7 +110,7 @@ describe("Umsatzsteuererklärung (E50)", () => {
     // Steuerfrei mit Vorsteuerabzug
     expect(tag(xml, "E3103301")).toBe("100"); // Kz 41
     expect(tag(xml, "E3103801")).toBe("200"); // Kz 43
-    expect(xml).not.toContain("<E3104201>"); // Summenzeile entfällt ab 2025
+    expect(xml).not.toContain("<E3104201>"); // ab 2025 nur Summe der Zeilen 42 bis 44, ohne Ausfuhr (USt_30345)
     // Innergemeinschaftlicher Erwerb: Bemessung, Steuer, Summe
     expect(tag(xml, "E3100902")).toBe("300");
     expect(tag(xml, "E3100903")).toBe("57,00");
@@ -156,6 +156,98 @@ describe("Umsatzsteuererklärung (E50)", () => {
     expect(tag(xml, "E3104201")).toBe("200"); // USt_30415: Summe der Zeilen 41 bis 44
     const [weit, sum] = order(xml, ["E3103801", "E3104201"]);
     expect(weit! < sum!).toBe(true);
+  });
+
+  it("schreibt Umsätze nach § 4 Nr. 2 bis 7 in die eigene Zeile, getrennt von der Ausfuhr (#2883)", () => {
+    // Vordruck USt 2 A 2025, Zeile 41 (Ausfuhr, Kz 752) und 42 („Umsätze nach § ___ UStG“); Feldkennungen E3103901 (Text)
+    // und E3103902 (Betrag) und Summenzeile E3104201 nach der ERiC-Jahresdokumentation E50 2025 (ERiC 44.3.6.0),
+    // Plausibilitätsregeln USt_30345 und USt_30415: ab 2025 Pflicht, sobald E3103902 angegeben ist, ohne die Ausfuhr
+    const xml = buildUstErklaerungXml({
+      ...base,
+      year: 2025,
+      versteuerung: "soll",
+      figures: {
+        base19: 0,
+        tax19: 0,
+        base7: 0,
+        tax7: 0,
+        vorsteuer: 10_000,
+        vorauszahlungen: 0,
+        kz43: 30_000,
+        kz43Nr2bis7: 20_000,
+        kz43Nr2bis7Vorschrift: "4 Nr. 2",
+      },
+    });
+    expect(checkXml(xml)).toBeUndefined();
+    expect(tag(xml, "E3103801")).toBe("100");
+    expect(tag(xml, "E3103901")).toBe("4 Nr. 2");
+    expect(tag(xml, "E3103902")).toBe("200");
+    expect(tag(xml, "E3104201")).toBe("200");
+    const reihenfolge = order(xml, ["E3103801", "E3103901", "E3103902", "E3104201"]);
+    expect(reihenfolge).toEqual([...reihenfolge].sort((a, b) => a! - b!));
+    const nurLuftfahrt = buildUstErklaerungXml({
+      ...base,
+      year: 2025,
+      versteuerung: "soll",
+      figures: {
+        base19: 0,
+        tax19: 0,
+        base7: 0,
+        tax7: 0,
+        vorsteuer: 0,
+        vorauszahlungen: 0,
+        kz43: 20_000,
+        kz43Nr2bis7: 20_000,
+        kz43Nr2bis7Vorschrift: "4 Nr. 2",
+      },
+    });
+    expect(nurLuftfahrt).not.toContain("<E3103801>");
+    expect(tag(nurLuftfahrt, "E3103902")).toBe("200");
+    expect(tag(nurLuftfahrt, "E3104201")).toBe("200");
+  });
+
+  it("schreibt die Summenzeile mit § 4 Nr. 2 bis 7 aus den abgeschnittenen Zeilen, bis 2024 mit der Ausfuhr (#2883)", () => {
+    // ERiC-Jahresdokumentation E50 2024 und 2026, USt_30345: bis 2024 E3104201 = E3103801 + E3103902, 2026 nur E3103902
+    const figures = {
+      base19: 0,
+      tax19: 0,
+      base7: 0,
+      tax7: 0,
+      vorsteuer: 0,
+      vorauszahlungen: 0,
+      kz43: 30_050,
+      kz43Nr2bis7: 20_060,
+      kz43Nr2bis7Vorschrift: "4 Nr. 2",
+    };
+    const xml2024 = buildUstErklaerungXml({ ...base, year: 2024, versteuerung: "soll", figures });
+    expect(checkXml(xml2024)).toBeUndefined();
+    expect(tag(xml2024, "E3103801")).toBe("99");
+    expect(tag(xml2024, "E3103902")).toBe("200");
+    expect(tag(xml2024, "E3104201")).toBe("299");
+    const xml2026 = buildUstErklaerungXml({ ...base, year: 2026, versteuerung: "soll", figures });
+    expect(checkXml(xml2026)).toBeUndefined();
+    expect(tag(xml2026, "E3104201")).toBe("200");
+  });
+
+  it("verliert § 4 Nr. 2 bis 7 nicht, wenn eine Gutschrift zur Ausfuhr Kz 43 auf 0 bringt (#2883)", () => {
+    // Ausfuhr −100,30 € (Gutschrift) und Luftfahrt 100,50 €: Kz 43 der Voranmeldungen 0 €, die Zeilen der Erklärung nicht
+    const figures = {
+      base19: 0,
+      tax19: 0,
+      base7: 0,
+      tax7: 0,
+      vorsteuer: 0,
+      vorauszahlungen: 0,
+      kz43: 0,
+      kz43Nr2bis7: 10_000,
+      kz43Nr2bis7Vorschrift: "4 Nr. 2",
+    };
+    expect(ustErklaerungLeer(figures)).toBe(false);
+    const xml = buildUstErklaerungXml({ ...base, year: 2025, versteuerung: "soll", figures });
+    expect(checkXml(xml)).toBeUndefined();
+    expect(tag(xml, "E3103801")).toBe("-100");
+    expect(tag(xml, "E3103902")).toBe("100");
+    expect(tag(xml, "E3104201")).toBe("100");
   });
 
   it("schreibt steuerfreie Umsätze ohne Vorsteuerabzug in die Zeilen 46 und 47, 2024 mit Summenzeile", () => {

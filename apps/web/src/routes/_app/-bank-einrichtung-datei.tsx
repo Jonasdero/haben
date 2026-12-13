@@ -16,6 +16,7 @@ import { SchrittKarte } from "./-bank-einrichtung.tsx";
 import { MarktplatzRueckfrage } from "./-bank-konto-neu.tsx";
 import { SachkontoFeld } from "./-bank-sachkonto.tsx";
 import { type KontoWahl, kontoWaehlen, vorhandeneKonten } from "./-bank-einrichtung-konto.ts";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 export type { KontoWahl };
 
@@ -44,12 +45,13 @@ export function WegSchritt({
   return (
     <SchrittKarte nummer={1} von={von} titel="Wie sollen die Umsätze kommen?">
       <form
+        noValidate
         className="stack"
         aria-label="Weg"
-        onSubmit={(e) => {
+        onSubmit={nachPruefung((e) => {
           e.preventDefault();
           onWeiter(weg);
-        }}
+        })}
       >
         <fieldset className="choice-group verbinden-wahl">
           <legend className="visually-hidden">Weg</legend>
@@ -75,7 +77,7 @@ export function WegSchritt({
           </p>
         )}
         <div className="actions" style={{ justifyContent: "flex-start" }}>
-          <Link to="/bank/verbindungen" className="btn">
+          <Link to="/einstellungen" search={{ bereich: "bank" }} className="btn">
             Abbrechen
           </Link>
           <button type="submit" className="btn btn-primary">
@@ -151,7 +153,7 @@ export function KontoSchritt({
         {nurKonto && (
           <div className="banner banner-info">
             {istStore(provider)
-              ? `Haben holt die Finanzberichte von ${name} über den Zugang unter Geld › Verbindungen und schreibt sie in dieses Konto. Danach geht es dorthin.`
+              ? `Haben holt die Finanzberichte von ${name} über den Zugang unter Einstellungen › Bank und schreibt sie in dieses Konto. Danach geht es dorthin.`
               : `Für ${name} liest Haben keine Datei und ruft nichts ab. Das Konto bucht auf das gewählte Sachkonto; die Umsätze erfasst du per Hand, und Auszahlungen findet der Bankabgleich als Geldtransit.`}
           </div>
         )}
@@ -214,7 +216,7 @@ export function KontoSchritt({
               Zurück
             </button>
           ) : (
-            <Link to="/bank/verbindungen" className="btn">
+            <Link to="/einstellungen" search={{ bereich: "bank" }} className="btn">
               Abbrechen
             </Link>
           )}
@@ -366,8 +368,7 @@ export function ErgebnisSchritt({
       )}
       <div className="banner banner-info">
         <span>
-          Neue Dateien importierst du unter <strong>Geld › Verbindungen</strong> an der Zeile des Kontos oder auf der Bankseite über{" "}
-          <strong>⋯ › Datei importieren</strong> seiner Karte.
+          Neue Dateien importierst du auf der Bankseite beim ausgewählten Konto oder über <strong>⋯ › Datei importieren</strong> seiner Karte.
         </span>
       </div>
       <div className="actions" style={{ justifyContent: "flex-start" }}>

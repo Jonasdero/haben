@@ -11,6 +11,7 @@ import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { type AngabenFormular, HOECHSTZAHL, kapgAngabenFehler, type Vertrag } from "./kapg-angaben-pruefung.ts";
+import { AddButton } from "./AddButton.tsx";
 
 /*
  * Angaben, die nur die Körperschaft- und Gewerbesteuererklärung brauchen (Gründung, Einlagekonto, Anteilseigner,
@@ -168,11 +169,9 @@ function KapgVertraege({
       ))}
       {/* Mehr nimmt der Server nicht an (kapgErklaerungSchema) */}
       {vertraege.length < HOECHSTZAHL ? (
-        <div>
-          <button type="button" className="btn btn-dashed" onClick={() => setVertraege([...vertraege, { art: "", datum: "", partner: "", verguetung: "" }])}>
-            Vertrag hinzufügen
-          </button>
-        </div>
+        <AddButton flush onClick={() => setVertraege([...vertraege, { art: "", datum: "", partner: "", verguetung: "" }])}>
+          Vertrag hinzufügen
+        </AddButton>
       ) : (
         <p className="small muted">Höchstens {HOECHSTZAHL} Verträge.</p>
       )}

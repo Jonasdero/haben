@@ -1,8 +1,9 @@
 import { currentYear, MONTHS, personenkontenBetroffen } from "@haben/core";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent, type MouseEvent } from "react";
+import { useId, useState, type FormEvent, type MouseEvent } from "react";
 import { downloadFrom } from "../lib/download.ts";
 import { useAction } from "../lib/use-action.ts";
+import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { saveDatevNumbersFn } from "../server/functions/datev-export.ts";
 import type { datevNumbers } from "../server/modules/auswertungen/index.ts";
@@ -33,12 +34,14 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
   const firstYear = Math.min(numbers.gebuchteJahre[0] ?? thisYear, savedAb ?? thisYear, thisYear);
   const abYears = Array.from({ length: thisYear + 2 - firstYear }, (_, i) => firstYear + i);
   const betroffen = personenkontenBetroffen(savedAb, ab, numbers.gebuchteJahre, thisYear);
+  const pruefung = useSubmitCheck({ bestaetigt: betroffen.length > 0 && !bestaetigt ? "Bestätigung fehlt." : null }, { feldregeln: true });
 
   const filename = `EXTF_Buchungsstapel_${zeitraumKey ? `${year}-${zeitraumKey}` : year}.csv`;
   const downloadHref = zeitraumKey ? `/api/datev/${year}?zeitraum=${zeitraumKey}` : `/api/datev/${year}`;
 
   function onSubmit(event: FormEvent) {
     event.preventDefault();
+    if (!pruefung.check()) return;
     void run(async () => {
       await save({ data: { beraterNr, mandantNr, personenkontenAb: ab, bestaetigt } });
       setSaved(true);
@@ -58,7 +61,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="datev-heading">
+    <form ref={pruefung.form} noValidate className="card" onSubmit={onSubmit} aria-labelledby="datev-heading">
       <h2 id="datev-heading">DATEV-Export</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Alle Buchungen eines Jahres oder Zeitraums als DATEV-Buchungsstapel ({kontenrahmen || "SKR03/SKR04"}) für die Steuerberatung. Die Kontensalden stimmen
@@ -101,12 +104,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
           Statt der Sammelkonten für Forderungen und Verbindlichkeiten steht im Stapel der Debitor des Kunden bzw. der Kreditor des Lieferanten, wie am Kontakt
           eingetragen. Gilt ab Jahresbeginn; ab dem ersten Export ist die Nummer am Kontakt fest.
         </p>
-        {betroffen.length > 0 && (
-          <label className="checkbox">
-            <input type="checkbox" checked={bestaetigt} onChange={(e) => setBestaetigt(e.target.checked)} required />
-            Der Stapel für {betroffen.join(", ")} hat schon Buchungen und sieht danach anders aus. Einen schon abgegebenen stimme ich mit der Steuerberatung ab.
-          </label>
-        )}
+        {betroffen.length > 0 && <DatevBestaetigung jahre={betroffen} bestaetigt={bestaetigt} onChange={setBestaetigt} error={pruefung.error("bestaetigt")} />}
       </div>
       <div className="actions">
         <button type="submit" className="btn" disabled={busy || saved}>
@@ -200,6 +198,41 @@ function DatevNummern({
           />
         )}
       </Field>
+    </div>
+  );
+}
+
+/** Das Kästchen steht ohne Field und zeigt seinen Fehler selbst (DESIGN.md, Gesperrte Knöpfe) */
+function DatevBestaetigung({
+  jahre,
+  bestaetigt,
+  onChange,
+  error,
+}: {
+  jahre: number[];
+  bestaetigt: boolean;
+  onChange: (wert: boolean) => void;
+  error?: string;
+}) {
+  const errorId = useId();
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input
+          type="checkbox"
+          checked={bestaetigt}
+          onChange={(e) => onChange(e.target.checked)}
+          required
+          aria-invalid={error ? true : undefined}
+          aria-describedby={error ? errorId : undefined}
+        />
+        Der Stapel für {jahre.join(", ")} hat schon Buchungen und sieht danach anders aus. Einen schon abgegebenen stimme ich mit der Steuerberatung ab.
+      </label>
+      {error && (
+        <span id={errorId} className="field-error">
+          {error}
+        </span>
+      )}
     </div>
   );
 }

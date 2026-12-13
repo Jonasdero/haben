@@ -1,0 +1,8 @@
+{
+  // scripts/ ist kein Workspace: Die Skripte laufen mit Bun aus dem Checkout. Node-Typen und Vitest kommen aus den
+  // Dev-Abhängigkeiten der Wurzel, der benutzte Teil von Bun steht in bun.d.ts. ES2024 für Map.groupBy, das die
+  // importierten Dateien von @firsttris/checks nutzen. allowJs für den Compose-Generator der Doku (// @ts-check)
+  "extends": "../tsconfig.base.json",
+  "compilerOptions": { "types": ["node"], "lib": ["ES2024", "DOM", "DOM.Iterable"], "allowJs": true },
+  "include": ["."]
+}

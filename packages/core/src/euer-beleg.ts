@@ -1,12 +1,13 @@
 import type { EuerPayment } from "./euer.ts";
-import { allocateSplitTax, type AllocatedSplitLine } from "./document-split.ts";
+import type { AllocatedSplitLine } from "./document-split.ts";
 import { belegPrivat, betrieblicherAnteil, betrieblichNetto, betrieblichSteuer, privaterAnteil } from "./beleg-anteile.ts";
 import { distribute } from "./rabatt.ts";
 import { PRIVATENTNAHME } from "./kontenplan.ts";
 import { roundHalfAwayFromZero, type BasisPoints, type Cents } from "./money.ts";
-import { euerAusZeilen, leereEuerAusJournal, zahlungsAnteil, type EuerAusJournal, type EuerHerkunft, type EuerJournalZeile } from "./journal-euer.ts";
+import { euerAusZeilen, leereEuerAusJournal, type EuerAusJournal, type EuerHerkunft } from "./journal-euer.ts";
+import { zahlungsAnteil, type EuerJournalZeile } from "./journal-euer-zahlung.ts";
 import { inputTaxCode, paidTaxShares, type ExpenseCategory, type Kontenrahmen, type TaxShare } from "./posting.ts";
-import { abziehbareSteuer, gespeicherterAnteil } from "./vorsteuerabzug.ts";
+import { abziehbareSteuer, gespeicherterAnteil, verteileVorsteuer } from "./vorsteuerabzug.ts";
 
 type DocumentPayment = Extract<EuerPayment, { kind: "document" }>;
 /**
@@ -63,7 +64,10 @@ function entnahmeAnteile(lines: readonly AllocatedSplitLine[], totals: DocumentP
       const idx = lines.flatMap((line, i) => (line.taxRate === satz.rate && (line.category === PRIVATENTNAHME) === gruppe ? [i] : []));
       const gewichte = idx.map((i) => lines[i]!.net);
       const basen = distribute(base, gewichte);
-      const steuern = distribute(tax, gewichte);
+      const steuern = verteileVorsteuer(
+        idx.map((i) => lines[i]!),
+        [{ taxRate: satz.rate, tax }],
+      );
       idx.forEach((i, k) => {
         result[i] = { rate: satz.rate, base: basen[k]!, tax: steuern[k]! };
       });
@@ -106,11 +110,11 @@ function documentShares(p: DocumentPayment, paid: Cents): Share[] {
       anteil(t.rate),
     ),
   }));
-  const betriebAbzug = allocateSplitTax(
-    betrieb.map((i) => lines[i]!),
+  const betriebAbzug = verteileVorsteuer(
+    betrieb.map((i) => ({ ...lines[i]!, tax: shares[i]!.tax })),
     amounts,
   );
-  const deductible = new Map(betrieb.map((i, k) => [i, betriebAbzug[k]!.tax]));
+  const deductible = new Map(betrieb.map((i, k) => [i, betriebAbzug[k]!]));
   return shares.map((share, i) => {
     const abzug = anteil(share.rate) === 10_000 ? share.tax : (deductible.get(i) ?? 0);
     if (!mitEntnahme) return { category: lines[i]!.category, share, deductible: abzug };
@@ -138,50 +142,57 @@ function documentShares(p: DocumentPayment, paid: Cents): Share[] {
   });
 }
 
+/**
+ * Wirkung eines Anteils auf die EÜR. Bewirtung mit Journal (`bewirtungJournal`) hat noch keine: Ihre 70-%-Grenze gilt
+ * erst für die Summe je Journalzeile (documentTarget).
+ */
+interface AnteilWirkung {
+  vorsteuer: Cents;
+  bewirtungNichtAbziehbar: Cents;
+  geschenkeNichtAbziehbar: Cents;
+  expense?: { category: ExpenseCategory; amount: Cents };
+  bewirtungJournal?: { key: string; amount: Cents }[];
+}
+
+/** § 4 Abs. 5 Satz 1 Nr. 2 EStG: Bei Bewirtung sind 70 % des Aufwands abziehbar; der Rest ist nicht abziehbar. */
+const nichtAbziehbareBewirtung = (ausgabe: Cents): Cents => ausgabe - roundHalfAwayFromZero((ausgabe * 7) / 10);
+
+function anteilWirkung(p: DocumentPayment, { category, share, deductible, journal }: Share): AnteilWirkung {
+  const keine = { vorsteuer: 0, bewirtungNichtAbziehbar: 0, geschenkeNichtAbziehbar: 0 };
+  // Die Privatentnahme ist keine Betriebsausgabe (#1975): brutto auf dem Entnahmekonto, ohne Vorsteuer und ohne
+  // EÜR-Zeile. Sie steckt im Zahlbetrag, aber nicht im Aufwand.
+  if (category === PRIVATENTNAHME) return keine;
+  const base = betrieblicherAnteil(share.base, p.privateShare ?? 0);
+  const tax = betrieblicherAnteil(share.tax, p.privateShare ?? 0);
+  // Die reine Bescheidkategorie verlangt vollen Abzug; nicht abziehbare Einfuhrumsatzsteuer gehört zur Ware/Anlage.
+  if (category === "einfuhrumsatzsteuer") return { ...keine, vorsteuer: share.base + share.tax };
+  // Der nicht abziehbare Teil einer Anlage gehört in die Anschaffungskosten und wirkt über die AfA.
+  if (category === "anlage") return { ...keine, vorsteuer: deductible };
+  const ausgabe = base + tax - deductible;
+  // Geschenke über der Freigrenze mindern den Gewinn nicht (§ 4 Abs. 5 Satz 1 Nr. 1 EStG); ihr Satz trägt keine
+  // Vorsteuer (wirksameVorsteuer beim Buchen), die Ausgabe ist also brutto
+  if (category === "geschenkeNichtAbziehbar") return { ...keine, vorsteuer: deductible, geschenkeNichtAbziehbar: ausgabe };
+  if (category === "bewirtung" && journal) return { ...keine, vorsteuer: deductible, bewirtungJournal: journal };
+  const nichtAbziehbar = category === "bewirtung" ? nichtAbziehbareBewirtung(ausgabe) : 0;
+  return { ...keine, vorsteuer: deductible, bewirtungNichtAbziehbar: nichtAbziehbar, expense: { category, amount: ausgabe - nichtAbziehbar } };
+}
+
 /** Wirkung eines kumulierten Zahlbetrags, ohne AfA und Zahlungen ans Finanzamt */
 function documentTarget(p: DocumentPayment, paid: Cents): DocumentEuerEffect {
-  const expenses: { category: ExpenseCategory; amount: Cents }[] = [];
-  let vorsteuer = 0;
-  let bewirtungNichtAbziehbar = 0;
-  let geschenkeNichtAbziehbar = 0;
+  const wirkungen = documentShares(p, paid).map((share) => anteilWirkung(p, share));
   // Bewirtung je Journalzeile: Fasst das Journal Zeilen gleichen Kontos und Schlüssels zusammen, gilt die 70-%-Grenze
   // für die Summe, nicht je Zeile der Aufteilung (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)
   const bewirtung = new Map<string, Cents>();
-  for (const { category, share, deductible, journal } of documentShares(p, paid)) {
-    // Die Privatentnahme ist keine Betriebsausgabe (#1975): brutto auf dem Entnahmekonto, ohne Vorsteuer und ohne
-    // EÜR-Zeile. Sie steckt im Zahlbetrag, aber nicht im Aufwand.
-    if (category === PRIVATENTNAHME) continue;
-    const base = betrieblicherAnteil(share.base, p.privateShare ?? 0);
-    const tax = betrieblicherAnteil(share.tax, p.privateShare ?? 0);
-    // Die reine Bescheidkategorie verlangt vollen Abzug; nicht abziehbare Einfuhrumsatzsteuer gehört zur Ware/Anlage.
-    if (category === "einfuhrumsatzsteuer") {
-      vorsteuer += share.base + share.tax;
-      continue;
-    }
-    vorsteuer += deductible;
-    // Der nicht abziehbare Teil einer Anlage gehört in die Anschaffungskosten und wirkt über die AfA.
-    if (category === "anlage") continue;
-    const ausgabe = base + tax - deductible;
-    // Geschenke über der Freigrenze mindern den Gewinn nicht (§ 4 Abs. 5 Satz 1 Nr. 1 EStG); ihr Satz trägt keine
-    // Vorsteuer (wirksameVorsteuer beim Buchen), die Ausgabe ist also brutto
-    if (category === "geschenkeNichtAbziehbar") {
-      geschenkeNichtAbziehbar += ausgabe;
-      continue;
-    }
-    if (category === "bewirtung" && journal) {
-      for (const { key, amount } of journal) bewirtung.set(key, (bewirtung.get(key) ?? 0) + amount);
-      continue;
-    }
-    // § 4 Abs. 5 Satz 1 Nr. 2 EStG: Bei Bewirtung sind 70 % des Aufwands abziehbar.
-    const nichtAbziehbar = category === "bewirtung" ? ausgabe - roundHalfAwayFromZero((ausgabe * 7) / 10) : 0;
-    bewirtungNichtAbziehbar += nichtAbziehbar;
-    expenses.push({ category, amount: ausgabe - nichtAbziehbar });
-  }
-  for (const ausgabe of bewirtung.values()) {
-    const nichtAbziehbar = ausgabe - roundHalfAwayFromZero((ausgabe * 7) / 10);
-    bewirtungNichtAbziehbar += nichtAbziehbar;
-    expenses.push({ category: "bewirtung", amount: ausgabe - nichtAbziehbar });
-  }
+  for (const { key, amount } of wirkungen.flatMap((w) => w.bewirtungJournal ?? [])) bewirtung.set(key, (bewirtung.get(key) ?? 0) + amount);
+  const bewirtungJeJournalzeile = [...bewirtung.values()].map((ausgabe) => ({ ausgabe, nichtAbziehbar: nichtAbziehbareBewirtung(ausgabe) }));
+  const expenses = [
+    ...wirkungen.flatMap((w) => (w.expense ? [w.expense] : [])),
+    ...bewirtungJeJournalzeile.map(({ ausgabe, nichtAbziehbar }) => ({ category: "bewirtung" as const, amount: ausgabe - nichtAbziehbar })),
+  ];
+  const vorsteuer = wirkungen.reduce((sum, w) => sum + w.vorsteuer, 0);
+  const bewirtungNichtAbziehbar =
+    wirkungen.reduce((sum, w) => sum + w.bewirtungNichtAbziehbar, 0) + bewirtungJeJournalzeile.reduce((sum, b) => sum + b.nichtAbziehbar, 0);
+  const geschenkeNichtAbziehbar = wirkungen.reduce((sum, w) => sum + w.geschenkeNichtAbziehbar, 0);
   // Selbst geschuldete Steuer steckt nicht im Zahlbetrag an den Lieferanten; sie wirkt mit der Finanzamtszahlung.
   // Nur der private Teil zählt wie bisher als Umsatzsteuer auf die Entnahme (Anlage EÜR, Zeile 17).
   // Mit Aufteilung ist es die Steuer der Entnahmezeilen (#1975)
@@ -206,13 +217,27 @@ export function documentEuer(p: DocumentPayment, paid: Cents): DocumentEuerEffec
  * berücksichtigt auch deren Rundungsrest, wie settlementTaxShares bei der Umsatzsteuer.
  */
 export function documentEuerEffects(p: DocumentPayment, events: readonly DocumentEuerEvent[]): Map<string, DocumentEuerEffect> {
+  return kumulierteWirkungen(events, (paid) => documentTarget(p, paid), documentTarget(p, 0));
+}
+
+/**
+ * Wirkung je Ereignis, kumuliert über die Zahlungshistorie: Eine reguläre Zahlung ergänzt das Ziel des kumulierten
+ * Zahlbetrags (`ziel`) um den Rest zum bisher Erfassten, eine Rücknahme dreht die Wirkung ihres Ursprungs exakt um.
+ * `leer` ist die Wirkung ohne Zahlung; `anpassen` ändert eine Wirkung, bevor sie zählt.
+ */
+function kumulierteWirkungen(
+  events: readonly DocumentEuerEvent[],
+  ziel: (paid: Cents) => DocumentEuerEffect,
+  leer: DocumentEuerEffect,
+  anpassen: (effect: DocumentEuerEffect, event: DocumentEuerEvent) => DocumentEuerEffect = (effect) => effect,
+): Map<string, DocumentEuerEffect> {
   const result = new Map<string, DocumentEuerEffect>();
   let paid = 0;
-  let recorded = documentTarget(p, 0);
+  let recorded = leer;
   for (const event of events) {
     paid += event.paid;
     const original = event.reversesId ? result.get(event.reversesId) : undefined;
-    const effect = original ? addDocumentEffects(documentTarget(p, 0), original, -1) : addDocumentEffects(documentTarget(p, paid), recorded, -1);
+    const effect = anpassen(original ? addDocumentEffects(leer, original, -1) : addDocumentEffects(ziel(paid), recorded, -1), event);
     result.set(event.id, effect);
     recorded = addDocumentEffects(recorded, effect);
   }
@@ -246,18 +271,9 @@ export function journalDocumentEuerEffects(
   events: readonly DocumentEuerEvent[],
   geparkteVorsteuer?: ReadonlyMap<string, Cents>,
 ): Map<string, DocumentEuerEffect> {
-  const result = new Map<string, DocumentEuerEffect>();
   const ziel = (ausgeglichen: Cents) =>
     effectAusJournal(euerAusZeilen(kontenrahmen, zahlungsAnteil(kontenrahmen, zeilen, gesamt, -ausgeglichen), herkunft, leereEuerAusJournal()));
-  let paid = 0;
-  let recorded = LEERE_WIRKUNG;
-  for (const event of events) {
-    paid += event.paid;
-    const original = event.reversesId ? result.get(event.reversesId) : undefined;
-    const basis = original ? addDocumentEffects(LEERE_WIRKUNG, original, -1) : addDocumentEffects(ziel(paid), recorded, -1);
-    const effect = geparkteVorsteuer ? { ...basis, vorsteuer: geparkteVorsteuer.get(event.id) ?? 0 } : basis;
-    result.set(event.id, effect);
-    recorded = addDocumentEffects(recorded, effect);
-  }
-  return result;
+  return kumulierteWirkungen(events, ziel, LEERE_WIRKUNG, (basis, event) =>
+    geparkteVorsteuer ? { ...basis, vorsteuer: geparkteVorsteuer.get(event.id) ?? 0 } : basis,
+  );
 }

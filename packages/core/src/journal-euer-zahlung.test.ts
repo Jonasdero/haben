@@ -3,7 +3,8 @@ import { ASSET_ACCOUNTS } from "./afa.ts";
 import { darlehenPosting } from "./darlehen.ts";
 import { computeEuer, type EuerPayment } from "./euer.ts";
 import type { InvoiceTotals } from "./invoice.ts";
-import { euerAusZeilen, euerZuordnung, leereEuerAusJournal, zahlungsAnteil, type EuerAusJournal } from "./journal-euer.ts";
+import { euerAusZeilen, euerZuordnung, leereEuerAusJournal, type EuerAusJournal } from "./journal-euer.ts";
+import { zahlungsAnteil } from "./journal-euer-zahlung.ts";
 import { ACCOUNTS, documentPosting, invoicePosting, settlementTaxShares, type Kontenrahmen, type PostingLine, type TaxShare } from "./posting.ts";
 
 /*

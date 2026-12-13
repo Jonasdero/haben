@@ -77,16 +77,7 @@ export function CashInvoiceFields({
       </Field>
       <Field label="Betrag (€)" describedBy="cash-invoice-open">
         {(control) => (
-          <input
-            {...control}
-            name="amount"
-            inputMode="decimal"
-            placeholder="0,00"
-            value={amount}
-            onChange={(e) => setAmount(e.target.value)}
-            aria-invalid={parsed === null || parsed <= 0}
-            required
-          />
+          <input {...control} name="amount" inputMode="decimal" placeholder="0,00" value={amount} onChange={(e) => setAmount(e.target.value)} required />
         )}
       </Field>
       <p id="cash-invoice-open" className="small muted" style={{ margin: 0, alignSelf: "end" }}>

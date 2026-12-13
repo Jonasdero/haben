@@ -11,6 +11,7 @@ import { MailGraphFields } from "./MailGraphFields.tsx";
 import { MailSmtpFields, type SmtpServer } from "./MailSmtpFields.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { removeMail, saveMail, sendMailTest, type getMailSettings } from "../server/functions/mail.ts";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Data = Awaited<ReturnType<typeof getMailSettings>>;
 
@@ -55,7 +56,7 @@ export function MailCard({ data }: { data: Data }) {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="mail-heading">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="mail-heading">
       <h2 id="mail-heading">E-Mail-Versand</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Haben schickt Rechnungen, Mahnungen und Erinnerungen an Fristen über deinen eigenen E-Mail-Zugang: über SMTP oder über Microsoft 365. Bei Gmail, GMX und

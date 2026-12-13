@@ -1,8 +1,11 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
+import { kleinunternehmerStand } from "../modules/auswertungen/index.ts";
 import {
   deleteInboxSettings,
   discardOutgoing,
+  eindeutigePruefen,
+  eindeutigeUebernehmen,
   fetchInbox,
   inboxSettingsSchema,
   inboxSummary,
@@ -68,3 +71,18 @@ export const discardInboxOutgoing = createServerFn({ method: "POST" })
     await discardOutgoing(context.user.id, data.id);
     return { ok: true };
   });
+
+/** Höchstens so viele Einträge je Aufruf; jeder liest sein PDF und bucht in einer eigenen Transaktion */
+const EINDEUTIGE = z.object({ ids: z.array(z.uuid()).min(1).max(200) });
+
+/** „Alle eindeutigen übernehmen“ (#2628), erster Schritt: welche Einträge ohne Formular gingen, für die Rückfrage; bucht nichts */
+export const checkInboxOutgoingUnambiguous = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(EINDEUTIGE)
+  .handler(({ data }) => eindeutigePruefen(data.ids));
+
+/** Nach der Bestätigung: übernimmt die Einträge, die noch eindeutig sind, und nennt für die übrigen den Grund */
+export const adoptInboxOutgoingUnambiguous = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(EINDEUTIGE)
+  .handler(({ data, context }) => eindeutigeUebernehmen(context.user.id, data.ids, kleinunternehmerStand));

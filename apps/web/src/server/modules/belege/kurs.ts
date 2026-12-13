@@ -8,7 +8,8 @@ import { loadCompany, resolveExchangeRate } from "../stammdaten/index.ts";
 import { positionenZumKurs } from "./beleg-eingabe.ts";
 import { euroAmounts } from "./belegbetraege.ts";
 import { totalsOf } from "./belegbuchung.ts";
-import { bookDocumentIn, type Document } from "./documents.ts";
+import { bookDocumentIn } from "./beleg-buchen.ts";
+import type { Document } from "./documents.ts";
 import { loadPositionen, schreibePositionen, sperreEigeneKonten } from "./positionen.ts";
 
 /*

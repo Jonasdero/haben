@@ -2,6 +2,7 @@ import { formatDecimal, formatEuro } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type Ref, useEffect, useState } from "react";
+import { Accordion } from "../../../components/Accordion.tsx";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { GbrPartnerSelect } from "../../../components/GbrPartnerSelect.tsx";
 import { Icon } from "../../../components/Icon.tsx";
@@ -17,6 +18,7 @@ import { Belegdaten } from "./-beleg-belegdaten.tsx";
 import { Positionen } from "./-beleg-positionen-tabelle.tsx";
 import { SteuerSatzHinweis, steuerHinweiseAmBeleg } from "./-beleg-steuer-satz.tsx";
 import { type Aufgeklappt, SoWirdGebucht } from "./-beleg-so-wird-gebucht.tsx";
+import { Notiz, SteuerUndWaehrung } from "./-beleg-weitere-angaben.tsx";
 import type { Detail } from "./-beleg-vorschau.tsx";
 import { type DocumentFormState, useDocumentForm } from "./-beleg-zustand.ts";
 
@@ -69,8 +71,13 @@ export function DocumentForm({
       <Belegdaten f={f} data={data} />
 
       <Positionen f={f} data={data} />
-      {/* Am gebuchten Beleg führt der Link zur Buchung ins Journal */}
-      {!readOnly && !f.locked && <SoWirdGebucht f={f} data={data} aufgeklappt={soWirdGebucht} />}
+      {/* Seltenes eingeklappt in einer Karte unter den Positionen, wie in Rechnung und Angebot (#355) */}
+      <Accordion>
+        <SteuerUndWaehrung f={f} data={data} />
+        <Notiz f={f} />
+        {/* Am gebuchten Beleg führt der Link zur Buchung ins Journal */}
+        {!readOnly && !f.locked && <SoWirdGebucht f={f} data={data} aufgeklappt={soWirdGebucht} />}
+      </Accordion>
 
       {/* Bleibt auch bei Änderungen stehen; beim Speichern oder Buchen prüft der Server neu */}
       {/* Wartend: Alles andere war beim Buchen in Ordnung; worauf er wartet, sagt der Hinweis oben */}
@@ -103,10 +110,10 @@ export function DocumentForm({
       >
         {data.kursAusstehend ? (
           <p>
-            Der Umrechnungskurs für {kursMonatKurz(data.kursAusstehend)} fehlt in Haben. Der Beleg wartet; sobald der Kurs da ist, versucht Haben ihn zu buchen.
+            Der Umrechnungskurs für {kursMonatKurz(data.kursAusstehend)} fehlt in Haben. Der Beleg wartet. Sobald der Kurs da ist, versucht Haben ihn zu buchen.
           </p>
         ) : (
-          <p>Der Beleg wird gebucht und festgeschrieben; danach ist er nicht mehr änderbar.</p>
+          <p>Der Beleg wird gebucht und festgeschrieben. Danach ist er nicht mehr änderbar.</p>
         )}
         {aktionen.gesellschafter && (
           <>
@@ -165,7 +172,7 @@ function BelegHinweise({ data, locked, running }: { data: Detail; locked: boolea
           <Link to="/dauerbelege/$id" params={{ id: data.dauerbeleg.id }}>
             {data.dauerbeleg.name ?? "Vorlage"}
           </Link>{" "}
-          angelegt; die Datei ist der dort hinterlegte Vertrag.{!locked && " Bitte prüfen und buchen."}
+          angelegt. Die Datei ist der dort hinterlegte Vertrag.{!locked && " Prüf ihn und buche ihn."}
         </p>
       )}
       {doc.status === "wartend" && data.kursUeberfaellig && data.kursMonat && (
@@ -177,7 +184,7 @@ function BelegHinweise({ data, locked, running }: { data: Detail; locked: boolea
             <Link to="/einstellungen" search={{ bereich: "waehrung" }}>
               Einstellungen › Fremdwährung
             </Link>{" "}
-            erneut ab oder lade dort die BMF-Datei hoch; Haben bucht den Beleg danach. Ein dort von Hand eingetragener Kurs rechnet ihn nur um; buchen musst du
+            erneut ab oder lade dort die BMF-Datei hoch. Haben bucht den Beleg danach. Ein dort von Hand eingetragener Kurs rechnet ihn nur um, buchen musst du
             ihn dann selbst.
           </span>
         </div>
@@ -234,7 +241,7 @@ function MoeglicheDublette({ belege, offen }: { belege: Detail["gleicheNummer"];
             {b.documentDate && ` vom ${formatDate(b.documentDate)}`}, {formatEuro(b.gross)}, {b.gebucht ? "gebucht" : "noch nicht gebucht"}
           </span>
         ))}
-        .{offen && " Ist es dieselbe Rechnung, buche sie nur einmal; Speichern und Buchen bleiben möglich, weil manche Lieferanten Nummern doppelt vergeben."}
+        .{offen && " Ist es dieselbe Rechnung, buche sie nur einmal. Speichern und Buchen gehen trotzdem, weil manche Lieferanten Nummern doppelt vergeben."}
       </span>
     </div>
   );

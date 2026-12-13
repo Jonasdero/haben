@@ -141,7 +141,7 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
     const { id } = await documents.uploadDocument(actor, { bytes: einvoice(), filename: "RE-2026-0815.xml" });
     await documents.updateDocument(actor, id, {
       supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654321",
+      supplierUstId: "DE987654328",
       invoiceNumber,
       documentDate: "2026-09-15",
       dueDate: "2026-09-29",
@@ -231,7 +231,7 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
     const { id } = await documents.uploadDocument(actor, { bytes: einvoice(), filename: "RE-2026-0815.xml" });
     await documents.updateDocument(actor, id, {
       supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654321",
+      supplierUstId: "DE987654328",
       supplierContactId: netzwerk.id,
       invoiceNumber: "RE-2026/0815",
       documentDate: "2026-09-15",
@@ -257,7 +257,7 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
     });
     await documents.updateDocument(actor, unbestätigt, {
       supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654321",
+      supplierUstId: "DE987654328",
       invoiceNumber: "RE-2026/0816",
       documentDate: "2026-09-15",
       dueDate: "2026-09-29",
@@ -279,7 +279,7 @@ describe.skipIf(!testDatabaseUrl)("GiroCode am Beleg (Postgres, #1967)", () => {
     const { id: ungültig } = await documents.uploadDocument(actor, { bytes: new TextEncoder().encode(xml), filename: "RE-2026-0817.xml" });
     await documents.updateDocument(actor, ungültig, {
       supplierName: "Netzwerk Hosting GmbH",
-      supplierUstId: "DE987654321",
+      supplierUstId: "DE987654328",
       invoiceNumber: "RE-2026/0817",
       documentDate: "2026-09-15",
       dueDate: "2026-09-29",

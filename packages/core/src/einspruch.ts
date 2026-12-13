@@ -3,14 +3,18 @@ import type { Bundesland } from "./steuernummer.ts";
 
 /** Datum aus ELSTER-Metadaten: JJJJ-MM-TT, TT.MM.JJJJ oder JJJJMMTT; sonst null */
 export function parseBescheiddatum(value: string): string | null {
-  const v = value.trim();
-  let iso: string | null = null;
-  if (/^\d{4}-\d{2}-\d{2}/.test(v)) iso = v.slice(0, 10);
-  else if (/^\d{2}\.\d{2}\.\d{4}$/.test(v)) iso = `${v.slice(6, 10)}-${v.slice(3, 5)}-${v.slice(0, 2)}`;
-  else if (/^\d{8}$/.test(v)) iso = `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
+  const iso = alsIso(value.trim());
   if (!iso) return null;
   const date = new Date(`${iso}T00:00:00Z`);
   return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== iso ? null : iso;
+}
+
+/** Die Schreibweise JJJJ-MM-TT, ohne zu prüfen, ob es den Tag gibt; null bei unbekannter Form */
+function alsIso(v: string): string | null {
+  if (/^\d{4}-\d{2}-\d{2}/.test(v)) return v.slice(0, 10);
+  if (/^\d{2}\.\d{2}\.\d{4}$/.test(v)) return `${v.slice(6, 10)}-${v.slice(3, 5)}-${v.slice(0, 2)}`;
+  if (/^\d{8}$/.test(v)) return `${v.slice(0, 4)}-${v.slice(4, 6)}-${v.slice(6, 8)}`;
+  return null;
 }
 
 /** Ein Monat später; gibt es den Tag nicht, das Monatsende (§ 188 Abs. 3 BGB) */

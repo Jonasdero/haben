@@ -96,13 +96,21 @@ export function afaMonate(
   const start = monthIndex(a.openingDate ?? a.acquisitionDate);
   const von = Math.max(a.jahr * 12, start);
   const dezember = a.jahr * 12 + 11;
+  return von > dezember ? [von, von - 1] : [von, letzterAfaMonat(a, start, von, dezember)];
+}
+
+/** Letzter Monat der regelmäßigen AfA im Jahr: Dezember, der Abgangsmonat, das Ende der Nutzungsdauer oder, ganz im Anschaffungsmonat, `von` */
+function letzterAfaMonat(
+  a: Pick<BwaAnlagenJahr, "method" | "acquisitionDate" | "disposalDate" | "usefulLifeMonths" | "jahr">,
+  start: number,
+  von: number,
+  dezember: number,
+): number {
   const abgang = a.disposalDate ? monthIndex(a.disposalDate) : Infinity;
-  let bis: number;
-  if (vollImAnschaffungsmonat(a)) bis = von;
-  else if (a.method === "sammelposten") bis = dezember;
-  else if (a.method === "elektro") bis = Math.min(dezember, abgang);
-  else bis = Math.min(dezember, abgang, Math.max(start, monthIndex(a.acquisitionDate) + (a.usefulLifeMonths ?? 1) - 1));
-  return von > dezember ? [von, von - 1] : [von, bis];
+  if (vollImAnschaffungsmonat(a)) return von;
+  if (a.method === "sammelposten") return dezember;
+  if (a.method === "elektro") return Math.min(dezember, abgang);
+  return Math.min(dezember, abgang, Math.max(start, monthIndex(a.acquisitionDate) + (a.usefulLifeMonths ?? 1) - 1));
 }
 
 /** Verteilt einen Betrag gleichmäßig auf n Teile, gerundet auf die Summe: Zusammen ergeben sie genau den Betrag */

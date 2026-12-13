@@ -1,5 +1,5 @@
 import { type computeUstva, kz83WieGebucht, periodLabel } from "@haben/core";
-import { Link, useRouter } from "@tanstack/react-router";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { EinklappAbschnitt, type Aufklappen } from "../../../components/firma/EinklappAbschnitt.tsx";
@@ -16,6 +16,7 @@ import { createVatCorrection, getMeinElsterUstvaWerte, saveVatDraft, submitVatRe
 import type { FieldKey } from "./-zeitraum-kennzahlen.tsx";
 import { History, type PageData } from "./-zeitraum-quellen.tsx";
 import { useElsterAuftrag } from "../../../lib/use-elster-auftrag.ts";
+import { FirmendatenFehlen } from "../../../components/FirmendatenFehlen.tsx";
 
 /** Speichern, Senden und Berichtigen der Anmeldung; `busy`, solange eine davon läuft */
 export function useVoranmeldungAktionen(
@@ -208,12 +209,7 @@ export function AbgabeSpalte({
       label={`Umsatzsteuer-Voranmeldung ${periodLabel(data.period)}`}
       sperrgrund={
         data.companyIssues.length > 0 ? (
-          <>
-            Firmendaten unvollständig: {data.companyIssues.join(", ")}.{" "}
-            <Link to="/einstellungen" search={{ bereich: "firma" }}>
-              In den Einstellungen ergänzen
-            </Link>
-          </>
+          <FirmendatenFehlen saetze={data.companyIssues} />
         ) : dirty || stale ? (
           "Erst den Entwurf speichern; kopiert werden die gespeicherten Werte."
         ) : null

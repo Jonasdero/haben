@@ -2,8 +2,14 @@ import { expect, type Page } from "@playwright/test";
 import { kundeWaehlen, landWaehlen } from "./einrichtung.ts";
 import { pickOption } from "./pick-option.ts";
 import { TAX_TREATMENTS } from "@haben/core";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
+
+/** Die Umsatzsteuer steht im eingeklappten Abschnitt (#355): „Steuer und Währung“, in der Serie „Steuer“ */
+async function steuerOeffnen(page: Page, route: string) {
+  await editorAbschnittOeffnen(page, route.startsWith("/rechnungen/wiederkehrend") ? "Steuer" : "Steuer und Währung");
+}
 
 /** Die PLZ erklärt das Sondergebiet; die ausdrücklich gewählte Behandlung bleibt in beiden Editoren erhalten. */
 export async function sondergebietePruefen(page: Page) {
@@ -25,10 +31,14 @@ export async function sondergebietePruefen(page: Page) {
 
   for (const route of ["/rechnungen/neu", "/angebote/neu"]) {
     await gehe(page, route);
+    await steuerOeffnen(page, route);
     const treatment = page.getByLabel("Umsatzsteuer", { exact: true });
     await pickOption(treatment, TAX_TREATMENTS.ig_lieferung.label);
     await kundeWaehlen(page, `${name} · Santa Cruz de Tenerife`);
-    await expect(hint).toBeVisible();
+    // Der Hinweis betrifft die Anschrift: Er steht oben unter dem Kunden, nicht nur im aufgeklappten Abschnitt „Steuer“
+    await expect(
+      page.getByRole("region", { name: /^(Rechnungsdaten|Angebotsdaten)$/ }).getByText(/^Kanarische Inseln: umsatzsteuerlich Drittland/),
+    ).toBeVisible();
     await expect(treatment).toHaveAccessibleDescription(/Kanarische Inseln: umsatzsteuerlich Drittland/);
     await expect(treatment).toHaveText(TAX_TREATMENTS.ig_lieferung.kurz);
     await bezeichnungFeld(page, 1).fill("Beispielware");
@@ -51,6 +61,7 @@ export async function sondergebietePruefen(page: Page) {
     await page.getByRole("button", { name: "Speichern", exact: true }).click();
     await expect(page.getByText("Gespeichert. Die vorige Fassung bleibt als Version erhalten.")).toBeVisible();
     await gehe(page, draftUrl);
+    await steuerOeffnen(page, route);
     await expect(hint).toBeVisible();
     await expect(treatment).toHaveText(TAX_TREATMENTS.ig_lieferung.kurz);
   }
@@ -69,10 +80,13 @@ export async function sondergebietsLeistungsortPruefen(page: Page) {
   for (const route of ["/rechnungen/neu", "/angebote/neu", "/rechnungen/wiederkehrend/neu"]) {
     const series = route.includes("wiederkehrend");
     await gehe(page, route);
+    await steuerOeffnen(page, route);
     await kundeWaehlen(page, `${name} · Berlin`);
     await pickOption(page.getByLabel("Umsatzsteuer", { exact: true }), TAX_TREATMENTS.drittland.label);
     const country = page.getByLabel("Land des tatsächlichen Leistungsorts");
     const postalCode = page.getByLabel("PLZ des tatsächlichen Leistungsorts (optional)");
+    // Eine Auswahl wie die übrigen Felder der Steuer (#355), kein natives select mehr. Über den Namen, nicht die Rolle:
+    // Nach dem Neuladen steht der Abschnitt zu, und den Text prüft der Test trotzdem
     const confirmation = page.getByLabel("Ausländische Umsatzsteuer", { exact: true });
     await expect(country).toHaveValue("");
     await country.fill("DE");
@@ -80,18 +94,18 @@ export async function sondergebietsLeistungsortPruefen(page: Page) {
     await postalCode.fill("27498");
     await expect(country).toHaveAccessibleDescription(/Helgoland: umsatzsteuerlich Drittland/);
     await expect(postalCode).toHaveAccessibleDescription(/Helgoland: umsatzsteuerlich Drittland/);
-    await confirmation.selectOption("bestaetigt");
+    await pickOption(confirmation, "Geprüft");
     await postalCode.fill("10115");
-    await expect(confirmation).toHaveValue("");
+    await expect(confirmation).toHaveText("Noch nicht bestätigt");
     await postalCode.fill("27498");
-    await confirmation.selectOption("bestaetigt");
+    await pickOption(confirmation, "Geprüft");
     await country.fill("ES");
-    await expect(confirmation).toHaveValue("");
+    await expect(confirmation).toHaveText("Noch nicht bestätigt");
     await expect(postalCode).toHaveValue("");
     await country.fill("DE");
     await postalCode.fill("27498");
-    await confirmation.selectOption("bestaetigt");
-    if (series) await page.getByLabel("Bezeichnung", { exact: true }).fill(`Helgoland ${name}`);
+    await pickOption(confirmation, "Geprüft");
+    if (series) await page.getByLabel("Name der Vorlage", { exact: true }).fill(`Helgoland ${name}`);
     await bezeichnungFeld(page, 1).fill("Beispielleistung auf Helgoland");
     await page.getByLabel("Menge Position 1", { exact: true }).fill("1");
     await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("100,00");
@@ -101,7 +115,7 @@ export async function sondergebietsLeistungsortPruefen(page: Page) {
     await warteAufHydrierung(page);
     await expect(country).toHaveValue("DE");
     await expect(postalCode).toHaveValue("27498");
-    await expect(confirmation).toHaveValue("bestaetigt");
+    await expect(confirmation).toHaveText("Geprüft: keine ausländische Umsatzsteuer");
     await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toHaveText(TAX_TREATMENTS.drittland.kurz);
   }
 }

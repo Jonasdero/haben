@@ -55,7 +55,7 @@ describe("Lohnsteuer-PAP", () => {
 
   it("prüft im Dezember ein schon hinterlegtes nächstes Jahr auf Änderungen", async () => {
     const holen = nachgestellt({ [papUrl(2026)]: xml(pap(2026)), [papUrl(2027)]: xml(pap(2027, "neu")) });
-    const e = await pruefeLohnsteuer({ ...stand({ 2026: sha(pap(2026)), 2027: sha(pap(2027)) }, [2026, 2027]), heute: new Date(2026, 11, 1) }, holen);
+    const e = await pruefeLohnsteuer({ ...stand({ 2026: sha(pap(2026)), 2027: sha(pap(2027)) }), heute: new Date(2026, 11, 1) }, holen);
     expect(e.befunde.map((b) => b.schluessel)).toEqual(["pap-2027-geaendert"]);
   });
 

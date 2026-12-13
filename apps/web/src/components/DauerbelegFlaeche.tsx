@@ -60,7 +60,7 @@ export function DauerbelegFlaeche({
   id: string;
   flaeche: FlaecheText;
   nummer: number;
-  /** Kategorie der Ausgangsposition: eine Fläche gibt es nur bei Miete */
+  /** Kategorie der Ausgangsposition: eine Fläche gibt es bei Miete und häuslichem Arbeitszimmer */
   kategorie: string;
   /** Netto und Steuer der Entnahme, wie `flaechenTeile` sie rechnet; null, solange die Fläche nicht gilt */
   entnahme: { net: Cents; tax: Cents } | null;

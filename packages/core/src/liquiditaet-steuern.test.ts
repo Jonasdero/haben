@@ -177,6 +177,16 @@ describe("Sondervorauszahlung", () => {
     expect(sondervorauszahlungsPosten({ ...basis, dauerfrist: [...DAUERFRIST, { year: 2027, active: false, sondervorauszahlung: null }] })).toEqual([]);
   });
 
+  it("ohne angemeldeten Betrag und ohne Vorjahr keine Schätzung; das Jahr danach steht trotzdem", () => {
+    const dauerfrist = [
+      { year: 2026, active: true, sondervorauszahlung: null },
+      { year: 2027, active: true, sondervorauszahlung: 130_000 },
+    ];
+    expect(sondervorauszahlungsPosten({ ...basis, dauerfrist, foundedOn: "2026-11-02" })).toMatchObject([
+      { datum: "2027-02-10", betrag: 130_000, sicherheit: "fest", text: "Sondervorauszahlung 2027" },
+    ]);
+  });
+
   it("Gründung im November: zum Termin der Voranmeldung für November, nicht zum 10. Februar davor (#2648)", () => {
     expect(sondervorauszahlungsPosten({ ...basis, dauerfrist: DAUERFRIST, foundedOn: "2026-11-02" })).toMatchObject([
       { datum: "2026-12-10", betrag: 110_000, sicherheit: "fest", text: "Sondervorauszahlung 2026" },

@@ -24,13 +24,13 @@ const render = (vermerkt: JahresvermerkStand) =>
     createElement(AbgabeVermerken, { art: "ust", year: 2025, today: "2026-11-13", berechnet: 123456, vermerkt, abweichung: null, onAbweichung: () => {} }),
   );
 
-/** Der kompakte Kopf: alles vor dem aufklappbaren Teil */
-const kopf = (html: string) => html.slice(0, html.indexOf("<details"));
+/** Der kompakte Kopf: alles vor der Tabelle mit Begründung und Protokoll */
+const kopf = (html: string) => html.slice(0, html.indexOf("<table"));
 
-/** Der aufklappbare Teil samt Inhalt */
-const aufgeklappt = (html: string) => html.slice(html.indexOf("<details"));
+/** Begründung und Protokoll darunter */
+const darunter = (html: string) => html.slice(html.indexOf("<table"));
 
-describe("Vermerk-Karte: kompakter Kopf, Details zugeklappt (#871)", () => {
+describe("Vermerk-Karte: kompakter Kopf, Begründung und Protokoll offen darunter (#871, #355)", () => {
   it("nennt im Kopf den Tag der Abgabe, den Betrag und das Transferticket", () => {
     const kopfHtml = kopf(render(VERMERKT));
     expect(kopfHtml).toContain("Abgegeben am 29.09.2026");
@@ -44,24 +44,21 @@ describe("Vermerk-Karte: kompakter Kopf, Details zugeklappt (#871)", () => {
     expect(kopfHtml).toContain("Abgegeben");
   });
 
-  it("lässt die Begründung nicht mehr im Kopf stehen, sondern zugeklappt darunter", () => {
+  it("lässt die Begründung nicht im Kopf stehen, sondern offen darunter", () => {
     const html = render(VERMERKT);
     expect(kopf(html)).not.toContain("ELSTER-Portal");
-    expect(aufgeklappt(html)).toContain("ELSTER-Portal");
+    expect(darunter(html)).toContain("ELSTER-Portal");
   });
 
-  it("klappt den Rest über ein details mit Beschriftung auf, nicht von selbst offen", () => {
-    const html = render(VERMERKT);
-    expect(html).toContain("<details");
-    expect(/<details[^>]*\sopen(=|\s|>)/.test(html)).toBe(false);
-    expect(/<summary[^>]*>(?:(?!<\/summary>).)*Begründung/s.test(html)).toBe(true);
+  it("klappt nichts zu: kein details, kein summary (#355)", () => {
+    expect(render(VERMERKT)).not.toMatch(/<details|<summary/);
   });
 
-  it("legt das Übermittlungsprotokoll mit in den aufklappbaren Teil", () => {
+  it("legt das Übermittlungsprotokoll zur Begründung", () => {
     const html = render(VERMERKT);
     expect(kopf(html)).not.toContain("Übermittlungsprotokoll");
-    expect(aufgeklappt(html)).toContain("Übermittlungsprotokoll");
-    expect(aufgeklappt(html)).toContain('href="/api/protokoll/vermerk-1"');
+    expect(darunter(html)).toContain("Übermittlungsprotokoll");
+    expect(darunter(html)).toContain('href="/api/protokoll/vermerk-1"');
   });
 
   it("lässt den Protokollverweis weg, wenn kein PDF vorliegt", () => {

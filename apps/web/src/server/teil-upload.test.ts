@@ -13,6 +13,18 @@ const requireUser = vi.hoisted(() => vi.fn());
 vi.mock("./rollen.ts", () => ({ requireUser }));
 const ssoSitzungAbgelaufen = vi.hoisted(() => vi.fn());
 vi.mock("./sso-policy.ts", () => ({ ssoSitzungAbgelaufen }));
+/** Läuft, bevor die Ablage einen Teil schreibt: So kann ein Test das Schreiben anhalten, statt auf das Timing zu setzen */
+const vorDemSchreiben = vi.hoisted(() => ({ warten: async () => {} }));
+vi.mock("node:fs/promises", async (importOriginal) => {
+  const fs = await importOriginal<typeof import("node:fs/promises")>();
+  return {
+    ...fs,
+    appendFile: async (...args: Parameters<typeof fs.appendFile>) => {
+      await vorDemSchreiben.warten();
+      return fs.appendFile(...args);
+    },
+  };
+});
 
 const ablage = await import("./teil-upload.ts");
 const { Route } = await import("../routes/api/hochladen.ts");
@@ -54,6 +66,7 @@ beforeEach(() => {
   dir = mkdtempSync(join(tmpdir(), "teil-upload-"));
   requireUser.mockReset().mockResolvedValue({ id: "inhaber" });
   ssoSitzungAbgelaufen.mockReset().mockReturnValue(false);
+  vorDemSchreiben.warten = async () => {};
 });
 afterEach(() => {
   vi.unstubAllGlobals();
@@ -173,7 +186,17 @@ describe("Uploads in Teilen (#1301)", () => {
   it("nimmt von zwei gleichzeitig gesendeten Teilen an derselben Stelle nur einen an", async () => {
     const id = await ablage.uploadBeginnen("inhaber", { name: "x.zip", type: "", size: 12, sha256: sha(muster(12)) });
     const teil = muster(6);
-    const ergebnisse = await Promise.allSettled([0, 1].map(() => ablage.teilAnhaengen("inhaber", id, { offset: 0, bytes: teil, sha256: sha(teil) })));
+    const senden = () => ablage.teilAnhaengen("inhaber", id, { offset: 0, bytes: teil, sha256: sha(teil) });
+    // Der zweite Teil kommt, während der erste geschrieben wird, und der erste schreibt erst, wenn der zweite durch ist.
+    // So trifft der zweite sicher auf die Sperre, egal wie lange das Lesen des Uploads dauert (#2945). Fehlt sie oder
+    // endet sie vor dem Schreiben, schreiben beide.
+    const zweiter: Promise<void>[] = [];
+    vorDemSchreiben.warten = async () => {
+      vorDemSchreiben.warten = async () => {};
+      zweiter.push(senden());
+      await Promise.allSettled(zweiter);
+    };
+    const ergebnisse = [...(await Promise.allSettled([senden()])), ...(await Promise.allSettled(zweiter))];
     expect(ergebnisse.map((e) => e.status).sort()).toEqual(["fulfilled", "rejected"]);
     expect(String((ergebnisse.find((e) => e.status === "rejected") as PromiseRejectedResult).reason)).toContain("kommt gerade schon ein Teil an");
     expect(statSync(join(dir, "teil-uploads", id, "daten")).size).toBe(6);

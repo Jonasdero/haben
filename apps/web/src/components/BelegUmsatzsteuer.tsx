@@ -4,7 +4,7 @@ import { Select, type SelectOption } from "./Select.tsx";
 
 /** Was die Wahl heißt, in Alltagssprache; Kennzahlen stehen eingeklappt darunter (Quelle: packages/core/src/posting.ts, REVERSE_CHARGE_IN und IG_ERWERB) */
 const REVERSE_CHARGE_KURZ =
-  "Die Rechnung weist keine deutsche Umsatzsteuer aus (Reverse Charge, § 13b UStG). Die Steuer schuldest du selbst; Haben rechnet sie aus dem Netto und zieht sie, soweit abziehbar, als Vorsteuer wieder ab. Bezahlt wird nur der Nettobetrag.";
+  "Die Rechnung weist keine deutsche Umsatzsteuer aus. Die Steuer schuldest du selbst, das heißt Reverse Charge nach § 13b UStG. Haben rechnet sie aus dem Netto und zieht sie, soweit abziehbar, als Vorsteuer wieder ab. Bezahlt wird nur der Nettobetrag.";
 
 /** Der Normalfall; der Satz steht im Hinweis statt in der Option, damit sie am Handy nicht abgeschnitten wird */
 const LIEFERANT_KURZ =
@@ -14,22 +14,22 @@ const ERKLAERUNG: Record<SelfAssessedTax, { kurz: string; details: string }> = {
   eu: {
     kurz: REVERSE_CHARGE_KURZ,
     details:
-      "Voranmeldung: Netto in Kz 46, Steuer in Kz 47, Vorsteuer in Kz 67, im Monat der Leistung (§ 13b Abs. 1 UStG; Leistungszeitraum unter „Leistung“), mit dem Häkchen „Teilleistungen je Monat“ in jedem Monat ein gleicher Teil. Nicht abziehbare Steuer wird Teil der Ausgabe.",
+      "Voranmeldung: Netto in Kz 46, Steuer in Kz 47, Vorsteuer in Kz 67, im Monat der Leistung nach § 13b Abs. 1 UStG, mit dem Häkchen „Teilleistungen je Monat“ in jedem Monat ein gleicher Teil. Den Leistungszeitraum trägst du unter „Leistung“ ein. Nicht abziehbare Steuer wird Teil der Ausgabe.",
   },
   drittland: {
     kurz: REVERSE_CHARGE_KURZ,
     details:
-      "Voranmeldung: Netto in Kz 84, Steuer in Kz 85, Vorsteuer in Kz 67, im Monat der Rechnung, spätestens im Monat nach der Leistung (§ 13b Abs. 2 UStG; Leistungszeitraum unter „Leistung“). Nicht abziehbare Steuer wird Teil der Ausgabe.",
+      "Voranmeldung: Netto in Kz 84, Steuer in Kz 85, Vorsteuer in Kz 67, im Monat der Rechnung, spätestens im Monat nach der Leistung, nach § 13b Abs. 2 UStG. Den Leistungszeitraum trägst du unter „Leistung“ ein. Nicht abziehbare Steuer wird Teil der Ausgabe.",
   },
   bau: {
-    kurz: "Ein Unternehmer aus Deutschland erbringt dir eine Bauleistung, und du erbringst selbst nachhaltig Bauleistungen (etwa mit der Bescheinigung USt 1 TG deines Finanzamts). Die Rechnung weist keine Umsatzsteuer aus und nennt die Steuerschuldnerschaft des Leistungsempfängers. Die Steuer schuldest du selbst; Haben rechnet sie aus dem Netto und zieht sie, soweit abziehbar, als Vorsteuer wieder ab. Bezahlt wird nur der Nettobetrag.",
+    kurz: "Ein Unternehmer aus Deutschland erbringt dir eine Bauleistung, und du erbringst selbst nachhaltig Bauleistungen, etwa mit der Bescheinigung USt 1 TG deines Finanzamts. Die Rechnung weist keine Umsatzsteuer aus und nennt die Steuerschuldnerschaft des Leistungsempfängers. Die Steuer schuldest du selbst. Haben rechnet sie aus dem Netto und zieht sie, soweit abziehbar, als Vorsteuer wieder ab. Bezahlt wird nur der Nettobetrag.",
     details:
-      "Voranmeldung: Netto in Kz 84, Steuer in Kz 85, Vorsteuer in Kz 67 (§ 13b Abs. 2 Nr. 4, Abs. 5 Satz 2 UStG), im Monat der Rechnung, spätestens im Monat nach der Leistung (Leistungszeitraum unter „Leistung“). Bei einer Anzahlung entsteht die Steuer schon mit der Zahlung (§ 13b Abs. 4 Satz 2 UStG); Haben bucht sie dann zum Belegdatum. Nicht abziehbare Steuer wird Teil der Ausgabe.",
+      "Voranmeldung: Netto in Kz 84, Steuer in Kz 85, Vorsteuer in Kz 67, im Monat der Rechnung, spätestens im Monat nach der Leistung, nach § 13b Abs. 2 Nr. 4 und Abs. 5 Satz 2 UStG. Den Leistungszeitraum trägst du unter „Leistung“ ein. Bei einer Anzahlung entsteht die Steuer schon mit der Zahlung (§ 13b Abs. 4 Satz 2 UStG). Haben bucht sie dann zum Belegdatum. Nicht abziehbare Steuer wird Teil der Ausgabe.",
   },
   ig_erwerb: {
-    kurz: "Ein Unternehmer aus einem anderen EU-Land liefert dir Ware ohne Umsatzsteuer, mit seiner und deiner USt-IdNr. auf der Rechnung. Die Erwerbsteuer schuldest du selbst; Haben rechnet sie aus dem Netto und zieht sie, soweit abziehbar, als Vorsteuer wieder ab. Bezahlt wird nur der Nettobetrag. Weist der Händler deutsche Umsatzsteuer aus, bleibt es ein gewöhnlicher Beleg.",
+    kurz: "Ein Unternehmer aus einem anderen EU-Land liefert dir Ware ohne Umsatzsteuer, mit seiner und deiner USt-IdNr. auf der Rechnung. Die Erwerbsteuer schuldest du selbst. Haben rechnet sie aus dem Netto und zieht sie, soweit abziehbar, als Vorsteuer wieder ab. Bezahlt wird nur der Nettobetrag. Weist der Händler deutsche Umsatzsteuer aus, bleibt es ein gewöhnlicher Beleg.",
     details:
-      "Voranmeldung: Netto in Kz 89 (19 %) bzw. Kz 93 (7 %), Vorsteuer in Kz 61, im Monat der Rechnung, spätestens im Monat nach der Lieferung (Lieferdatum unter „Leistung“), auch bei Ist-Versteuerung (§ 13 Abs. 1 Nr. 6 UStG). Nicht abziehbare Steuer wird Teil der Ausgabe.",
+      "Voranmeldung: Netto in Kz 89 (19 %) bzw. Kz 93 (7 %), Vorsteuer in Kz 61, im Monat der Rechnung, spätestens im Monat nach der Lieferung, nach § 13 Abs. 1 Nr. 6 UStG. Das gilt auch bei Ist-Versteuerung. Das Lieferdatum trägst du unter „Leistung“ ein. Nicht abziehbare Steuer wird Teil der Ausgabe.",
   },
 };
 
@@ -43,7 +43,7 @@ export const UMSATZSTEUER_OPTIONEN: SelectOption[] = [
     label: "§ 13b, Bauleistung im Inland",
     description: "Bauleistung an dich als Bauleister: Die Steuer schuldest du selbst, bezahlt wird netto.",
   },
-  { value: "ig_erwerb", label: "Erwerb aus der EU (§ 1a)", description: "Ware aus einem anderen EU-Land: Die Erwerbsteuer schuldest du selbst." },
+  { value: "ig_erwerb", label: "§ 1a, Erwerb aus der EU", description: "Ware aus einem anderen EU-Land: Die Erwerbsteuer schuldest du selbst." },
 ];
 
 /**

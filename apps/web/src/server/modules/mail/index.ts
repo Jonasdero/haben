@@ -24,3 +24,4 @@ export {
   sendTestMail,
   SMTP_PRESETS,
 } from "./mail.ts";
+export { graphTokenProvider, type TokenProvider } from "./transport-graph.ts";

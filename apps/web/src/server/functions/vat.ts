@@ -17,7 +17,7 @@ import {
 } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { companyIssues, kleinunternehmerForMonth, loadCompany } from "../modules/stammdaten/index.ts";
+import { companyIssueSentences, kleinunternehmerForMonth, loadCompany } from "../modules/stammdaten/index.ts";
 import { inputTaxForPeriod } from "../modules/belege/index.ts";
 import {
   computeVatFigures,
@@ -127,7 +127,7 @@ export const getVatPeriod = createServerFn({ method: "GET" })
       uebernommen: (await uebernommeneJahre()).has(period.year),
       recent,
       certificate: certificateSummary(certificate),
-      companyIssues: companyIssues(company),
+      companyIssues: companyIssueSentences(company),
       mode: elsterMode(),
       herstellerIdConfigured: Boolean(env().ELSTER_HERSTELLER_ID) && elsterMode() === "eric",
       /** Vorsteuer aus gebuchten Belegen dieses Monats */
@@ -205,7 +205,7 @@ export const getOverview = createServerFn({ method: "GET" })
       current,
       recent,
       certificate: certificateSummary(certificate),
-      companyIssues: companyIssues(company),
+      companyIssues: companyIssueSentences(company),
       companyName: company.name,
       mode: elsterMode(),
       /** Überfällige Fristen ohne die, für die die Übersicht eine eigene Aufgabe hat (#2103) */

@@ -1,7 +1,8 @@
 import type { BasisPoints, Cents } from "./money.ts";
 import { formatRate, type InvoiceTotals, type TaxRate } from "./invoice.ts";
-import { fixedRate, type TaxTreatment } from "./treatment.ts";
+import { fixedRate, STEUERFREI_NACH_LEISTUNG, type TaxTreatment } from "./treatment.ts";
 import { anlagenverkaufKonto } from "./anlagenverkauf.ts";
+import type { ReverseChargeIn } from "./reverse-charge-in.ts";
 import { ACCOUNTS, type Kontenrahmen, type Versteuerung } from "./kontenplan.ts";
 import { paidTaxShares, type TaxShare } from "./steueranteile.ts";
 import { CUSTOM_RATE_MAX, CUSTOM_RATE_MIN } from "./tax-rate.ts";
@@ -15,7 +16,7 @@ export * from "./eroeffnungsbuchung.ts";
  * Steuerschlüssel einer Buchungszeile, mit Kennzahl der Voranmeldung: USt19 (Kz 81), USt7 (86), frei,
  * RC (21), RC13bBau (60, Bauleistung im Inland als Leistender), Drittland (45), Steuerfrei (48), KU (Kleinunternehmer), VSt19/VSt7 (66), keineVSt,
  * RC13bEU (46/47), RC13bDrittland (84/85), RC13bInland (84/85, Bauleistung im Inland als Empfänger), VSt13b (67), IGL (41, innergemeinschaftliche Lieferung),
- * Ausfuhr (43), IGE19/IGE7 (89/93, innergemeinschaftlicher Erwerb), VStIGE (61), EUSt (62, Einfuhrumsatzsteuer),
+ * Ausfuhr (43), SteuerfreiVSt (43, § 4 Nr. 2 bis 7), IGE19/IGE7 (89/93, innergemeinschaftlicher Erwerb), VStIGE (61), EUSt (62, Einfuhrumsatzsteuer),
  * VSt16/VSt5 (66, Vorsteuer 1.7.–31.12.2020, § 28 UStG), VStAndere (66, Vorsteuer zu einem eigenen Satz am Eingangsbeleg,
  * #696; je Beleg höchstens ein solcher Satz)
  */
@@ -41,22 +42,13 @@ export type TaxCode =
   | "VSt13b"
   | "IGL"
   | "Ausfuhr"
+  | "SteuerfreiVSt"
   | "IGE19"
   | "IGE7"
   | "VStIGE"
   | "EUSt";
 
-/**
- * Steuerschuld als Leistungsempfänger (§ 13b UStG) für Belege: sonstige Leistungen eines Unternehmers
- * aus dem übrigen EU-Gebiet (Abs. 1, Kz 46/47), aus dem Drittland (Abs. 2 Nr. 1) oder eine Bauleistung im Inland (Abs. 2 Nr. 4, #1934; Kz 84/85)
- */
-export type ReverseChargeIn = "eu" | "drittland" | "bau";
-
-export const REVERSE_CHARGE_IN: Record<ReverseChargeIn, { label: string; code: "RC13bEU" | "RC13bDrittland" | "RC13bInland"; kz: string; taxKz: string }> = {
-  eu: { label: "Leistung eines Unternehmers aus dem EU-Ausland (§ 13b Abs. 1 UStG)", code: "RC13bEU", kz: "46", taxKz: "47" },
-  drittland: { label: "Leistung eines Unternehmers aus dem Drittland (§ 13b Abs. 2 Nr. 1 UStG)", code: "RC13bDrittland", kz: "84", taxKz: "85" },
-  bau: { label: "Bauleistung eines Unternehmers im Inland (§ 13b Abs. 2 Nr. 4 UStG)", code: "RC13bInland", kz: "84", taxKz: "85" },
-};
+export { REVERSE_CHARGE_IN, type ReverseChargeIn } from "./reverse-charge-in.ts";
 
 /**
  * Steuer, die du am Eingangsbeleg selbst schuldest: § 13b (eu, drittland, bau) oder innergemeinschaftlicher Erwerb (§ 1a UStG).
@@ -82,6 +74,7 @@ const TREATMENT_TAX_CODES = {
   eu_sonstige: "NichtSteuerbar",
   ig_lieferung: "IGL",
   ausfuhr: "Ausfuhr",
+  steuerfrei_vorsteuer: "SteuerfreiVSt",
   steuerfrei: "Steuerfrei",
   kleinunternehmer: "KU",
   nicht_steuerbar: null,
@@ -196,7 +189,7 @@ export { belegZahlungPosting, documentPosting, einfuhrumsatzsteuerIssues, hatPri
 const mitBetragOderBasis = (line: PostingLine) => line.debit !== 0 || line.credit !== 0 || (line.basis ?? 0) !== 0;
 
 /** Steuerbehandlungen, deren Bemessungsgrundlage bei Ist-Versteuerung mit der Zahlung gemeldet wird (DATEV-Dok. 1080673) */
-const IST_MIT_ZAHLUNG: readonly TaxTreatment[] = ["regulaer", "steuerfrei", "ausfuhr"];
+const IST_MIT_ZAHLUNG: readonly TaxTreatment[] = ["regulaer", ...STEUERFREI_NACH_LEISTUNG];
 
 /**
  * Bei Ist-Versteuerung der Teil einer Zahlung (oder Kursdifferenz) für die Voranmeldung: je Satz die Umbuchung von

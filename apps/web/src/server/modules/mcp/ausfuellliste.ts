@@ -31,7 +31,7 @@ const FELDER: { kz: Feld; abschnitt: string; bezeichnung: string; volleEuro: boo
   {
     kz: "kz43",
     abschnitt: "Steuerfreie Lieferungen und sonstige Leistungen",
-    bezeichnung: "Weitere steuerfreie Umsätze mit Vorsteuerabzug (z. B. Ausfuhrlieferungen)",
+    bezeichnung: "Weitere steuerfreie Umsätze mit Vorsteuerabzug (z. B. Ausfuhr, § 4 Nr. 2 bis 7)",
     volleEuro: true,
   },
   {

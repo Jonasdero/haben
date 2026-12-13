@@ -42,7 +42,7 @@ async function einstellen(werte: { url: string; feld: string; kopfzeile: string;
   if (werte.titel) {
     await form.getByRole("button", { name: "Feld hinzufügen" }).click();
     await form.getByLabel("Feld 1: Name").fill("title");
-    await form.getByLabel("Feld 1: Wert").fill(werte.titel);
+    await form.getByLabel("Feld 1: Wert", { exact: true }).fill(werte.titel);
   }
   await form.getByLabel("Datei", { exact: true }).selectOption(werte.pdf ? "pdf" : "original");
   await form.getByRole("button", { name: "Speichern" }).click();

@@ -87,8 +87,8 @@ export function skontoProblem(stufen: readonly SkontoStufe[], paymentTermDays: n
   const sorted = sortSkonto(stufen);
   const late = sorted.find((s) => s.days > paymentTermDays);
   if (late) return `Die Skontofrist von ${late.days} Tagen ist länger als das Zahlungsziel von ${paymentTermDays} Tagen.`;
-  for (let i = 1; i < sorted.length; i++) {
-    const [before, after] = [sorted[i - 1]!, sorted[i]!];
+  for (const [i, after] of sorted.slice(1).entries()) {
+    const before = sorted[i]!;
     if (before.days === after.days) return `Die Skontofrist von ${after.days} Tagen steht doppelt.`;
     if (after.percent >= before.percent) return "Eine längere Skontofrist braucht einen kleineren Satz als die kürzere.";
   }
@@ -163,8 +163,8 @@ export function skontoGezogen(fristen: readonly SkontoZahlfrist[] | undefined, p
  * bis 100 % prüft das Feld.
  */
 export function parsePercent(input: string, { negative = false }: { negative?: boolean } = {}): BasisPoints | null {
-  let text = input.trim().replace(/−/g, "-").replace(/\s*%$/, "");
-  if (/^-?\d+\.\d{1,2}$/.test(text)) text = text.replace(".", ",");
+  const trimmed = input.trim().replace(/−/g, "-").replace(/\s*%$/, "");
+  const text = /^-?\d+\.\d{1,2}$/.test(trimmed) ? trimmed.replace(".", ",") : trimmed;
   const match = /^(-?)(\d+)(?:,(\d{1,2}))?$/.exec(text);
   if (!match) return null;
   const value = Number(match[2]) * 100 + Number((match[3] ?? "").padEnd(2, "0"));

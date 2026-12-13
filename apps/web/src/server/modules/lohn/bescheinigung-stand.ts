@@ -2,7 +2,7 @@ import { lohnsteuerbescheinigung, lstbFrist, lstbWerteGleich, type LstbAbrechnun
 import { lstbOhneSchnittstelle } from "@haben/elster";
 import { and, asc, eq, inArray, isNotNull, isNull, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { companyIssues, loadCompany } from "../stammdaten/index.ts";
+import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
 
 /*
  * Stand der Lohnsteuerbescheinigungen (bescheinigung.ts): je Mitarbeiter und Jahr die Werte aus den festgeschriebenen
@@ -116,12 +116,19 @@ export async function lstbMitarbeiter(year: number, heute: string, q: Db | Tx = 
   });
 }
 
+/**
+ * Was die Lohnsteuerbescheinigung in den Firmendaten braucht, als ganze Sätze: auch den Namen des Finanzamts. Ohne
+ * Steuernummer nennt der Satz nur sie: Das Finanzamt ergibt sich meist aus ihr, das Feld ist dann gesperrt.
+ */
+export function firmenfehler(company: Awaited<ReturnType<typeof loadCompany>>): string[] {
+  const finanzamtFehlt = company.steuernummer !== "" && !company.finanzamt.trim();
+  return companyIssueSentences(company, [], { zusaetzlich: finanzamtFehlt ? ["Finanzamt"] : [] });
+}
+
 /** Ein Jahr: Frist, ob ERiC es kann, was in den Firmendaten fehlt, und je Mitarbeiter der Stand */
 export async function lstbUebersicht(year: number, heute: string) {
   const [company, mitarbeiter] = await Promise.all([loadCompany(), lstbMitarbeiter(year, heute)]);
-  const firma = companyIssues(company);
-  if (!company.finanzamt.trim()) firma.push("Name des Finanzamts fehlt");
-  return { year, frist: lstbFrist(year, company.bundesland), ohneSchnittstelle: lstbOhneSchnittstelle(year), firmenfehler: firma, mitarbeiter };
+  return { year, frist: lstbFrist(year, company.bundesland), ohneSchnittstelle: lstbOhneSchnittstelle(year), firmenfehler: firmenfehler(company), mitarbeiter };
 }
 
 /**

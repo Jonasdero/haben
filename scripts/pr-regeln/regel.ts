@@ -183,8 +183,8 @@ export function grownOldFiles(
   oldFiles: string[],
 ): { file: string; before: number; after: number }[] {
   return oldFiles
-    .filter((file) => file in before && file in after && after[file] > before[file])
-    .map((file) => ({ file, before: before[file], after: after[file] }));
+    .filter((file) => file in before && file in after && after[file]! > before[file]!)
+    .map((file) => ({ file, before: before[file]!, after: after[file]! }));
 }
 
 /** Hinweis auf alte große Dateien, die im Pull Request deutlich gewachsen sind (checks file-size) */

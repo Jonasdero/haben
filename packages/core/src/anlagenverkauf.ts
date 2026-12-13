@@ -9,7 +9,7 @@ import type { TaxTreatment } from "./treatment.ts";
  * „Erlöse aus Verkäufen Sachanlagevermögen … (bei Buchgewinn)“ (DATEV-Kontenrahmen 2026, SKR03 8820–8829, SKR04
  * 4844–4849), Steuerschlüssel und Umsatzsteuerkonto bleiben die der Steuer der Rechnung. Nur wo DATEV ein passendes
  * Verkaufskonto hat: 19 % (AM), Ausfuhr und innergemeinschaftliche Lieferung (AM, Kz 43 bzw. 41) und Kleinunternehmer
- * (8829/4849 ohne Automatik, ohne Voranmeldung). Für 7 %, steuerfreie Umsätze nach § 4 Nr. 8 ff., § 13b, Drittland und
+ * (8829/4849 ohne Automatik, ohne Voranmeldung). Für 7 %, steuerfreie Umsätze nach § 4 Nr. 2 bis 7 und Nr. 8 ff., § 13b, Drittland und
  * nicht steuerbare Leistungen gibt es keins; auf 8829/4849 fehlte in DATEV die Kennzahl der Voranmeldung (Kz 86, 48, 60,
  * 45). Diese Erlöse bleiben auf dem Erlöskonto mit Automatik, die EÜR liest das Kennzeichen der Rechnung. Den Restbuchwert kennt die
  * Rechnung nicht; bei einem Buchverlust bucht die Steuerberatung beim Abschluss um. In der EÜR steht der Erlös in Zeile 19

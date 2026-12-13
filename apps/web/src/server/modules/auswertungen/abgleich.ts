@@ -4,6 +4,7 @@ import { depreciationForEuer, listAssets } from "../buchhaltung/index.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { versteuerungForYear } from "../stammdaten/index.ts";
 import { anlagenZeilen } from "./abgleich-anlagen.ts";
+import { importeOhneEuerZeile } from "./abgleich-ohne-zeile.ts";
 import { bankZeilen } from "./abgleich-bank.ts";
 import { belegZeilen } from "./abgleich-beleg.ts";
 import { vorgangZeilen } from "./abgleich-vorgang.ts";
@@ -32,7 +33,7 @@ import { oposAbgleichJahr, oposYears } from "./opos-abgleich.ts";
  *   Rechnungen (abgleich-vorgang.ts);
  * - Bank: Endsaldo des letzten Kontoauszugs gegen die gebuchten Zahlungen (abgleich-bank.ts);
  * - EÜR: AfA, Privatnutzung und Entnahme von Anlagen gegen das Anlagenverzeichnis (abgleich-anlagen.ts), der Gewinn nach
- *   der DATEV-Formel gegen den Gewinn der Zeilen;
+ *   der DATEV-Formel gegen den Gewinn der Zeilen, importierte Buchungen auf Erfolgskonten ohne Zeile (abgleich-ohne-zeile.ts);
  * - OPOS-Abgleich der Anzahlungsbestände (opos-abgleich.ts).
  * Eine Abweichung heißt: eine Buchung passt nicht zu ihrem Beleg oder zur gesendeten Anmeldung, oder Daten wurden an Haben
  * vorbei geändert. Befunde, die beim Update ausdrücklich übernommen wurden (journal_umstellung), meldet der Abgleich
@@ -211,7 +212,7 @@ export async function vatAbgleich(period: VatPeriod): Promise<Abgleich> {
   return ohneUebernommene(period.year, abgleich, await uebernommeneBefunde(db));
 }
 
-/** Abgleich für die EÜR eines Jahres: AfA und Privatnutzung, Gewinn nach der DATEV-Formel */
+/** Abgleich für die EÜR eines Jahres: AfA und Privatnutzung, Gewinn nach der DATEV-Formel, Importe auf Konten ohne Zeile */
 export async function euerAbgleich(year: number, q: Db | Tx = db): Promise<Abgleich> {
   const { from, to } = yearRange(year);
   const sums = await journalSums(from, to, q);
@@ -230,6 +231,9 @@ export async function euerAbgleich(year: number, q: Db | Tx = db): Promise<Abgle
   // Nur im Einzelunternehmen: GmbH und UG bilanzieren und machen keine EÜR
   const euerAusDemJournal = !firma || !isKapitalgesellschaft(firma.rechtsform);
   const ausJournal = euerAusDemJournal ? await euerAusJournal(year, q) : null;
+  const ohneZeile = await importeOhneEuerZeile(year, firma?.rechtsform ?? null, q);
+  zeilen.push(...ohneZeile.zeilen);
+  hinweise.push(...ohneZeile.hinweise);
   if (ausJournal && ausJournal.ungeklaerteImporte > 0)
     hinweise.push(
       `${ausJournal.ungeklaerteImporte} Import-Buchungen auf Forderungen oder Verbindlichkeiten haben keinen Zahlungsbezug. Vor der EÜR die Quellzuordnung prüfen; daraus werden keine Einnahmen oder Ausgaben geschätzt.`,

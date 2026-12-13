@@ -4,11 +4,11 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { loadFile } from "../../storage.ts";
 import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
 import { attachmentFileProblem, removeFiles, storeAttachmentFile, unusedFiles, type Attachment, type AttachmentFile } from "./attachment-store.ts";
-import { QuoteError } from "./quotes.ts";
+import { QuoteError } from "./quote-error.ts";
 
 /**
  * Standardanhänge für Angebote (#415): AGB, Widerrufsbelehrung und Ähnliches einmal in den Einstellungen. Jedes neue
- * Angebot bekommt sie beim Anlegen als eigene Anhänge (quotes.ts, createQuoteDraft); dort sind sie beim Senden
+ * Angebot bekommt sie beim Anlegen als eigene Anhänge (quote-drafts.ts, createQuoteDraft); dort sind sie beim Senden
  * vorausgewählt, im Entwurf abwählbar und mit dem Festschreiben gesperrt. Ändert sich die Einstellung, bleiben
  * bestehende Angebote, wie sie sind. Prüfung und Ablage der Datei wie bei allen Anhängen (attachment-store.ts).
  */

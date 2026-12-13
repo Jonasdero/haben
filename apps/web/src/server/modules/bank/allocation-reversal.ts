@@ -11,6 +11,7 @@ import { lockInvoice } from "../rechnungen/index.ts";
 import { freigabeNachziehen } from "../umsatzsteuer/index.ts";
 import { today } from "../../today.ts";
 import { darlehenAufhebenPruefen } from "./darlehen.ts";
+import { ueberzahlungAufhebenPruefen } from "./ueberzahlung.ts";
 import { negatedShares, settledOn } from "./settled-amounts.ts";
 import { reverseWriteOffRow } from "./write-offs.ts";
 
@@ -84,6 +85,7 @@ export async function reverseAllocationIn(tx: Tx, allocationId: string, date: st
     : [allocation];
   const tag = parts.reduce((latest, part) => (part.date && part.date > latest ? part.date : latest), zahlungstag);
   await darlehenAufhebenPruefen(tx, parts);
+  await ueberzahlungAufhebenPruefen(tx, parts);
   for (const part of parts) await reverseOne(tx, part, tag);
   // Mit der Zahlung ausgebuchter Rest (Skonto): ohne die Zahlung wäre er falsch, also mit aufheben
   const targets = parts.flatMap((p) => [p.invoiceId, p.documentId]).filter((id): id is string => id !== null);
@@ -147,9 +149,12 @@ async function reverseOne(tx: Tx, allocation: typeof schema.allocations.$inferSe
     loanPart: allocation.loanPart,
     category: allocation.category,
     taxRate: allocation.taxRate,
+    serviceDate: allocation.serviceDate,
+    taxExemption: allocation.taxExemption,
     // Ohne diese Zeile drehte der Storno die Journalzeilen richtig, zeigte aber weiter das Konto der Kategorie (#270)
     ownAccountId: allocation.ownAccountId,
     directDebitItemId: allocation.directDebitItemId,
+    overpaymentId: allocation.overpaymentId,
     amount: -allocation.amount,
     splitId: allocation.splitId,
     reversesId: allocation.id,

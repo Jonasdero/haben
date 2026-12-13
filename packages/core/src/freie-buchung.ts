@@ -1,8 +1,7 @@
-import { euerZuordnung } from "./journal-euer.ts";
+import { ohneEuerZeile } from "./journal-euer.ts";
 import { kontoart } from "./ledger.ts";
 import { FREIE_STEUERSCHLUESSEL, isPrivateAccount, type ManualFinding, manualFindingTexts, type ManualLine } from "./manual.ts";
 import { roundHalfAwayFromZero, type Cents } from "./money.ts";
-import { resolveOwnAccount } from "./own-accounts.ts";
 import { ACCOUNTS, type ExpenseCategory, type Kontenrahmen, type PostingLine } from "./posting.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";
 
@@ -37,8 +36,7 @@ export function freieBuchungFindings(lines: readonly ManualLine[], k: FreieBuchu
   for (const [row, line] of lines.entries()) {
     if (line.taxCode && !(line.taxCode in FREIE_STEUERSCHLUESSEL))
       findings.push({ text: `Steuerschlüssel ${line.taxCode} ist hier nicht erlaubt`, row, field: "taxCode" });
-    const konto = resolveOwnAccount(k.kontenrahmen, line.account, k.eigene ?? new Map());
-    if (!gmbh && erfolg(line.account) && euerZuordnung(k.kontenrahmen, konto) === null) {
+    if (!gmbh && ohneEuerZeile(k.kontenrahmen, line.account, k.eigene)) {
       findings.push({ text: `Konto ${line.account} hat keine Zeile in der EÜR`, row, field: "account" });
     }
     if (mitSchluessel && !line.taxCode) {

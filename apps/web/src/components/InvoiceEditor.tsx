@@ -3,13 +3,12 @@ import type { ComponentProps } from "react";
 import { useLoadedState } from "../lib/use-loaded-state.ts";
 import { DesignPanel, useDesignDraft } from "./DesignPanel.tsx";
 import { PreviewLayout, useDocumentPreview } from "./DocumentPreview.tsx";
-import { Icon } from "./Icon.tsx";
-import { FINALIZE_HINT_ID } from "./InvoiceEditorHinweise.tsx";
+import { FINALIZE_HINT, FINALIZE_HINT_ID } from "./InvoiceEditorHinweise.tsx";
 import { InvoiceEditorPreview } from "./InvoiceEditorPreview.tsx";
 import { useInvoiceCopy } from "./InvoiceCopyButton.tsx";
 import { InvoiceEditorActions } from "./InvoiceEditorActions.tsx";
-import { InvoiceEditorPlan } from "./InvoiceEditorPlan.tsx";
 import { previewInput } from "./invoice-editor-preview-input.ts";
+import { InvoiceEditorAbschnitte } from "./InvoiceEditorAbschnitte.tsx";
 import { InvoiceEditorDetails } from "./InvoiceEditorDetails.tsx";
 import { InvoiceDeductsCard } from "./InvoiceDeductsCard.tsx";
 import { InvoiceEditorDialogs } from "./InvoiceEditorDialogs.tsx";
@@ -67,18 +66,12 @@ export function InvoiceEditor(props: InvoiceEditorProps) {
 
             <InvoiceEditorLines editor={editor} />
 
-            {quote && <InvoiceEditorPlan editor={editor} />}
+            <InvoiceEditorAbschnitte editor={editor} anhaenge={attachments?.(abschnitt("anhaenge"))} />
 
-            {attachments?.(abschnitt("anhaenge"))}
-
-            <div className="banner banner-info" id={FINALIZE_HINT_ID}>
-              <Icon name="info" />
-              <span>
-                {quote
-                  ? "Nach dem Festschreiben bekommt das Angebot seine Nummer und ist nicht mehr änderbar. Nimmt der Kunde an, machst du daraus mit einem Klick eine Rechnung."
-                  : "Nach dem Festschreiben bekommt die Rechnung ihre endgültige Nummer und ist nicht mehr änderbar. Korrekturen laufen über eine Stornorechnung oder Rechnungskorrektur."}
-              </span>
-            </div>
+            {/* Beschreibt „Festschreiben“ für Tastatur und Handy; die Rückfrage sagt dann ausführlich, was folgt (#355) */}
+            <span id={FINALIZE_HINT_ID} hidden>
+              {FINALIZE_HINT}
+            </span>
           </fieldset>
         </form>
       </PreviewLayout>

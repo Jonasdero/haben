@@ -15,6 +15,7 @@ import { Icon } from "../../components/Icon.tsx";
 import { Field } from "../../components/Field.tsx";
 import { Status } from "../../components/Status.tsx";
 import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
+import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 const route = getRouteApi("/_app/einstellungen");
 
@@ -39,7 +40,7 @@ export function CertificateForm() {
   }
 
   return (
-    <form className="card" onSubmit={onSubmit} aria-labelledby="cert-heading">
+    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-labelledby="cert-heading">
       <h2 id="cert-heading">ELSTER-Zertifikat</h2>
       <p className="small muted" style={{ margin: 0 }}>
         Die Zertifikatsdatei (.pfx) aus deinem ELSTER-Konto mit der Anmeldeart Zertifikatsdatei; ELSTER Secure geht nicht. Sie wird verschlüsselt abgelegt. Die

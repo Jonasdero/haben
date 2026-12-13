@@ -22,7 +22,14 @@ export function BereicheCard({ ausgeblendet }: { ausgeblendet: readonly string[]
   const { notice, run } = useAction();
   // Der Haken folgt dem Klick sofort; schlägt das Speichern fehl, gilt wieder der gespeicherte Stand
   const [lokal, setLokal] = useState<readonly string[]>(ausgeblendet);
-  useEffect(() => setLokal(ausgeblendet), [ausgeblendet]);
+  // Solange ein Klick auf sein Speichern wartet, ist jeder neu geladene Stand älter als die Haken (#2964): Er überschriebe
+  // den Klick, und der nächste Klick speicherte den alten Stand samt seiner eigenen Änderung
+  const offen = useRef(0);
+  const gespeichert = useRef(ausgeblendet);
+  useEffect(() => {
+    gespeichert.current = ausgeblendet;
+    if (offen.current === 0) setLokal(ausgeblendet);
+  }, [ausgeblendet]);
   // Die Meldung steht bei der Gruppe, in der geklickt wurde, nicht am Ende der langen Liste
   const [quelle, setQuelle] = useState<string | null>(null);
   // Gespeichert wird nacheinander, jedes Mal der ganze Stand: Die Haken bleiben bedienbar und behalten den Fokus
@@ -41,12 +48,15 @@ export function BereicheCard({ ausgeblendet }: { ausgeblendet: readonly string[]
     const naechste = sichtbar ? lokal.filter((s) => !schluessel.includes(s)) : [...new Set([...lokal, ...schluessel])].sort();
     setLokal(naechste);
     setQuelle(wo);
+    offen.current += 1;
     kette.current = kette.current.then(() =>
       run(async () => {
         await save({ data: { ausgeblendet: naechste } });
         await router.invalidate();
       }, meldung).then((ok) => {
-        if (!ok) setLokal(ausgeblendet);
+        offen.current -= 1;
+        // Ein späterer Klick speichert den ganzen Stand ohnehin noch einmal
+        if (!ok && offen.current === 0) setLokal(gespeichert.current);
       }),
     );
   }

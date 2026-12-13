@@ -12,12 +12,14 @@
 // Kerndaten: Beschriftung klein in der Akzentfarbe über dem Wert, zweispaltig, bündig bis 190 mm
 // Option „Kerndaten“: Liste (Beschriftung links, Wert rechts) oder zweispaltig (Beschriftung über dem Wert)
 #if option("kerndaten", "liste") == "zweispaltig" {
-  place(top + left, dx: 125mm - links, dy: info-oben - oben, box(width: 190mm - 125mm, info-zweispaltig(info-rechts, column-gutter: 6mm, row-gutter: 3.8mm,
-    m => stack(spacing: 1.6mm, text(size: 7pt, fill: accent, m.label), medium(text(size: 8.8pt, zusammen(m.value)))))))
+  let kerndaten = box(width: 190mm - 125mm, info-zweispaltig(info-rechts, column-gutter: 6mm, row-gutter: 3.8mm,
+    m => stack(spacing: 1.6mm, text(size: 7pt, fill: accent, m.label), medium(text(size: 8.8pt, nummernfeld(zusammen(m.value), 65mm))))))
+  place(top + left, dx: 125mm - links, dy: info-oben - oben, kerndaten)
+  bis-betreff(ueber: kerndaten)
 } else {
   infoblock(groesse: 8.3pt, label-farbe: accent, wert-gewicht: "medium")
+  bis-betreff()
 }
-#bis-betreff()
 #info-ueberlauf(groesse: 8pt, label-farbe: accent)
 #grid(columns: (1fr, auto), align: (left + bottom, right + bottom),
   titel-h1(groesse: 12pt, semibold(d.title + if d.meta.len() > 0 { " " + d.meta.at(0).value })),

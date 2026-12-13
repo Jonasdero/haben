@@ -1,4 +1,5 @@
 import { Field } from "./Field.tsx";
+import { Select } from "./Select.tsx";
 
 /** Ansprechpartner eines Kunden zur Auswahl im Entwurf (#424) */
 export interface ContactPersonOption {
@@ -35,15 +36,20 @@ export function ContactPersonField({
       style={{ gridColumn: "1 / -1" }}
     >
       {(control) => (
-        <select {...control} value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)}>
-          <option value="">Keiner</option>
-          {choices.map((p) => (
-            <option key={p.id} value={p.id}>
-              {p.name}
-              {p.deactivated ? " (deaktiviert)" : ""}
-            </option>
-          ))}
-        </select>
+        <Select
+          {...control}
+          value={value}
+          options={[
+            { value: "", label: "Keiner" },
+            ...choices.map((p) => ({
+              value: p.id,
+              label: p.name,
+              ...(p.deactivated ? { description: "deaktiviert", closedLabel: `${p.name} (deaktiviert)` } : {}),
+            })),
+          ]}
+          disabled={disabled}
+          onChange={onChange}
+        />
       )}
     </Field>
   );

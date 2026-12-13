@@ -4,6 +4,7 @@ import { useState } from "react";
 import { formatDate } from "../lib/format.ts";
 import { Icon } from "./Icon.tsx";
 import { adoptForeignCancellationFn, type readForeignInvoice } from "../server/functions/fremdrechnung.ts";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Proposal = Awaited<ReturnType<typeof readForeignInvoice>>["proposal"];
 
@@ -55,7 +56,12 @@ export function ForeignCancellationForm({
   }
 
   return (
-    <form onSubmit={(e) => void submit(e)} aria-label="Storno aus dem Fremdsystem" style={{ display: "flex", flexDirection: "column" }}>
+    <form
+      noValidate
+      onSubmit={nachPruefung((e) => void submit(e))}
+      aria-label="Storno aus dem Fremdsystem"
+      style={{ display: "flex", flexDirection: "column" }}
+    >
       <div className="form-section">
         {[...proposal.warnings, ...(cancels.problem ? [cancels.problem] : [])].map((w) => (
           <div key={w} className="banner banner-warn" role="status">

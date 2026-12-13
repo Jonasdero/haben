@@ -8,6 +8,7 @@ import { serviceEntrySource } from "../lib/zeiteintrag.ts";
 import { saveServiceEntry, type getServiceEntries } from "../server/functions/leistungen.ts";
 import { Field } from "./Field.tsx";
 import { DatumFeld } from "./DatumFeld.tsx";
+import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Data = Awaited<ReturnType<typeof getServiceEntries>>;
 export type ServiceEntryRow = Data["entries"][number];
@@ -74,7 +75,7 @@ export function ServiceEntryForm({
   }
 
   return (
-    <form className="card stack" aria-label={entry ? "Eintrag ändern" : "Neuer Eintrag"} onSubmit={onSubmit}>
+    <form noValidate className="card stack" aria-label={entry ? "Eintrag ändern" : "Neuer Eintrag"} onSubmit={nachPruefung(onSubmit)}>
       <h2 style={{ margin: 0 }}>{entry ? "Eintrag ändern" : "Neuer Eintrag"}</h2>
       {entry?.source && (
         <p className="muted small" style={{ margin: 0 }}>

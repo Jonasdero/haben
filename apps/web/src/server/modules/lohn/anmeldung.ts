@@ -18,7 +18,7 @@ import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { ericKennt, PRODUKT_VERSION, uebermitteln, type ElsterVorgang } from "../elster/index.ts";
-import { companyIssues, loadCompany } from "../stammdaten/index.ts";
+import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
 import { turnusDesJahres } from "./anmeldung-turnus.ts";
 import { LohnError } from "./employees.ts";
 
@@ -111,6 +111,8 @@ export async function saveLstaTurnus(actor: string, input: z.input<typeof lstaTu
 export interface LstaIssue {
   tone: "error" | "warn" | "info";
   text: string;
+  /** Fehlende Firmendaten: Die Seite verlinkt die Firmendaten */
+  companyData?: true;
 }
 
 /** Stand eines Anmeldungszeitraums: Abrechnungen, Kennzahlen, was gemeldet ist und was als Nächstes ginge */
@@ -127,8 +129,8 @@ export async function lstaOverview(zeitraum: LstaZeitraum, today: string, q: Db 
       .where(and(isNull(schema.payslips.lockedAt), gte(schema.payslips.zahltag, start), lt(schema.payslips.zahltag, end))),
   ]);
   const issues: LstaIssue[] = [];
-  const firma = companyIssues(company);
-  if (firma.length > 0) issues.push({ tone: "error", text: `Firmendaten: ${firma.join(", ")}.` });
+  const firma = companyIssueSentences(company);
+  if (firma.length > 0) issues.push({ tone: "error", text: firma.join(" "), companyData: true });
   if (!(LSTA_JAHRE as readonly number[]).includes(zeitraum.year)) {
     issues.push({ tone: "error", text: `Die Lohnsteuer-Anmeldung kennt Haben für ${LSTA_JAHRE_TEXT}, nicht für ${zeitraum.year}.` });
   }

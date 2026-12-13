@@ -144,7 +144,9 @@ function roles(raw: string, kundennummer: string, lieferantennummer: string, sup
 export function ustIdImportProblem(raw: string): string | null {
   const ustId = normalizeUstId(raw);
   if (!/^[A-Z]{2}[0-9A-Z+*]{2,12}$/.test(ustId)) return `USt-IdNr.: „${raw}“ hat nicht die Form DE123456789`;
-  if (ustId.startsWith("DE") && !isValidGermanUstId(ustId)) return `USt-IdNr.: „${raw}“ hat eine falsche Prüfziffer`;
+  if (ustId.startsWith("DE") && !isValidGermanUstId(ustId)) {
+    return ustId[2] === "0" ? `USt-IdNr.: „${raw}“ hat nach DE eine 0, die vergibt das BZSt nicht` : `USt-IdNr.: „${raw}“ hat eine falsche Prüfziffer`;
+  }
   return null;
 }
 

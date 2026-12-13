@@ -56,10 +56,10 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
     {
       kz: "43",
       field: "kz43" as const,
-      label: "Weitere steuerfreie Umsätze mit Vorsteuerabzug (Ausfuhrlieferungen)",
+      label: "Weitere steuerfreie Umsätze mit Vorsteuerabzug (Ausfuhr, § 4 Nr. 2 bis 7)",
       base: shown.kz43,
       tax: null,
-      sources: treated("ausfuhr"),
+      sources: [...treated("ausfuhr"), ...treated("steuerfrei_vorsteuer")],
     },
     // Kz 21, 45, 50, 48, 41 und 43 nur zeigen, wenn es dort etwas gibt oder von Hand eingetragen wird
   ].filter((row) => ["81", "86"].includes(row.kz) || editable || row.base !== 0 || computed[row.field] !== 0);

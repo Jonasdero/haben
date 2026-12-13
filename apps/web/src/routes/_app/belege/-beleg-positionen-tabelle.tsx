@@ -1,15 +1,18 @@
 import { isCustomRate, MAX_BELEG_POSITIONEN, PRIVATENTNAHME } from "@haben/core";
-import { type ReactNode, useMemo, useState } from "react";
+import { type ReactNode, useCallback, useMemo, useState } from "react";
 import { flushSync } from "react-dom";
 import { CategoryCombobox } from "../../../components/CategoryCombobox.tsx";
+import { Field } from "../../../components/Field.tsx";
 import { FundMarke } from "../../../components/Fundstellen.tsx";
 import { Icon } from "../../../components/Icon.tsx";
 import { ausWahl, gruppeMitKonten, kategorienMitKonten, wahlWert } from "../../../components/KategorieMitKonten.ts";
-import { PositionGriff } from "../../../components/PositionGriff.tsx";
+import { LineHandle } from "../../../components/LineHandle.tsx";
+import { LineHeader } from "../../../components/LineHeader.tsx";
 import { Segmented } from "../../../components/Segmented.tsx";
 import { TaxRateField } from "../../../components/TaxRateField.tsx";
 import { taxRateDate } from "../../../lib/tax-rate-field.ts";
 import { SortableBlock, SortableList, useSortableList } from "../../../lib/use-sortable-list.tsx";
+import { useWidthStep } from "../../../lib/use-width-step.ts";
 import { AnlageFelder } from "./-beleg-anlage.tsx";
 import { BelegSummen } from "./-beleg-summen.tsx";
 import { type Basis, istAnteil, type PositionState } from "./-beleg-positionen.ts";
@@ -28,11 +31,12 @@ import {
   useHandy,
   usePositionBlatt,
 } from "./-beleg-positionen-handy.tsx";
-import { betragKopf, KostenstelleZelle, ohneKostenstelle, positionsNummern, verschobenAnsage, ZellenName } from "./-beleg-positionen-zellen.tsx";
+import { betragKopf, betragName, KostenstelleZelle, ohneKostenstelle, positionsNummern, verschobenAnsage } from "./-beleg-positionen-zellen.tsx";
 
 /*
- * Karte „Positionen“ (#1975): je Zeile Kategorie, Beschreibung, Betrag und Satz, darunter die Summen gegen den Beleg.
- * Ein Privatanteil steht als Zeile unter seiner Position und wandert mit ihr. Verschieben am Griff oder über dessen Menü.
+ * Karte „Positionen“ (#1975, #355): je Position eine Linie mit Griff, Nummer, ⋯ und Mülleimer, darunter Kategorie,
+ * Beschreibung, Betrag und Satz mit ihrem Namen darüber, darunter die Summen gegen den Beleg. Ein Privatanteil steht als
+ * Zeile unter seiner Position und wandert mit ihr. Verschieben am Griff oder über dessen Menü.
  * Am Handy ist jede Position ein Knopf, ihre Felder stehen im Blatt (-beleg-positionen-handy.tsx).
  */
 
@@ -76,16 +80,16 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
         // er sich stornieren lässt: Bei einem Anlagegut oder einem übernommenen Beleg nennt die Seite den Grund
         <p className="small muted">Gebucht: Positionen ändern geht vor dem Buchen. Ein gebuchter Beleg lässt sich stornieren und die Kopie danach ändern.</p>
       )}
-      {/* Der Knopf steht in der Liste: So fluchtet er mit der Spalte Kategorie, ob mit Griff oder ohne */}
+      {/* Der Knopf steht in der Liste, nach einer Linie über ihm, die die letzte Position abschließt (#355) */}
       <PositionBlattKontext.Provider value={blatt}>
         <PositionsListe f={f} data={data} offen={offen} oeffnen={setOffen}>
           {!readOnly && (
-            <div className="positionen-hinzufuegen">
+            <div className="actions positionen-aktionen">
               {/* Bei der Höchstzahl steht die Grenze an der Stelle des Knopfs (DESIGN.md, Gesperrte Knöpfe) */}
               {anzahlPositionen < MAX_BELEG_POSITIONEN ? (
                 <button
                   type="button"
-                  className="btn btn-dashed positionen-neu"
+                  className="btn positionen-neu"
                   onClick={() => positionHinzufuegen(f, blatt)}
                   aria-describedby={nurEineKategorie(f) ? "nur-eine-kategorie" : undefined}
                 >
@@ -99,9 +103,9 @@ export function Positionen({ f, data }: { f: DocumentFormState; data: Detail }) 
               )}
               <span className="small muted">
                 {nurEineKategorie(f) && (
-                  <span id="nur-eine-kategorie">Mit {nurEineKategorie(f)} bucht Haben alle Positionen auf eine Kategorie; mehrere gehen noch nicht. </span>
+                  <span id="nur-eine-kategorie">Mit {nurEineKategorie(f)} bucht Haben alle Positionen auf eine Kategorie. Mehrere gehen noch nicht. </span>
                 )}
-                Gutschriften mit Minus eingeben.
+                Gutschriften gibst du mit Minus ein.
               </span>
             </div>
           )}
@@ -152,13 +156,12 @@ function PositionsListe({
   const mitGriff = list.blocks.length > 1 && !f.readOnly && (!handy || bearbeitbar);
   // Spalte Kostenstelle nur, wenn die Firma welche angelegt hat oder eine Position noch eine archivierte trägt (#313)
   const mitKost = data.kostenstellen.some((k) => !k.archivedAt) || positionen.some((p) => p.kost1Id || p.kost2Id);
-  const klassen = (...weitere: (string | false)[]) => ["positionen", ...weitere, mitKost && "mit-kost"].filter(Boolean).join(" ");
   if (handy) {
     const start = offen === null ? -1 : positionen.findIndex((p) => p.key === offen && !istAnteil(p));
     const block = start < 0 ? null : list.blocks.find((b) => b.start === start);
     return (
       <>
-        <div className={klassen("positionen-handy", mitGriff && "mit-griff")}>
+        <div className={["positionen positionen-handy", mitGriff && "mit-griff", mitKost && "mit-kost"].filter(Boolean).join(" ")}>
           <SortableList list={list}>
             {list.blocks.map((b) => {
               const p = positionen[b.start]!;
@@ -173,7 +176,7 @@ function PositionsListe({
                       nummer={nummer}
                       betragKopf={betragKopf(f)}
                       // Am Handy nur das Menü des Griffs: Ziehen stieße sich mit dem Rollen der Seite
-                      griff={mitGriff ? <PositionGriff list={list} block={b} griff={{ ref: griff.ref }} name={`Position ${nummer}`} /> : null}
+                      griff={mitGriff ? <LineHandle list={list} block={b} griff={{ ref: griff.ref }} name={`Position ${nummer}`} /> : null}
                       oeffnen={bearbeitbar ? () => oeffnen(p.key) : null}
                     />
                   )}
@@ -185,25 +188,17 @@ function PositionsListe({
         </div>
         {block && offen !== null && (
           <PositionBlatt key={offen} nummer={nummern.get(offen)!} positionKey={offen} schliessen={() => oeffnen(null)}>
-            <div className={klassen()}>
+            <PositionenRahmen mitKost={mitKost}>
               <BlockZeilen f={f} data={data} zeilen={positionen.slice(block.start, block.start + block.length)} mitKost={mitKost} griff={null} />
-            </div>
+            </PositionenRahmen>
           </PositionBlatt>
         )}
       </>
     );
   }
   return (
-    <div className={klassen(mitGriff && "mit-griff")}>
-      <div className="position-row head" aria-hidden="true">
-        <div className="position-griff" />
-        <div className="position-kategorie">Kategorie</div>
-        <div className="position-text">Beschreibung</div>
-        {mitKost && <div className="position-kost">Kostenstelle</div>}
-        <div className="position-betrag num">{betragKopf(f)}</div>
-        <div className="position-satz">Satz</div>
-        <div className="position-aktionen" />
-      </div>
+    <PositionenRahmen mitKost={mitKost}>
+      {/* Kein Spaltenkopf: Jedes Feld nennt seinen Namen darüber, wie in Rechnung und Angebot (#355) */}
       <SortableList list={list}>
         {list.blocks.map((block) => (
           <SortableBlock key={block.id} list={list} block={block}>
@@ -213,14 +208,38 @@ function PositionsListe({
                 data={data}
                 zeilen={positionen.slice(block.start, block.start + block.length)}
                 mitKost={mitKost}
-                griff={
-                  mitGriff ? <PositionGriff list={list} block={block} griff={griff} name={`Position ${nummern.get(positionen[block.start]!.key)}`} /> : null
-                }
+                griff={mitGriff ? <LineHandle list={list} block={block} griff={griff} name={`Position ${nummern.get(positionen[block.start]!.key)}`} /> : null}
               />
             )}
           </SortableBlock>
         ))}
       </SortableList>
+      {children}
+    </PositionenRahmen>
+  );
+}
+
+/**
+ * Ab dieser Breite der Liste steht eine Position in einer Reihe: Kategorie und Beschreibung je rund 250 px, damit lange Kategorien
+ * samt Konto lesbar bleiben, Betrag 120 px, Satz 96 px. Mit Kostenstelle (120 px) braucht die Reihe mehr. Darunter Kategorie und Beschreibung oben, die Zahlen darunter;
+ * bis 460 px (Handy, Blatt) je Feld eine Reihe, Betrag und Satz zusammen
+ */
+export const BELEG_EINZEILIG_AB = 760;
+export const BELEG_EINZEILIG_AB_MIT_KOST = 900;
+
+export type BelegPositionenBreite = "breit" | "schmal" | "handy";
+
+export function belegPositionenBreite(px: number, mitKost: boolean): BelegPositionenBreite {
+  if (px >= (mitKost ? BELEG_EINZEILIG_AB_MIT_KOST : BELEG_EINZEILIG_AB)) return "breit";
+  return px <= 460 ? "handy" : "schmal";
+}
+
+/** Die Liste mit ihrer Breitenstufe (`data-breite`, gemessen wie in Rechnung und Angebot), in der Karte und im Blatt am Handy */
+function PositionenRahmen({ mitKost, children }: { mitKost: boolean; children: ReactNode }) {
+  const stufe = useCallback((px: number) => belegPositionenBreite(px, mitKost), [mitKost]);
+  const rahmen = useWidthStep(stufe, "schmal");
+  return (
+    <div className={mitKost ? "positionen mit-kost" : "positionen"} ref={rahmen.ref} data-breite={rahmen.step}>
       {children}
     </div>
   );
@@ -242,13 +261,16 @@ function BlockZeilen({ f, data, zeilen, mitKost, griff }: { f: DocumentFormState
   });
 }
 
-/** Meldungen einer Zelle unter der Zeile, je mit eigener ID für aria-describedby */
+/** Feld einer Zelle mit fester id (Fokus nach dem Anlegen, Meldungen aus der Prüfung) und ihrer Meldung */
 function zelle(f: DocumentFormState, key: number, feld: "kategorie" | "betrag" | "satz") {
   const id = `position-${feld}-${key}`;
-  const meldung = f.error(id);
-  return { id, meldung, attribute: meldung ? { "aria-invalid": true as const, "aria-describedby": `${id}-fehler` } : {} };
+  return { id, meldung: f.error(id) ?? undefined };
 }
 
+/**
+ * Eine Position: die Linie mit Griff, Nummer, ⋯ und Mülleimer (LineHeader), darunter die Felder, jedes mit seinem Namen
+ * darüber. Wie sie stehen, entscheidet die Breite der Liste (`data-breite`, styles.css)
+ */
 function PositionsZeile({
   f,
   data,
@@ -264,75 +286,78 @@ function PositionsZeile({
   mitKost: boolean;
   griff: ReactNode;
 }) {
-  const { updatePosition, positionen, basis, reverseCharge, foreign, currencyCode } = f;
+  const { updatePosition, positionen, reverseCharge, foreign, currencyCode } = f;
   const kategorie = zelle(f, p.key, "kategorie");
   const betrag = zelle(f, p.key, "betrag");
   const satz = zelle(f, p.key, "satz");
   // Höchstens ein eigener Satz je Beleg (#696): Trägt eine andere Position schon einen, steht er zur Wahl, ein neuer nicht
   const eigeneSaetze = [...new Set(positionen.filter((x) => x.key !== p.key && isCustomRate(x.taxRate, taxRateDate(f))).map((x) => x.taxRate))];
-  const betragName = `${reverseCharge || basis === "netto" ? "Netto" : "Brutto"} Position ${nummer}${foreign ? ` in ${currencyCode}` : " in Euro"}`;
   return (
-    <>
-      <div className="position-row" data-position={p.key} data-fund={`position-${nummer}`}>
-        <div className="position-griff">{griff}</div>
-        <div className="position-kategorie">
-          <ZellenName>Kategorie</ZellenName>
-          <CategoryCombobox
-            id={kategorie.id}
-            label={`Kategorie Position ${nummer}`}
-            aria-describedby={kategorie.meldung ? `${kategorie.id}-fehler` : undefined}
-            aria-invalid={kategorie.meldung ? true : undefined}
-            // Eigene Konten (#270) stehen als Einträge unter ihrer Kategorie; eins zu wählen setzt beide
-            categories={kategorienMitKonten(data.entnahme ? [...data.categories, data.entnahme] : data.categories, data.ownAccounts, p.ownAccountId)}
-            sortieren={false}
-            gruppe={gruppeMitKonten(data.categories, data.ownAccounts)}
-            value={wahlWert(p.category, p.ownAccountId)}
-            onChoose={(next) => {
-              const { category, ownAccountId } = ausWahl(next, data.ownAccounts);
-              updatePosition(p.key, {
-                category: category as PositionState["category"],
-                ownAccountId,
-                // Einfuhrumsatzsteuer ist kein Aufwand, eine Entnahme keiner des Betriebs: ohne Kostenstelle (#313)
-                ...(ohneKostenstelle(category) ? { kost1Id: "", kost2Id: "" } : {}),
-                // Eine neu gewählte Kategorie mit Vorgabe der Firmendaten schlägt den Privatanteil vor (#2274), still gesetzt wird er nicht
-                vorschlag: category !== p.category ? vorgabe(data, category) !== null : p.vorschlag,
-              });
-            }}
-          />
-        </div>
-        <div className="position-text">
-          <ZellenName>Beschreibung</ZellenName>
-          <div className="position-text-feld">
-            <FundMarke feld={`position-${nummer}`} />
-            <input
-              className="zeilen-feld"
-              name={`beschreibung-${p.key}`}
-              autoComplete="off"
-              aria-label={`Beschreibung Position ${nummer}`}
-              value={p.description}
-              maxLength={200}
-              placeholder="Beschreibung (optional)"
-              onChange={(e) => updatePosition(p.key, { description: e.target.value })}
+    <div className="position-row" data-position={p.key} data-fund={`position-${nummer}`}>
+      <LineHeader griff={griff} nummer={String(nummer)} pos aktionen={<PositionAktionen f={f} data={data} p={p} nummer={nummer} />} />
+      <div className="position-felder">
+        <Field id={kategorie.id} className="position-kategorie" label="Kategorie" error={kategorie.meldung}>
+          {(control) => (
+            <CategoryCombobox
+              id={control.id}
+              label={`Kategorie Position ${nummer}`}
+              aria-describedby={control["aria-describedby"]}
+              aria-invalid={control["aria-invalid"]}
+              // Eigene Konten (#270) stehen als Einträge unter ihrer Kategorie; eins zu wählen setzt beide
+              categories={kategorienMitKonten(data.entnahme ? [...data.categories, data.entnahme] : data.categories, data.ownAccounts, p.ownAccountId)}
+              sortieren={false}
+              gruppe={gruppeMitKonten(data.categories, data.ownAccounts)}
+              value={wahlWert(p.category, p.ownAccountId)}
+              onChoose={(next) => {
+                const { category, ownAccountId } = ausWahl(next, data.ownAccounts);
+                updatePosition(p.key, {
+                  category: category as PositionState["category"],
+                  ownAccountId,
+                  // Einfuhrumsatzsteuer ist kein Aufwand, eine Entnahme keiner des Betriebs: ohne Kostenstelle (#313)
+                  ...(ohneKostenstelle(category) ? { kost1Id: "", kost2Id: "" } : {}),
+                  // Eine neu gewählte Kategorie mit Vorgabe der Firmendaten schlägt den Privatanteil vor (#2274), still gesetzt wird er nicht
+                  vorschlag: category !== p.category ? vorgabe(data, category) !== null : p.vorschlag,
+                });
+              }}
             />
-          </div>
-        </div>
+          )}
+        </Field>
+        <Field className="position-text" label="Beschreibung">
+          {(control) => (
+            <div className="position-text-feld">
+              <FundMarke feld={`position-${nummer}`} />
+              <input
+                {...control}
+                name={`beschreibung-${p.key}`}
+                autoComplete="off"
+                aria-label={`Beschreibung Position ${nummer}`}
+                value={p.description}
+                maxLength={200}
+                onChange={(e) => updatePosition(p.key, { description: e.target.value })}
+              />
+            </div>
+          )}
+        </Field>
         {mitKost && <KostenstelleZelle f={f} data={data} p={p} nummer={nummer} />}
-        <div className="position-betrag">
-          <ZellenName>{betragKopf(f)}</ZellenName>
-          <input
-            id={betrag.id}
-            className="zeilen-feld num"
-            inputMode="decimal"
-            autoComplete="off"
-            aria-label={betragName}
-            value={p.betrag}
-            placeholder="0,00"
-            onChange={(e) => updatePosition(p.key, { betrag: e.target.value })}
-            {...betrag.attribute}
-          />
-        </div>
+        <Field id={betrag.id} className="position-betrag" label={betragName(f)} error={betrag.meldung}>
+          {(control) => (
+            // Die Währung steht im Feld wie in Rechnung und Angebot; der zugängliche Name nennt sie schon
+            <span className="feld-waehrung" data-waehrung={foreign ? currencyCode : "€"}>
+              <input
+                {...control}
+                className="num"
+                inputMode="decimal"
+                autoComplete="off"
+                aria-label={`${betragName(f)} Position ${nummer}${foreign ? ` in ${currencyCode}` : " in Euro"}`}
+                value={p.betrag}
+                placeholder="0,00"
+                onChange={(e) => updatePosition(p.key, { betrag: e.target.value })}
+              />
+            </span>
+          )}
+        </Field>
         <TaxRateField
-          // Sichtbar nur in der schmalen Karte, dort ohne Nummer; vorgelesen „Satz Position 2“
+          // Vorgelesen „Satz Position 2“
           label={
             <>
               Satz<span className="visually-hidden"> Position {nummer}</span>
@@ -347,24 +372,11 @@ function PositionsZeile({
           allowCustom={!reverseCharge && !foreign && eigeneSaetze.length === 0}
           extra={eigeneSaetze}
         />
-        <PositionAktionen f={f} data={data} p={p} nummer={nummer} />
       </div>
       {p.category === PRIVATENTNAHME && (
         <p className="small muted position-hinweis">Privat: keine Betriebsausgabe, keine Vorsteuer. Gebucht wird brutto als Entnahme.</p>
       )}
       <PrivatVorschlag f={f} data={data} p={p} />
-      {(kategorie.meldung || betrag.meldung) && (
-        <div className="position-meldungen">
-          {[kategorie, betrag].map(
-            (z) =>
-              z.meldung && (
-                <span key={z.id} id={`${z.id}-fehler`} className="field-error">
-                  {z.meldung}
-                </span>
-              ),
-          )}
-        </div>
-      )}
-    </>
+    </div>
   );
 }

@@ -80,7 +80,7 @@ describe.skipIf(!testDatabaseUrl)("Standard-Textbaustein je Belegart (Postgres, 
   it("ohne Standard beginnen Rechnung und Angebot ohne Einleitung und Hinweis", async () => {
     await baustein("kopf", "Nur zum Einfügen", null);
     expect(await invoices.newDraftDefaults("2026-11-04")).toMatchObject({ intro: "", note: "" });
-    expect(await quotes.newQuoteDefaults("2026-11-04")).toMatchObject({ intro: "", note: "" });
+    expect(await invoices.newQuoteDefaults("2026-11-04")).toMatchObject({ intro: "", note: "" });
   });
 
   it("füllt neue Rechnungen und Angebote mit Kopf- und Fußtext ihres Standards vor, Platzhalter bleiben stehen", async () => {
@@ -91,7 +91,7 @@ describe.skipIf(!testDatabaseUrl)("Standard-Textbaustein je Belegart (Postgres, 
       intro: "Für die Leistungen {leistungszeitraum} berechne ich Ihnen:",
       note: "Bitte {betrag} bis {faellig} überweisen.",
     });
-    expect(await quotes.newQuoteDefaults("2026-11-04")).toMatchObject({ intro: "Gerne biete ich Ihnen an:", note: "" });
+    expect(await invoices.newQuoteDefaults("2026-11-04")).toMatchObject({ intro: "Gerne biete ich Ihnen an:", note: "" });
   });
 
   it("ein neuer Standard löst den alten derselben Belegart und Art ab; archiviert ist keiner mehr Standard", async () => {
@@ -194,9 +194,9 @@ describe.skipIf(!testDatabaseUrl)("Standard-Textbaustein je Belegart (Postgres, 
 
   it("Auftragsbestätigung nimmt ihren Standard nur ohne eigenen Text des Angebots, der Lieferschein beim Erzeugen", async () => {
     const angenommen = async (intro: string) => {
-      const draft = await quotes.createQuoteDraft(actor, { ...(await quotes.newQuoteDefaults("2026-11-02")), contactId, intro, lines });
+      const draft = await invoices.createQuoteDraft(actor, { ...(await invoices.newQuoteDefaults("2026-11-02")), contactId, intro, lines });
       const angebot = await quotes.finalizeQuote(actor, draft.id);
-      await quotes.setQuoteDecision(actor, angebot.id, "angenommen");
+      await invoices.setQuoteDecision(actor, angebot.id, "angenommen");
       return angebot;
     };
     const mitText = await angenommen("Einleitung des Angebots");
@@ -218,7 +218,7 @@ describe.skipIf(!testDatabaseUrl)("Standard-Textbaustein je Belegart (Postgres, 
     await baustein("kopf", "Schon da", "angebot");
     await withActor(actor, (tx) => stammdaten.alteStandardEinleitungen(tx, { invoiceIntro: "Aus der alten Datei", quoteIntro: "Auch alt", name: "x" }));
     expect(await invoices.newDraftDefaults("2026-11-04")).toMatchObject({ intro: "Aus der alten Datei" });
-    expect(await quotes.newQuoteDefaults("2026-11-04")).toMatchObject({ intro: "Schon da" });
+    expect(await invoices.newQuoteDefaults("2026-11-04")).toMatchObject({ intro: "Schon da" });
     // Eine neue Datei ohne die Felder ändert nichts
     await withActor(actor, (tx) => stammdaten.alteStandardEinleitungen(tx, { name: "x" }));
     expect(await sql`select id from text_blocks`).toHaveLength(2);

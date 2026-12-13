@@ -1,5 +1,5 @@
 import { formatEuro, MONTHS } from "@haben/core";
-import type { EuerYear, Issue } from "./annual.ts";
+import type { EuerYear, Issue } from "./typen.ts";
 
 const monatsName = (monat: number): string => MONTHS[monat - 1] ?? String(monat);
 

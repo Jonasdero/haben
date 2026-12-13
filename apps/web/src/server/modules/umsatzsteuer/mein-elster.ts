@@ -3,7 +3,7 @@ import { buildUstvaUpload, meinElsterWerte, NUR_AUSLESEN, ustvaNutzdaten, type M
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { db, schema } from "../../db/index.ts";
-import { companyIssues, loadCompany } from "../stammdaten/index.ts";
+import { companyIssueSentences, loadCompany } from "../stammdaten/index.ts";
 import { VatError } from "./vat.ts";
 
 /** Gespeicherte Anmeldung und die Angaben für ihre Nutzdaten; dieselben Prüfungen für Datei und Werte */
@@ -13,8 +13,8 @@ async function load(returnId: string) {
   const [vatReturn] = id.success ? await db.select().from(schema.vatReturns).where(eq(schema.vatReturns.id, id.data)) : [];
   if (!vatReturn) throw new VatError("Anmeldung nicht gefunden.");
   const company = await loadCompany();
-  const issues = companyIssues(company);
-  if (issues.length > 0) throw new VatError(`Firmendaten unvollständig: ${issues.join(", ")}.`);
+  const issues = companyIssueSentences(company);
+  if (issues.length > 0) throw new VatError(issues.join(" "));
   return {
     vatReturn,
     input: {

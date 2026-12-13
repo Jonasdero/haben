@@ -34,8 +34,9 @@ function delayingProxy(slow: () => boolean): Promise<Server> {
     sockets.push(client, db);
     // Bis wann Daten von der Datenbank zurückgehalten werden; spätere Teile warten mindestens so lange, die Reihenfolge bleibt
     let holdUntil = 0;
-    client.on("data", (chunk) => {
-      if (slow() && QUERY_MESSAGES.has(chunk[0])) holdUntil = Date.now() + DELAY_MS;
+    // Ohne setEncoding kommen die Daten als Buffer, nie als Text
+    client.on("data", (chunk: Buffer) => {
+      if (slow() && QUERY_MESSAGES.has(chunk[0]!)) holdUntil = Date.now() + DELAY_MS;
       db.write(chunk);
     });
     db.on("data", (chunk) => {

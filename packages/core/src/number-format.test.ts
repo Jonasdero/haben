@@ -272,6 +272,16 @@ describe("issueDateBeforeLastFinalized", () => {
     const mitNull = { ...kreise, "0:k1": { number: "RE-A-010", issueDate: "2026-05-02" } };
     expect(issueDateBeforeLastFinalized(mitNull, true, "2026-04-15", "k1")).toEqual(mitNull["0:k1"]);
   });
+
+  it("ohne Rechnungsdatum oder ohne festgeschriebene Rechnung im eigenen Kreis: null", () => {
+    expect(issueDateBeforeLastFinalized(byCircle, false, "")).toBeNull();
+    expect(issueDateBeforeLastFinalized({}, true, "2026-10-01")).toBeNull();
+    // beim durchlaufenden Zähler zählt kein Jahr eines anderen Kreises
+    const nurKunde = { "2026:k1": { number: "RE-A-001", issueDate: "2026-11-02" } };
+    expect(issueDateBeforeLastFinalized(nurKunde, true, "2026-10-01")).toBeNull();
+    expect(issueDateBeforeLastFinalized(nurKunde, true, "2026-10-01", "k2")).toBeNull();
+    expect(issueDateBeforeLastFinalized({ ...nurKunde, 2026: byCircle[2026] }, true, "2026-10-01", "k2")).toBeNull();
+  });
 });
 
 describe("circleKey", () => {

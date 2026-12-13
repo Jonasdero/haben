@@ -100,7 +100,7 @@ describe("newOffGrid", () => {
   it("meldet eine neue Deklaration und eine, die öfter vorkommt als erlaubt", () => {
     const reports = newOffGrid(found, { "a.css": { "gap: 6px": 1 } });
     expect(reports.map((r) => r.file)).toEqual(["a.css:1", "a.css:5", "a.css:9"]);
-    expect(reports[0].message).toContain("durch 4 teilbar");
+    expect(reports[0]!.message).toContain("durch 4 teilbar");
   });
 
   it("meldet Stellen in einer Datei, die nicht in der Liste steht", () => {
@@ -115,7 +115,7 @@ describe("removableEntries", () => {
       { "a.css": { "gap: 6px": 2, "padding: 2px": 1 }, "weg.css": { "gap: 2px": 1 } },
     );
     expect(reports.map((r) => r.file)).toEqual(["a.css", "a.css", "weg.css"]);
-    expect(reports[0].message).toContain("--aufraeumen");
+    expect(reports[0]!.message).toContain("--aufraeumen");
   });
 });
 

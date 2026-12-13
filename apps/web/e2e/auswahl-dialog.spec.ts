@@ -2,6 +2,7 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
 import { neuenKontaktOeffnen } from "./einrichtung.ts";
+import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { gehe } from "./warten.ts";
 
 /**
@@ -174,6 +175,7 @@ for (const [geraet, viewport, name, oben] of [
     // Fensterrand das Bild, die Liste schlösse, und der Klick ginge ins Leere
     await page.setViewportSize(viewport);
     await gehe(page, "/rechnungen/neu");
+    if (name === "Umsatzsteuer") await editorAbschnittOeffnen(page, "Steuer und Währung");
     const feld = page.getByRole("combobox", { name, exact: true });
     if (oben !== null) await feld.evaluate((element, anteil) => window.scrollBy(0, element.getBoundingClientRect().top - anteil * window.innerHeight), oben);
     await feld.click();
@@ -220,6 +222,26 @@ test("Ohne Anchor Positioning: Die Messung legt die Liste neu, wenn sich die Tre
   expect(p.y).toBeGreaterThanOrEqual(0);
 });
 
+test("Auswahl in einem eben aufgeklappten Abschnitt: Der erste Klick öffnet sie, keine Zeile darunter (#3001)", async ({ page }) => {
+  // Der Inhalt gleitet nach dem Aufklappen noch auf, bis dahin liegt über der Auswahl eine der folgenden Zeilen der Karte.
+  // Playwright hält die Auswahl trotzdem für stabil, sie bewegt sich ja nicht. Der Test verlangsamt den Übergang zehnmal und
+  // klickt gleich nach editorAbschnittOeffnen mit page.mouse, ohne Playwrights Trefferprüfung: Wartet der Helfer nicht, bis
+  // der Inhalt ganz offen ist, fällt der Klick auch auf einem langsamen Runner ins Aufgleiten. Den Weg aus der CI in #3001
+  // (Trefferprüfung bestanden, Klick trotzdem verloren) stellt der Test nicht nach
+  await gehe(page, "/angebote/neu");
+  const cdp = await page.context().newCDPSession(page);
+  await cdp.send("Animation.enable");
+  await cdp.send("Animation.setPlaybackRate", { playbackRate: 0.1 });
+  const plan = await editorAbschnittOeffnen(page, "Zahlungsplan");
+  const auswahl = plan.getByLabel("Vorlage übernehmen", { exact: true });
+  await auswahl.scrollIntoViewIfNeeded();
+  const { x, y, width, height } = (await auswahl.boundingBox())!;
+  await page.mouse.click(x + width / 2, y + height / 2);
+  await expect(auswahl).toHaveAttribute("aria-expanded", "true");
+  // Trifft ein Fehlklick eine der folgenden Zeilen, klappt sie auf
+  await expect(page.locator(".card.accordion > section > details[open]")).toHaveCount(1);
+});
+
 test("Esc schließt erst die Liste, dann den Dialog; Klick daneben schließt die Liste, der Dialog bleibt", async ({ page }) => {
   await page.setViewportSize(NIEDRIG.desktop);
   const { dialog, feld } = await landImDialog(page);
@@ -257,6 +279,7 @@ for (const [geraet, viewport] of [
   test(`Auswahl am unteren Fensterrand (${geraet}): Die Liste geht nach oben auf und bleibt ganz im Fenster`, async ({ page }) => {
     await page.setViewportSize(viewport);
     await gehe(page, "/rechnungen/neu");
+    await editorAbschnittOeffnen(page, "Steuer und Währung");
     const feld = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
     // Unterkante des Felds 24px über dem Fensterrand, oder über der stehenden Aktionsleiste am Handy
     await feld.evaluate((element) => {
@@ -276,6 +299,7 @@ for (const [geraet, viewport] of [
 test("Auswahl, die weder unten noch oben ganz passt: auf der Seite mit mehr Platz gekürzt, die Seite springt nicht", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 800 });
   await gehe(page, "/rechnungen/neu");
+  await editorAbschnittOeffnen(page, "Steuer und Währung");
   const feld = page.getByRole("combobox", { name: "Umsatzsteuer", exact: true });
   // Oberkante des Felds etwas unter der Mitte: oben mehr Platz als unten, aber weniger als die ganze Liste
   await feld.evaluate((element) => window.scrollBy(0, element.getBoundingClientRect().top - 421));

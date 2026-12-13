@@ -41,7 +41,7 @@ describe("verweise", () => {
 describe("pruefeAnweisung", () => {
   it("zählt Zeichen, nicht Bytes", () => {
     expect(pruefeAnweisung("CLAUDE.md", "ü".repeat(ANWEISUNG_MAX))).toEqual([]);
-    expect(pruefeAnweisung("CLAUDE.md", "x".repeat(ANWEISUNG_MAX + 1))[0].message).toContain("höchstens");
+    expect(pruefeAnweisung("CLAUDE.md", "x".repeat(ANWEISUNG_MAX + 1))[0]!.message).toContain("höchstens");
   });
 });
 

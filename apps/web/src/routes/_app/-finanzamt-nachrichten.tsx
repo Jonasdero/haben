@@ -1,6 +1,6 @@
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type ReactNode } from "react";
+import { Fragment, useState, type ReactNode } from "react";
 import { ElsterSubmit } from "../../components/ElsterSubmit.tsx";
 import { elsterNotice, finanzamtFakten, type ElsterKind } from "../../lib/elster.ts";
 import type { ConfirmFact } from "../../components/ConfirmDialog.tsx";
@@ -8,6 +8,7 @@ import { PURPOSE_SHORT } from "../../lib/kontozweck.ts";
 import { useAction } from "../../lib/use-action.ts";
 import { sendFinanzamtBankChange, sendFinanzamtMessage } from "../../server/functions/finanzamt.ts";
 import { Field } from "../../components/Field.tsx";
+import { Icon } from "../../components/Icon.tsx";
 import { type Data, type SendResult, TOPIC_LABEL } from "./-finanzamt-daten.ts";
 import { useElsterAuftrag } from "../../lib/use-elster-auftrag.ts";
 
@@ -102,7 +103,18 @@ export function BankChangeForm({ data }: { data: Data }) {
         </p>
         {data.bankIssues.length > 0 && (
           <div className="banner" role="status">
-            Es fehlt noch: {data.bankIssues.join(", ")}. <Link to="/einstellungen">In den Einstellungen ergänzen</Link>
+            <Icon name="alert" />
+            <span>
+              {data.bankIssues.map((issue, i) => (
+                <Fragment key={issue.text}>
+                  {i > 0 && " "}
+                  {issue.text}{" "}
+                  <Link to="/einstellungen" search={{ bereich: issue.bereich }}>
+                    {issue.bereich === "firma" ? "Zu den Firmendaten" : "Zu den persönlichen Angaben"}
+                  </Link>
+                </Fragment>
+              ))}
+            </span>
           </div>
         )}
         {data.konten.length > 0 && (
@@ -161,7 +173,6 @@ export function BankChangeForm({ data }: { data: Data }) {
                 spellCheck={false}
                 autoCapitalize="off"
                 placeholder="DE.."
-                aria-invalid={frei.trim() !== "" && !plausible}
               />
             )}
           </Field>

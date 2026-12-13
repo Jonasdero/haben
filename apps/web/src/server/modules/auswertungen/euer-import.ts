@@ -3,7 +3,7 @@ import { inArray } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { externalSettlementLinks } from "./import-zahlungsbezuege.ts";
 import { offenerSaldo, rechnungsAnteile } from "./euer-journal-anteile.ts";
-import { bloecke, buchungen, offenerPosten, type Buchung, type Zeile } from "./euer-journal-buchungen.ts";
+import { bloecke, buchungen, offenerPosten, ohneVorgetrageneUst, type Buchung, type Zeile } from "./euer-journal-buchungen.ts";
 
 interface ImportAnteil {
   kontenrahmen: Kontenrahmen;
@@ -27,7 +27,7 @@ export async function importAnteile(q: Db | Tx, jahr: Buchung[]): Promise<Map<st
   for (const [id, ids] of payments) {
     const original = entries.get(id)!;
     const kr = original.kontenrahmen;
-    const zeilen = original.zeilen.filter((z) => !offenerPosten(kr, z));
+    const zeilen = ohneVorgetrageneUst(original).filter((z) => !offenerPosten(kr, z));
     const ausgleiche = ids
       .map((id) => entries.get(id)!)
       .sort((a, b) => a.date.localeCompare(b.date) || externalIds.get(a.id)!.localeCompare(externalIds.get(b.id)!));

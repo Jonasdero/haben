@@ -356,3 +356,111 @@ test("Handy: Der Beleg öffnet als Blatt von unten, auch ein PDF", async ({ page
   expect(Math.round((await groesse(blatt)).width)).toBe(HANDY.width);
   expect(await axeVerstoesse(page)).toEqual([]);
 });
+
+/** Ob ein Text zu sehen ist; ausgeblendet bleibt er nur als Name stehen (1 × 1 px) */
+const zuSehen = (text: Locator) => text.evaluate((el) => el.getBoundingClientRect().width > 1);
+
+test("Beleg neben dem Formular: Kopf und Leiste kürzen ihre Texte nach ihrer eigenen Breite (#3008)", async ({ page }) => {
+  try {
+    await page.setViewportSize({ width: 1920, height: 900 });
+    await oeffnen(page, RECHNUNG);
+    const spalte = page.getByRole("region", { name: "Beleg", exact: true });
+    const vergroessern = spalte.getByRole("button", { name: "Vergrößern" });
+    const original = leiste(page).getByRole("link", { name: "Öffnen" });
+    const stand = leiste(page).locator(".seiten-stand-lang");
+    await expect(leiste(page)).toContainText("Seite 1 von 2");
+    // Breite Spalte (rund 610 px): alle Texte
+    await expect.poll(() => zuSehen(vergroessern.locator(".preview-pane-label"))).toBe(true);
+    await expect.poll(() => zuSehen(stand)).toBe(true);
+    // Spalte schmaler als 480 px: im Kopf nur die Symbole, die Leiste der Seitenansicht darin bleibt lang
+    await page.setViewportSize(LAPTOP);
+    await expect.poll(() => zuSehen(vergroessern.locator(".preview-pane-label"))).toBe(false);
+    await expect(vergroessern).toBeVisible();
+    await expect.poll(() => zuSehen(stand)).toBe(true);
+    // Spalte 300 px: auch die Leiste kurz mit „1 / 2“ und Symbolen; vorgelesen wird weiter der ganze Text
+    await page.setViewportSize({ width: 1280, height: 800 });
+    await expect.poll(() => zuSehen(stand)).toBe(false);
+    await expect(leiste(page).locator(".seiten-stand-kurz")).toHaveText("1 / 2");
+    await expect.poll(() => zuSehen(original.locator(".seiten-knopftext"))).toBe(false);
+    await expect(original).toBeVisible();
+  } finally {
+    await page.setViewportSize(LAPTOP);
+  }
+});
+
+test("Belegdaten: Lieferant und Nummer nebeneinander, neben dem Beleg in schmaler Karte und am Handy untereinander (#3008)", async ({ page, browser }) => {
+  const versatz = async (von: Page) => {
+    const [lieferant, nummer] = await Promise.all([groesse(von.locator(".bd-lieferant")), groesse(von.locator(".bd-nummer"))]);
+    return Math.round(nummer.y - lieferant.y);
+  };
+  await oeffnen(page, RECHNUNG);
+  try {
+    // Beleg angeheftet, die Karte ist breiter als 520 px
+    await expect(page.locator(".belegdaten-grid")).toHaveAttribute("data-breite", "breit");
+    await expect.poll(() => versatz(page)).toBe(0);
+    // Breites Fenster, aber neben dem Beleg (300 px) ist die Karte schmaler als 520 px
+    await page.setViewportSize({ width: 1180, height: 800 });
+    await expect.poll(() => versatz(page)).toBeGreaterThan(0);
+    // Ausgeblendet hat sie wieder Platz
+    await page.getByRole("region", { name: "Beleg", exact: true }).getByRole("button", { name: "Ausblenden" }).click();
+    await expect.poll(() => versatz(page)).toBe(0);
+    await page.setViewportSize(HANDY);
+    await expect.poll(() => versatz(page)).toBeGreaterThan(0);
+  } finally {
+    await page.setViewportSize(LAPTOP);
+  }
+  // Vom Server, vor der Hydrierung, richtet sich das Raster nach dem Fenster: am Handy gleich untereinander
+  const storageState = await page.context().storageState();
+  for (const [viewport, nebeneinander] of [
+    [HANDY, false],
+    [LAPTOP, true],
+  ] as const) {
+    const ohneSkript = await browser.newContext({ storageState, javaScriptEnabled: false, viewport });
+    try {
+      const seite = await ohneSkript.newPage();
+      await seite.goto(page.url());
+      await expect(seite.locator(".belegdaten-grid")).not.toHaveAttribute("data-breite");
+      expect((await versatz(seite)) === 0).toBe(nebeneinander);
+    } finally {
+      await ohneSkript.close();
+    }
+  }
+});
+
+/**
+ * Breite von „Öffnen“ in den ersten sechs Bildern, sobald `selektor` im Dokument steht: Im noch geschlossenen Dialog mäße die
+ * Seitenansicht 0, und bis zur nächsten Messung stünde der lange Text da (#3008)
+ */
+async function breitenBeimOeffnen(page: Page, selektor: string, aufmachen: () => Promise<void>): Promise<number[]> {
+  await page.evaluate((selektor) => {
+    const proben: number[] = [];
+    Object.assign(window, { proben });
+    const messen = () => {
+      const text = document.querySelector(selektor);
+      if (text) proben.push(Math.round(text.getBoundingClientRect().width));
+      if (proben.length < 6) requestAnimationFrame(messen);
+    };
+    requestAnimationFrame(messen);
+  }, selektor);
+  await aufmachen();
+  const proben = () => page.evaluate(() => (window as unknown as { proben: number[] }).proben);
+  await expect.poll(async () => (await proben()).length).toBe(6);
+  return proben();
+}
+
+test("Handy: Die Leiste im Blatt ist ab dem ersten Bild kurz (#3008)", async ({ page }) => {
+  await page.setViewportSize(HANDY);
+  await oeffnen(page, RECHNUNG);
+  const blatt = page.locator(".action-bar").getByRole("button", { name: "Beleg" });
+  const breiten = await breitenBeimOeffnen(page, "dialog .seiten-knopftext", () => blatt.click());
+  expect(breiten.filter((breite) => breite > 1)).toEqual([]);
+});
+
+test("Fenster der Belegliste: Die Leiste ist ab dem ersten Bild kurz, wo der Beleg schmaler als 400 px steht (#3008)", async ({ page }) => {
+  // Im Fenster steht der Beleg links in einer Spalte von rund 370 px
+  await page.setViewportSize({ width: 800, height: 900 });
+  await gehe(page, "/belege");
+  const vorschau = page.getByRole("button", { name: `Vorschau von ${RECHNUNG}, ${RECHNUNG}` });
+  const breiten = await breitenBeimOeffnen(page, "dialog .dokument-fenster .seiten-knopftext", () => vorschau.click());
+  expect(breiten.filter((breite) => breite > 1)).toEqual([]);
+});

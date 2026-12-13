@@ -240,6 +240,10 @@ describe.skipIf(!testDatabaseUrl)("Privatentnahme in allen Kombinationen (Postgr
     spaeter: true,
   });
 
+  // Jeder Fall bucht zwei ganze Durchläufe (mit und ohne Aufteilung); in der CI liegen die schwersten schon auf main bei
+  // 4,4 s und reißen unter Last die 5 s aus der Grundeinstellung
+  const ZWEI_DURCHLAEUFE = 20_000;
+
   it.each(faelle)(
     "$kontenrahmen $versteuerung rc=$rc anteil=$anteil gutschrift=$gutschrift erstattet=$erstattet spaeter=$spaeter klein=$klein: Aufteilung mit Entnahme wie 25 % Privatanteil am Beleg",
     async (f) => {
@@ -257,6 +261,7 @@ describe.skipIf(!testDatabaseUrl)("Privatentnahme in allen Kombinationen (Postgr
         bezahlt: privatanteil.bezahlt,
       });
     },
+    ZWEI_DURCHLAEUFE,
   );
 
   // Ganz privat (Review #2463): Eine Position Privatentnahme bucht wie 100 % Privatanteil am Beleg, den der Belegeditor
@@ -287,6 +292,7 @@ describe.skipIf(!testDatabaseUrl)("Privatentnahme in allen Kombinationen (Postgr
         bezahlt: privatanteil.bezahlt,
       });
     },
+    ZWEI_DURCHLAEUFE,
   );
 
   it("Ist, voller Abzug, drei Raten: die EÜR rundet kumuliert wie beim Privatanteil am Beleg", async () => {

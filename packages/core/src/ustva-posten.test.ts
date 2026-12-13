@@ -180,6 +180,20 @@ describe("Säumniszuschlag (§ 240 AO)", () => {
     expect(saeumnisMonate("2026-06-10", "2026-07-10", ende)).toBe(1);
     expect(saeumnisMonate("2026-06-10", "2026-07-11", ende)).toBe(2);
   });
+
+  it("Monate über das Monatsende, den Jahreswechsel und mehrere Jahre", () => {
+    // Fällig am 31.: Ein Monat endet am letzten Tag des kürzeren Monats
+    expect(saeumnisMonate("2026-01-31", "2026-02-28")).toBe(1);
+    expect(saeumnisMonate("2026-01-31", "2026-03-01")).toBe(2);
+    expect(saeumnisMonate("2026-01-31", "2026-03-31")).toBe(2);
+    expect(saeumnisMonate("2026-01-31", "2026-04-01")).toBe(3);
+    expect(saeumnisMonate("2026-12-10", "2027-01-10")).toBe(1);
+    expect(saeumnisMonate("2026-12-10", "2027-01-11")).toBe(2);
+    expect(saeumnisMonate("2024-05-10", "2026-05-10")).toBe(24);
+    expect(saeumnisMonate("2024-05-10", "2026-05-11")).toBe(25);
+    expect(saeumnisMonate("2024-02-29", "2025-02-28")).toBe(12);
+    expect(saeumnisMonate("2024-02-29", "2025-03-01")).toBe(13);
+  });
 });
 
 describe("Zeitraum im Verwendungszweck", () => {
@@ -259,6 +273,31 @@ describe("Vorschlag im Bankabgleich", () => {
       amount: -1_234_56,
       reasons: [`Zahllast und ${formatEuro(12_00)} Säumniszuschlag (§ 240 AO, 1 Monat)`, "Finanzamt als Gegenpartei"],
     });
+  });
+
+  it("Punkte: Betrag 50, Zeitraum 40, Finanzamt 15", () => {
+    const [best] = suggestMatches(lastschrift(-1_234_56, "USt 10/26"), [item(-1_234_56)]);
+    expect(best?.score).toBe(105);
+  });
+
+  it("Säumniszuschlag über zwei Monate: 40 Punkte wie der Zeitraum", () => {
+    // Fällig 10.11.2026, gezahlt 11.12.2026: zwei angefangene Monate, 2 % von 1.200 €
+    const [best] = suggestMatches(lastschrift(-1_258_56, "Finanzkasse", "Finanzamt Regensburg", "2026-12-11"), [item(-1_234_56)]);
+    expect(best).toMatchObject({
+      amount: -1_234_56,
+      score: 55,
+      reasons: [`Zahllast und ${formatEuro(24_00)} Säumniszuschlag (§ 240 AO, 2 Monate)`, "Finanzamt als Gegenpartei"],
+    });
+  });
+
+  it("Erstattung über dem Überschuss: keine Punkte für den Betrag, zugeordnet wird der Überschuss", () => {
+    const [best] = suggestMatches(lastschrift(600_00, "Erstattung USt 10/26"), [item(500_00)]);
+    expect(best).toMatchObject({ amount: 500_00, score: 55, reasons: ["Zeitraum im Verwendungszweck", "Finanzamt als Gegenpartei"] });
+  });
+
+  it("Umsatzsteuer im Verwendungszweck ohne Finanzamt als Gegenpartei", () => {
+    const [best] = suggestMatches(lastschrift(-1_234_56, "USt 10/26", "Steuerkanzlei Huber"), [item(-1_234_56)]);
+    expect(best).toMatchObject({ score: 90, reasons: ["Betrag stimmt exakt", "Zeitraum im Verwendungszweck"] });
   });
 
   it("Säumniszuschlag erst nach dem Ende der Schonfrist am nächsten Werktag", () => {

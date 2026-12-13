@@ -94,11 +94,8 @@ export function advanceBalanceDifference(before: readonly AdvanceBalanceChange[]
     [after, 1],
   ] as const) {
     for (const { date, lines } of changes) {
-      let accounts = days.get(date);
-      if (!accounts) {
-        accounts = new Map();
-        days.set(date, accounts);
-      }
+      const accounts = days.get(date) ?? new Map<string, number>();
+      days.set(date, accounts);
       for (const line of lines) accounts.set(line.account, (accounts.get(line.account) ?? 0) + sign * (line.debit - line.credit));
     }
   }
@@ -141,14 +138,15 @@ export function advanceBalancePlan(
   const paid: TaxShare[] = [];
   const amount = [...total];
   const writtenOff: { kind: "skonto" | "forderungsausfall"; shares: TaxShare[] }[] = [];
-  let performed = false;
-  let previous: PostingLine[] = [];
-  const changes: AdvanceBalanceChange[] = [];
-  for (const [date, day] of [...byDate].sort(([a], [b]) => a.localeCompare(b))) {
+  const days = [...byDate].sort(([a], [b]) => a.localeCompare(b));
+  // Ab dem ersten Tag mit Schlussleistung ist sie erbracht, auch nach einem späteren Storno (s. o.)
+  const performedFrom = days.findIndex(([, day]) => day.some((event) => event.performance === 1));
+  const targets: AdvanceBalanceChange[] = [];
+  for (const [i, [date, day]] of days.entries()) {
+    const performed = performedFrom !== -1 && i >= performedFrom;
     for (const event of day) {
       paid.push(...(event.paid ?? []));
       amount.push(...(event.correction ?? []));
-      performed ||= event.performance === 1;
       if (event.writtenOff?.length) {
         if (event.kind !== "skonto" && event.kind !== "forderungsausfall")
           throw new RangeError("Ausbuchung der Anzahlung benötigt Skonto oder Forderungsausfall.");
@@ -168,8 +166,7 @@ export function advanceBalancePlan(
         );
       }
     }
-    changes.push(...advanceBalanceDifference([{ date, lines: previous }], [{ date, lines: target }]));
-    previous = target;
+    targets.push({ date, lines: target });
   }
-  return changes;
+  return targets.flatMap((target, i) => advanceBalanceDifference([{ date: target.date, lines: targets[i - 1]?.lines ?? [] }], [target]));
 }

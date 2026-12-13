@@ -23,6 +23,7 @@ export const ACCOUNTS = {
       eu_sonstige: "8339",
       ig_lieferung: "8125",
       ausfuhr: "8120",
+      steuerfrei_vorsteuer: "8150",
       steuerfrei: "8100",
       kleinunternehmer: "8192",
     },
@@ -126,6 +127,7 @@ export const ACCOUNTS = {
       eu_sonstige: "4339",
       ig_lieferung: "4125",
       ausfuhr: "4120",
+      steuerfrei_vorsteuer: "4150",
       steuerfrei: "4100",
       kleinunternehmer: "4184",
     },
@@ -255,6 +257,10 @@ export const EXPENSE_CATEGORIES = {
   fahrtkosten: { label: "Reisekosten: Fahrten", SKR03: "4673", SKR04: "6673", nicht: [] },
   uebernachtung: { label: "Reisekosten: Übernachtung", SKR03: "4676", SKR04: "6680", nicht: [] },
   porto: { label: "Porto", SKR03: "4910", SKR04: "6800", nicht: [] },
+  // DATEV „Kosten der Warenabgabe“ (#2918): Verpackung für die Ware und der Versand der Ware an Kunden, nicht die Post der
+  // Verwaltung (Porto). Gehört nicht dazu: Eingangsfrachten beim Wareneinkauf (Bezugsnebenkosten)
+  verpackung: { label: "Verpackungsmaterial", SKR03: "4710", SKR04: "6710", nicht: [] },
+  ausgangsfrachten: { label: "Ausgangsfrachten (Versand an Kunden)", SKR03: "4730", SKR04: "6740", nicht: [] },
   werbung: { label: "Werbung", SKR03: "4600", SKR04: "6600", nicht: [] },
   // Bewirtung: 70 % Betriebsausgabe, die Vorsteuer voll (§ 4 Abs. 5 Nr. 2 EStG); die Aufteilung macht die EÜR
   bewirtung: { label: "Bewirtung von Geschäftspartnern (70 % abziehbar)", SKR03: "4650", SKR04: "6640", nicht: ["direkt"] },
