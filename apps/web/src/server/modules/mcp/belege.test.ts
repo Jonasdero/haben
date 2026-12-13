@@ -205,4 +205,33 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
     });
     await expect(werkzeuge.beleg({ id: crypto.randomUUID() }, link, "2026-09-20")).rejects.toThrow("Beleg nicht gefunden.");
   });
+
+  it("ein gebuchter Beleg behält seinen Vorsteueranteil, auch wenn die Firma später Kleinunternehmer wird", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    await documents.updateDocument(actor, id, felder({ documentDate: "2025-11-15", vorsteuerAnteil: null }));
+    await documents.bookDocument(actor, id);
+    await sql`update company set kleinunternehmer = true`;
+    const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
+    expect(beleg.vorsteueranteil).toBe(100);
+    expect(beleg.steuersaetze).toMatchObject([{ satz: 19, vorsteueranteil: 100 }]);
+  });
+
+  it("storniert und neu erfasst: beleg nennt Status, Stornodatum und beide Verweise", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    await documents.updateDocument(actor, id, felder({}));
+    await documents.bookDocument(actor, id);
+    const belege = await import("../belege/index.ts");
+    await belege.cancelDocument(actor, id, { reason: "Test", allocationIds: [] }, "2026-09-20");
+    const neu = await belege.reenterDocument(actor, id);
+    expect(await werkzeuge.beleg({ id }, link, "2026-09-20")).toMatchObject({
+      status: "storniert",
+      storniertAm: "2026-09-15",
+      offenePunkte: [],
+      ersetztDurch: neu,
+      ersetzt: null,
+    });
+    expect(await werkzeuge.beleg({ id: neu }, link, "2026-09-20")).toMatchObject({ status: "zu prüfen", ersetzt: id, ersetztDurch: null });
+  });
 });
