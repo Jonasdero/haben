@@ -4,7 +4,6 @@ import { today as todayInGermany } from "../../today.ts";
 import { accountTotals, connectionStatus, listArchiveFiles, latestImport, reconciliation } from "../archiv/index.ts";
 import { abgleichIssues, vatAbgleich } from "../auswertungen/index.ts";
 import { countOpenTransactions, listAccounts, listTransactions } from "../bank/index.ts";
-import { countDocuments } from "../belege/index.ts";
 import { refreshOwnAccountNames } from "../eigene-konten/index.ts";
 import { accountName } from "../buchhaltung/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
