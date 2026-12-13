@@ -95,11 +95,11 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
         waehrung: "EUR",
         brutto: 172.5,
         kategorie: null,
-        betraegeJeSatz: [
+        steuersaetze: [
           { satz: 19, netto: 100, steuer: 19, vorsteueranteil: 50 },
           { satz: 7, netto: 50, steuer: 3.5, vorsteueranteil: 100 },
         ],
-        privatanteil: { betraegeJeSatz: [{ satz: 19, netto: 20, steuer: 3.8 }] },
+        privatanteil: { steuersaetze: [{ satz: 19, netto: 20, steuer: 3.8 }] },
         link: `https://haben.example/belege/${id}`,
       });
       expect(beleg.positionen).toEqual([
@@ -124,7 +124,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
     const id = await upload();
     await documents.updateDocument(actor, id, felder({}));
     const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
-    expect(beleg).toMatchObject({ status: "zu prüfen", vorsteueranteil: 0, betraegeJeSatz: [{ satz: 19, vorsteueranteil: 0 }] });
+    expect(beleg).toMatchObject({ status: "zu prüfen", vorsteueranteil: 0, steuersaetze: [{ satz: 19, vorsteueranteil: 0 }] });
   });
 
   // § 15 Abs. 1a UStG: Die Vorsteuer auf nicht abziehbare Geschenke bucht Haben nie, auch gegen die Angabe am Beleg
@@ -140,7 +140,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
       } as Partial<Eingabe>),
     );
     const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
-    expect(beleg.betraegeJeSatz).toMatchObject([{ satz: 19, vorsteueranteil: 0 }]);
+    expect(beleg.steuersaetze).toMatchObject([{ satz: 19, vorsteueranteil: 0 }]);
   });
 
   it("Fremdwährung ohne Kurs: Beträge in der Währung des Belegs, Euro erst mit Kurs", async () => {
@@ -164,12 +164,12 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
     );
     const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
     expect(beleg).toMatchObject({ waehrung: "USD", netto: null, steuer: null, brutto: null });
-    expect(beleg.betraegeJeSatz).toEqual([{ satz: 0, netto: null, steuer: null, vorsteueranteil: 100, nettoWaehrung: 100, steuerWaehrung: 0 }]);
+    expect(beleg.steuersaetze).toEqual([{ satz: 0, netto: null, steuer: null, vorsteueranteil: 100, nettoWaehrung: 100, steuerWaehrung: 0 }]);
     expect(beleg.positionen).toEqual([
       expect.objectContaining({ kategorie: "sonstiges", netto: null, steuer: null, nettoWaehrung: 80 }),
       expect.objectContaining({ kategorie: "privatentnahme", netto: null, steuer: null, nettoWaehrung: 20 }),
     ]);
-    expect(beleg.privatanteil).toEqual({ betraegeJeSatz: [{ satz: 0, netto: null, steuer: null }] });
+    expect(beleg.privatanteil).toEqual({ steuersaetze: [{ satz: 0, netto: null, steuer: null }] });
   });
 
   it("Euro: keine Beträge in Belegwährung; belege nennt die ID, die beleg erwartet", async () => {
@@ -180,7 +180,7 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
       id,
       felder({ amounts: [{ taxRate: 1900, net: 10_000, tax: 1_900, originalNet: 10_000, originalTax: 1_900 }] } as Partial<Eingabe>),
     );
-    expect((await werkzeuge.beleg({ id }, link, "2026-09-20")).betraegeJeSatz[0]).not.toHaveProperty("nettoWaehrung");
+    expect((await werkzeuge.beleg({ id }, link, "2026-09-20")).steuersaetze[0]).not.toHaveProperty("nettoWaehrung");
     expect((await werkzeuge.belege({ status: "alle", limit: 10, offset: 0 }, link)).belege).toEqual([expect.objectContaining({ id })]);
   });
 

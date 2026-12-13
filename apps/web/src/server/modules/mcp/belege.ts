@@ -98,7 +98,7 @@ export async function beleg({ id }: { id: string }, link: Link, today: string) {
     steuer: inEuro ? euro(d.tax) : null,
     brutto: inEuro ? euro(d.gross) : null,
     vorsteueranteil: prozent(anteilBeleg),
-    betraegeJeSatz: amounts.map((a, i) => ({
+    steuersaetze: amounts.map((a, i) => ({
       satz: prozent(a.taxRate),
       netto: inEuro ? euro(a.net) : null,
       steuer: inEuro ? euro(a.tax) : null,
@@ -125,5 +125,5 @@ function privatanteil(privat: ReturnType<typeof privatteil>, inEuro: boolean) {
   if (typeof privat === "number") return privat === 0 ? null : { prozent: privat };
   return privat.length === 0
     ? null
-    : { betraegeJeSatz: privat.map((s) => ({ satz: prozent(s.rate), netto: inEuro ? euro(s.base) : null, steuer: inEuro ? euro(s.tax) : null })) };
+    : { steuersaetze: privat.map((s) => ({ satz: prozent(s.rate), netto: inEuro ? euro(s.base) : null, steuer: inEuro ? euro(s.tax) : null })) };
 }
