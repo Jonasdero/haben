@@ -68,12 +68,16 @@ describe.skipIf(!testDatabaseUrl)("Migration der Anzahlungsart: vorhandene Absch
       expect(await sql`select * from journal_entries order by id`).toEqual(oldEntries.map((entry) => ({ ...entry, gbr_partner_number: null })));
       expect(await sql`select to_jsonb(l)-'kost1'-'kost2'-'euer_gruppierung' as value from journal_lines l order by id`).toEqual(oldLines);
       expect(await sql`select distinct kost1, kost2, euer_gruppierung from journal_lines`).toEqual([{ kost1: null, kost2: null, euer_gruppierung: null }]);
-      expect(await sql`select * from seals order by id`).toEqual(oldSeals);
+      // Die Migration der Siegel (0480) trägt nur das Format 0 nach; Spalten, Hash und Zeitpunkt bleiben
+      expect(await sql`select id, table_name, row_id, columns, digest, genesis, created_at from seals order by id`).toEqual(oldSeals);
+      expect(await sql`select distinct format from seals`).toEqual([{ format: 0 }]);
       // Bisherige Einträge unverändert; neu sind nur die Zeile der Prüfung beim Update (Migration 0275, #1116) und das
       // Briefkopf-Profil mit dem bisherigen Layout für die eingerichtete Firma (Migration 0312, #113)
       // Dazu der Nachtrag von vat_items_since, das 0138 vor seinem Audit-Trigger anlegt, mit Hinweis (Migration 0339, #861)
-      // und der Stichtag der Hashes von PDF und XML (Migration 0356, #2038)
+      // und der Stichtag der Hashes von PDF und XML (Migration 0356, #2038); dann die Formate der Siegel und der Hinweis
+      // auf die Umstellung der vorhandenen Siegel (Migration 0480, #2780)
       const audit = await sql`select * from audit_log order by seq`;
+      const [{ formate }] = (await sql`select count(*)::int as formate from seal_formats`) as unknown as [{ formate: number }];
       expect(audit.slice(0, oldAudit.length)).toEqual(oldAudit);
       expect(audit.slice(oldAudit.length).map((a) => [a.table_name, a.action])).toEqual([
         ["journal_umstellung", "INSERT"],
@@ -81,6 +85,8 @@ describe.skipIf(!testDatabaseUrl)("Migration der Anzahlungsart: vorhandene Absch
         ["vat_items_since", "INSERT"],
         ["audit_chain", "INSERT"],
         ["audit_hash_since", "INSERT"],
+        ...Array.from({ length: formate }, () => ["seal_formats", "INSERT"]),
+        ["seal_documents", "INSERT"],
       ]);
       expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);
     } finally {

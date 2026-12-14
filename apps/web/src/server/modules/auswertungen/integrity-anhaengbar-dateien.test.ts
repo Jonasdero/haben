@@ -147,6 +147,60 @@ describe.skipIf(!testDatabaseUrl)("PDF und XML nur anhängbarer Tabellen gegen d
     ]);
   });
 
+  // Seit #2835 liegt das PDF neuer Zeilen im Dokumentenspeicher: Die Zeile trägt pdf_sha256, die Spalte pdf bleibt leer.
+  // Der Eintrag im Audit-Log nennt beides; wer den Verweis umbiegt oder nachträglich ein PDF in die Spalte legt (das die
+  // Lesefunktion der Datei vorzöge), fällt im Abgleich auf.
+  describe("Zeilen mit dem PDF im Dokumentenspeicher (#2835)", () => {
+    const hash = sha256(Buffer.from("%PDF-1.7 im Speicher"));
+    async function mahnungImSpeicher() {
+      const alt = await mahnung();
+      const [m] = await sql`insert into dunnings (invoice_id, level, date, due_date, open, total, intro, closing, pdf_sha256)
+        select invoice_id, 2, '2026-03-01', '2026-03-15', open, total, intro, closing, ${hash} from dunnings where id = ${alt} returning id`;
+      return m!.id as string;
+    }
+    async function bestaetigungImSpeicher() {
+      nr += 1;
+      const [row] = await sql`insert into order_confirmations (number, number_year, number_counter, issue_date, document, pdf_sha256)
+        values (${`AB-2026-5${String(nr).padStart(2, "0")}`}, 2026, ${500 + nr}, '2026-01-10', '{}', ${hash}) returning id`;
+      return row!.id as string;
+    }
+    async function lieferscheinImSpeicher() {
+      const ab = await bestaetigungImSpeicher();
+      const [row] = await sql`insert into delivery_notes (number, number_year, number_counter, issue_date, order_confirmation_id, document, pdf_sha256)
+        values (${`LS-2026-5${String(nr).padStart(2, "0")}`}, 2026, ${500 + nr}, '2026-01-12', ${ab}, '{}', ${hash}) returning id`;
+      return row!.id as string;
+    }
+    const tabellen = [
+      { tabelle: "dunnings", anlegen: mahnungImSpeicher },
+      { tabelle: "order_confirmations", anlegen: bestaetigungImSpeicher },
+      { tabelle: "delivery_notes", anlegen: lieferscheinImSpeicher },
+    ];
+
+    it.each(tabellen)("$tabelle: der Eintrag nennt den SHA-256 und die leere Spalte, der Abgleich meldet nichts", async ({ tabelle, anlegen }) => {
+      const id = await anlegen();
+      expect((await eintrag(tabelle, id)).new_value).toMatchObject({ pdf_sha256: hash, omitted_sha256: { pdf: null } });
+      expect(await problems(sql)).toEqual([]);
+    });
+
+    it.each(tabellen)("$tabelle: meldet einen still umgebogenen Verweis auf eine andere Datei", async ({ tabelle, anlegen }) => {
+      const id = await anlegen();
+      const found = await rolledBack(sql, async (tx) => {
+        await tamper(tx, () => tx`update ${tx(tabelle)} set pdf_sha256 = ${sha256(Buffer.from("%PDF-1.7 Fälschung"))} where id = ${id}`);
+        return problems(tx);
+      });
+      expect(found).toEqual([{ art: "siegel", tabelle, zeile: id, seq: (await eintrag(tabelle, id)).seq, befund: "Zeile weicht vom Audit-Log ab" }]);
+    });
+
+    it.each(tabellen)("$tabelle: meldet ein nachträglich in die Spalte gelegtes PDF", async ({ tabelle, anlegen }) => {
+      const id = await anlegen();
+      const found = await rolledBack(sql, async (tx) => {
+        await tamper(tx, () => tx`update ${tx(tabelle)} set pdf = ${Buffer.from("%PDF-1.7 Fälschung")} where id = ${id}`);
+        return problems(tx);
+      });
+      expect(found).toEqual([{ art: "siegel", tabelle, zeile: id, seq: (await eintrag(tabelle, id)).seq, befund: "Spalte pdf weicht vom Audit-Log ab" }]);
+    });
+  });
+
   // Ab 0356 hat jede Zeile mit PDF oder XML, die im Audit-Log steht, auch einen Eintrag mit Hashes nach dem Stichtag: vom
   // Trigger oder aus dem Nachtrag (migrate-hash-weggelassene-spalten.test.ts). Fehlt er, ist das ein Befund, sonst bliebe
   // die Datei ungeprüft (Review zu #2072).

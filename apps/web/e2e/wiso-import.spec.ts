@@ -3,6 +3,7 @@ import { readFile } from "node:fs/promises";
 import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { bestaetigen, durchlaufSeite, einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
 
 /** Umzug aus WISO mit Testlauf, Import und Beleg im Archiv, in eigener, leerer Datenbank (Projekt „wiso-import“, e2e/durchlaeufe.ts) */
 const WISO_HEADERS = [
@@ -140,7 +141,7 @@ async function dateiwechselPruefen(page: Page, card: Locator) {
 
 async function kontaktePruefen(page: Page) {
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "WISO", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
   const card = page.getByRole("region", { name: "WISO-Kontaktliste als PDF prüfen" });
   const text = [
     "Kunden / Interessenten",
@@ -175,7 +176,7 @@ test("WISO: Testlauf, Import und Beleg im Archiv", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "WISO", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
   await gobdAbgleichen(page);
   const card = page.getByRole("region", { name: "WISO-Buchungen als CSV prüfen und importieren" });
   await fehlerzeilenPruefen(card);
@@ -202,7 +203,7 @@ test("WISO: Testlauf, Import und Beleg im Archiv", async ({ browser }) => {
   await expect(page.getByRole("heading", { name: /RE-2023-101/ })).toBeVisible();
 
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "WISO", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "WISO");
   const assets = page.getByRole("region", { name: "WISO-Anlagenverzeichnis als PDF prüfen" });
   await assets.getByLabel("WISO-Anlagenverzeichnis").setInputFiles({ name: "Anlagen.pdf", mimeType: "application/pdf", buffer: wisoAssetPdf() });
   await assets.getByRole("button", { name: "Anlagen prüfen" }).click();

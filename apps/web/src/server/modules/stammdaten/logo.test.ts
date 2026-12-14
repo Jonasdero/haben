@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 describe.skipIf(!testDatabaseUrl)("Firmenlogo (Postgres)", () => {
   let logo: typeof import("./logo.ts");
@@ -74,7 +75,7 @@ describe.skipIf(!testDatabaseUrl)("Firmenlogo (Postgres)", () => {
     const ohne = await quotes.finalizeQuote(actor, (await draft()).id);
     await logo.saveLogo(actor, png);
     const mit = await quotes.finalizeQuote(actor, (await draft()).id);
-    expect(pdfText(ohne.pdf)).not.toContain("/Subtype /Image");
-    expect(pdfText(mit.pdf)).toContain("/Subtype /Image");
+    expect(pdfText(await pdfOf(ohne))).not.toContain("/Subtype /Image");
+    expect(pdfText(await pdfOf(mit))).toContain("/Subtype /Image");
   });
 });

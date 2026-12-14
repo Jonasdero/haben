@@ -167,6 +167,22 @@
   .fristen-table td[data-label="Art"] { grid-column: 1; grid-row: 3; color: var(--muted); }
 }
 
+/* Investitionsabzugsbeträge (anlagen/-iab.tsx, DESIGN.md › Status): der Status in der letzten Spalte, 12px mehr Abstand zur
+   Spalte davor und zwei Zeilen hoch (die Fläche eines dringenden Worts ragt wie in Listen nach links, styles.css); danach
+   rechts der Knopf, der ihn löst */
+.report-table .iab-status { padding-left: 20px; white-space: nowrap; }
+.iab-status .status { min-height: 38px; vertical-align: baseline; }
+.report-table .iab-aktion { text-align: right; white-space: nowrap; }
+/* Abzüge auf dem Handy wie die Verbindungen: oben Jahr und Betrag, darunter Status und rechts der Knopf, ohne wiederholte
+   Beschriftungen */
+@media (max-width: 720px) {
+  .iab-abzuege tr { display: grid !important; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 12px; align-items: first baseline; }
+  .iab-abzuege td[data-label] { padding-left: 0 !important; }
+  .iab-abzuege td[data-label]::before { content: none; }
+  .iab-abzuege td:is(.num, .iab-aktion) { text-align: right !important; }
+  .iab-abzuege .status { min-height: 0; }
+}
+
 /* Offene Posten auf dem Handy: Nummer, Partei und Fälligkeit links, offener Betrag und Status rechts */
 @media (max-width: 720px) {
   .open-table, .open-table tbody { display: block; width: 100%; min-width: 0; }

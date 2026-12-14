@@ -18,7 +18,88 @@ describe.skipIf(!testDatabaseUrl)("Artikelkatalog (Postgres)", () => {
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate articles`;
+    await leeren(sql)`truncate article_discounts, articles`;
+  });
+
+  it("pflegt genau einen Rabatt je Kunde und Artikel und protokolliert nur Änderungen", async () => {
+    const [kunde] = await sql`insert into contacts (name, is_customer) values ('Beispiel GmbH', true) returning id`;
+    const contactId = String(kunde!.id);
+    const artikel = { description: "Wartung", unit: "Std.", unitPrice: 20_000, taxRate: 1900 as const };
+    const prozent = { contactId, discount: { kind: "prozent" as const, value: 1000 } };
+    const betrag = { contactId, discount: { kind: "betrag" as const, value: 500 } };
+    const { id } = await articles.createArticle(actor, artikel, [prozent]);
+    expect((await articles.listCatalogArticles())[0]?.discounts).toEqual([prozent]);
+    await articles.updateArticle(actor, id, artikel, [betrag]);
+    await articles.updateArticle(actor, id, artikel, [betrag]);
+    await articles.patchArticle(actor, id, { number: "W-01" });
+    expect(await articles.discountsForContact(contactId)).toMatchObject([{ id, number: "W-01", discount: betrag.discount }]);
+    await expect(articles.updateArticle(actor, id, artikel, [betrag, prozent])).rejects.toThrow(/einmal/);
+    await expect(articles.updateArticle(actor, id, { ...artikel, unitPrice: 400 }, [betrag])).rejects.toThrow(/höher/);
+    expect((await articles.getArticle(id))?.unitPrice).toBe(20_000);
+    await articles.updateArticle(actor, id, artikel, []);
+    expect(await articles.discountsForContact(contactId)).toEqual([]);
+    const log = await sql`select action, actor from audit_log where table_name = 'article_discounts'
+      and coalesce(new_value, old_value) ->> 'article_id' = ${id} order by seq`;
+    expect(log).toEqual(["INSERT", "UPDATE", "DELETE"].map((action) => ({ action, actor })));
+  });
+
+  it("liefert beide Kundenrabatte am selben Artikel und entfernt sie einzeln", async () => {
+    const [a, b] = await sql`insert into contacts (name, is_customer) values ('Kunde A', true), ('Kunde B', true) returning id`;
+    const artikel = { description: "Wartung", unit: "Std.", unitPrice: 20_000, taxRate: 1900 as const };
+    const prozent = { contactId: String(a!.id), discount: { kind: "prozent" as const, value: 1000 } };
+    const betrag = { contactId: String(b!.id), discount: { kind: "betrag" as const, value: 500 } };
+    const { id } = await articles.createArticle(actor, artikel, [prozent, betrag]);
+    const rabatte = async () => (await articles.listCatalogArticles())[0]!.discounts;
+    expect(await rabatte()).toEqual(expect.arrayContaining([prozent, betrag]));
+    await articles.updateArticle(actor, id, artikel, [betrag]);
+    expect(await rabatte()).toEqual([betrag]);
+  });
+
+  it("lässt den Preis auch über PATCH und CSV nicht unter einen bestehenden Rabatt fallen", async () => {
+    const { withActor } = await import("../../db/actor.ts");
+    const [kunde] = await sql`insert into contacts (name, is_customer) values ('Rabatt GmbH', true) returning id`;
+    const artikel = { description: "Wartung", unit: "Std.", unitPrice: 2000, taxRate: 1900 as const };
+    const { id } = await articles.createArticle(actor, artikel, [{ contactId: String(kunde!.id), discount: { kind: "betrag", value: 500 } }]);
+    await expect(articles.patchArticle(actor, id, { unitPrice: 400 })).rejects.toThrow(/höher/);
+    await expect(withActor(actor, (tx) => articles.updateImportedArticle(tx, id, { unitPrice: 400 }))).rejects.toThrow(/höher/);
+    expect((await articles.getArticle(id))?.unitPrice).toBe(2000);
+    expect((await articles.patchArticle(actor, id, { unitPrice: 500 }))?.unitPrice).toBe(500);
+    expect((await articles.updateArticle(actor, id, { ...artikel, unitPrice: 400 }, [])).unitPrice).toBe(400);
+  });
+
+  it("weist ungültige Rabatte zurück und legt den Artikel bei einem falschen Kunden nicht an", async () => {
+    const [lieferant] = await sql`insert into contacts (name, is_customer, is_supplier) values ('Beispiel KG', false, true) returning id`;
+    const artikel = { description: "Wartung", unit: "Std.", unitPrice: 20_000, taxRate: 1900 as const };
+    const anlegen = (value: number) => articles.createArticle(actor, artikel, [{ contactId: String(lieferant!.id), discount: { kind: "betrag", value } }]);
+    await expect(anlegen(0)).rejects.toThrow(/positiv/);
+    await expect(anlegen(-500)).rejects.toThrow(/positiv/);
+    await expect(anlegen(500)).rejects.toThrow(/Kunde/);
+    expect(await articles.listArticles()).toEqual([]);
+  });
+
+  it("nennt den archivierten Kunden am gespeicherten Rabatt", async () => {
+    const [kunde] = await sql`insert into contacts (name, is_customer) values ('Archiv GmbH', true) returning id`;
+    const contactId = String(kunde!.id);
+    const artikel = { description: "Wartung", unit: "Std.", unitPrice: 2000, taxRate: 1900 as const };
+    await articles.createArticle(actor, artikel, [{ contactId, discount: { kind: "betrag", value: 500 } }]);
+    await sql`update contacts set archived_at = now() where id = ${contactId}`;
+    expect((await articles.listCatalogArticles(true))[0]?.discounts).toMatchObject([{ contactId, inactiveName: "Archiv GmbH" }]);
+  });
+
+  it("übernimmt aus dem Artikelkatalog nur Rabatte aktiver Kunden in den Belegeditor", async () => {
+    const { editorArticles } = await import("./editor-context.ts");
+    const [archiv, lieferant, aktiv] = await sql<{ id: string }[]>`insert into contacts (name, is_customer) values
+      ('Archiv AG', true), ('Handel KG', true), ('Aktiv GmbH', true) returning id`;
+    const rabatt = (contactId: string, value: number) => ({ contactId, discount: { kind: "betrag" as const, value } });
+    const rabatte = [rabatt(archiv!.id, 500), rabatt(lieferant!.id, 600), rabatt(aktiv!.id, 700)];
+    const artikel = { description: "Wartung", unit: "Std.", unitPrice: 2000, taxRate: 1900 as const };
+    await articles.createArticle(actor, artikel, rabatte);
+    await sql`update contacts set archived_at = now() where id = ${archiv!.id}`;
+    await sql`update contacts set is_customer = false, is_supplier = true where id = ${lieferant!.id}`;
+    expect((await articles.listCatalogArticles())[0]?.discounts).toEqual(
+      expect.arrayContaining([{ ...rabatte[0], inactiveName: "Archiv AG" }, { ...rabatte[1], inactiveName: "Handel KG" }, rabatte[2]]),
+    );
+    expect((await editorArticles())[0]?.discounts).toEqual([rabatte[2]]);
   });
 
   // #2587: Der Einzelpreis ist eine Cent-Spalte wie jede andere; mit 32 Bit wäre bei 21,4 Mio. € Schluss

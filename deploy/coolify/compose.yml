@@ -99,6 +99,7 @@ services:
       - LAYOUTS_MAX_COUNT=${LAYOUTS_MAX_COUNT:-}
       - LAYOUTS_MAX_MB=${LAYOUTS_MAX_MB:-}
       - LAYOUTS_PACKAGES_URL=${LAYOUTS_PACKAGES_URL:-}
+      - HABEN_CSP=${HABEN_CSP:-report-only}
       # Mehrere Firmen: die Instanzen zum Wechseln in der Navigation, „Name|https://adresse“ getrennt durch „;“
       - HABEN_FIRMEN=${HABEN_FIRMEN:-}
       # Wer die Instanz für andere betreibt: „Betrieben von …“ und Links unten in der Navigation und auf der Anmeldeseite; nur https

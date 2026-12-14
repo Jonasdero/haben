@@ -1,3 +1,4 @@
+import { gehe } from "./warten.ts";
 import { FORM43 } from "@haben/core";
 import { expect, test, type Locator } from "@playwright/test";
 import { SESSION, YEAR } from "./daten.ts";
@@ -12,7 +13,7 @@ import { readFile } from "node:fs/promises";
 test.use({ storageState: SESSION });
 
 test("BWA: Zeitraum und Vergleich wählen, Erlöse bis zur Rechnung aufklappen", async ({ page }) => {
-  await page.goto(`/auswertungen?jahr=${YEAR}`);
+  await gehe(page, `/auswertungen?jahr=${YEAR}`);
   await page.getByRole("link", { name: "BWA", exact: true }).click();
   await expect(page).toHaveURL(/\/auswertungen\/bwa/);
 
@@ -39,7 +40,7 @@ test("BWA: Zeitraum und Vergleich wählen, Erlöse bis zur Rechnung aufklappen",
 });
 
 test("BWA: Warum? erklärt die Abweichung zum Vorjahr nach Kontakt", async ({ page }) => {
-  await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=vorjahr`);
+  await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=vorjahr`);
   const tabelle = page.getByRole("table", { name: `BWA ${YEAR}` });
   await tabelle.getByRole("link", { name: "Erlöse aus betrieblicher Tätigkeit" }).click();
   const details = page.getByRole("region", { name: `Erlöse aus betrieblicher Tätigkeit · ${YEAR}` });
@@ -51,7 +52,7 @@ test("BWA: Warum? erklärt die Abweichung zum Vorjahr nach Kontakt", async ({ pa
 });
 
 test("BWA: freier Zeitraum von–bis", async ({ page }) => {
-  await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr`);
+  await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr`);
   await page.getByLabel("Zeitraum", { exact: true }).selectOption("frei");
   const form = page.getByRole("form", { name: "Freier Zeitraum" });
   await form.getByLabel("Von").fill(`${YEAR}-03-01`);
@@ -62,7 +63,7 @@ test("BWA: freier Zeitraum von–bis", async ({ page }) => {
 });
 
 test("BWA: leere Zeilen anzeigen, der Schalter bleibt beim Wechsel von Zeitraum und Zeile in der Adresse", async ({ page }) => {
-  await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr`);
+  await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr`);
   const tabelle = page.getByRole("table", { name: `BWA ${YEAR}` });
   const zeilen = tabelle.locator("tbody tr");
   const schalter = page.getByRole("checkbox", { name: "Leere Zeilen anzeigen" });
@@ -93,7 +94,7 @@ test("BWA: leere Zeilen anzeigen, der Schalter bleibt beim Wechsel von Zeitraum 
 });
 
 test("BWA: Anteil je Zeile und Kennzahlen über der Tabelle (#1635)", async ({ page }) => {
-  await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=vorjahr`);
+  await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=vorjahr`);
   const tabelle = page.getByRole("table", { name: `BWA ${YEAR}` });
   // Die Spalte „Anteil“ steht direkt nach dem Betrag des Zeitraums
   await expect(tabelle.locator("thead th").nth(2)).toHaveText("Anteil");
@@ -119,7 +120,7 @@ test("BWA: Anteil je Zeile und Kennzahlen über der Tabelle (#1635)", async ({ p
 });
 
 test("BWA: Umsatzsteuer-Zahlung ohne Beleg führt zur markierten Buchung im Kontenblatt (#1635)", async ({ page }) => {
-  await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=keiner`);
+  await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=keiner`);
   await page
     .getByRole("table", { name: `BWA ${YEAR}` })
     .getByRole("link", { name: "Umsatzsteuer-Zahlungen" })
@@ -143,7 +144,7 @@ test("BWA: Umsatzsteuer-Zahlung ohne Beleg führt zur markierten Buchung im Kont
 });
 
 test("BWA: Hinweis auf Unvollständiges führt zur Bank (#1635)", async ({ page }) => {
-  await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=keiner`);
+  await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr&vergleich=keiner`);
   // app.spec.ts lässt den Zahlungseingang von Rheinpixel offen. Ob das Girokonto bis zum Ende des Zeitraums reicht, hängt vom
   // Tag des Laufs ab (Anfang Januar liegen die Daten im Dezember, e2e/daten.ts); das prüfen bwa.test.ts und vollstaendigkeit.test.ts
   const hinweis = page
@@ -174,7 +175,7 @@ test("BWA: Hinweis auf Unvollständiges führt zur Bank (#1635)", async ({ page 
 });
 
 test("BWA: Die Pfeile blättern um den gewählten Zeitraum, der Vergleich bleibt; von–bis ohne Pfeile (#2112)", async ({ page }) => {
-  await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=q1&vergleich=keiner`);
+  await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=q1&vergleich=keiner`);
   const wahl = page.locator(".page-head").getByRole("navigation", { name: "Zeitraum wählen" });
   await wahl.getByRole("link", { name: `Vorquartal 4. Quartal ${YEAR - 1}` }).click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(`BWA 4. Quartal ${YEAR - 1}`);
@@ -192,7 +193,7 @@ test("BWA: Die Pfeile blättern um den gewählten Zeitraum, der Vergleich bleibt
 });
 
 test("BWA: Export als CSV und PDF, genau die gezeigte Auswahl ohne aufgeklappte Zeile (#1635)", async ({ page }) => {
-  await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=q1&vergleich=vorperiode&leer=1&zeile=erloese`);
+  await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=q1&vergleich=vorperiode&leer=1&zeile=erloese`);
   const kopf = page.locator(".page-head");
   const csv = kopf.getByRole("link", { name: "CSV" });
   await expect(csv).toHaveAttribute("href", `/api/auswertungen/bwa/csv?jahr=${YEAR}&zeitraum=q1&vergleich=vorperiode&leer=1`);
@@ -221,7 +222,7 @@ test("BWA: Export als CSV und PDF, genau die gezeigte Auswahl ohne aufgeklappte 
 for (const breite of [320, 390]) {
   test(`BWA am Handy (${breite} px): Vergleich über die ganze Breite, CSV und PDF füllen die Zeile darunter (#1635)`, async ({ page }) => {
     await page.setViewportSize({ width: breite, height: 800 });
-    await page.goto(`/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr`);
+    await gehe(page, `/auswertungen/bwa?jahr=${YEAR}&zeitraum=jahr`);
     const kopf = page.locator(".page-head .actions");
     const vergleich = kopf.getByRole("combobox", { name: "Vergleich", exact: true });
     await expect(vergleich).toHaveValue("vorjahr");

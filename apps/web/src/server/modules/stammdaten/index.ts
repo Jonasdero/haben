@@ -18,6 +18,9 @@ export { applyDatevContactImport, planDatevContactImport, type DatevContactImpor
 export { assertKnownUnit, createUnit, listUnits, loadUnitCodes, setUnitArchived, UnitError, type Unit } from "./units.ts";
 export {
   articleInputSchema,
+  customerDiscountsSchema,
+  discountsForContact,
+  listCatalogArticles,
   articlePatchSchema,
   createArticle,
   getArticle,
@@ -65,7 +68,7 @@ export {
 } from "./kleinunternehmer-verlauf.ts";
 export { setContactIbanIfEmpty } from "./contact-iban.ts";
 export { extractionLimitsSchema, saveExtractionLimits, setExtractionPaused, type ExtractionLimitsInput } from "./ki-grenzen.ts";
-export { activeUnitLabels, articleOptions, editorContext } from "./editor-context.ts";
+export { activeUnitLabels, articleOptions, editorArticles, editorContext } from "./editor-context.ts";
 export {
   bankverbindungAuswahl,
   bankverbindungNachIban,

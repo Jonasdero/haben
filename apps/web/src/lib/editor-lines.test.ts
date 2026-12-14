@@ -1,9 +1,48 @@
 import { describe, expect, it } from "vitest";
-import { articleTexts, emptyLine, linesInLanguage, nullPosition, parseLine, positionenFehler, positionsFehler, toLineState } from "./editor-lines.ts";
+import {
+  articleDiscount,
+  articleTexts,
+  insertCatalogLine,
+  updateEditorLine,
+  emptyLine,
+  linesInLanguage,
+  nullPosition,
+  parseLine,
+  positionenFehler,
+  positionsFehler,
+  toLineState,
+} from "./editor-lines.ts";
 
 const zeile = (patch: Partial<ReturnType<typeof emptyLine>>) => ({ ...emptyLine("Std.", 1900), ...patch });
 const gueltig = { description: "Beratung", quantity: "2", unitPrice: "95,00" };
 const ohneFehler = { bezeichnung: null, menge: null, einzelpreis: null, rabatt: null };
+
+it("rechnet den Betrag je Einheit in die Preisart des Belegs um und lässt einen bearbeiteten Rabatt stehen", () => {
+  const artikel = {
+    taxRate: 1900,
+    priceIncludesTax: true,
+    discounts: [{ contactId: "a", discount: { kind: "betrag" as const, value: 595 } }],
+  };
+  const zeileA = { ...zeile(gueltig), ...articleDiscount(artikel, "a", "2", "netto") };
+  expect(zeileA.discount).toBe("10,00");
+  expect(articleDiscount(artikel, "b", "2", "netto").discount).toBe("");
+  expect(articleDiscount(artikel, "a", "2", "brutto").discount).toBe("11,90");
+  expect(updateEditorLine(zeileA, { quantity: "1,5" }).discount).toBe("7,50");
+  for (const discount of ["", "3,00", "10 %"]) {
+    expect(updateEditorLine(updateEditorLine(zeileA, { discount }), { quantity: "3" }).discount).toBe(discount);
+  }
+});
+
+it("behält beim Einfügen aus dem Katalog die Gliederung der leeren Position und hängt bei eigenen Eingaben an", () => {
+  const artikel = zeile(gueltig);
+  const gliederung = { heading: "Montagekosten", subtotalAfter: true, hidePrice: true };
+  expect(insertCatalogLine([zeile({})], artikel)).toEqual([artikel]);
+  expect(insertCatalogLine([zeile(gliederung)], artikel)).toEqual([{ ...artikel, ...gliederung }]);
+  for (const eingabe of [{ quantity: "3" }, { detail: "Anfahrt" }, { itemNumber: "A1" }, { discount: "5 %" }]) {
+    const erste = zeile(eingabe);
+    expect(insertCatalogLine([erste], artikel)).toEqual([erste, artikel]);
+  }
+});
 
 describe("positionsFehler", () => {
   it("ist ohne Fehler für eine vollständige Position", () => {

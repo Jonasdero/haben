@@ -12,8 +12,9 @@ import { PRUEFUNG_ABGEBROCHEN } from "../../../lib/pruefbericht.ts";
 export { formatPruefwert, parsePruefwert } from "../../../lib/pruefwert.ts";
 
 /**
- * Manipulationserkennung (GoBD): Das Audit-Log ist eine Hash-Kette, festgeschriebene Datensätze tragen ein Siegel.
- * Berechnet und geprüft wird beides in der Datenbank (drizzle/0063_hash_kette_trigger.sql). Wer die Datenbank
+ * Manipulationserkennung (GoBD): Das Audit-Log ist eine Hash-Kette, festgeschriebene Datensätze tragen ein Siegel über
+ * ihr Dokument. Berechnet und geprüft wird beides in der Datenbank (drizzle/0063_hash_kette_trigger.sql,
+ * 0480_siegel_dokumente.sql). Wer die Datenbank
  * ändern kann, kann auch die Kette neu berechnen; aufgedeckt wird das erst mit einem Prüfwert von außerhalb des
  * Servers (Jahresarchiv, wöchentliche Mail), siehe checkPruefwert.
  */
@@ -28,10 +29,11 @@ export interface ChainHead {
 
 export interface IntegrityProblem {
   /**
-   * kette: Audit-Log; kopf: Kettenkopf; siegel: festgeschriebener Datensatz oder Zeile einer nur anhängbaren Tabelle
-   * (Abgleich mit dem Audit-Log); sperre: Trigger, Funktion oder Standardwert einer Spalte
+   * kette: Audit-Log; kopf: Kettenkopf; siegel: Siegel gegen sein Dokument, festgeschriebener Datensatz oder Zeile einer
+   * nur anhängbaren Tabelle (Abgleich mit dem Audit-Log); abgleich: Tabellen eines festgeschriebenen Datensatzes weichen
+   * vom versiegelten Dokument ab, das Siegel selbst passt (0480); sperre: Trigger, Funktion oder Standardwert einer Spalte
    */
-  art: "kette" | "kopf" | "siegel" | "sperre";
+  art: "kette" | "kopf" | "siegel" | "abgleich" | "sperre";
   tabelle: string;
   zeile: string | null;
   seq: number | null;

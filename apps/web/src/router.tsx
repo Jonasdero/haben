@@ -1,3 +1,4 @@
+import { getGlobalStartContext } from "@tanstack/react-start";
 import { createRouter } from "@tanstack/react-router";
 import { NichtGefunden, SeitenFehler } from "./components/Fehlerseiten.tsx";
 import { routeTree } from "./routeTree.gen.ts";
@@ -5,6 +6,7 @@ import { routeTree } from "./routeTree.gen.ts";
 export function getRouter() {
   return createRouter({
     routeTree,
+    ssr: { nonce: getGlobalStartContext()?.nonce },
     scrollRestoration: true,
     defaultPreload: "intent",
     defaultNotFoundComponent: NichtGefunden,

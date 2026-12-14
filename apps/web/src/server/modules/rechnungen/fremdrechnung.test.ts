@@ -5,6 +5,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { pdfWithXml } from "../../test-pdf.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 /**
  * Ausgangsrechnung aus einem Fremdsystem übernehmen (#660): fremde Nummer und Original-PDF bleiben, gebucht wird wie beim
@@ -506,7 +507,7 @@ describe.skipIf(!testDatabaseUrl)("Fremde Ausgangsrechnung übernehmen (Postgres
       foreign.adoptForeignInvoiceFile(
         actor,
         input(contactId, { number: "FREMD-1" }),
-        { bytes: own.pdf!, filename: "re.pdf", mimeType: "application/pdf" },
+        { bytes: await pdfOf(own), filename: "re.pdf", mimeType: "application/pdf" },
         kleinunternehmerStand,
       ),
     ).rejects.toThrow(/passt nicht zu den Angaben/);
@@ -727,7 +728,7 @@ describe.skipIf(!testDatabaseUrl)("Fremde Ausgangsrechnung übernehmen (Postgres
     // Dieselbe Rechnung als Original aus dem Fremdsystem: eigene Bücher leer, das PDF trägt die E-Rechnung mit Kategorie E
     await company("SKR03", "soll");
     const contactId = await customer();
-    const file = { bytes: new Uint8Array(own.pdf!), filename: "re.pdf", mimeType: "application/pdf" };
+    const file = { bytes: new Uint8Array(await pdfOf(own)), filename: "re.pdf", mimeType: "application/pdf" };
     const base = { number: own.number!, issueDate: "2026-09-26", dueDate: "2026-10-10", contactId, taxes: [{ rate: 0, net: 10_000, tax: 0 }] };
     await expect(foreign.adoptForeignInvoiceFile(actor, { ...base, taxTreatment: "regulaer" }, file, kleinunternehmerStand)).rejects.toThrow(/passt nicht/);
     expect(await sql`select 1 from invoices`).toHaveLength(0);
@@ -759,7 +760,7 @@ describe.skipIf(!testDatabaseUrl)("Fremde Ausgangsrechnung übernehmen (Postgres
     );
     await company("SKR04", "soll");
     const contactId = await customer();
-    const file = { bytes: new Uint8Array(own.pdf!), filename: "re.pdf", mimeType: "application/pdf" };
+    const file = { bytes: new Uint8Array(await pdfOf(own)), filename: "re.pdf", mimeType: "application/pdf" };
     const base = { number: own.number!, issueDate: "2026-09-26", dueDate: "2026-10-10", contactId, taxes: [{ rate: 0, net: 12_000, tax: 0 }] };
     await foreign.adoptForeignInvoiceFile(actor, { ...base, taxTreatment: "steuerfrei_vorsteuer", exemptionReason: hinweis }, file, kleinunternehmerStand);
     expect(await vat.computeVatFigures({ year: 2026, month: 9 })).toMatchObject({ kz43: 12_000, kz48: 0 });

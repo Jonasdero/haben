@@ -7,13 +7,14 @@ import type { BelegBuchenOptionen } from "./beleg-gesellschafter.ts";
 import { isReadOnly, withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { fileInUse } from "../../db/file-in-use.ts";
+import { removeFiles } from "../../datei-entfernen.ts";
 import { amountsByRate, fieldsFromEInvoice } from "./e-rechnung-felder.ts";
 import { describeExtractionError, extractDocument, extractionAvailable, type ExtractedFields } from "./extraction.ts";
 import { KEIN_BELEG_HINWEIS } from "./extraction-schema.ts";
 import { ohneBelegdaten } from "./kein-beleg.ts";
 import { isPaused, type RequestGate } from "./extraction-limits.ts";
 import { enqueue, isRunning, kick, requeueInterrupted, SYSTEM_ACTOR } from "./extraction-queue.ts";
-import { loadFile, removeFile, sniff, storeFile } from "../../storage.ts";
+import { loadFile, sniff, storeFile } from "../../storage.ts";
 import { findDocumentByReference, type DocumentReference } from "./external-reference.ts";
 import { MAX_DOCUMENT_SIZE, type FileProblem } from "../../grenzen.ts";
 import { detectOwnInvoiceFor, ownInvoiceHint, ownInvoiceRecord, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
@@ -369,7 +370,7 @@ export async function deleteDocument(actor: string, id: string): Promise<void> {
     await tx.delete(schema.documents).where(eq(schema.documents.id, id));
     return { sha256: doc.sha256, shared: await fileInUse(tx, doc.sha256) };
   });
-  if (!shared) await removeFile(sha256);
+  if (!shared) await removeFiles([sha256]);
 }
 
 /** Vorsteuer aus gebuchten Belegen eines Monats oder Quartals (nach Belegdatum), für Kz 66; ohne die vorgetragene aus einer Eröffnung */

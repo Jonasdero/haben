@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import type { DraftInput } from "./draft-schema.ts";
 
@@ -96,9 +96,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungsaustausch: Bezug und Festschreibung 
 
     const saved = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
     expect(saved).toMatchObject({ serviceDate: source.serviceDate, replacesInvoiceId: source.id, advanceAccounting: source.advanceAccounting });
-    expect(
-      await sql`select columns -> 'invoices' ? 'replaces_invoice_id' as included from seals where table_name = 'invoices' and row_id = ${saved.id}`,
-    ).toEqual([{ included: true }]);
+    expect(await siegelDokument(sql, "invoices", saved.id)).toHaveProperty("replaces_invoice_id", source.id);
     await expect(invoices.finalizeInvoice(actor, duplicate.id, kleinunternehmerStand)).rejects.toThrow(/bereits ersetzt/);
     await expect(invoices.updateDraft(actor, saved.id, input("2026-12-15", { replacesInvoiceId: null }))).rejects.toThrow();
     expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);

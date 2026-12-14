@@ -1,7 +1,8 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
   let invoices: typeof import("./index.ts");
@@ -122,8 +123,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
     const final = await invoices.finalizeInvoice(actor, created.id, kleinunternehmerStand);
     expect(final.xml).toContain("Bestellnummer 4500123456");
     expect(final.xml!.indexOf("Bestellnummer 4500123456")).toBeLessThan(final.xml!.indexOf("Vielen Dank."));
-    const [seal] = await sql`select columns from seals where table_name = 'invoices' and row_id = ${final.id}`;
-    expect(seal!.columns.invoices).toContain("intro");
+    expect(await siegelDokument(sql, "invoices", final.id)).toHaveProperty("intro");
     await expect(sql`update invoices set intro = 'geändert' where id = ${final.id}`).rejects.toThrow(/festgeschrieben/);
     // Ohne Einleitung bleibt das Feld leer
     expect((await invoices.createDraft(actor, draft())).intro).toBe("");
@@ -214,7 +214,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
     expect(finalSecond.number).toBe("2026-034");
     expect(finalFirst.number).toBe("2026-035");
 
-    expect(finalFirst.pdf?.subarray(0, 5).toString()).toBe("%PDF-");
+    expect((await pdfOf(finalFirst)).subarray(0, 5).toString()).toBe("%PDF-");
     expect(finalFirst.xml).toContain("2026-035");
     expect(finalFirst.buyer).toMatchObject({ name: "Nordwerk Software GmbH", kundennummer: "10001" });
 
@@ -326,7 +326,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen (Postgres)", () => {
 
   it("ZUGFeRD-PDF trägt das XML", async () => {
     const final = await invoices.finalizeInvoice(actor, (await invoices.createDraft(actor, draft())).id, kleinunternehmerStand);
-    const pdf = final.pdf!.toString("latin1");
+    const pdf = (await pdfOf(final)).toString("latin1");
     expect(pdf).toMatch(/factur-x\.xml|zugferd-invoice\.xml/);
   }, 30_000);
   it("Abschlags- und Schlussrechnung: Abzug mit Netto und Steuer, nur einmal, Storno in der richtigen Reihenfolge", async () => {

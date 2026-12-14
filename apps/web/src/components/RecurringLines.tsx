@@ -1,25 +1,19 @@
-import { formatEuro, formatQuantity, ITEM_NUMBER_MAX, lineAmount, parseEuro, parseQuantity } from "@haben/core";
+import { type Discount, ITEM_NUMBER_MAX, parseEuro, parseQuantity } from "@haben/core";
 import { type ReactNode, useState } from "react";
-import { nullPosition, type PositionsFeld, preisEingabe } from "../lib/editor-lines.ts";
-import { unitOptions } from "../lib/units.ts";
+import { emptyLine, type LineState, nullPosition, type PositionsFeld, toLineState } from "../lib/editor-lines.ts";
 import { LineArbeitskosten } from "./ArbeitskostenField.tsx";
-import { ComboField } from "./ComboField.tsx";
+import { ArticleCombobox, type ArticleOption } from "./ArticleCombobox.tsx";
 import { Field } from "./Field.tsx";
-import { einzelpreisKopf, STEUERSAETZE } from "./InvoiceEditorLineRow.tsx";
-import { LineAmount } from "./LineCell.tsx";
+import { LineZahlen } from "./InvoiceEditorLineRow.tsx";
 import { AddDescription, LineDescription } from "./LineDescription.tsx";
-import { ZeroHint, zeroHintId } from "./LineErrors.tsx";
+import { ZeroHint } from "./LineErrors.tsx";
 import { LineActions, LineHeader } from "./LineHeader.tsx";
-import { lineLayoutActions, type LineLayoutState } from "./LineLayout.tsx";
+import { lineLayoutActions } from "./LineLayout.tsx";
 import { KindTag } from "./QuoteLines.tsx";
-import { Select } from "./Select.tsx";
 
-/*
- * Positionen einer Vorlage für wiederkehrende Rechnungen (RecurringForm.tsx) und einer Auftragsbestätigung: Stand, Lesen und
- * die Zeile. Sie steht wie im Rechnungseditor (InvoiceEditorLineRow.tsx, DESIGN.md, Positionen im Editor), ohne Rabatt und
- * Artikelsuche, die Vorlage und Bestätigung nicht kennen
- */
+export type { LineState } from "../lib/editor-lines.ts";
 
+// Serie und direkte Auftragsbestätigung teilen die Position. Nur im Auftrag gibt es Katalog und Rabatt.
 export type Rate = 1900 | 700 | 0;
 
 export type RecurringLine = {
@@ -38,53 +32,10 @@ export type RecurringLine = {
   hidePrice?: boolean;
 };
 
-export interface LineState extends LineLayoutState {
-  key: number;
-  description: string;
-  /** Mehrzeilige Beschreibung unter der Bezeichnung */
-  detail: string;
-  /** Artikelnummer (BT-155), geht in jede Rechnung aus der Vorlage */
-  itemNumber: string;
-  quantity: string;
-  unit: string;
-  unitPrice: string;
-  taxRate: Rate;
-  /** Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG), geht in jede Rechnung aus der Vorlage */
-  arbeitskosten: boolean;
-}
-
-let nextKey = 1;
-
-export const lineState = (line: RecurringLine): LineState => ({
-  key: nextKey++,
-  description: line.description,
-  detail: line.detail,
-  itemNumber: line.itemNumber ?? "",
-  quantity: formatQuantity(line.quantity),
-  unit: line.unit,
-  unitPrice: preisEingabe(line),
-  taxRate: line.taxRate,
-  arbeitskosten: line.arbeitskosten ?? false,
-  heading: line.heading ? line.heading : null,
-  subtotalAfter: line.subtotalAfter ?? false,
-  hidePrice: line.hidePrice ?? false,
-});
+export const lineState = (line: RecurringLine): LineState => toLineState(line);
 
 /** Neue Position mit Einheit und Steuersatz der letzten */
-export const newLine = (last: LineState | undefined): LineState => ({
-  key: nextKey++,
-  description: "",
-  detail: "",
-  itemNumber: "",
-  quantity: "1",
-  unit: last?.unit ?? "Psch.",
-  unitPrice: "",
-  taxRate: last?.taxRate ?? 1900,
-  arbeitskosten: false,
-  heading: null,
-  subtotalAfter: false,
-  hidePrice: false,
-});
+export const newLine = (last: LineState | undefined): LineState => emptyLine(last?.unit ?? "Psch.", last?.taxRate ?? 1900);
 
 export type ParsedLine = RecurringLine & {
   itemNumber: string;
@@ -92,6 +43,7 @@ export type ParsedLine = RecurringLine & {
   heading: string;
   subtotalAfter: boolean;
   hidePrice: boolean;
+  discount?: Discount | null;
   valid: boolean;
 };
 
@@ -117,6 +69,7 @@ export function parseLine(line: LineState, special: boolean): ParsedLine {
 
 type RowProps = {
   line: LineState;
+  catalog?: { articles: ArticleOption[]; onPick: (article: ArticleOption) => void } | undefined;
   parsed: ParsedLine;
   /** Nummer wie auf dem Blatt, gegliedert 2.1 (#2259) */
   nummer: string;
@@ -146,7 +99,7 @@ type RowProps = {
  * (`data-breite` an `.positionen-beleg-rahmen`)
  */
 export function RecurringLineRow(props: RowProps) {
-  const { line, nummer, meldung, removable, griff, update, remove } = props;
+  const { line, nummer, meldung, removable, griff, update, remove, catalog } = props;
   // Wie im Rechnungseditor (#2642): einmal gezeigt, bleibt das Feld, auch wieder geleert
   const [offen, setOffen] = useState(false);
   const zeigt = line.detail !== "" || offen;
@@ -182,16 +135,30 @@ export function RecurringLineRow(props: RowProps) {
             )}
           </Field>
           <Field className="line-cell" label="Bezeichnung" error={meldung("bezeichnung")}>
-            {(control) => (
-              <input
-                {...control}
-                aria-label={`Bezeichnung Position ${nummer}`}
-                placeholder={`Position ${nummer}`}
-                value={line.description}
-                autoComplete="off"
-                onChange={(e) => update({ description: e.target.value })}
-              />
-            )}
+            {(control) =>
+              catalog?.articles.length ? (
+                <ArticleCombobox
+                  id={control.id}
+                  label={`Bezeichnung Position ${nummer}`}
+                  placeholder={`Position ${nummer}`}
+                  value={line.description}
+                  articles={catalog.articles}
+                  invalid={Boolean(control["aria-invalid"])}
+                  describedBy={control["aria-describedby"]}
+                  onInput={(description) => update({ description })}
+                  onPick={catalog.onPick}
+                />
+              ) : (
+                <input
+                  {...control}
+                  aria-label={`Bezeichnung Position ${nummer}`}
+                  placeholder={`Position ${nummer}`}
+                  value={line.description}
+                  autoComplete="off"
+                  onChange={(e) => update({ description: e.target.value })}
+                />
+              )
+            }
           </Field>
           {props.arbeitskosten && (
             <Field className="line-cell" label="§ 35a EStG">
@@ -219,77 +186,20 @@ export function RecurringLineRow(props: RowProps) {
           </div>
         </div>
       </div>
-      <LineZahlen {...props} />
+      <LineZahlen
+        line={line}
+        parsed={props.parsed}
+        nummer={nummer}
+        zelle={meldung}
+        units={props.units}
+        amountLabel={props.amountLabel}
+        currencyCode="EUR"
+        grossPrices={props.grossPrices}
+        fixedRate={props.special ? 0 : null}
+        mitRabatt={!!catalog}
+        update={update}
+      />
       {nullPosition(props.parsed) && <ZeroHint lineKey={line.key} />}
-    </div>
-  );
-}
-
-/** Menge mit Einheit, Einzelpreis, USt und Betrag, jedes Feld mit seinem Namen darüber; ohne Rabatt (`line-zahlen-ohne-rabatt`) */
-function LineZahlen({ line, parsed: p, nummer, special, grossPrices, amountLabel, units, meldung, update }: RowProps) {
-  return (
-    <div className="line-zahlen line-zahlen-ohne-rabatt">
-      <Field className="line-cell" label="Menge" error={meldung("menge")}>
-        {(control) => (
-          <ComboField name={`Menge und Einheit Position ${nummer}`}>
-            <input
-              {...control}
-              className="num"
-              inputMode="decimal"
-              aria-label={`Menge Position ${nummer}`}
-              value={line.quantity}
-              onChange={(e) => update({ quantity: e.target.value })}
-            />
-            <Select
-              label={`Einheit Position ${nummer}`}
-              value={line.unit}
-              options={unitOptions(units, line.unit).map((unit) => ({ value: unit, label: unit }))}
-              onChange={(unit) => update({ unit })}
-            />
-          </ComboField>
-        )}
-      </Field>
-      <Field
-        className="line-cell"
-        label={
-          <>
-            <span className="label-lang">{einzelpreisKopf(grossPrices)}</span>
-            <span className="label-kurz">Preis {grossPrices ? "brutto" : "netto"}</span>
-          </>
-        }
-        error={meldung("einzelpreis")}
-        describedBy={nullPosition(p) ? zeroHintId(line.key) : undefined}
-      >
-        {(control) => (
-          <span className="feld-waehrung" data-waehrung="€">
-            <input
-              {...control}
-              className="num"
-              inputMode="decimal"
-              aria-label={`${einzelpreisKopf(grossPrices)} Position ${nummer} in Euro`}
-              value={line.unitPrice}
-              placeholder="0,00"
-              onChange={(e) => update({ unitPrice: e.target.value })}
-            />
-          </span>
-        )}
-      </Field>
-      <Field label="USt" className="line-cell">
-        {(control) => (
-          <Select
-            {...control}
-            label={`Steuersatz Position ${nummer}`}
-            value={special ? "0" : String(line.taxRate)}
-            options={STEUERSAETZE}
-            disabled={special}
-            onChange={(rate) => update({ taxRate: Number(rate) as Rate })}
-          />
-        )}
-      </Field>
-      {/* Der Betrag steht, sobald Menge und Preis da sind; gedämpft, solange die Position unvollständig ist */}
-      <LineAmount label={amountLabel} offen={!p.valid}>
-        {formatEuro(lineAmount(p.quantity, p.unitPrice))}
-      </LineAmount>
     </div>
   );
 }

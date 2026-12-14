@@ -94,7 +94,11 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     // Festschreiben über die API gilt nur für eine Quelle (#1918); die gehört zum Recht
     expect(zugaenge.liste).toContainEqual(expect.stringMatching(/^API-Token „Shop“: rechnungen:festschreiben \(nur Entwürfe der Quelle „ebay“\), gültig bis/));
     const [rolle] = await sql<{ login: string }[]>`select session_user as login`;
-    expect(text.abschnitte.find((a) => a.titel.startsWith("3."))!.absaetze.join("\n")).toContain(`„${rolle!.login}“`);
+    const system = text.abschnitte.find((a) => a.titel.startsWith("3."))!.absaetze.join("\n");
+    expect(system).toContain(`„${rolle!.login}“`);
+    // Siegel über Dokumente mit Formatversion (#2780)
+    expect(system).toContain("Versiegelt wird der Inhalt als Dokument");
+    expect(system).toContain("gleicht die Tabellen mit dem Dokument ab");
     const betrieb = text.abschnitte.find((a) => a.titel.startsWith("6."))!.absaetze.join("\n");
     expect(betrieb).toContain("nach rest:https://backup.example/haben");
     expect(betrieb).toMatch(/Letzter bestandener Test-Restore: .*Kette und Siegel geprüft/);
@@ -186,5 +190,21 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     expect(md).toContain(DETAILS.serverbetrieb);
     expect(new TextDecoder().decode(files["pruefsummen.sha256"])).toContain("verfahrensdokumentation.md");
     expect(new TextDecoder().decode(files["LIESMICH.txt"])).toContain("verfahrensdokumentation.md");
+  });
+
+  // Aktualisierte Installation: Die Migration zu den Dokumenten (0480) hat den Bestand als Format 0 überführt und das in der
+  // Kette vermerkt; die Verfahrensdokumentation erklärt, was dessen Dokument belegt (Review #3096, GoBD Rz. 142)
+  it("erklärt die Umstellung vorhandener Siegel auf Format 0 nur, wenn es sie gab", async () => {
+    await seed();
+    const ohne = doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now);
+    expect(JSON.stringify(ohne)).not.toContain("Format 0");
+    await sql`insert into audit_log (actor, table_name, row_id, action, old_value, new_value)
+      values ('system:migration', 'seal_documents', null, 'INSERT', null, ${JSON.stringify({ anzahl: 26, hinweis: "Siegel vom Schema gelöst (#2780)" })}::jsonb)`;
+    const mit = doku.buildProcedureDocument(await doku.readInstanzStand(now), { ...DETAILS }, now);
+    const system = mit.abschnitte.find((a) => a.titel.startsWith("3."))!.absaetze.join("\n");
+    // Den Zeitpunkt setzt die Kette selbst
+    expect(system).toMatch(/Bei der Umstellung am \d{2}\.\d{2}\.\d{4} behielten die 26 vorhandenen Siegel ihren ursprünglichen Hash/);
+    expect(system).toContain("als Format 0 abgelegt");
+    expect(system).toContain("belegt das Dokument nur den Stand bei der Umstellung");
   });
 });

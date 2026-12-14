@@ -4,7 +4,7 @@ import { useCallback, useState } from "react";
 import { useAction } from "../lib/use-action.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import type { UmsatzgrenzeBestaetigung } from "../lib/kleinunternehmer.ts";
-import { type LineState, linesInLanguage, toLineState } from "../lib/editor-lines.ts";
+import { type LineState, linesInLanguage, toLineState, updateEditorLine } from "../lib/editor-lines.ts";
 import { useArbeitskostenSchalter } from "./ArbeitskostenField.tsx";
 import type { ArticlePrefill } from "./ArticleForm.tsx";
 import { deliveryValues } from "./DeliveryAddressFields.tsx";
@@ -61,7 +61,7 @@ export function useInvoiceEditorState(props: InvoiceEditorProps) {
   }
 
   function updateLine(key: number, patch: Partial<LineState>) {
-    setLines((prev) => prev.map((line) => (line.key === key ? { ...line, ...patch } : line)));
+    setLines((prev) => prev.map((line) => (line.key === key ? updateEditorLine(line, patch) : line)));
     setDirty(true);
   }
 

@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 const COMPANY_IBAN = "DE89370400440532013000";
@@ -223,7 +224,7 @@ describe.skipIf(!testDatabaseUrl)("Skonto auf Ausgangsrechnungen (Postgres)", ()
     const updated = await invoices.updateDraft(actor, draft.id, { ...base, skonto: [{ days: 5, percent: 300 }] });
     expect(updated.skonto).toEqual([{ days: 5, percent: 300 }]);
     const final = await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
-    expect(final.pdf).not.toBeNull();
+    expect((await pdfOf(final)).subarray(0, 5).toString()).toBe("%PDF-");
     await expect(sql`update invoices set skonto = '[]'::jsonb where id = ${draft.id}`).rejects.toThrow();
 
     // Storno und Korrektur bieten kein Skonto an

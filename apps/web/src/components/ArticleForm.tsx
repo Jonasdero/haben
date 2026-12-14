@@ -1,16 +1,19 @@
 import { ARBEITSKOSTEN_OPTIONEN } from "./ArbeitskostenField.tsx";
-import { amountError, formatDecimal, ITEM_NUMBER_MAX, LINE_DETAIL_MAX, parseEuro } from "@haben/core";
+import { discountInput, amountError, formatDecimal, ITEM_NUMBER_MAX, LINE_DETAIL_MAX, parseEuro } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
+import { useSubmitCheck } from "../lib/use-submit-check.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { errorMessage } from "../lib/format.ts";
 import type { Notice } from "../lib/use-action.ts";
 import { saveArticle, type getArticles } from "../server/functions/articles.ts";
 import type { ArticleOption } from "./ArticleCombobox.tsx";
 import { FormattedTextarea } from "./FormattedTextarea.tsx";
 import { unitOptions } from "../lib/units.ts";
+import { ArticleDiscountFields, type DiscountRow, parseArticleDiscounts } from "./ArticleDiscountFields.tsx";
+import type { ContactChoice } from "./ContactCombobox.tsx";
 import { Field } from "./Field.tsx";
-import { nachPruefung } from "../lib/felder-pruefen.ts";
 
 type Article = Awaited<ReturnType<typeof getArticles>>[number];
 
@@ -25,14 +28,33 @@ const RATES = [
   [0, "0 %"],
 ] as const;
 
+function articleValues(form: FormData, price: number) {
+  const text = (name: string) => String(form.get(name) ?? "").trim();
+  return {
+    number: text("number"),
+    description: text("description"),
+    detail: text("detail"),
+    descriptionEn: text("descriptionEn"),
+    detailEn: text("detailEn"),
+    unit: text("unit"),
+    unitPrice: price,
+    taxRate: Number(text("taxRate")) as 1900 | 700 | 0,
+    priceIncludesTax: text("priceMode") === "brutto",
+    arbeitskosten: text("arbeitskosten") === "ja",
+    note: text("note"),
+  };
+}
+
 export function ArticleForm({
   article,
+  customers,
   prefill,
   inDialog = false,
   units = [],
   onDone,
 }: {
   article: Article | null;
+  customers?: ContactChoice[];
   prefill?: ArticlePrefill;
   /** Im Dialog steht der Titel im Dialogkopf und die Knöpfe stehen im Fuß */
   inDialog?: boolean;
@@ -46,33 +68,31 @@ export function ArticleForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const initial = article ?? prefill;
+  useFokusNachSperre(busy);
+  const [rows, setRows] = useState<DiscountRow[]>(() =>
+    (article?.discounts ?? []).map(({ contactId, discount, ...rest }) => ({ key: contactId, contactId, text: discountInput(discount), ...rest })),
+  );
+  const [open, setOpen] = useState(rows.length > 0);
+  const [description, setDescription] = useState(initial?.description ?? "");
+  const [priceText, setPriceText] = useState(initial?.unitPrice === undefined ? "" : formatDecimal(initial.unitPrice));
+  const price = parseEuro(priceText);
+  const { discounts, errors } = parseArticleDiscounts(rows, price);
+  const check = useSubmitCheck<string>({
+    description: description.trim() ? null : "Gib eine Bezeichnung ein.",
+    price: price === null ? amountError("den Preis", 12_050) : null,
+    ...errors,
+  });
 
   async function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
-    const text = (name: string) => String(form.get(name) ?? "").trim();
-    const price = parseEuro(text("unitPrice"));
-    if (price === null) {
-      setError(amountError("den Preis", 12_050));
-      return;
-    }
-    setBusy(true);
     setError(null);
+    if (Object.keys(errors).length) setOpen(true);
+    if (!check.check() || price === null) return;
+    setBusy(true);
     try {
-      const values = {
-        number: text("number"),
-        description: text("description"),
-        detail: text("detail"),
-        descriptionEn: text("descriptionEn"),
-        detailEn: text("detailEn"),
-        unit: text("unit"),
-        unitPrice: price,
-        taxRate: Number(text("taxRate")) as 1900 | 700 | 0,
-        priceIncludesTax: text("priceMode") === "brutto",
-        arbeitskosten: text("arbeitskosten") === "ja",
-        note: text("note"),
-      };
-      const { id } = await save({ data: { id: article?.id ?? null, article: values } });
+      const values = articleValues(form, price);
+      const { id } = await save({ data: { id: article?.id ?? null, article: values, discounts } });
       await router.invalidate();
       onDone({ tone: "ok", text: article ? "Artikel gespeichert." : "Artikel angelegt." }, { ...values, id });
     } catch (e) {
@@ -83,9 +103,9 @@ export function ArticleForm({
   }
 
   const fields = (
-    <>
+    <fieldset className="fieldset-plain stack" disabled={busy}>
       <div className="form-row cols-2">
-        <ArticleTextFields initial={initial} article={article} />
+        <ArticleTextFields initial={initial} article={article} description={description} onDescription={setDescription} error={check.error("description")} />
         <Field label="Artikelnummer (optional)">
           {(control) => <input {...control} name="number" defaultValue={initial?.number ?? ""} maxLength={ITEM_NUMBER_MAX} />}
         </Field>
@@ -98,13 +118,14 @@ export function ArticleForm({
             </select>
           )}
         </Field>
-        <Field label="Preis (€)">
+        <Field label="Preis (€)" error={check.error("price")}>
           {(control) => (
             <input
               {...control}
               name="unitPrice"
               inputMode="decimal"
-              defaultValue={initial?.unitPrice === undefined ? "" : formatDecimal(initial.unitPrice)}
+              value={priceText}
+              onChange={(e) => setPriceText(e.target.value)}
               placeholder="0,00"
               required
             />
@@ -148,12 +169,13 @@ export function ArticleForm({
           {(control) => <input {...control} name="note" defaultValue={article?.note ?? ""} maxLength={1000} />}
         </Field>
       </div>
+      {customers && <ArticleDiscountFields rows={rows} onChange={setRows} customers={customers} error={check.error} offen={open} onOffen={setOpen} />}
       {error && (
         <div className="banner banner-danger" role="alert">
           {error}
         </div>
       )}
-    </>
+    </fieldset>
   );
   const buttons = (
     <>
@@ -169,14 +191,14 @@ export function ArticleForm({
 
   if (inDialog) {
     return (
-      <form noValidate onSubmit={nachPruefung(onSubmit)} aria-label={name}>
+      <form ref={check.form} noValidate onSubmit={onSubmit} aria-label={name}>
         {fields}
         <div className="actions">{buttons}</div>
       </form>
     );
   }
   return (
-    <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label={name}>
+    <form className="card" ref={check.form} noValidate onSubmit={onSubmit} aria-label={name}>
       <h2 style={{ margin: 0, fontSize: 16 }}>{name}</h2>
       {fields}
       <div className="actions">{buttons}</div>
@@ -185,11 +207,33 @@ export function ArticleForm({
 }
 
 /** Bezeichnung und Text der Position, dazu beides für Belege auf Englisch (#2150) */
-function ArticleTextFields({ initial, article }: { initial: ArticlePrefill | Article | null | undefined; article: Article | null }) {
+function ArticleTextFields({
+  initial,
+  article,
+  description,
+  onDescription,
+  error,
+}: {
+  initial: ArticlePrefill | Article | null | undefined;
+  article: Article | null;
+  description: string;
+  onDescription: (value: string) => void;
+  error: string | undefined;
+}) {
   return (
     <>
-      <Field label="Bezeichnung" hint="So steht die Position auf Rechnung und Angebot, in einer Zeile." style={{ gridColumn: "1 / -1" }}>
-        {(control) => <input {...control} name="description" defaultValue={initial?.description ?? ""} maxLength={500} required autoFocus />}
+      <Field label="Bezeichnung" error={error} hint="So steht die Position auf Rechnung und Angebot, in einer Zeile." style={{ gridColumn: "1 / -1" }}>
+        {(control) => (
+          <input
+            {...control}
+            name="description"
+            value={description}
+            onChange={(event) => onDescription(event.target.value)}
+            maxLength={500}
+            required
+            autoFocus
+          />
+        )}
       </Field>
       <Field label="Text zur Position (optional)" hint="Mehrzeilig darunter, etwa Leistungsumfang oder Konditionen." style={{ gridColumn: "1 / -1" }}>
         {(control) => <FormattedTextarea {...control} name="detail" rows={3} defaultValue={initial?.detail ?? ""} maxLength={LINE_DETAIL_MAX} />}

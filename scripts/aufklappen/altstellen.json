@@ -35,9 +35,6 @@
   "apps/web/src/routes/_app/-bank-konto.tsx": {
     "<details>": 1
   },
-  "apps/web/src/routes/_app/anlagen/-iab.tsx": {
-    "<details>": 2
-  },
   "apps/web/src/routes/_app/belege/-beleg-bezahlung.tsx": {
     "<details>": 1
   }

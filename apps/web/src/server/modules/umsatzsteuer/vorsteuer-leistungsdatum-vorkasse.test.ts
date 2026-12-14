@@ -8,7 +8,7 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
  * im Monat der Rechnung. Eine Aufhebung wirkt an ihrem Tag, nicht rückwirkend (#782). Je Kontenrahmen und Versteuerung;
  * Journal und Nebenbücher müssen je Monat gleich sein.
  */
-describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Zahlung vor dem Rechnungsdatum (#693)", () => {
+describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Vorkasse (#693)", () => {
   let figures: typeof import("./vat-figures.ts");
   let bank: typeof import("../bank/index.ts");
   let documents: typeof import("../belege/documents.ts");
@@ -28,7 +28,6 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Zahlung vor de
     await sql?.end();
   });
 
-  /** Firma mit Journal ab `journalAb`: dann kommt Kz 66 aus dem Journal, die Nebenbücher sind die Gegenprobe */
   async function firma(optionen: { kleinunternehmer?: boolean; journalAb?: number; kontenrahmen?: "SKR03" | "SKR04"; versteuerung?: "ist" | "soll" } = {}) {
     await leeren(sql)`truncate document_cancellations, document_settlements, vat_returns, vat_return_submissions, year_closings,
       write_offs, allocations, cash_entries, bank_transactions, bank_imports, bank_accounts, journal_lines, journal_entries,
@@ -99,14 +98,12 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Zahlung vor de
 
   /** Kz 66 je Monat aus dem Journal und die Summe der Vorsteuer-Erläuterung aus den Belegen */
   async function beideQuellen(monate: { year: number; month: number }[]) {
-    const journal: number[] = [];
-    const nebenbuecher: (number | undefined)[] = [];
-    for (const m of monate) {
-      const f = await figures.computeVatFigures(m);
-      journal.push(f.kz66);
-      nebenbuecher.push(f.inputTax.reduce((s, a) => s + a.tax, 0));
-    }
-    return { journal, nebenbuecher };
+    const kontext = figures.vatFiguresContext();
+    const werte = await Promise.all(monate.map((m) => figures.computeVatFigures(m, undefined, kontext)));
+    return {
+      journal: werte.map((f) => f.kz66),
+      nebenbuecher: werte.map((f) => f.inputTax.reduce((s, a) => s + a.tax, 0)),
+    };
   }
   /** Saldo des Zwischenkontos (SKR03 1548, SKR04 1434) über alle Buchungen */
   async function zw() {
@@ -126,6 +123,23 @@ describe.skipIf(!testDatabaseUrl)("Vorsteuer nach Leistungsdatum: Zahlung vor de
       const m = von[1] - 1 + i;
       return { year: von[0] + Math.floor(m / 12), month: (m % 12) + 1 };
     });
+
+  // UStAE, Stand 19.10.2026, S. 599. Die restliche Vorsteuer ist schon bei Lieferung im Juli abziehbar.
+  // In der EÜR zählt sie mit der Zahlung im August (§ 11 Abs. 2 EStG).
+  describe.each(["SKR03", "SKR04"] as const)("%s", (kontenrahmen) => {
+    it.each(["ist", "soll"] as const)("UStAE 15.3 Abs. 4, Beispiel: drei Anzahlungen und Restzahlung nach Lieferung (%s)", async (versteuerung) => {
+      await firma({ kontenrahmen, versteuerung });
+      const { euerForYear } = await import("../auswertungen/index.ts");
+      const gezahlteVorsteuer = async () => (await euerForYear(2026)).ausgaben.find((z) => z.key === "vorsteuer")?.amount;
+      const id = await beleg({ datum: "2026-01-10", von: "2026-07-10", bis: "2026-07-10", amounts: [{ taxRate: 1900, net: 100_000_00, tax: 19_000_00 }] });
+      for (const datum of ["2026-03-10", "2026-04-10", "2026-05-10"]) await zahlung(id, -23_800_00, datum);
+      expect(await gezahlteVorsteuer()).toBe(11_400_00);
+      await zahlung(id, -47_600_00, "2026-08-10");
+      const { journal } = await beideQuellen(M([2026, 1], 8));
+      expect(journal).toEqual([0, 0, 3_800_00, 3_800_00, 3_800_00, 0, 7_600_00, 0]);
+      expect(await gezahlteVorsteuer()).toBe(19_000_00);
+    });
+  });
 
   for (const p of [
     { kontenrahmen: "SKR03" as const, versteuerung: "ist" as const },

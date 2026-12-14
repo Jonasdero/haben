@@ -11,6 +11,7 @@ import { ImageUpload } from "./ImageUpload.tsx";
 import { layoutHint, LayoutHintText, layoutHintId, type LayoutHints } from "./LayoutHint.tsx";
 import { LogoUpload } from "./LogoUpload.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
+import { FieldGroup } from "./FieldGroup.tsx";
 
 /** Größe und Stelle des Logos und die Schalter, auch ohne einen Beleg geöffnet zu haben */
 export function LetterheadOptionsCard({ design, logo, hints }: { design: LetterheadDesign; logo: string | null; hints?: LayoutHints | undefined }) {
@@ -133,8 +134,7 @@ export function LetterheadBackgroundCard({
         }}
       />
       <LayoutHintText option="background" hint={backgroundHint} />
-      <fieldset className="field">
-        <legend>Seiten mit Briefpapier</legend>
+      <FieldGroup label="Seiten mit Briefpapier">
         <Segmented
           label="Seiten mit Briefpapier"
           options={BACKGROUND_PAGE_OPTIONS}
@@ -143,7 +143,7 @@ export function LetterheadBackgroundCard({
           disabled={pagesHint?.aus}
           describedBy={layoutHintId("backgroundPages", pagesHint)}
         />
-      </fieldset>
+      </FieldGroup>
       <LayoutHintText option="backgroundPages" hint={pagesHint} />
       <label className="checkbox">
         <input

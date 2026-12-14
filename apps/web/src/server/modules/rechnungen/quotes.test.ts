@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 describe.skipIf(!testDatabaseUrl)("Angebote (Postgres)", () => {
   let quotes: typeof import("./quotes.ts");
@@ -102,7 +103,7 @@ describe.skipIf(!testDatabaseUrl)("Angebote (Postgres)", () => {
     expect((await quotes.finalizeQuote(actor, second.id)).number).toBe("AN-2026-001");
     const final = await quotes.finalizeQuote(actor, first.id);
     expect(final.number).toBe("AN-2026-002");
-    expect(final.pdf?.subarray(0, 5).toString()).toBe("%PDF-");
+    expect((await pdfOf(final)).subarray(0, 5).toString()).toBe("%PDF-");
     expect(final.buyer).toMatchObject({ name: "Nordwerk Software GmbH" });
     expect(await sql`select 1 from journal_entries`).toHaveLength(0);
     expect(await sql`select 1 from invoice_number_counters`).toHaveLength(0);

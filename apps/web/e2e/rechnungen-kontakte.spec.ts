@@ -469,7 +469,7 @@ test("DATEV-Personenkonten: die Steuerberatung liest auf ihrer Startseite, warum
   await expect(link).toHaveValue(/\/einladung\//);
   const context = await browser.newContext({ storageState: { cookies: [], origins: [] } });
   const stb = await context.newPage();
-  await stb.goto(await link.inputValue());
+  await gehe(stb, await link.inputValue());
   await stb.getByLabel("Name").fill("Kanzlei Personenkonten");
   await stb.getByLabel("E-Mail").fill("personenkonten@example.com");
   await stb.getByLabel("Passwort").fill("kanzlei-passwort-e2e");
@@ -1290,12 +1290,14 @@ test("Connector per OAuth (#96): registrieren, im Browser zustimmen, lesen und i
   await expect(page.getByRole("button", { name: "Zulassen" })).toHaveCount(0);
   await page.getByRole("button", { name: "Erneut anmelden" }).click();
   await page.waitForURL(/\/login\?weiter=/);
+  await warteAufHydrierung(page);
   await page.getByRole("button", { name: "Passwort verwenden" }).click();
   await page.getByLabel("E-Mail").fill(USER.email);
   await page.getByLabel("Passwort").fill(USER.password);
   const seite = page.waitForResponse((antwort) => new URL(antwort.url()).pathname === "/oauth/autorisieren" && antwort.request().isNavigationRequest());
   await page.getByRole("button", { name: "Mit Passwort anmelden" }).click();
   await page.waitForURL(/\/oauth\/autorisieren\?/);
+  await warteAufHydrierung(page);
   // Clickjacking (RFC 9700, 4.16): die Zustimmung steht in keinem Rahmen, auch nicht auf derselben Origin
   const kopf = (await seite).headers();
   expect(kopf["content-security-policy"]).toBe("frame-ancestors 'none'");

@@ -190,4 +190,42 @@ describe.skipIf(!testDatabaseUrl)("Freier Lieferschein (Postgres)", () => {
     ]);
     expect((await list.listAllDeliveryNotes({ search: "nordwerk", limit: 50, offset: 0 })).data.map((n) => n.id)).toEqual([id]);
   });
+
+  it("freies Speichern lehnt einen Entwurf zur Auftragsbestätigung ab und lässt seine Mengen", async () => {
+    const confirmations = await import("./order-confirmations.ts");
+    const contactId = await kontakt("Nordwerk Software GmbH");
+    const { confirmation } = await confirmations.createOrderConfirmation(
+      actor,
+      confirmations.directConfirmationSchema.parse({
+        contactId,
+        issueDate: "2026-10-02",
+        lines: [{ description: "Steuergerät SG-200", quantity: 10_000, unit: "Stk.", unitPrice: 25_000, taxRate: 1900 }],
+      }),
+      "2026-10-02",
+      { id: crypto.randomUUID() },
+    );
+    const { id } = await notes.createDeliveryNoteDraft(actor, confirmation.id, "2026-10-05");
+    // Ohne Kontakt und Empfänger greift die Prüfung der Datenbank nicht; nur die Prüfung im Code hält die Positionen
+    await expect(
+      notes.updateFreeDeliveryNoteDraft(actor, id, angaben({ recipient: null, lines: [{ description: "Fremde Position", quantity: 3_000, unit: "Stk." }] })),
+    ).rejects.toThrow(/gehört zu einer Auftragsbestätigung/);
+    const [row] = await sql`select lines from delivery_note_drafts where id = ${id}`;
+    expect(row!.lines).toEqual([{ position: 1, quantity: 10_000 }]);
+  });
+
+  it("Korrektur eines Lieferscheins an einen eingetippten Empfänger behält den Adresszusatz", async () => {
+    const empfaenger = { ...messe, adresszusatz: "Stand B12" };
+    const { id } = await notes.createFreeDeliveryNoteDraft(actor, "2026-10-05");
+    await notes.updateFreeDeliveryNoteDraft(actor, id, angaben({ recipient: empfaenger }));
+    await notes.finalizeDeliveryNote(actor, id);
+    const korrektur = await changes.correctDeliveryNote(actor, id, "2026-10-08");
+    expect((await notes.getDeliveryNote(korrektur.id))!.recipient).toEqual(empfaenger);
+  });
+
+  it("mit {KUNDENNR} im Nummernformat lässt sich ein eingetippter Empfänger nicht festschreiben", async () => {
+    await sql`update company set delivery_note_number_format = 'LS-{KUNDENNR}-{JJJJ}-{NNN}' where id = 1`;
+    const { id } = await notes.createFreeDeliveryNoteDraft(actor, "2026-10-05");
+    await notes.updateFreeDeliveryNoteDraft(actor, id, angaben());
+    await expect(notes.finalizeDeliveryNote(actor, id)).rejects.toThrow(/braucht eine Kundennummer/);
+  });
 });

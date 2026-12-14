@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { eingabeFehler, type FeldRegeln, felderPruefen, fehlerNachEreignis } from "./felder-pruefen.ts";
+import { eingabeFehler, type FeldRegeln, felderPruefen, fehlerNachEreignis, fokusAufFehler } from "./felder-pruefen.ts";
 
 /** Ein Feld mit genau dieser verletzten Regel; die übrigen Eigenschaften wie am Element */
 const feld = (regel: keyof ValidityState, eigenschaften: Partial<FeldRegeln> = {}): FeldRegeln => ({
@@ -97,5 +97,35 @@ describe("felderPruefen", () => {
   it("meldet true, wenn alle Felder stimmen", () => {
     vi.stubGlobal("document", { activeElement: null });
     expect(felderPruefen(bereich([eingabe(true)]))).toBe(true);
+  });
+});
+
+/** Eine FieldGroup ohne DOM: das fieldset mit aria-invalid und, was querySelector darin findet */
+function gruppe(treffer: Record<string, ReturnType<typeof eingabe> | null>) {
+  return { tagName: "FIELDSET", focus: vi.fn(), querySelector: (selektor: string) => treffer[selektor] ?? null } as unknown as HTMLElement & {
+    focus: ReturnType<typeof vi.fn>;
+  };
+}
+const ERSTE_EINGABE = "input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)";
+
+describe("fokusAufFehler: Eine Gruppe nimmt keinen Fokus, die Eingabe darin schon", () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("geht in die Eingabe der Gruppe, die selbst als ungültig markiert ist (Leistung bis)", () => {
+    const von = eingabe(true);
+    const bis = eingabe(false);
+    vi.stubGlobal("document", { activeElement: bis });
+    const fieldset = gruppe({ '[aria-invalid="true"]': bis, [ERSTE_EINGABE]: von });
+    fokusAufFehler(fieldset);
+    expect(bis.focus).toHaveBeenCalledOnce();
+    expect(von.focus).not.toHaveBeenCalled();
+    expect(fieldset.focus).not.toHaveBeenCalled();
+  });
+
+  it("geht sonst in die erste Eingabe der Gruppe (Monats-Kästchen)", () => {
+    const januar = eingabe(true);
+    vi.stubGlobal("document", { activeElement: januar });
+    fokusAufFehler(gruppe({ [ERSTE_EINGABE]: januar }));
+    expect(januar.focus).toHaveBeenCalledOnce();
   });
 });

@@ -2,12 +2,12 @@
 title: "Auswertungen: EÜR und offene Posten"
 description: >-
   Einnahmen-Überschuss-Rechnung nach Zufluss und Abfluss, Gesamtumsatz nach § 19 UStG,
-  Einnahmen und Ausgaben je Monat und offene Posten zum Stichtag.
+  Einnahmen und Ausgaben je Monat, offene Posten zum Stichtag und Umsatz und Zahlungsdauer je Kunde.
 ---
 
 # Auswertungen
 
-Die Seite „Auswertungen“ zeigt die Einnahmen-Überschuss-Rechnung (EÜR) eines Jahres, Einnahmen und Ausgaben je Monat und die offenen Posten. Daneben stehen die [BWA](bwa.md), die gebuchten Aufwendungen je [Kostenstelle](buchhaltung.md#kostenstellen) und die [Liquiditätsvorschau](liquiditaet.md). Als Anlage EÜR an das Finanzamt geht die EÜR unter [Jahreserklärungen](jahreserklaerung.md); DATEV-Export und Jahresarchiv stehen unter [Exporte](exporte.md).
+Die Seite „Auswertungen“ zeigt die Einnahmen-Überschuss-Rechnung (EÜR) eines Jahres, Einnahmen und Ausgaben je Monat und die offenen Posten. Daneben stehen die [BWA](bwa.md), die gebuchten Aufwendungen je [Kostenstelle](buchhaltung.md#kostenstellen), die [Kunden](#kunden) und die [Liquiditätsvorschau](liquiditaet.md). Als Anlage EÜR an das Finanzamt geht die EÜR unter [Jahreserklärungen](jahreserklaerung.md); DATEV-Export und Jahresarchiv stehen unter [Exporte](exporte.md).
 
 Eine GmbH oder UG bilanziert (§ 238 HGB, § 8 Abs. 1 KStG) und macht keine EÜR. Bei ihr zeigt die Seite Einnahmen und Ausgaben je Monat nach Zahlung, Überschuss bzw. Fehlbetrag (inkl. Abschreibungen) und die offenen Posten, aber keine EÜR-Tabelle; den Gewinn zeigt der [Jahresabschluss](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug).
 
@@ -143,6 +143,24 @@ Auf **31.12.** rechnen alle drei Tabellen zum Jahresende:
 Anzahlungsketten von GmbH und UG, deren Schlussrechnung erst nach dem Stichtag ausgestellt wird, stehen mit dem noch nicht abgerechneten Rest als Forderung im Stand (§ 252 Abs. 1 Nr. 4 HGB). Bei GmbH und UG gehört eine offene Forderung aus einem Vorjahr in Inventar und Bilanz (§ 240 Abs. 2, § 242 HGB); in der EÜR wirkt ein offener Posten nicht auf den Gewinn (§ 4 Abs. 3, § 11 EStG).
 
 Beide Summen stehen auch als Kacheln in der **Übersicht**; ein Klick führt zur Tabelle hier. Daneben zeigt die Übersicht den **Umsatz** des Vormonats netto: den Saldo der Konten des GuV-Postens „Umsatzerlöse“ ([§ 277 Abs. 1 HGB](https://www.gesetze-im-internet.de/hgb/__277.html)) nach Buchungsdatum, auch unbezahlt, gemindert um Stornos, Gutschriften und Skonti. Zinsen, Mahngebühren, Kursgewinne, Privatnutzung und Sachentnahmen fehlen dort, anders als in den Einnahmen der EÜR.
+
+## Kunden
+
+„Kunden“ rechnet aus festgeschriebenen Rechnungen, Zahlungen und Mahnungen und bucht nichts. Du wählst Jahr, Quartal oder Monat; der Zeitraum gilt nach Rechnungsdatum.
+
+| Spalte | Bedeutung |
+| --- | --- |
+| Umsatz netto | Rechnungen des Kunden im Zeitraum, Stornos und Korrekturen verrechnet; Anteil und Vorjahreszeitraum stehen daneben |
+| Rechnungen | Zahl der Rechnungen; stornierte zählen mit, Stornos und Korrekturen nicht |
+| Zahlung nach | Durchschnitt der Tage vom Rechnungsdatum bis zur Zahlung |
+| Über Fälligkeit | Durchschnitt der Tage nach der Fälligkeit; vor der Fälligkeit bezahlt zählt negativ |
+| Pünktlich | Anteil der Rechnungen, die am Fälligkeitstag oder früher ganz bezahlt waren |
+| Mahnungen | Zahl der Zahlungserinnerungen und Mahnungen zu den Rechnungen des Zeitraums |
+| Ausgebucht | Zahl der Rechnungen mit Forderungsausfall und tatsächlich ausgebuchter Betrag, auch bei Teilausbuchungen; aufgehobene Ausbuchungen fallen weg |
+
+Über der Rangliste steht, wie viel Umsatz die größten ein, drei und fünf Kunden bringen. Rechnungen ohne Kontakt fehlen in der Rangliste und stehen als Summe darunter.
+
+Die Zahlungsdauer zählt nur ganz bezahlte, nicht stornierte Rechnungen (auch überzahlte); offene überfällige Rechnungen gehen nicht ein, ein Kunde mit einer solchen kann also 100 % pünktlich zeigen. Bei einer ersetzten Rechnung zählen Datum und Frist der ursprünglichen. Bei Teilzahlungen gewichtet jeder Eingang seinen Betrag; als Zahltag gilt der Buchungstag des Bankumsatzes bzw. der Kasse. Rückzahlungen und Rücklastschriften mindern die jüngsten vorherigen Eingänge zuerst; ein zurückgegebener Einzug verkürzt die Zahlungsdauer nicht. Ein Skonto ist kein Eingang: Zahlt der Kunde in der Skontofrist, zählt die Rechnung als pünktlich. Verrechnungen mit einer Gutschrift bewegen kein Geld und zählen nicht als Zahlung.
 
 ## EÜR als CSV
 

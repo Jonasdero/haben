@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import type { EmployeeInput } from "./employees.ts";
+import { loadFile } from "../../storage.ts";
 
 /*
  * Lohnabrechnung mit Postgres: Entwürfe aus den Stammdaten, Festschreiben mit PDF, Sperre und Siegel, Storno mit neuer
@@ -131,9 +132,12 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     await lohn.abrechnen(actor, oktober);
     const [p] = await payslipsOf(id);
     await lohn.festschreiben(actor, { id: p!.id }, heute);
-    const [row] = await sql`select locked_at, sha256, substring(pdf from 1 for 5) as head from payslips where id = ${p!.id}`;
+    const [row] = await sql`select locked_at, sha256, pdf from payslips where id = ${p!.id}`;
     expect(row!.locked_at).not.toBeNull();
-    expect(Buffer.from(row!.head).toString("latin1")).toBe("%PDF-");
+    // Das PDF liegt im Dokumentenspeicher, nicht in der Zeile (#2835)
+    expect(row!.pdf).toBeNull();
+    const gespeichert = await loadFile(row!.sha256);
+    expect(gespeichert.subarray(0, 5).toString("latin1")).toBe("%PDF-");
     expect(await sql`select count(*)::int as n from seals where table_name = 'payslips' and row_id = ${p!.id}`).toEqual([{ n: 1 }]);
     await expect(sql`update payslips set netto = 1 where id = ${p!.id}`).rejects.toThrow(/festgeschrieben/);
     await expect(sql`delete from payslips where id = ${p!.id}`).rejects.toThrow(/festgeschrieben/);
@@ -141,8 +145,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     expect(await sql`select art, befund from haben_integrity_problems(100) where zeile = ${p!.id}::text`).toEqual([]);
     // Das PDF zum Herunterladen ist das gespeicherte
     const datei = await lohn.abrechnungDatei(p!.id, "2026-12-01");
-    const [gespeichert] = await sql`select pdf from payslips where id = ${p!.id}`;
-    expect(Buffer.from(datei!.data).equals(gespeichert!.pdf)).toBe(true);
+    expect(Buffer.from(datei!.data).equals(gespeichert)).toBe(true);
     expect(datei!.filename).toBe("Entgeltabrechnung-2026-10-Muster-Erika.pdf");
   });
 
@@ -156,7 +159,7 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
       await tx`update payslips set netto = netto + 100 where id = ${p!.id}`;
       await tx.unsafe("alter table payslips enable trigger payslips_locked");
     });
-    expect(await sql`select befund from haben_integrity_problems(100) where zeile = ${p!.id}::text`).toEqual([{ befund: "Inhalt passt nicht zum Siegel" }]);
+    expect(await sql`select befund from haben_integrity_problems(100) where zeile = ${p!.id}::text`).toEqual([{ befund: "Tabellen weichen vom Dokument ab" }]);
   });
 
   it("schreibt nicht fest, solange Angaben für die Entgeltbescheinigung fehlen", async () => {
@@ -185,6 +188,18 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     expect((await payslipsOf(id))[0]?.brutto).toBe(7000_00);
     await lohn.entwurfLoeschen(actor, p!.id);
     expect(await payslipsOf(id)).toEqual([]);
+  });
+
+  it("Bestand vor #2835: das PDF kommt weiter aus der Spalte; festgeschrieben ohne SHA-256 lehnt die Datenbank ab", async () => {
+    const id = await lohn.saveEmployee(actor, null, GGF);
+    await lohn.abrechnen(actor, oktober);
+    const [p] = await payslipsOf(id);
+    await expect(sql`update payslips set locked_at = now() where id = ${p!.id}`).rejects.toThrow(/payslips_final_has_pdf/);
+    const bestand = Buffer.from("%PDF-1.7 Abrechnung im Bestand");
+    await sql`update payslips set locked_at = now(), pdf = ${bestand}, sha256 = ${"b".repeat(64)} where id = ${p!.id}`;
+    const datei = await lohn.abrechnungDatei(p!.id, "2026-12-01");
+    expect(Buffer.from(datei!.data)).toEqual(bestand);
+    expect(datei!.filename).toBe("Entgeltabrechnung-2026-10-Muster-Erika.pdf");
   });
 
   it("Stufe C: festschreiben erst, wenn als gegengeprüft bestätigt", async () => {

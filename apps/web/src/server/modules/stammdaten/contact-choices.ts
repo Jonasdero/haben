@@ -9,6 +9,7 @@ export interface ContactChoice {
   ort: string;
   nummer: string | null;
   ustId: string;
+  language?: "de" | "en" | undefined;
   isCustomer: boolean;
   isSupplier: boolean;
   /** Zuletzt in der Rolle verwendet (ISO-Zeitpunkt), für „Zuletzt verwendet“ in der Auswahl; null = nie */
@@ -67,6 +68,7 @@ export async function listContactChoices(role: ContactRole): Promise<ContactChoi
     ort: c.ort,
     nummer: role === "lieferant" ? c.lieferantennummer : c.kundennummer,
     ustId: c.ustId,
+    language: c.language,
     isCustomer: c.isCustomer,
     isSupplier: c.isSupplier,
     lastUsed: lastUsed.get(c.id) ?? null,

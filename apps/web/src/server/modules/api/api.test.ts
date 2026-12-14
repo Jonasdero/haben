@@ -1,7 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { captureLog } from "../../log.ts";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
@@ -385,8 +385,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       const final = await rechnungen.finalizeInvoice(actor, invoice.id, kleinunternehmerStand);
       expect(final.xml).toContain("<ram:TotalPrepaidAmount>57.12</ram:TotalPrepaidAmount>");
       expect((await call(t, "GET", url)).json).toMatchObject({ ...paid, status: "final", listStatus: "offen", open: 5_712, paid: 0 });
-      const [seal] = await sql`select columns from seals where table_name = 'invoices' and row_id = ${invoice.id}`;
-      expect(seal!.columns.invoices).toEqual(expect.arrayContaining(["paid_via", "paid_on"]));
+      expect(Object.keys((await siegelDokument(sql, "invoices", invoice.id))!)).toEqual(expect.arrayContaining(["paid_via", "paid_on"]));
       await expect(sql`update invoices set paid_via = 'geändert' where id = ${invoice.id}`).rejects.toThrow(/festgeschrieben/);
       const correction = await rechnungen.createCorrection(actor, final.id, today);
       expect(await rechnungen.finalizeInvoice(actor, correction.id, kleinunternehmerStand)).toMatchObject({ kind: "korrektur", paidOn: null, paidVia: null });
@@ -726,8 +725,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(again.status).toBe(200);
       expect(again.json).toMatchObject({ id: created.id, status: "final" });
       // Die Referenz steckt im Siegel der festgeschriebenen Rechnung
-      const [seal] = await sql`select columns from seals where table_name = 'invoices' and row_id = ${created.id as string}`;
-      expect((seal!.columns as Record<string, string[]>).invoices).toEqual(expect.arrayContaining(["external_source", "external_id"]));
+      expect(Object.keys((await siegelDokument(sql, "invoices", created.id as string))!)).toEqual(expect.arrayContaining(["external_source", "external_id"]));
 
       const other = (await call(t, "POST", "/rechnungen", draft())).json!;
       const deleted = await call(t, "DELETE", `/rechnungen/${other.id}`);

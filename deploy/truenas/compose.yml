@@ -123,6 +123,7 @@ services:
       # Kontoabruf über FinTS: eigene Registrierungsnummer der Deutschen Kreditwirtschaft, nur als Ersatz für die
       # Nummer, die das Image mitbringt
       FINTS_PRODUKT_ID: ""
+      HABEN_CSP: "report-only"
       # Optional, mit mehreren Firmen: die Instanzen zum Wechseln in der Navigation, auch diese selbst, in jeder dieselbe Liste,
       # z. B. "Studio Nord|https://nord.example.de;Werkstatt|https://werkstatt.example.de"
       HABEN_FIRMEN: ""

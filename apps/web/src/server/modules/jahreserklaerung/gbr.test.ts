@@ -1,7 +1,7 @@
 import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 
 const actor = "test-user";
 const text = (bytes: Uint8Array | undefined) => new TextDecoder("utf-8", { ignoreBOM: true }).decode(bytes);
@@ -168,9 +168,8 @@ describe.skipIf(!testDatabaseUrl)("GbR-Feststellung und Einlagen (Postgres)", ()
     expect(await jahreserklaerung.gbrReport(2025, 0)).toMatchObject({ rows: [{ entnahmen: 0 }, { entnahmen: 748 }] });
     expect(await sql`select gbr_partner_number from journal_entries`).toEqual([{ gbr_partner_number: 2 }]);
     await expect(sql`update journal_entries set gbr_partner_number = 1`).rejects.toThrow();
-    expect(
-      await sql`select columns -> 'journal_entries' ? 'gbr_partner_number' as gesiegelt from seals join journal_entries on journal_entries.id = seals.row_id where table_name = 'journal_entries'`,
-    ).toEqual([{ gesiegelt: true }]);
+    const [buchung] = await sql`select id from journal_entries`;
+    expect(await siegelDokument(sql, "journal_entries", buchung!.id as string)).toHaveProperty("gbr_partner_number", 2);
     const [allocated] = await sql`select id from allocations`;
     await bank.reverseAllocation(actor, allocated!.id as string, "2025-04-16");
     expect(await jahreserklaerung.gbrReport(2025, 0)).toMatchObject({ rows: [{ entnahmen: 0 }, { entnahmen: 0 }] });

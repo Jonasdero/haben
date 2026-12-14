@@ -90,6 +90,9 @@ function BerichtSeite({ bericht }: { bericht: Awaited<ReturnType<typeof getRepor
             <Link className="btn" to="/auswertungen" search={{ jahr: year, kostenstellen: "ja" }}>
               Kostenstellen
             </Link>
+            <Link className="btn" to="/auswertungen/kunden" search={{ jahr: year }}>
+              Kunden
+            </Link>
             <Link className="btn" to="/auswertungen/liquiditaet">
               Liquidität
             </Link>

@@ -13,7 +13,7 @@ describe("Einbindung der Schutzschichten in start.ts", () => {
 
   it("die Antworten bekommen frame-ancestors, die Permissions-Policy, Cache-Control und X-Robots-Tag", () => {
     const source = readFileSync(new URL("./start.ts", import.meta.url), "utf8");
-    expect(source).toMatch(/withFrameAncestors\(result\.response, /);
+    expect(source).toMatch(/withContentSecurityPolicy\(result\.response, /);
     expect(source).toMatch(/withRobotsTag\(withCacheControl\(withPermissionsPolicy\(response\)\)\)/);
   });
 });

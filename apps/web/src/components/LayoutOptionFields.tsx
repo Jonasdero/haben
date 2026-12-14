@@ -1,4 +1,5 @@
 import { eingebautesLayout, type LetterheadDesign, optionenZurWahl } from "@haben/core";
+import { FieldGroup } from "./FieldGroup.tsx";
 import { Segmented } from "./Segmented.tsx";
 
 /**
@@ -24,8 +25,7 @@ export function LayoutOptionFields({
   return (
     <>
       {optionen.map((option) => (
-        <fieldset key={option.id} className="field">
-          <legend>{option.name}</legend>
+        <FieldGroup key={option.id} label={option.name}>
           <Segmented
             label={`${option.name} (${layout.name})`}
             options={option.werte.map((wert) => ({ value: wert.id, label: wert.name, name: wert.name }))}
@@ -35,7 +35,7 @@ export function LayoutOptionFields({
             // Die Wahl, nicht das Aufgelöste: Ein gesperrter Wert bleibt gespeichert und gilt wieder, sobald die Sperre fällt
             onChange={(wert) => onChange({ ...design.layoutOptions, [layoutId]: { ...gewaehlt, [option.id]: wert } })}
           />
-        </fieldset>
+        </FieldGroup>
       ))}
     </>
   );

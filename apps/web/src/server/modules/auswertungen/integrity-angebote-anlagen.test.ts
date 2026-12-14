@@ -44,8 +44,10 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
     await tx`set local session_replication_role = origin`;
   }
 
-  const seals = (id: string) => sql<{ table_name: string; columns: Record<string, string[]>; genesis: boolean }[]>`
-    select table_name, columns, genesis from seals where row_id = ${id}`;
+  /** Siegel einer Zeile samt Dokument (#2780): die Spalten der Zeile, Kindzeilen als Liste unter ihrer Tabelle */
+  const seals = (id: string) => sql<{ table_name: string; dokument: Record<string, unknown>; genesis: boolean }[]>`
+    select s.table_name, d.body::jsonb as dokument, s.genesis from seals s join seal_documents d on d.seal_id = s.id
+     where s.row_id = ${id} order by s.id`;
 
   let nr = 0;
   async function draftQuote() {
@@ -98,9 +100,10 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
       const [siegel, ...weitere] = await seals(id);
       expect(weitere).toEqual([]);
       expect(siegel).toMatchObject({ table_name: "quotes", genesis: false });
-      expect(Object.keys(siegel!.columns).sort()).toEqual(["quote_attachments", "quote_lines", "quotes"]);
-      expect(siegel!.columns.quotes).toEqual(expect.arrayContaining(["gross", "pdf", "locked_at"]));
-      for (const spalte of ["decision", "decided_at", "invoice_id", "updated_at"]) expect(siegel!.columns.quotes).not.toContain(spalte);
+      expect(Object.keys(siegel!.dokument)).toEqual(expect.arrayContaining(["quote_attachments", "quote_lines", "gross", "pdf", "locked_at"]));
+      expect(siegel!.dokument.quote_lines).toHaveLength(1);
+      expect(siegel!.dokument.quote_attachments).toHaveLength(1);
+      for (const spalte of ["decision", "decided_at", "invoice_id", "updated_at"]) expect(Object.keys(siegel!.dokument)).not.toContain(spalte);
       expect(await problems()).toEqual([]);
     });
 
@@ -134,7 +137,7 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
         await tamper(tx, () => aendern(tx, id));
         return problems(tx);
       });
-      expect(found).toEqual([{ art: "siegel", tabelle: "quotes", zeile: id, befund: "Inhalt passt nicht zum Siegel" }]);
+      expect(found).toEqual([{ art: "abgleich", tabelle: "quotes", zeile: id, befund: "Tabellen weichen vom Dokument ab" }]);
     });
 
     it("meldet ein gelöschtes Angebot und eine aufgehobene Festschreibung", async () => {
@@ -173,8 +176,8 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
       const [siegel, ...weitere] = await seals(id);
       expect(weitere).toEqual([]);
       expect(siegel).toMatchObject({ table_name: "assets", genesis: false });
-      expect(siegel!.columns).toEqual({
-        assets: [
+      expect(Object.keys(siegel!.dokument).sort()).toEqual(
+        [
           "id",
           "kind",
           "method",
@@ -191,8 +194,8 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
           "memo_value",
           "kost1_id",
           "kost2_id",
-        ],
-      });
+        ].sort(),
+      );
       expect(await problems()).toEqual([]);
     });
 
@@ -213,7 +216,7 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
         await tamper(tx, () => tx`update assets set ${tx(spalte)} = ${wert} where id = ${id}`);
         return problems(tx);
       });
-      expect(found).toEqual([{ art: "siegel", tabelle: "assets", zeile: id, befund: "Inhalt passt nicht zum Siegel" }]);
+      expect(found).toEqual([{ art: "abgleich", tabelle: "assets", zeile: id, befund: "Tabellen weichen vom Dokument ab" }]);
     });
 
     it("versiegelt eine übernommene Anlage bei ihrer Eröffnungsbuchung", async () => {
@@ -226,7 +229,7 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
         await tamper(tx, () => tx`update assets set opening_book_value = 1 where id = ${a!.id}`);
         return problems(tx);
       });
-      expect(found).toEqual([{ art: "siegel", tabelle: "assets", zeile: a!.id, befund: "Inhalt passt nicht zum Siegel" }]);
+      expect(found).toEqual([{ art: "abgleich", tabelle: "assets", zeile: a!.id, befund: "Tabellen weichen vom Dokument ab" }]);
     });
 
     // Der Verweis ist ab dem Setzen fest (haben_reject_booked_asset); Übernahmen erkennt die Eröffnung über ihn
@@ -239,7 +242,7 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
         await tamper(tx, () => tx`update assets set opening_entry_id = ${andere} where id = ${a!.id}`);
         return problems(tx);
       });
-      expect(found).toEqual([{ art: "siegel", tabelle: "assets", zeile: a!.id, befund: "Inhalt passt nicht zum Siegel" }]);
+      expect(found).toEqual([{ art: "abgleich", tabelle: "assets", zeile: a!.id, befund: "Tabellen weichen vom Dokument ab" }]);
     });
 
     it("meldet eine gebuchte Anlage ohne Siegel", async () => {
@@ -269,8 +272,15 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
     it("nimmt die bis zum Jahr festen Werte der Anlage ins Siegel der AfA auf", async () => {
       const { afa } = await degressiv({ special: '[{"year": 2026, "amount": 20000}, {"year": 2027, "amount": 10000}]' });
       const [siegel] = await seals(afa);
-      expect(Object.keys(siegel!.columns).sort()).toEqual(["asset_depreciations", "assets"]);
-      expect(siegel!.columns.assets).toEqual(["special_depreciation", "disposal_date", "disposal_withdrawal", "linear_from_year"]);
+      expect(siegel!.dokument).toMatchObject({ id: afa, year: 2026 });
+      expect(Object.keys(siegel!.dokument.assets as object).sort()).toEqual([
+        "disposal_date",
+        "disposal_withdrawal",
+        "linear_from_year",
+        "special_depreciation",
+      ]);
+      // Bis zum Jahr der AfA: die Sonder-AfA von 2027 steht nicht darin
+      expect((siegel!.dokument.assets as { special_depreciation: unknown }).special_depreciation).toEqual([{ year: 2026, amount: 20000 }]);
       expect(await problems()).toEqual([]);
     });
 
@@ -291,7 +301,7 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
         await tamper(tx, () => tx`update assets set ${tx(aenderung)} where id = ${id}`);
         return problems(tx);
       });
-      expect(found).toEqual([{ art: "siegel", tabelle: "asset_depreciations", zeile: afa, befund: "Inhalt passt nicht zum Siegel" }]);
+      expect(found).toEqual([{ art: "abgleich", tabelle: "asset_depreciations", zeile: afa, befund: "Tabellen weichen vom Dokument ab" }]);
     });
 
     it("meldet einen still entfernten Abgang im gebuchten Jahr", async () => {
@@ -300,7 +310,7 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
         await tamper(tx, () => tx`update assets set disposal_date = null where id = ${id}`);
         return problems(tx);
       });
-      expect(found).toEqual([{ art: "siegel", tabelle: "asset_depreciations", zeile: afa, befund: "Inhalt passt nicht zum Siegel" }]);
+      expect(found).toEqual([{ art: "abgleich", tabelle: "asset_depreciations", zeile: afa, befund: "Tabellen weichen vom Dokument ab" }]);
     });
 
     it("meldet eine still geänderte Entnahme im gebuchten Abgangsjahr", async () => {
@@ -309,7 +319,7 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
         await tamper(tx, () => tx`update assets set disposal_withdrawal = '{"value": 1, "inputVat": false}' where id = ${id}`);
         return problems(tx);
       });
-      expect(found).toEqual([{ art: "siegel", tabelle: "asset_depreciations", zeile: afa, befund: "Inhalt passt nicht zum Siegel" }]);
+      expect(found).toEqual([{ art: "abgleich", tabelle: "asset_depreciations", zeile: afa, befund: "Tabellen weichen vom Dokument ab" }]);
     });
 
     // Die Spalte erzwingt keine Form; eine still eingetragene andere bricht die Prüfung nicht ab, sondern weicht vom Siegel ab
@@ -325,7 +335,7 @@ describe.skipIf(!testDatabaseUrl)("Siegel für Angebote und Anlagen (Postgres)",
         await tamper(tx, () => tx`update assets set special_depreciation = ${wert}::jsonb where id = ${id}`);
         return problems(tx);
       });
-      expect(found).toEqual([{ art: "siegel", tabelle: "asset_depreciations", zeile: afa, befund: "Inhalt passt nicht zum Siegel" }]);
+      expect(found).toEqual([{ art: "abgleich", tabelle: "asset_depreciations", zeile: afa, befund: "Tabellen weichen vom Dokument ab" }]);
     });
 
     // Den Verweis setzt die App vor der ersten AfA; danach lehnt die Sperre auch das erste Setzen ab, sonst meldete das

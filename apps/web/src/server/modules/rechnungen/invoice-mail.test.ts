@@ -3,6 +3,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 type Sent = {
   to: string;
@@ -428,7 +429,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
         })
       ).id,
     );
-    expect(quote.pdf?.subarray(0, 5).toString()).toBe("%PDF-");
+    expect((await pdfOf(quote)).subarray(0, 5).toString()).toBe("%PDF-");
     const quoteMail = await invoiceMail.quoteMailDraft(quote.id, "Mara Beispiel");
     // Eigener Betreff auf Englisch, der Text bleibt beim Standard
     expect(quoteMail.subject).toBe("Our quote AN-2026-001 from Mara Beispiel");

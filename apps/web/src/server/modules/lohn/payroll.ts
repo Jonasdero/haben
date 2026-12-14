@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { type Bundesland, lohnabrechnung, type LohnabrechnungErgebnis, monatsgrenzen, monatsname, inCents } from "@haben/core";
 import { and, asc, eq, gte, inArray, isNull, lte, or, sql } from "drizzle-orm";
@@ -10,6 +9,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { abrechnungPdf } from "./abrechnung-pdf.ts";
 import { bucheAbrechnung, bucheStorno, gebuchteAbrechnungen } from "./buchung.ts";
 import { type Employee, fehlendeAngaben, hinweiseZuStammdaten, LohnError, payslipMitarbeiter } from "./employees.ts";
+import { storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 /*
  * Lohnabrechnung je Monat und Mitarbeiter: Entwurf rechnen (`lohnabrechnung` in @haben/core), prüfen, festschreiben
@@ -262,8 +262,6 @@ export async function entwurfLoeschen(actor: string, id: string): Promise<void> 
   });
 }
 
-const sha256 = (data: Uint8Array) => createHash("sha256").update(data).digest("hex");
-
 /**
  * Schreibt einen Entwurf fest: mit PDF, danach gesperrt und versiegelt (Trigger aus 0127), und bucht ihn. Abgelehnt, wenn
  * Angaben für die Entgeltbescheinigung fehlen, die Stammdaten seit dem Entwurf geändert sind, Stufe C nicht als
@@ -287,7 +285,7 @@ export async function festschreiben(actor: string, input: z.input<typeof festsch
     const pdf = await abrechnungPdf({ ...p, gegengeprueft }, { entwurf: false, heute, q: tx });
     await tx
       .update(schema.payslips)
-      .set({ pdf: Buffer.from(pdf), sha256: sha256(pdf), gegengeprueft, lockedAt: new Date(), updatedAt: new Date() })
+      .set({ sha256: await storeGeneratedPdf(tx, pdf), gegengeprueft, lockedAt: new Date(), updatedAt: new Date() })
       .where(eq(schema.payslips.id, id));
     await bucheAbrechnung(tx, p);
   });

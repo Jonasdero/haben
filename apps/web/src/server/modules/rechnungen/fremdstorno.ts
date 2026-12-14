@@ -11,7 +11,6 @@ import { originalProblem } from "./correction-checks.ts";
 import { FREMDSYSTEM, fremdNummerSchema, looksLikePdf, type NachDemBuchen } from "./fremdsystem.ts";
 import { assertNichtAusgebucht } from "./invoice-cancellation.ts";
 import { InvoiceError } from "./invoice-error.ts";
-import { sha256 } from "./invoice-finalize.ts";
 import { postInvoice } from "./invoice-replacement-posting.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
 import type { RebuiltInvoice } from "./positionen-nachbilden.ts";
@@ -182,7 +181,6 @@ export async function adoptForeignCancellationFile(
           net: -l.net,
         })) as RebuiltInvoice["lines"],
         pdf: file.bytes,
-        pdfSha256: sha256(file.bytes),
         xml: read.xml,
         origin: { externalSource: FREMDSYSTEM, externalId: input.number },
         storno: original,

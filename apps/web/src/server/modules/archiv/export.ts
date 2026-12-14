@@ -95,7 +95,7 @@ async function* yearFiles(year: number, now: Date): AsyncGenerator<ArchiveFile> 
 
   const invoiceNumbers = yield* invoiceFiles(year, problems);
   yield* quoteFiles(year, problems);
-  yield* orderConfirmationFiles(year);
+  yield* orderConfirmationFiles(year, problems);
   yield* deliveryNoteFiles(year, problems);
   const documentPaths = yield* documentFiles(year, company, problems, invoiceNumbers);
   yield* bookingFiles(year, company?.rechtsform === "gbr");

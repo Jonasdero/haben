@@ -5,6 +5,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { abrechnungPdf } from "./abrechnung-pdf.ts";
 import { type Employee, getEmployee, payslipMitarbeiter } from "./employees.ts";
 import { abrechnungenDesJahres, getPayslip } from "./payroll.ts";
+import { generatedPdf } from "../../erzeugtes-pdf.ts";
 
 /*
  * Lohnkonto je Mitarbeiter und Kalenderjahr (§ 41 Abs. 1 EStG, § 4 LStDV) aus den festgeschriebenen Abrechnungen, als
@@ -129,6 +130,7 @@ export async function abrechnungDatei(id: string, heute: string) {
   if (!p) return null;
   const mm = String(p.month).padStart(2, "0");
   const filename = `Entgeltabrechnung-${p.year}-${mm}-${`${p.mitarbeiter.nachname}-${p.mitarbeiter.vorname}`.replace(/[^\p{L}\p{N}]+/gu, "-")}${p.lockedAt ? "" : "-Entwurf"}.pdf`;
-  const data = p.lockedAt && p.pdf ? new Uint8Array(p.pdf) : await abrechnungPdf(p, { entwurf: true, heute });
+  const gespeichert = p.lockedAt ? await generatedPdf(p.pdf, p.sha256) : null;
+  const data = gespeichert ? new Uint8Array(gespeichert) : await abrechnungPdf(p, { entwurf: true, heute });
   return { data, mimeType: "application/pdf", filename };
 }

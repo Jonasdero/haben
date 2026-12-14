@@ -27,6 +27,7 @@ import { LogoUpload } from "./LogoUpload.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Segmented } from "./Segmented.tsx";
 import { LayoutOptionFields } from "./LayoutOptionFields.tsx";
+import { FieldGroup } from "./FieldGroup.tsx";
 
 /** Ungespeicherte Änderungen an der Gestaltung: Die Vorschau zeigt sie sofort, gespeichert wird erst auf Zuruf */
 export function useDesignDraft(initial: LetterheadDesign = DEFAULT_DESIGN) {
@@ -179,8 +180,7 @@ export function DesignOptionFields({
         {logoUpload}
         <LayoutHintText option="logo" hint={hint("logo")} />
         <div className="design-logo-row">
-          <fieldset className="field">
-            <legend>Größe</legend>
+          <FieldGroup label="Größe">
             <Segmented
               label="Größe des Logos"
               options={LOGO_SIZE_OPTIONS}
@@ -189,9 +189,8 @@ export function DesignOptionFields({
               disabled={hint("logoSize")?.aus}
               describedBy={layoutHintId("logoSize", hint("logoSize"))}
             />
-          </fieldset>
-          <fieldset className="field">
-            <legend>Stelle</legend>
+          </FieldGroup>
+          <FieldGroup label="Stelle">
             <Segmented
               label="Stelle des Logos"
               options={LOGO_POSITION_OPTIONS}
@@ -203,7 +202,7 @@ export function DesignOptionFields({
                 [layoutHintId("logoPosition", hint("logoPosition")), layoutHintId("logoMitte", hint("logoMitte"))].filter(Boolean).join(" ") || undefined
               }
             />
-          </fieldset>
+          </FieldGroup>
         </div>
         <LayoutHintText option="logoSize" hint={hint("logoSize")} />
         <LayoutHintText option="logoPosition" hint={hint("logoPosition")} />

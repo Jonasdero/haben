@@ -1,10 +1,12 @@
 import { useId } from "react";
+import { FieldGroup } from "./FieldGroup.tsx";
 
 /**
- * Schalter im Formular, der zwischen Arten mit eigenen Feldern wechselt (Art der Nachricht ans Finanzamt, der Buchung
- * in der manuellen Buchung, der bisherigen Buchhaltung im Umzug): Optionsfelder mit sichtbarem Feldnamen, nebeneinander,
- * am Handy umbrechend (DESIGN.md › Felder, #2112). Chips bleiben den Filtern über Listen. describedBy nennt einen Satz
- * zur gewählten Art.
+ * Schalter im Formular, der zwischen wenigen Arten mit eigenen Feldern wechselt (Art der Nachricht ans Finanzamt, der
+ * Buchung in der manuellen Buchung): Optionsfelder mit sichtbarem Feldnamen, nebeneinander, am Handy umbrechend
+ * (DESIGN.md › Felder, #2112). Mehr Arten oder eine wachsende Liste, etwa die bisherige Buchhaltung im Umzug, wählt eine
+ * Auswahl (`Field` mit `Select`, Grenze in DESIGN.md). Chips bleiben den Filtern über Listen. describedBy nennt einen
+ * Satz zur gewählten Art.
  */
 export function Optionsfelder<T extends string>({
   label,
@@ -21,8 +23,7 @@ export function Optionsfelder<T extends string>({
 }) {
   const name = useId();
   return (
-    <fieldset className="field optionsfelder" aria-describedby={describedBy}>
-      <legend>{label}</legend>
+    <FieldGroup label={label} className="optionsfelder" describedBy={describedBy}>
       <div className="optionsfelder-reihe">
         {options.map((option) => (
           <label key={option.value} className="checkbox">
@@ -31,6 +32,6 @@ export function Optionsfelder<T extends string>({
           </label>
         ))}
       </div>
-    </fieldset>
+    </FieldGroup>
   );
 }

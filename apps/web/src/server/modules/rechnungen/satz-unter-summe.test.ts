@@ -4,6 +4,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 /*
  * Eigener Satz unter der Summe aus den Firmendaten (#1211): Zahlungssatz der Rechnung und Schlusssatz des Angebots mit den
@@ -84,7 +85,7 @@ describe.skipIf(!testDatabaseUrl)("Eigener Satz unter der Summe (Postgres, #1211
 
   it("setzt den eigenen Zahlungssatz beim Festschreiben mit Werten ins PDF; BT-20 im XML bleibt", async () => {
     const rechnung = await invoices.finalizeInvoice(actor, (await rechnungsEntwurf()).id, kleinunternehmerStand);
-    const text = textOf(rechnung.pdf!);
+    const text = textOf(await pdfOf(rechnung));
     expect(text).toContain(`Bitte zahle 119,00 € bis zum 16.11.2026 auf DE89 3704 0044 0532 0130 00, Zweck ${rechnung.number}.`);
     expect(text).not.toContain("Bitte überweisen Sie");
     expect(parseEInvoiceXml(rechnung.xml!).paymentTerms).toBe("Zahlbar ohne Abzug bis zum 16.11.2026 (14 Tage).");
@@ -92,7 +93,7 @@ describe.skipIf(!testDatabaseUrl)("Eigener Satz unter der Summe (Postgres, #1211
 
   it("lässt englischen Rechnungen den englischen Satz", async () => {
     const rechnung = await invoices.finalizeInvoice(actor, (await rechnungsEntwurf("en")).id, kleinunternehmerStand);
-    const text = textOf(rechnung.pdf!);
+    const text = textOf(await pdfOf(rechnung));
     expect(text).toContain("Please transfer the amount by");
     expect(text).not.toContain("Bitte zahle");
   }, 60_000);
@@ -100,14 +101,14 @@ describe.skipIf(!testDatabaseUrl)("Eigener Satz unter der Summe (Postgres, #1211
   it("nimmt ohne eigenen Satz die Vorgabe", async () => {
     await sql`update company set zahlungssatz = '', schlusssatz_angebot = ''`;
     const rechnung = await invoices.finalizeInvoice(actor, (await rechnungsEntwurf()).id, kleinunternehmerStand);
-    expect(textOf(rechnung.pdf!)).toContain("Bitte überweisen Sie den Betrag bis zum 16.11.2026 unter Angabe der Rechnungsnummer.");
+    expect(textOf(await pdfOf(rechnung))).toContain("Bitte überweisen Sie den Betrag bis zum 16.11.2026 unter Angabe der Rechnungsnummer.");
     const angebot = await quotes.finalizeQuote(actor, (await angebotsEntwurf()).id);
-    expect(textOf(angebot.pdf!)).toContain("Dieses Angebot gilt bis zum 30.11.2026. Wir freuen uns auf Ihren Auftrag.");
+    expect(textOf(await pdfOf(angebot))).toContain("Dieses Angebot gilt bis zum 30.11.2026. Wir freuen uns auf Ihren Auftrag.");
   }, 60_000);
 
   it("setzt den eigenen Schlusssatz beim Festschreiben eines Angebots", async () => {
     const angebot = await quotes.finalizeQuote(actor, (await angebotsEntwurf()).id);
-    const text = textOf(angebot.pdf!);
+    const text = textOf(await pdfOf(angebot));
     expect(text).toContain("Gilt bis 30.11.2026. Wir freuen uns auf deinen Auftrag.");
     expect(text).not.toContain("Dieses Angebot gilt");
   }, 60_000);

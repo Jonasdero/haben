@@ -8,7 +8,7 @@ import { AUSNAHMEN, SCHICHTEN } from "./schichten.ts";
  *
  * - Aus einem anderen Modul nur über dessen index.ts, nie direkt in eine Datei dahinter.
  * - Gemeinsame Infrastruktur (server/*.ts, server/db/) importiert gar kein Modul, sonst hängt sie an der Fachlogik.
- *   Ausgenommen sind die Stellen, die Module zusammensetzen: functions/, plugins/ und scheduler.ts.
+ *   Ausgenommen sind die Stellen, die Module zusammensetzen: functions/, plugins/, testdaten/ und scheduler.ts.
  * - Module importieren weder Server Functions noch Oberfläche (routes/, components/) noch scheduler.ts; src/lib/ ist
  *   erlaubt. Die Abhängigkeit läuft nur von außen nach innen.
  * - Ein Modul importiert nur Module, die in schichten.ts vor ihm stehen. Damit hängen keine Module im Ring aneinander:
@@ -30,11 +30,12 @@ export interface Verstoss {
 
 const MODULES = `${sep}src${sep}server${sep}modules${sep}`;
 const SERVER = `${sep}src${sep}server${sep}`;
-const COMPOSITION = [`${SERVER}functions${sep}`, `${SERVER}plugins${sep}`];
+const COMPOSITION = [`${SERVER}functions${sep}`, `${SERVER}plugins${sep}`, `${SERVER}testdaten${sep}`];
 /** Was über allen Modulen steht; scheduler.ts setzt Module zusammen und gehört dazu */
 const OUTSIDE = [
   `${SERVER}functions${sep}`,
   `${SERVER}plugins${sep}`,
+  `${SERVER}testdaten${sep}`,
   `${SERVER}scheduler.ts`,
   `${sep}src${sep}routes${sep}`,
   `${sep}src${sep}components${sep}`,

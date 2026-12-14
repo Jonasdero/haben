@@ -17,12 +17,12 @@ async function failure(work: Promise<unknown>): Promise<string> {
   throw new Error("Erwartet war ein Fehler");
 }
 
-/** Dateien unter server/ ohne Tests, rekursiv */
+/** Dateien unter server/ ohne Tests, test-db.ts und die Testdaten der Siegel (test-siegel-bestand.ts), rekursiv */
 function serverSources(dir = fileURLToPath(new URL("../../", import.meta.url))): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((e) => {
     const path = join(dir, e.name);
     if (e.isDirectory()) return serverSources(path);
-    return e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") && e.name !== "test-db.ts" ? [path] : [];
+    return e.name.endsWith(".ts") && !e.name.endsWith(".test.ts") && e.name !== "test-db.ts" && e.name !== "test-siegel-bestand.ts" ? [path] : [];
   });
 }
 

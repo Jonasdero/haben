@@ -14,12 +14,9 @@ const OHNE_DATEI: Record<string, string> = {
   "beleg_layouts.approved_sha256": "Freigabe des Quelltexts",
   "company_logo.sha256": "Bild steht in der Tabelle (bytea)",
   "custom_fonts.sha256": "Schriftdatei steht in der Tabelle (bytea)",
-  "dunnings.pdf_sha256": "PDF steht in der Tabelle (bytea)",
-  "invoices.pdf_sha256": "PDF steht in der Tabelle (bytea)",
   "invoices.xml_sha256": "XML steht in der Tabelle",
   "letterhead_background.sha256": "Bild steht in der Tabelle (bytea)",
-  "payslips.sha256": "PDF steht in der Tabelle (bytea)",
-  "quotes.pdf_sha256": "PDF steht in der Tabelle (bytea)",
+  "seal_contents.sha256": "Inhalt eines Siegels steht in der Tabelle (bytea, #2780)",
   "store_reports.sha256": "dieselbe Datei steht in archive_files (archive_file_id)",
 };
 

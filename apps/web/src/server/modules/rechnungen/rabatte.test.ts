@@ -77,6 +77,45 @@ describe.skipIf(!testDatabaseUrl)("Rabatte (Postgres)", () => {
     contactId = contact.id;
   };
 
+  it("lädt den Katalog mit aktuellen Kundenrabatten nur für Entwürfe", async () => {
+    await setup("SKR03", "ist");
+    const { createArticle, editorContext } = await import("../stammdaten/index.ts");
+    const artikel = { description: "Wartung", unit: "Std.", unitPrice: 20_000, taxRate: 1900 as const };
+    const discounts = [{ contactId, discount: { kind: "betrag" as const, value: 500 } }];
+    const { id } = await createArticle(actor, artikel, discounts);
+    for (const kind of ["rechnung", "angebot"] as const) {
+      const entwurf = await editorContext(kind, "draft");
+      expect(entwurf.articles.find((a) => a.id === id)?.discounts).toEqual(discounts);
+      expect((await editorContext(kind, "final")).articles).toEqual([]);
+    }
+  });
+
+  // § 10 Abs. 1 UStG, EN 16931 BG-27/BT-136: 10 % von 200 € mindern das Entgelt an der Position um 20 €.
+  it("behält den eingefügten Kundenrabatt in Entwurf, Rechnung und XML auch nach einer Änderung am Artikel", async () => {
+    await setup("SKR03", "ist");
+    const { createArticle, updateArticle, editorArticles } = await import("../stammdaten/index.ts");
+    const { emptyLine, lineWithArticle, parseLine } = await import("../../../lib/editor-lines.ts");
+    const artikel = { description: "Wartung", unit: "Std.", unitPrice: 20_000, taxRate: 1900 as const };
+    const { id } = await createArticle(actor, artikel, [{ contactId, discount: { kind: "prozent", value: 1000 } }]);
+    const position = async () => {
+      const eintrag = (await editorArticles()).find((a) => a.id === id)!;
+      return parseLine(lineWithArticle(emptyLine("Std.", 1900), eintrag, contactId, "de", "netto", null));
+    };
+    const eingabe = await position();
+    const created = await invoices.createDraft(actor, draft({ lines: [eingabe], discount: null }));
+    expect(created).toMatchObject({ net: 18_000, gross: 21_420 });
+    await updateArticle(actor, id, artikel, [{ contactId, discount: { kind: "betrag", value: 500 } }]);
+    expect((await position()).discount).toEqual({ kind: "betrag", value: 500 });
+    const final = await invoices.finalizeInvoice(actor, created.id, kleinunternehmerStand);
+    expect(final.net).toBe(18_000);
+    expect(final.xml).toContain('<cbc:Amount currencyID="EUR">20.00</cbc:Amount>');
+    expect(final.xml).toContain('<cbc:PayableAmount currencyID="EUR">214.20</cbc:PayableAmount>');
+    await updateArticle(actor, id, artikel, []);
+    expect((await position()).discount).toBeNull();
+    const [stand] = await sql`select net, pdf_sha256, xml from invoices where id = ${final.id}`;
+    expect(stand).toMatchObject({ net: 18_000, pdf_sha256: final.pdfSha256, xml: final.xml });
+  }, 30_000);
+
   // Erlöse, Umsatzsteuer (Soll) bzw. Umsatzsteuer nicht fällig (Ist) je Satz, Forderungen
   const ACCOUNTS = {
     SKR03: { forderung: "1400", erloes19: "8400", erloes7: "8300", soll: { 1900: "1776", 700: "1771" }, ist: { 1900: "1766", 700: "1761" } },
@@ -120,12 +159,13 @@ describe.skipIf(!testDatabaseUrl)("Rabatte (Postgres)", () => {
           // Gesperrt und gesiegelt, auch die Rabatte
           await expect(sql`update invoices set discount_percent = 1000 where id = ${final.id}`).rejects.toThrow(/festgeschrieben/);
           await expect(sql`update invoice_lines set discount_amount = 1 where invoice_id = ${final.id}`).rejects.toThrow(/festgeschrieben/);
-          const [seal] = await sql`select columns from seals where table_name = 'invoices' and row_id = ${final.id}`;
-          expect(seal!.columns.invoices).toContain("discount_percent");
-          expect(seal!.columns.invoice_lines).toContain("discount_amount");
-          const [check] = await sql`select s.digest = haben_seal_digest('invoices', s.row_id, s.columns) as ok from seals s
-            where s.table_name = 'invoices' and s.row_id = ${final.id}`;
-          expect(check!.ok).toBe(true);
+          // Das Dokument des Siegels (#2780) enthält die Rabatte, der Hash passt zu ihm
+          const [seal] = await sql`select d.body::jsonb as dokument, s.digest = encode(sha256(convert_to(d.body, 'UTF8')), 'hex') as ok
+            from seals s join seal_documents d on d.seal_id = s.id where s.table_name = 'invoices' and s.row_id = ${final.id}`;
+          const [rechnung] = await sql`select discount_percent from invoices where id = ${final.id}`;
+          expect(seal!.dokument).toHaveProperty("discount_percent", rechnung!.discount_percent);
+          expect(seal!.dokument.invoice_lines[0]).toHaveProperty("discount_amount");
+          expect(seal!.ok).toBe(true);
         }, 30_000);
 
         it("Storno hebt die rabattierte Rechnung auf den Cent auf, auch mit festem Gesamtrabatt", async () => {

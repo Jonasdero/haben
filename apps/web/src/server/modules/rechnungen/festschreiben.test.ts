@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vites
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kuerzeKorrektur } from "./test-korrektur.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 /** Wird während des Renderns von PDF und XML aufgerufen; der Test misst dort, ob die Hash-Kette gesperrt ist */
 const rendering = vi.hoisted(() => ({ hook: null as null | (() => Promise<void>) }));
@@ -322,7 +323,7 @@ describe.skipIf(!testDatabaseUrl)("Festschreiben: PDF und XML vor der Sperre der
     const drafts = await Promise.all([make(), make(), make()]);
     const finals = await Promise.all(drafts.map((d) => quotes.finalizeQuote(actor, d.id)));
     expect(finals.map((f) => f.numberCounter).sort()).toEqual([1, 2, 3]);
-    expect(finals.every((f) => f.pdf && f.pdf.subarray(0, 5).toString() === "%PDF-")).toBe(true);
+    for (const f of finals) expect((await pdfOf(f)).subarray(0, 5).toString()).toBe("%PDF-");
     const [counter] = await sql`select last from quote_number_counters where year = ${year}`;
     expect(counter!.last).toBe(3);
   }, 60_000);

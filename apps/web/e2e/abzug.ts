@@ -4,7 +4,7 @@ import { cpSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, write
 import { fileURLToPath } from "node:url";
 import type { BrowserContext } from "@playwright/test";
 import type postgres from "postgres";
-import { testClient } from "../src/server/test-db-client.ts";
+import { testClient, zeilenAusJsonEinfuegen } from "../src/server/test-db-client.ts";
 import { currentDay, SESSION } from "./daten.ts";
 import { appDatabaseUrlFuer, type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 
@@ -116,7 +116,7 @@ export async function abzugDatenImportieren(vorlageUrl: string, quellDatei: stri
           END $$`);
       }
       for (const { tabelle, zeilenJson } of daten.tabellen) {
-        await tx.unsafe(`insert into public."${tabelle}" select * from jsonb_populate_recordset(null::public."${tabelle}", ($1::text)::jsonb)`, [zeilenJson]);
+        await zeilenAusJsonEinfuegen(tx, tabelle, zeilenJson);
       }
       if (daten.sequenzen.length > 0) {
         const names = daten.sequenzen.map((s) => `public."${s.name}"`);

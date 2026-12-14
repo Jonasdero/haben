@@ -6,7 +6,7 @@ import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { einzigerAnsprechpartner } from "../lib/invoice.ts";
 import type { ContactChoice } from "./ContactCombobox.tsx";
 import type { SavedContact } from "./ContactForm.tsx";
-import { deliveryVorgabe } from "./DeliveryAddressFields.tsx";
+import { deliveryNachKundenwechsel } from "./DeliveryAddressFields.tsx";
 import { toSkontoRows } from "./SkontoFields.tsx";
 import { abschnitteFuerFelder } from "./invoice-editor-abschnitte.ts";
 import { editorFieldErrors, editorLines, editorNumber, editorPayment } from "./invoice-editor-figures.ts";
@@ -100,11 +100,8 @@ function editorChoices(state: InvoiceEditorState, schluss: boolean, lastschrift:
       const vorgabe = contacts.find((c) => c.id === value)?.bankverbindungId;
       setBankverbindungId(bankverbindungen.some((b) => b.id === vorgabe) ? vorgabe! : "");
     }
-    // Lieferanschrift (#913): die Vorgabe des neuen Kunden; ohne Vorgabe fällt nur eine gespeicherte des bisherigen weg
-    if (value !== contactId) {
-      const vorgabe = deliveryVorgabe(contacts.find((c) => c.id === value)?.lieferanschriften);
-      if (vorgabe.art === "gespeichert" || delivery.art === "gespeichert") setDelivery(vorgabe);
-    }
+    // Lieferanschrift (#913)
+    if (value !== contactId) setDelivery(deliveryNachKundenwechsel(delivery, contacts.find((c) => c.id === value)?.lieferanschriften));
     if (chosen?.defaultFormat) setFormat(chosen.defaultFormat);
     else if (chosen?.leitwegId) setFormat("xrechnung-cii");
     if (chosen) setLanguage(chosen.language ?? "de");

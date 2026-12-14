@@ -407,7 +407,7 @@ describe.skipIf(!testDatabaseUrl)("Voranmeldung als offener Posten (Postgres)", 
       await tx`update vat_return_filings set filed_on = '2026-11-25', sha256 = ${"0".repeat(64)} where vat_return_id = ${draft.id}`;
       await tx`alter table vat_return_filings enable trigger vat_return_filings_append_only`;
     });
-    expect(await problems()).toEqual([expect.objectContaining({ tabelle: "vat_returns", zeile: draft.id, befund: "Inhalt passt nicht zum Siegel" })]);
+    expect(await problems()).toEqual([expect.objectContaining({ tabelle: "vat_returns", zeile: draft.id, befund: "Tabellen weichen vom Dokument ab" })]);
   }, 60_000);
 
   it("Zahlung ohne Bezug gleicht genau passende Posten aus; Bezug nur auf abgegebene Voranmeldungen", async () => {

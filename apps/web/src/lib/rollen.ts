@@ -27,6 +27,7 @@ const STEUERBERATUNG_SEITEN = [
   /^\/steuerberatung$/,
   /^\/auswertungen$/,
   /^\/auswertungen\/bwa$/,
+  /^\/auswertungen\/kunden$/,
   /^\/auswertungen\/liquiditaet$/,
   /^\/buchungen$/,
   /^\/konten$/,

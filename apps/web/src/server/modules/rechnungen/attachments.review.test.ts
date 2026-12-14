@@ -128,7 +128,7 @@ describe.skipIf(!testDatabaseUrl)("Review: Anhänge an Rechnungen (Postgres)", (
       await tx`update invoice_attachments set sha256 = ${storage.sha256Of(pdf("Fälschung"))} where id = ${attachmentId}`;
       await tx`alter table invoice_attachments enable trigger invoice_attachments_locked`;
     });
-    const problems = await sql`select tabelle, zeile, befund from haben_integrity_problems() where art = 'siegel'`;
-    expect(problems).toEqual([{ tabelle: "invoices", zeile: id, befund: "Inhalt passt nicht zum Siegel" }]);
+    const problems = await sql`select tabelle, zeile, befund from haben_integrity_problems() where art = 'abgleich'`;
+    expect(problems).toEqual([{ tabelle: "invoices", zeile: id, befund: "Tabellen weichen vom Dokument ab" }]);
   });
 });

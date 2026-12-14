@@ -43,14 +43,15 @@ Haben hält außerdem fest, welche Version von Haben und PostgreSQL wann im Eins
 Die Sperren verhindern Versehen. Wer die Datenbank direkt ändern kann (Betreiber, Wiederherstellung eines Backups), kommt an ihnen vorbei. Damit das auffällt:
 
 - **Hash-Kette:** Jeder Eintrag im Änderungsprotokoll trägt eine lückenlose Nummer und den Hash seines Vorgängers. Wird ein Eintrag geändert oder gelöscht, bricht die Kette.
-- **Siegel:** Beim Festschreiben bekommt jede Buchung, Rechnung (samt PDF und Anhängen), jeder Beleg, jede Voranmeldung, jedes Angebot, jede Lohnabrechnung und jede gebuchte Anlage einen Hash über ihre Daten. Zeilen in Kassenbuch, Zuordnungen, Pauschalen und AfA bekommen ihn schon beim Anlegen.
+- **Siegel:** Beim Festschreiben bekommt jede Buchung, Rechnung (samt PDF und Anhängen), jeder Beleg, jede Voranmeldung, jedes Angebot, jede Lohnabrechnung und jede gebuchte Anlage ein Siegel: Haben hält ihre Daten als Dokument fest und den Hash darüber. Zeilen in Kassenbuch, Zuordnungen, Pauschalen und AfA bekommen es schon beim Anlegen. Siegel aus Versionen vor dem Dokument behalten ihren Hash; das Update legte zu jedem den Text ab, über den er ging, und vermerkte das im Protokoll.
 - **Dateien:** Belege und andere Dateien liegen unter ihrem Hash im Dateisystem ([Dateiablage](architektur.md#dateiablage)). Einmal am Tag liest Haben jede Datei und vergleicht sie mit ihrem Hash. Nach den GoBD genügt die Ablage im Dateisystem der Unveränderbarkeit nur mit zusätzlichen Maßnahmen (BMF-Schreiben vom 28.11.2019, Rz. 110); die Prüfung macht eine gelöschte oder veränderte Datei sichtbar, zurück holt sie nur ein [Backup](installation-backup.md).
 - **Bestand:** Für die Zeit vor dem Update, mit dem Haben Kette und Siegel einführte, bezeugt die Kette nichts; ein Eintrag im Protokoll weist darauf hin.
 
 **Prüfen** unter **Einstellungen › Prüfung und Betrieb › Änderungsprotokoll prüfen**: „Kette prüfen“ rechnet jeden Hash und jedes Siegel nach und meldet:
 
 - geänderte, gelöschte oder fehlende Einträge im Änderungsprotokoll,
-- gelöschte oder veränderte festgeschriebene Datensätze und aufgehobene Festschreibungen,
+- gelöschte festgeschriebene Datensätze, aufgehobene Festschreibungen und Siegel, deren Dokument verändert wurde („Inhalt passt nicht zum Siegel“) oder fehlt, samt PDF, auf das es verweist,
+- festgeschriebene Datensätze, deren Daten nicht mehr zu ihrem versiegelten Dokument passen („Tabellen weichen vom Dokument ab“): Das Siegel ist dann heil, geändert wurden die Daten, aus denen Haben liest,
 - Zeilen, die nur angehängt werden dürfen, aber fehlen oder von ihrem Eintrag im Protokoll abweichen,
 - abgeschaltete, fehlende oder veränderte Sperren und Datenbankobjekte, die sie umgehen könnten,
 - den letzten Lauf der Dateiprüfung mit jeder fehlenden, veränderten oder nicht lesbaren Datei; „Dateien prüfen“ liest alle Dateien sofort, was bei vielen Belegen dauern kann.

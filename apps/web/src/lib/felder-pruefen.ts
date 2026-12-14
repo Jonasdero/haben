@@ -82,8 +82,18 @@ export function ungueltigeFelder(bereich: HTMLElement): Eingabe[] {
   });
 }
 
-/** Fokus auf das Feld, das die Meldung zeigt; der Screenreader liest sie dabei über `aria-describedby` */
-export function fokusAufFehler(ziel: HTMLElement) {
+/**
+ * Fokus auf das Feld, das die Meldung zeigt; der Screenreader liest sie dabei über `aria-describedby`. `FieldGroup` trägt
+ * `aria-invalid` am `fieldset`, das keinen Fokus nimmt: dann die Eingabe darin, die selbst als ungültig markiert ist, sonst
+ * die erste; der Screenreader nennt die Gruppe mit.
+ */
+export function fokusAufFehler(feld: HTMLElement) {
+  const ziel =
+    feld.tagName === "FIELDSET"
+      ? (feld.querySelector<HTMLElement>('[aria-invalid="true"]') ??
+        feld.querySelector<HTMLElement>("input:not(:disabled), select:not(:disabled), textarea:not(:disabled), button:not(:disabled)") ??
+        feld)
+      : feld;
   ziel.focus();
   // Klappt ein EinklappAbschnitt gerade erst auf, nimmt ein Feld darin den Fokus erst im nächsten Bild an
   if (document.activeElement !== ziel) requestAnimationFrame(() => ziel.focus());

@@ -7,7 +7,7 @@ import { ArticleForm } from "../../../components/ArticleForm.tsx";
 import { FormattedText } from "../../../components/FormattedText.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import type { Notice } from "../../../lib/use-action.ts";
-import { archiveArticle, getArticles } from "../../../server/functions/articles.ts";
+import { archiveArticle, getArticleCustomers, getArticles } from "../../../server/functions/articles.ts";
 import { getUnits } from "../../../server/functions/units.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { neuParam, useNeuAusAdresse } from "../../../lib/use-neu-aus-adresse.ts";
@@ -16,10 +16,10 @@ import { z } from "zod/mini";
 
 export const Route = createFileRoute("/_app/artikel/")({
   // neu=1: „Neuer Artikel“ aus der Schnellsuche (#1052)
-  validateSearch: z.object({ neu: neuParam, archiv: z.optional(z.boolean()), suche: z.optional(textInAdresse(z.string())) }),
+  validateSearch: z.object({ neu: neuParam, bearbeiten: z.optional(z.uuid()), archiv: z.optional(z.boolean()), suche: z.optional(textInAdresse(z.string())) }),
   loader: async () => {
-    const [articles, units] = await Promise.all([getArticles(), getUnits()]);
-    return { articles, units: units.filter((unit) => !unit.archivedAt).map((unit) => unit.label) };
+    const [articles, units, customers] = await Promise.all([getArticles(), getUnits(), getArticleCustomers()]);
+    return { articles, customers, units: units.filter((unit) => !unit.archivedAt).map((unit) => unit.label) };
   },
   head: () => ({ meta: [{ title: "Artikel · Haben" }] }),
   component: ArticlesPage,
@@ -28,13 +28,13 @@ export const Route = createFileRoute("/_app/artikel/")({
 type Article = Awaited<ReturnType<typeof getArticles>>[number];
 
 function ArticlesPage() {
-  const { articles, units } = Route.useLoaderData();
+  const { articles, customers, units } = Route.useLoaderData();
   const router = useRouter();
   const archive = useServerFn(archiveArticle);
-  const [editing, setEditing] = useState<Article | null>(null);
   const [creating, setCreating] = useState(false);
   const [notice, setNotice] = useState<Notice>(null);
-  const { archiv: showArchived = false, suche } = Route.useSearch();
+  const { archiv: showArchived = false, suche, bearbeiten } = Route.useSearch();
+  const editing = articles.find((a) => a.id === bearbeiten) ?? null;
   const navigate = Route.useNavigate();
   const [query, setQuery] = useTextInAdresse(suche, (suche) => void navigate({ search: (prev) => ({ ...prev, suche }), replace: true, resetScroll: false }));
   const needle = query.trim().toLowerCase();
@@ -55,7 +55,6 @@ function ArticlesPage() {
 
   const formOpen = creating || editing !== null;
   const neu = () => {
-    setEditing(null);
     setCreating(true);
     setNotice(null);
   };
@@ -92,8 +91,9 @@ function ArticlesPage() {
             key={editing?.id ?? "neu"}
             units={units}
             article={editing}
+            customers={customers}
             onDone={(n) => {
-              setEditing(null);
+              if (bearbeiten) void navigate({ search: (prev) => ({ ...prev, bearbeiten: undefined }), replace: true });
               setCreating(false);
               setNotice(n);
             }}
@@ -108,7 +108,7 @@ function ArticlesPage() {
                 <Link
                   key={String(archiv)}
                   to="/artikel"
-                  search={{ archiv: archiv || undefined, suche: query || undefined }}
+                  search={{ bearbeiten, archiv: archiv || undefined, suche: query || undefined }}
                   activeOptions={{ explicitUndefined: true }}
                   className={archiv === showArchived ? "chip active" : "chip"}
                   aria-current={archiv === showArchived ? "page" : undefined}
@@ -133,6 +133,7 @@ function ArticlesPage() {
                     {" "}
                     <Link
                       to="/artikel"
+                      search={{ bearbeiten }}
                       onClick={(event) => {
                         if (!event.metaKey && !event.ctrlKey && !event.shiftKey && !event.altKey) setQuery("");
                       }}
@@ -149,7 +150,7 @@ function ArticlesPage() {
               articles={shown}
               onEdit={(a) => {
                 setCreating(false);
-                setEditing(a);
+                void navigate({ search: (prev) => ({ ...prev, bearbeiten: a.id }) });
               }}
               onToggleArchive={toggleArchive}
             />

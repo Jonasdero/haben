@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kuerzeKorrektur } from "./test-korrektur.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 describe.skipIf(!testDatabaseUrl)("Zahlungssatz bei Storno und Korrektur (Postgres)", () => {
   let sql: postgres.Sql;
@@ -78,24 +79,24 @@ describe.skipIf(!testDatabaseUrl)("Zahlungssatz bei Storno und Korrektur (Postgr
     const evidence = process.env.HABEN_716_EVIDENCE_DIR;
     if (evidence) {
       mkdirSync(evidence, { recursive: true });
-      writeFileSync(join(evidence, "storno-unbezahlt.pdf"), storno.pdf!);
+      writeFileSync(join(evidence, "storno-unbezahlt.pdf"), await pdfOf(storno));
     }
-    expect(textOf(storno.pdf!)).not.toContain("Der Betrag wird Ihnen erstattet.");
+    expect(textOf(await pdfOf(storno))).not.toContain("Der Betrag wird Ihnen erstattet.");
     expect(storno.xml).not.toContain("Der Betrag wird Ihnen erstattet.");
-    expect(textOf(storno.pdf!)).toContain("Die ursprüngliche Rechnung wird storniert.");
+    expect(textOf(await pdfOf(storno))).toContain("Die ursprüngliche Rechnung wird storniert.");
     expect(parseEInvoiceXml(storno.xml!).paymentTerms).toBe("Die ursprüngliche Rechnung wird storniert.");
-    const [preserved] = await sql`select pdf, xml from invoices where id = ${invoice.id}`;
-    expect(preserved!.pdf).toEqual(invoice.pdf);
+    const [preserved] = await sql`select pdf_sha256, xml from invoices where id = ${invoice.id}`;
+    expect(preserved!.pdf_sha256).toBe(invoice.pdfSha256);
     expect(preserved!.xml).toBe(invoice.xml);
   });
 
   it.each([50, 100])("bleibt bei %i Cent Zahlung in PDF und XML neutral", async (payment) => {
     const invoice = await original(payment);
     const storno = await invoices.cancelInvoice(actor, invoice.id, "2026-11-12");
-    expect(textOf(storno.pdf!)).toContain("Die ursprüngliche Rechnung wird storniert.");
+    expect(textOf(await pdfOf(storno))).toContain("Die ursprüngliche Rechnung wird storniert.");
     expect(parseEInvoiceXml(storno.xml!).paymentTerms).toBe("Die ursprüngliche Rechnung wird storniert.");
     expect(storno.xml).not.toContain("Bereits geleistete Zahlungen werden erstattet.");
-    expect(textOf(storno.pdf!)).not.toContain("Der Betrag wird Ihnen erstattet.");
+    expect(textOf(await pdfOf(storno))).not.toContain("Der Betrag wird Ihnen erstattet.");
   });
 
   it("verspricht bei einer unbezahlten Rechnungskorrektur keine Auszahlung", async () => {
@@ -104,7 +105,7 @@ describe.skipIf(!testDatabaseUrl)("Zahlungssatz bei Storno und Korrektur (Postgr
     // Nicht die ganze unbezahlte Rechnung aufheben, das ist seit #2037 ein Storno: Entwurf kürzen
     await kuerzeKorrektur(invoices, actor, entwurf.id);
     const correction = await invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
-    expect(textOf(correction.pdf!)).not.toContain("Der Betrag wird Ihnen erstattet.");
+    expect(textOf(await pdfOf(correction))).not.toContain("Der Betrag wird Ihnen erstattet.");
     expect(correction.xml).not.toContain("Der Betrag wird Ihnen erstattet.");
   });
 
@@ -148,12 +149,12 @@ describe.skipIf(!testDatabaseUrl)("Zahlungssatz bei Storno und Korrektur (Postgr
     await original(0, language, format, 150);
     const [before] = await sql`select (select count(*)::int from allocations) as allocations, (select count(*)::int from cash_entries) as cash`;
     const storno = await invoices.cancelInvoice(actor, invoice.id, "2026-11-13");
-    const [correctionStorno] = await sql<{ pdf: Buffer; xml: string; gross: number }[]>`
-      select pdf, xml, gross from invoices where corrects_id = ${correction.id} and kind = 'storno'`;
+    const [correctionStorno] = await sql<{ pdf: Buffer | null; pdfSha256: string; xml: string; gross: number }[]>`
+      select pdf, pdf_sha256 as "pdfSha256", xml, gross from invoices where corrects_id = ${correction.id} and kind = 'storno'`;
     expect(correctionStorno!.gross).toBe(20);
     const sentence = language === "en" ? "The original invoice is cancelled." : "Die ursprüngliche Rechnung wird storniert.";
     for (const document of [storno, correctionStorno!]) {
-      const text = textOf(document.pdf!);
+      const text = textOf(await pdfOf(document));
       expect(text).toContain(sentence);
       expect(parseEInvoiceXml(document.xml!).paymentTerms).toBe("Die ursprüngliche Rechnung wird storniert.");
       expect(text).not.toMatch(/Kundenkonto|customer account|erstattet|refunded|Bitte überweisen|Please transfer/);

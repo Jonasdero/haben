@@ -1,4 +1,4 @@
-import { HeadContent, Outlet, Scripts, createRootRoute } from "@tanstack/react-router";
+import { HeadContent, Outlet, Scripts, createRootRoute, useRouter } from "@tanstack/react-router";
 import { useEffect, type ReactNode } from "react";
 import { syncThemeColor, THEME_SCRIPT } from "../lib/theme.ts";
 import { NAV_SCRIPT } from "../lib/nav-rail.ts";
@@ -30,6 +30,7 @@ export const Route = createRootRoute({
 });
 
 function Document({ children }: { children: ReactNode }) {
+  const nonce = useRouter().options.ssr?.nonce;
   // Service Worker fürs Installieren und für Teil-Uploads aus dem Teilen-Menü; data-bereit zeigt den E2E-Tests die Hydrierung
   useEffect(() => {
     document.documentElement.dataset.bereit = "1";
@@ -42,7 +43,7 @@ function Document({ children }: { children: ReactNode }) {
       <head>
         {/* Theme und Seitenleisten-Breite vor dem ersten Zeichnen setzen, sonst blitzt oder springt die Oberfläche */}
         {/* biome-ignore lint/security/noDangerouslySetInnerHtml: feste Skripte aus dem Quelltext, keine Eingaben */}
-        <script dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + NAV_SCRIPT }} />
+        <script nonce={nonce} dangerouslySetInnerHTML={{ __html: THEME_SCRIPT + NAV_SCRIPT }} />
         <HeadContent />
       </head>
       <body>

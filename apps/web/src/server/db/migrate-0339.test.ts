@@ -70,8 +70,9 @@ describe.skipIf(!testDatabaseUrl)("Migration 0339: Bestand der nur anhängbaren 
     expect(zeilen("user_logins")).toEqual([vorher.zugang]);
     expect(nachgetragen.every((e) => e.actor === "system:migration")).toBe(true);
     // Hinweis wie beim nachträglichen Bilden der Kette (0063): danach, mit der Anzahl je Tabelle. Den Stichtag der Hashes
-    // legt erst die spätere Migration 0356 an (#2038).
-    expect(nachgetragen.filter((e) => e.table_name !== "audit_hash_since").at(-1)).toMatchObject({
+    // legt erst die spätere Migration 0356 an (#2038), die Formate der Siegel 0480 (#2780).
+    const spaeter = ["audit_hash_since", "seal_formats", "seal_documents"];
+    expect(nachgetragen.filter((e) => !spaeter.includes(e.table_name)).at(-1)).toMatchObject({
       table_name: "audit_chain",
       new_value: {
         hinweis: expect.stringContaining("nachträglich eingetragen"),

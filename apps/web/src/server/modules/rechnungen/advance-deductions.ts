@@ -223,13 +223,24 @@ export async function deductedRefs(lines: readonly { deductionOf?: string | null
 export const anzahlungZurLeistung = (abschlag: typeof schema.invoices) =>
   and(ne(abschlag.advanceType, "teilleistung"), or(eq(abschlag.taxTreatment, "kleinunternehmer"), isNotNull(abschlag.exemptRule)));
 
+/**
+ * Kz 43 und 48 melden Anzahlung und Rest zusammen im Leistungsmonat (ELSTER-Anleitung UStVA 2026,
+ * https://www.elster.de/eportal/helpGlobal?themaGlobal=help_ustva_2026#kz43 und #kz48).
+ * Für den Abzug gilt das gebuchte Euro-Netto je Satz der Abschlagsrechnung. Das Vorzeichen kommt von der
+ * Abzugsposition, damit auch das Storno stimmt. https://github.com/Speicherstadt/haben/issues/3064#issuecomment-7676199851
+ */
+export const abzugNettoInEuro = (abschlag: typeof schema.invoices) =>
+  sql<number>`case when ${abschlag.currency} = 'EUR' then ${schema.invoiceLines.net}
+    else (select round(${schema.invoiceLines.net}::numeric * t.base / nullif(t.original_base, 0)) from invoice_taxes t
+      where t.invoice_id = ${abschlag.id} and t.rate = ${schema.invoiceLines.taxRate}) end`.mapWith(Number);
+
 /** Je Rechnung die Summe ihrer Abzugspositionen für Anzahlungen zur Leistung (negativ, anzahlungZurLeistung) */
 export async function anzahlungsAbzuege(ids: string[], q: Db | Tx): Promise<Map<string, number>> {
   if (ids.length === 0) return new Map();
   const l = schema.invoiceLines;
   const abschlag = schema.invoices;
   const rows = await q
-    .select({ invoiceId: l.invoiceId, net: l.net })
+    .select({ invoiceId: l.invoiceId, net: abzugNettoInEuro(abschlag) })
     .from(l)
     .innerJoin(abschlag, eq(abschlag.id, l.deductionOf))
     .where(and(inArray(l.invoiceId, ids), anzahlungZurLeistung(abschlag)));

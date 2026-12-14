@@ -3,7 +3,7 @@ import { fileURLToPath } from "node:url";
 import { restLautBeleg } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 
 /*
  * Gesamt laut Beleg (#1975, documents.stated_gross): Die E-Rechnung (BT-112) und die KI-Auslesung belegen es vor, in
@@ -146,14 +146,13 @@ describe.skipIf(!testDatabaseUrl)("Gesamt laut Beleg (Postgres, #1975)", () => {
       // Gesperrt wie die übrigen Beträge
       await expect(sql`update documents set stated_gross = 11_900 where id = ${id}`).rejects.toThrow(/festgeschrieben/);
       // Im Siegel: an den Triggern vorbei geändert, meldet die Prüfung den Beleg
-      const [siegel] = await sql<{ columns: Record<string, string[]> }[]>`select columns from seals where row_id = ${id} and table_name = 'documents'`;
-      expect(siegel!.columns.documents).toContain("stated_gross");
+      expect(await siegelDokument(sql, "documents", id)).toHaveProperty("stated_gross");
       await sql
         .begin(async (tx) => {
           await tx`set local session_replication_role = replica`;
           await tx`update documents set stated_gross = 11_900 where id = ${id}`;
           await tx`set local session_replication_role = origin`;
-          expect(await problems(id, tx)).toEqual([{ tabelle: "documents", befund: "Inhalt passt nicht zum Siegel" }]);
+          expect(await problems(id, tx)).toEqual([{ tabelle: "documents", befund: "Tabellen weichen vom Dokument ab" }]);
           throw new Error("rollback");
         })
         .catch((error: Error) => {

@@ -1,3 +1,4 @@
+import { testStylesheet } from "./test-stylesheet.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
@@ -464,7 +465,7 @@ test.describe("Desktop: Liste weicht nach links aus", () => {
     await field.scrollIntoViewIfNeeded();
     const f = await boxOf(field);
     const minWidth = Math.round(width(f));
-    await page.addStyleTag({ content: `.select .combobox-popup { min-width: ${minWidth}px; }` });
+    await testStylesheet(page, `.select .combobox-popup { min-width: ${minWidth}px; }`);
     await field.click();
     const popup = page.locator(".combobox-popup");
     await expect(popup).toBeVisible();

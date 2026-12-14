@@ -1,40 +1,18 @@
-import { advanceReceivables, isKapitalgesellschaft, recordedTaxShares, type DeferredSettlement } from "@haben/core";
+import { advanceReceivables, isKapitalgesellschaft, type DeferredSettlement } from "@haben/core";
 import { and, asc, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
-import { invoiceTotalsById } from "./invoice-taxes.ts";
+import { advancePayments } from "./advance-payments.ts";
 
-/** Die tatsächlichen Datums-/Centwerte derselben Nebenbücher; ein späterer Zuordnungszeitpunkt ist kein Zuflussdatum. */
+/** Nur der Nettoanteil der Zahlung erhöht vor Leistung die erhaltenen Anzahlungen. */
 async function settlementsAt(ids: string[], cutoff: string, q: Db | Tx): Promise<DeferredSettlement[]> {
-  const totals = await invoiceTotalsById(ids, q);
-  const rows = await q.execute<{
-    invoice_id: string;
-    date: string;
-    amount: number;
-    kind: "payment" | "writeOff";
-    tax_shares: typeof schema.allocations.$inferSelect.taxShares;
-    tax_shares_invoice_id: string | null;
-  }>(sql`select a.invoice_id,coalesce(a.date,b.booking_date)::text as date,a.amount,'payment' as kind,a.tax_shares,a.tax_shares_invoice_id
-    from allocations a join bank_transactions b on b.id=a.transaction_id
-    -- Gegenzeile einer Aufhebung am eigenen Tag wie im Journal (#782), sonst am Buchungstag des Umsatzes
-    where a.invoice_id in ${ids} and coalesce(a.date,b.booking_date) <= ${cutoff}
-    union all select invoice_id,date::text,amount,'payment',tax_shares,tax_shares_invoice_id
-      from cash_entries where invoice_id in ${ids} and date <= ${cutoff}
-    union all select invoice_id,date::text,amount,'writeOff',tax_shares,tax_shares_invoice_id
-      from write_offs where invoice_id in ${ids} and date <= ${cutoff}`);
-  return [...rows].map((row) => {
-    // Beträge sind bigint und kommen als Text aus dem Treiber; recordedTaxShares vergleicht Zahlen (#2587)
-    const amount = Number(row.amount);
-    return {
-      invoiceId: row.invoice_id,
-      date: row.date,
-      amount,
-      kind: row.kind,
-      net: recordedTaxShares(totals.get(row.invoice_id)!, amount, row.tax_shares_invoice_id === row.invoice_id ? row.tax_shares : null).reduce(
-        (sum, share) => sum + share.base,
-        0,
-      ),
-    };
-  });
+  const payments = await advancePayments(ids, q, { cutoff });
+  return payments.map(({ invoiceId, date, amount, kind, shares }) => ({
+    invoiceId,
+    date,
+    amount,
+    kind: kind === "payment" ? "payment" : "writeOff",
+    net: shares.reduce((sum, share) => sum + share.base, 0),
+  }));
 }
 
 /** Nur der additive Bilanzweg; Quelle für OPOS, Journalgegenprobe und Restlaufzeiten. */

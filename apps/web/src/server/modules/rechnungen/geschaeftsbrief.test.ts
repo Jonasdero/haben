@@ -7,6 +7,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 type Sent = { text: string; html: string };
 
@@ -118,8 +119,9 @@ describe.skipIf(!testDatabaseUrl)("Geschäftsbriefe nach § 35a GmbHG (Postgres)
       expect(final.xml).toContain("Ort der Handelsniederlassung: Regensburg");
       expect(final.xml).toContain("HRA 4711");
       expect(final.xml).not.toContain("Geschäftsführung");
-      expect(final.pdf!.byteLength).toBeGreaterThan(1000);
-      const text = pdfText(final.pdf!);
+      const pdf = await pdfOf(final);
+      expect(pdf.byteLength).toBeGreaterThan(1000);
+      const text = pdfText(pdf);
       if (text !== null) expect(text).toContain("HRA 4711");
       await mail.saveMailSettings(actor, { ...mailSettings });
       const draft = await invoiceMail.invoiceMailDraft(final.id);

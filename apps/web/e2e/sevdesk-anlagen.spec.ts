@@ -5,6 +5,7 @@ import { USER } from "./daten.ts";
 import { SEVDESK_PORT } from "./durchlaeufe.ts";
 import { bestaetigen, durchlaufSeite, einrichten, faktenZeigen, kontoVerbinden } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
 
 /*
  * Anlagen aus sevDesk (#472) in eigener, leerer Datenbank (Projekt „sevdesk-anlagen“, e2e/durchlaeufe.ts): Token speichern,
@@ -77,7 +78,7 @@ test("sevDesk: Anlagen als Vorschlag abrufen, Art wählen und übernehmen", asyn
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "sevDesk", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
   await page.getByLabel("API-Token").fill("0123456789abcdef0123456789abcdef");
   await page.getByRole("button", { name: "Prüfen und speichern" }).click();
 
@@ -137,11 +138,11 @@ test("sevDesk: Anfangsbestand eines Bankkontos prüfen, festlegen und bestätige
   await expect(page.getByRole("navigation", { name: "Konten" }).getByRole("link", { name: /^Geschäftskonto/ })).toBeVisible();
 
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "sevDesk", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
   await page.getByRole("button", { name: /^(Alles abrufen|Erneut abrufen)$/ }).click();
   await expect(page.getByText(/^Fertig am /)).toBeVisible({ timeout: 60_000 });
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "sevDesk", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
 
   const karte = page.getByRole("region", { name: "Anfangsbestand der Bankkonten" });
   await expect(karte).toContainText("Geschäftskonto: 1.500,00 €, unsicher, bitte prüfen");

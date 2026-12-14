@@ -195,7 +195,8 @@ describe.skipIf(!testDatabaseUrl)("Fremde Funktionen, Operatoren und Casts (Post
     });
   });
 
-  // Der Fall aus der Meldung: Die Prüfung der Siegel rechnet mit der Überladung und meldet nichts, der Katalog schon
+  // Der Fall aus der Meldung: Bis #2780 rechnete die Prüfung der Siegel mit der Überladung und meldete nichts, nur der
+  // Katalog. Die Dokumentfunktion (BEGIN ATOMIC) hat ihre Funktionen beim Anlegen gebunden; der Abgleich fällt auf.
   it("meldet die Überladung, mit der eine geänderte Voranmeldung zum Siegel passt", async () => {
     await rolledBack(async (tx) => {
       await tx.execute(query`insert into company (id, name) values (1, 'Probe') on conflict (id) do nothing`);
@@ -212,7 +213,9 @@ describe.skipIf(!testDatabaseUrl)("Fremde Funktionen, Operatoren und Casts (Post
       await tx.execute(query`alter table vat_returns disable trigger user`);
       await tx.execute(query`update vat_returns set kz81 = 999 where id = ${id}`);
       await tx.execute(query`alter table vat_returns enable trigger user`);
-      expect(await tx.execute(query`select tabelle, befund from haben_integrity_problems() where zeile = ${id}`)).toEqual([]);
+      expect(await tx.execute(query`select art, tabelle, befund from haben_integrity_problems() where zeile = ${id}`)).toEqual([
+        { art: "abgleich", tabelle: "vat_returns", befund: "Tabellen weichen vom Dokument ab" },
+      ]);
       expect((await checkTriggerIntegrity(tx)).problems).toEqual([
         befund("Zusätzliche Funktion public.to_jsonb(public.vat_returns) überdeckt eine gleichnamige Funktion"),
       ]);

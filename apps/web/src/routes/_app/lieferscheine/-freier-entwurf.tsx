@@ -1,4 +1,4 @@
-import { useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
@@ -12,8 +12,10 @@ import {
   deliveryAddressInput,
   deliveryErrors,
   deliveryValues,
+  deliveryNachKundenwechsel,
 } from "../../../components/DeliveryAddressFields.tsx";
 import { Field } from "../../../components/Field.tsx";
+import { Icon } from "../../../components/Icon.tsx";
 import { NewContactDialog } from "../../../components/NewContactDialog.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { Optionsfelder } from "../../../components/Optionsfelder.tsx";
@@ -29,7 +31,7 @@ import { mengeMitEinheit } from "./-mengen.tsx";
 /*
  * Entwurf eines freien Lieferscheins ohne Auftragsbestätigung (#390): Empfänger aus den Kontakten oder nur für diesen
  * Lieferschein eingetippt, Positionen frei oder aus den Artikeln. Eine abweichende Lieferanschrift gibt es nur beim
- * Kontakt; wer eintippt, tippt gleich den Lieferort.
+ * Kontakt; wer eintippt, tippt gleich den Lieferort. Beim Wählen des Kunden gilt seine Vorgabe wie im Rechnungseditor (#913).
  */
 
 type Detail = Awaited<ReturnType<typeof getDeliveryNoteDetail>>;
@@ -38,7 +40,7 @@ type Art = "kontakt" | "eingetippt";
 
 const ARTEN = [
   { value: "kontakt", label: "Kunde aus den Kontakten" },
-  { value: "eingetippt", label: "Empfänger nur für diesen Lieferschein" },
+  { value: "eingetippt", label: "Empfänger eintippen" },
 ] as const;
 
 function useFreierEntwurf(data: Detail, frei: Auswahl) {
@@ -49,7 +51,7 @@ function useFreierEntwurf(data: Detail, frei: Auswahl) {
   const [contactId, setContactId] = useState(data.contactId ?? "");
   const [anschrift, setAnschrift] = useState(anschriftWerte(data.recipient));
   const [delivery, setDelivery] = useState(deliveryValues(data.deliveryAddress, data.lieferanschriften));
-  const [neue, setNeue] = useState<ReturnType<typeof savedAsChoice>[]>([]);
+  const [neue, setNeue] = useState<Auswahl["contacts"]>([]);
   const contacts = [...frei.contacts, ...neue.filter((n) => !frei.contacts.some((c) => c.id === n.id))];
   const [lines, setLines] = useState(() => (data.lines.length ? data.lines.map(freieZeile) : [freieZeile()]));
   const min = `${ERSTES_JAHR}-01-01`;
@@ -64,6 +66,12 @@ function useFreierEntwurf(data: Detail, frei: Auswahl) {
     ...Object.fromEntries(Object.entries(art === "kontakt" ? deliveryErrors(delivery) : {}).map(([k, v]) => [`liefer.${k}`, v])),
     ...freieZeilenFehler(lines),
   };
+  const kontakt = contacts.find((c) => c.id === contactId);
+  /** Lieferanschrift (#913): die Vorgabe des neuen Kunden; ohne Vorgabe fällt nur eine gespeicherte des bisherigen weg */
+  const chooseContact = (value: string, neu?: Auswahl["contacts"][number]) => {
+    if (value !== contactId) setDelivery(deliveryNachKundenwechsel(delivery, (neu ?? contacts.find((c) => c.id === value))?.lieferanschriften));
+    setContactId(value);
+  };
   const draft = () => ({
     issueDate,
     deliveryDate,
@@ -74,7 +82,7 @@ function useFreierEntwurf(data: Detail, frei: Auswahl) {
     lines: freieZeilenInput(lines),
   });
   return {
-    ...{ issueDate, setIssueDate, deliveryDate, setDeliveryDate, note, setNote, art, setArt, contactId, setContactId },
+    ...{ issueDate, setIssueDate, deliveryDate, setDeliveryDate, note, setNote, art, setArt, contactId, chooseContact, kontakt },
     ...{ anschrift, setAnschrift, delivery, setDelivery, lines, setLines, min, max, fehler, draft, contacts, setNeue },
   };
 }
@@ -113,7 +121,7 @@ export function FreierEntwurf({ data, frei }: { data: Detail; frei: Auswahl }) {
       await remove({ data: data.id });
       await navigate({ to: "/lieferscheine" });
     });
-  const kunde = form.art === "eingetippt" ? form.anschrift.name : (form.contacts.find((c) => c.id === form.contactId)?.name ?? "");
+  const kunde = form.art === "eingetippt" ? form.anschrift.name : (form.kontakt?.name ?? "");
   return (
     <form
       ref={check.form}
@@ -126,8 +134,20 @@ export function FreierEntwurf({ data, frei }: { data: Detail; frei: Auswahl }) {
       }}
     >
       <NoticeBanner notice={notice} />
+      {data.replaces && (
+        <div className="banner banner-info" role="status">
+          <Icon name="info" />
+          <span>
+            Korrektur zu{" "}
+            <Link to="/lieferscheine/$id" params={{ id: data.replaces.id }}>
+              Lieferschein {data.replaces.number}
+            </Link>
+            : Beim Festschreiben ersetzt er ihn.
+          </span>
+        </div>
+      )}
       <fieldset className="fieldset-plain stack" disabled={busy}>
-        <Empfaenger form={form} data={data} error={(key) => check.error(key)} />
+        <Empfaenger form={form} error={(key) => check.error(key)} />
         <div className="form-grid">
           <Field label="Datum" error={check.error("issueDate")}>
             {(control) => <DatumFeld {...control} min={form.min} max={form.max} value={form.issueDate} onChange={form.setIssueDate} required />}
@@ -157,7 +177,7 @@ export function FreierEntwurf({ data, frei }: { data: Detail; frei: Auswahl }) {
         title="Lieferschein festschreiben?"
         confirmLabel="Festschreiben"
         facts={[
-          { label: "Kunde", value: kunde },
+          { label: form.art === "eingetippt" ? "Empfänger" : "Kunde", value: kunde },
           { label: "Lieferdatum", value: formatDate(form.deliveryDate) },
           ...form
             .draft()
@@ -185,7 +205,7 @@ export function FreierEntwurf({ data, frei }: { data: Detail; frei: Auswahl }) {
 }
 
 /** Kunde aus den Kontakten mit seiner Lieferanschrift, oder Empfänger nur für diesen Lieferschein */
-function Empfaenger({ form, data, error }: { form: Form; data: Detail; error: (key: string) => string | undefined }) {
+function Empfaenger({ form, error }: { form: Form; error: (key: string) => string | undefined }) {
   // Neuer Kontakt im selben Schritt, wie bei der Auftragsbestätigung; er steht danach in der Auswahl
   const [newName, setNewName] = useState<string | null>(null);
   return (
@@ -200,7 +220,7 @@ function Empfaenger({ form, data, error }: { form: Form; data: Detail; error: (k
                 rolle="kunde"
                 contacts={form.contacts}
                 contactId={form.contactId}
-                onChoose={form.setContactId}
+                onChoose={(id) => form.chooseContact(id)}
                 onCreate={setNewName}
                 required
               />
@@ -209,9 +229,8 @@ function Empfaenger({ form, data, error }: { form: Form; data: Detail; error: (k
           <DeliveryAddressFields
             value={form.delivery}
             onChange={form.setDelivery}
-            // Gespeicherte Lieferanschriften und Land kennt die Seite nur vom gespeicherten Kontakt; nach dem Wechsel erst nach dem Speichern
-            customerLand={form.contactId === data.contactId ? data.kundenLand : "DE"}
-            saved={form.contactId === data.contactId ? data.lieferanschriften : []}
+            customerLand={form.kontakt?.land ?? "DE"}
+            saved={form.kontakt?.lieferanschriften ?? []}
             error={(key) => error(`liefer.${key}`)}
           />
         </>
@@ -224,10 +243,11 @@ function Empfaenger({ form, data, error }: { form: Form; data: Detail; error: (k
         rolle="kunde"
         name={newName}
         onClose={() => setNewName(null)}
-        onPickExisting={form.setContactId}
+        onPickExisting={(id) => form.chooseContact(id)}
         onSaved={(contact) => {
-          form.setNeue((bisher) => [...bisher, savedAsChoice(contact)]);
-          form.setContactId(contact.id);
+          const neu = { ...savedAsChoice(contact), land: contact.land ?? "DE", lieferanschriften: [] };
+          form.setNeue((bisher) => [...bisher, neu]);
+          form.chooseContact(contact.id, neu);
         }}
       />
     </>

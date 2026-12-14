@@ -1,8 +1,8 @@
 {
   "language": "de",
   "fileSize": {
-    "include": ["apps/*/src/**/*.{ts,tsx}", "packages/*/src/**/*.{ts,tsx}", "scripts/**/*.{ts,tsx}"],
-    "exclude": ["**/*.{test,spec}.{ts,tsx}", "**/routeTree.gen.ts"],
+    "include": ["apps/*/src/**/*.{ts,tsx,css}", "packages/*/src/**/*.{ts,tsx}", "packages/dokumente/templates/**/*.typ", "scripts/**/*.{ts,tsx}"],
+    "exclude": ["**/*.{test,spec}.{ts,tsx}", "**/routeTree.gen.ts", "packages/dokumente/templates/kompatibel/**"],
     "files": "disk",
     "requireList": true
   },

@@ -7,6 +7,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { parseEInvoiceXml } from "@haben/dokumente";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 const hasPoppler = spawnSync("pdftotext", ["-v"]).status === 0;
 
@@ -126,7 +127,7 @@ describe.skipIf(!testDatabaseUrl)("Positionen gliedern (Postgres, #2084)", () =>
   it("die festgeschriebene Rechnung zeigt die Gliederung im PDF, das XML eine Pauschale; Storno und Kopie behalten sie", async () => {
     const rechnung = await invoices.finalizeInvoice(actor, (await entwurf(paket)).id, kleinunternehmerStand);
     expect(await gliederung("invoice_lines", "invoice_id", rechnung.id)).toEqual(gespeichert);
-    blattStimmt(rechnung.pdf);
+    blattStimmt(await pdfOf(rechnung));
     // E-Rechnung: die drei Positionen ohne Preis als eine Pauschale, benannt nach der Überschrift, kein Einzelpreis
     expect(rechnung.xml).not.toMatch(/>(800|1200|1000)\.00</);
     const ohne = await invoices.finalizeInvoice(

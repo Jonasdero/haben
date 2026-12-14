@@ -23,6 +23,7 @@ import { createPauschaleFn, type getPauschalen } from "../../server/functions/pa
 import { Combobox } from "../../components/Combobox.tsx";
 import { EntfernungForm } from "../../components/EntfernungForm.tsx";
 import { Field } from "../../components/Field.tsx";
+import { FieldGroup } from "../../components/FieldGroup.tsx";
 import { MonthPicker } from "../../components/MonthPicker.tsx";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 
@@ -159,18 +160,16 @@ export function ArbeitszimmerForm({ data, onNotice }: { data: Data; onNotice: (n
         Pauschale nicht.
       </p>
       <div className="form-grid">
-        <Field label="Monate mit Mittelpunkt" error={error("monate")}>
-          {(control) => (
-            <div className="monats-haken" role="group" aria-describedby={control["aria-describedby"]} aria-invalid={control["aria-invalid"]}>
-              {MONTHS.map((name, i) => (
-                <label key={name} className="monats-haken-feld">
-                  <input type="checkbox" id={i === 0 ? control.id : undefined} checked={monate.includes(i + 1)} onChange={() => umschalten(i + 1)} />
-                  <span>{name}</span>
-                </label>
-              ))}
-            </div>
-          )}
-        </Field>
+        <FieldGroup label="Monate mit Mittelpunkt" error={error("monate")}>
+          <div className="monats-haken">
+            {MONTHS.map((name, i) => (
+              <label key={name} className="monats-haken-feld">
+                <input type="checkbox" checked={monate.includes(i + 1)} onChange={() => umschalten(i + 1)} />
+                <span>{name}</span>
+              </label>
+            ))}
+          </div>
+        </FieldGroup>
         <Field label="Notiz (optional)">{(control) => <input {...control} name="description" maxLength={300} />}</Field>
       </div>
       <div className="actions">

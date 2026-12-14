@@ -2,7 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { DeliveryNoteError } from "./delivery-note-error.ts";
-import { freieZeile } from "./delivery-notes-frei.ts";
+import { freeLine } from "./delivery-notes-frei.ts";
 
 /*
  * Storno und Korrektur eines festgeschriebenen Lieferscheins (#2711). Der Beleg selbst bleibt unverändert: Ein Storno ist
@@ -84,7 +84,7 @@ export async function correctDeliveryNote(actor: string, id: string, today: stri
         deliveryAddress: note.document.deliveryAddress ?? null,
         // Angehängter Text aus der REST-API (#2433) gehört zur Lieferung und bleibt an der Position
         lines: note.document.lines.map((line) =>
-          frei ? freieZeile(line) : { position: line.position, quantity: line.quantity, ...(line.addedDetail ? { detail: line.addedDetail } : {}) },
+          frei ? freeLine(line) : { position: line.position, quantity: line.quantity, ...(line.addedDetail ? { detail: line.addedDetail } : {}) },
         ),
       })
       .returning({ id: drafts.id });

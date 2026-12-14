@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 /* PDF festgeschriebener Rechnungen und Angebote über die REST-API (#2427) */
 
@@ -109,8 +110,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /rechnungen/{id}/pdf und /angebo
   it("liefert das beim Festschreiben gespeicherte PDF der Rechnung, mit dem Namen wie im Anhang der E-Mail", async () => {
     const invoice = await finalInvoice();
     const bytes = await expectPdf(await get(await token(["rechnungen:lesen"]), `/rechnungen/${invoice.id}/pdf`), `Rechnung-${invoice.number}.pdf`);
-    const [stored] = await sql<{ pdf: Uint8Array }[]>`select pdf from invoices where id = ${invoice.id}`;
-    expect(Buffer.from(bytes).equals(Buffer.from(stored!.pdf))).toBe(true);
+    const [stored] = await sql<{ pdf: Uint8Array | null; pdfSha256: string }[]>`select pdf, pdf_sha256 as "pdfSha256" from invoices where id = ${invoice.id}`;
+    expect(Buffer.from(bytes).equals(await pdfOf(stored!))).toBe(true);
     // Das Recht für Entwürfe schließt Lesen ein
     expect((await get(await token(["rechnungen:entwuerfe"]), `/rechnungen/${invoice.id}/pdf`)).status).toBe(200);
     // Englische Rechnung nutzt invoiceFilename() wie der E-Mail-Anhang

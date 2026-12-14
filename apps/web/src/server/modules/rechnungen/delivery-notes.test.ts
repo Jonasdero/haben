@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import type { DeliveryNoteDocument } from "@haben/dokumente";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { loadFile } from "../../storage.ts";
 
 const seen = vi.hoisted(() => ({ notes: [] as DeliveryNoteDocument[] }));
 vi.mock("@haben/dokumente", async (importOriginal) => {
@@ -149,13 +150,11 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
 
     expect(await notes.finalizeDeliveryNote(actor, first.id)).toEqual({ id: first.id, number: "LS-2026-001" });
     expect(await sql`select 1 from delivery_note_drafts`).toHaveLength(0);
-    const [row] = await sql`select number, order_confirmation_id, contact_id, document, pdf from delivery_notes`;
+    const [row] = await sql`select number, order_confirmation_id, contact_id, document, pdf, pdf_sha256 from delivery_notes`;
     expect(row).toMatchObject({ number: "LS-2026-001", order_confirmation_id: confirmation.id, contact_id: contactId });
-    expect(
-      Buffer.from(row!.pdf as Buffer)
-        .subarray(0, 5)
-        .toString(),
-    ).toBe("%PDF-");
+    // Das PDF liegt im Dokumentenspeicher, nicht in der Zeile (#2835)
+    expect(row!.pdf).toBeNull();
+    expect((await loadFile(row!.pdf_sha256)).subarray(0, 5).toString()).toBe("%PDF-");
     // Position ohne Menge steht nicht darauf; die übrigen behalten die Nummer der Bestätigung
     expect(row!.document.lines).toEqual([expect.objectContaining({ position: 1, description: "Steuergerät SG-200", quantity: 6_000 })]);
     await expect(sql`update delivery_notes set number = 'LS-2026-099'`).rejects.toThrow();

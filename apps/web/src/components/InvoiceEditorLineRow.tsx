@@ -80,19 +80,52 @@ export function EditorLineRow(props: { editor: InvoiceEditorModel; line: LineSta
           )}
         </LineTitle>
       </div>
-      <LineZahlen {...props} zelle={zelle} />
+      <LineZahlen
+        line={line}
+        nummer={nummer}
+        parsed={editor.parsed[index]!}
+        zelle={zelle}
+        units={editor.units}
+        amountLabel={editor.amountLabel}
+        currencyCode={editor.currencyCode}
+        grossPrices={editor.grossPrices}
+        fixedRate={editor.fixedRate}
+        mitRabatt
+        update={(patch) => updateLine(line.key, patch)}
+      />
       {nullPosition(editor.parsed[index]!) && <ZeroHint lineKey={line.key} />}
     </div>
   );
 }
 
 /** Zahlen der Position, jede mit ihrem Namen darüber: Menge mit Einheit, Einzelpreis, USt, Rabatt, Betrag */
-function LineZahlen(props: { editor: InvoiceEditorModel; line: LineState; index: number; nummer: string; zelle: ReturnType<typeof zellenFehler> }) {
-  const { editor, line, index, nummer, zelle } = props;
-  const { amountLabel, currencyCode, fixedRate, grossPrices, parsed, units, updateLine } = editor;
-  const p = parsed[index]!;
+export function LineZahlen({
+  line,
+  nummer,
+  parsed: p,
+  zelle,
+  units,
+  amountLabel,
+  currencyCode,
+  grossPrices,
+  fixedRate,
+  mitRabatt,
+  update,
+}: {
+  line: LineState;
+  nummer: string;
+  parsed: Parameters<typeof discountedLineAmount>[0] & { valid: boolean };
+  zelle: (feld: PositionsFeld) => string | undefined;
+  units: readonly string[];
+  amountLabel: string;
+  currencyCode: string;
+  grossPrices: boolean;
+  fixedRate: LineState["taxRate"] | null;
+  mitRabatt: boolean;
+  update: (patch: Partial<LineState>) => void;
+}) {
   return (
-    <div className="line-zahlen">
+    <div className={mitRabatt ? "line-zahlen" : "line-zahlen line-zahlen-ohne-rabatt"}>
       {/* Der Name „Menge“ gehört zum Feld Menge; die Einheit daneben benennt ihr aria-label */}
       <Field className="line-cell" label="Menge" error={zelle("menge")}>
         {(control) => (
@@ -103,14 +136,14 @@ function LineZahlen(props: { editor: InvoiceEditorModel; line: LineState; index:
               inputMode="decimal"
               aria-label={`Menge Position ${nummer}`}
               value={line.quantity}
-              onChange={(e) => updateLine(line.key, { quantity: e.target.value })}
+              onChange={(e) => update({ quantity: e.target.value })}
             />
             {/* Zweites Feld im Rahmen von „Menge“ (ComboField), sein Name nennt es; `Select` wie jede feste Liste (DESIGN.md) */}
             <Select
               label={`Einheit Position ${nummer}`}
               value={line.unit}
               options={unitOptions(units, line.unit).map((unit) => ({ value: unit, label: unit }))}
-              onChange={(unit) => updateLine(line.key, { unit })}
+              onChange={(unit) => update({ unit })}
             />
           </ComboField>
         )}
@@ -137,7 +170,7 @@ function LineZahlen(props: { editor: InvoiceEditorModel; line: LineState; index:
               aria-label={`${einzelpreisKopf(grossPrices)} Position ${nummer} in ${currencyCode === "EUR" ? "Euro" : currencyCode}`}
               value={line.unitPrice}
               placeholder="0,00"
-              onChange={(e) => updateLine(line.key, { unitPrice: e.target.value })}
+              onChange={(e) => update({ unitPrice: e.target.value })}
             />
           </span>
         )}
@@ -147,28 +180,30 @@ function LineZahlen(props: { editor: InvoiceEditorModel; line: LineState; index:
           <Select
             {...control}
             label={`Steuersatz Position ${nummer}`}
-            value={String(line.taxRate)}
+            value={String(fixedRate ?? line.taxRate)}
             options={STEUERSAETZE}
             disabled={fixedRate !== null}
-            onChange={(rate) => updateLine(line.key, { taxRate: Number(rate) as 1900 | 700 | 0 })}
+            onChange={(rate) => update({ taxRate: Number(rate) as 1900 | 700 | 0 })}
           />
         )}
       </Field>
       {/* Immer da statt hinter „Rabatt hinzufügen“: Die Spalte steht so in jeder Position gleich. Der Platzhalter nennt
           beide Formen, weil eine Zahl ohne „%“ als Betrag gilt */}
-      <Field className="line-cell" label="Rabatt" error={zelle("rabatt")}>
-        {(control) => (
-          <input
-            {...control}
-            className="num"
-            value={line.discount}
-            placeholder="5 % / 30 €"
-            autoComplete="off"
-            aria-label={`Rabatt Position ${nummer}, Prozent oder Betrag`}
-            onChange={(e) => updateLine(line.key, { discount: e.target.value })}
-          />
-        )}
-      </Field>
+      {mitRabatt && (
+        <Field className="line-cell" label="Rabatt" error={zelle("rabatt")}>
+          {(control) => (
+            <input
+              {...control}
+              className="num"
+              value={line.discount}
+              placeholder="5 % / 30 €"
+              autoComplete="off"
+              aria-label={`Rabatt Position ${nummer}, Prozent oder Betrag`}
+              onChange={(e) => update({ discount: e.target.value })}
+            />
+          )}
+        </Field>
+      )}
       {/* Der Betrag steht, sobald Menge und Preis da sind; gedämpft, solange die Position unvollständig ist und nicht mitzählt */}
       <LineAmount label={amountLabel} offen={!p.valid}>
         {formatCurrency(discountedLineAmount(p), currencyCode)}

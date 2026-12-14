@@ -9,6 +9,7 @@ import { buyerFrom, sellerFrom } from "./invoice-document.ts";
 import { sha256 } from "./invoice-finalize.ts";
 import type { Invoice } from "./invoices.ts";
 import type { RebuiltInvoice } from "./positionen-nachbilden.ts";
+import { storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 /** Eine Rechnung, die woanders geschrieben wurde und in Haben festgeschrieben vorliegen soll (Fremdsystem, Umzug) */
 export interface TakenOverInvoice extends RebuiltInvoice {
@@ -30,7 +31,6 @@ export interface TakenOverInvoice extends RebuiltInvoice {
   note: string;
   /** Das Original: wird nicht neu erzeugt */
   pdf: Uint8Array;
-  pdfSha256: string;
   /** Eingebettete oder mitgelieferte E-Rechnung des Originals */
   xml: string | null;
   /** Wo die Rechnung herkommt: ein Fremdsystem (externe Referenz) oder der Beleg des Quellprogramms beim Umzug */
@@ -64,6 +64,9 @@ export async function createTakenOverInvoice(
 ): Promise<Invoice> {
   const [clash] = await tx.select({ id: schema.invoices.id }).from(schema.invoices).where(eq(schema.invoices.number, p.number));
   if (clash) throw numberTaken(p.number);
+  // Das Original liegt im Dokumentenspeicher (beim Umzug schon als Archivdatei), bevor etwas geschrieben wird; die Zeile
+  // trägt nur seinen SHA-256 (#2835)
+  const pdfSha256 = await storeGeneratedPdf(tx, p.pdf);
   const [draft] = await tx
     .insert(schema.invoices)
     .values({
@@ -103,8 +106,7 @@ export async function createTakenOverInvoice(
       buyer: p.storno ? p.storno.buyer : buyerFrom(p.contact),
       ...(p.serviceDate ? { serviceDate: p.serviceDate } : {}),
       igDeliveryReportDate: "externalSource" in p.origin ? igDeliveryReportDate({ ...p, kind: kindOf(p) }, p.storno) : null,
-      pdf: Buffer.from(p.pdf),
-      pdfSha256: p.pdfSha256,
+      pdfSha256,
       xml: p.xml,
       xmlSha256: p.xml ? sha256(p.xml) : null,
       // Fremdrechnungen zählen wie eigene nach der Leistung; aus Lexoffice übernommene meldet die Voranmeldung nicht (#1312)

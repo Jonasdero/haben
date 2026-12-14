@@ -122,7 +122,9 @@ describe.skipIf(!testDatabaseUrl)("Migration: Hashes von PDF und XML im Bestand 
 
     await migrieren(sql);
 
-    const nachgetragen = await sql`select table_name, row_id, actor, new_value from audit_log where seq > ${kopf!.seq} order by seq`;
+    // Ohne die Einträge der späteren Migration der Siegel (0480): Formate und Hinweis
+    const nachgetragen = await sql`select table_name, row_id, actor, new_value from audit_log
+      where seq > ${kopf!.seq} and table_name not in ('seal_formats', 'seal_documents') order by seq`;
     expect(await sql`select id, seq from audit_hash_since`).toEqual([{ id: 1, seq: kopf!.seq }]);
     expect(nachgetragen.map((e) => [e.table_name, e.row_id, e.actor])).toEqual([
       ["sepa_transfers", vorher.ueberweisung, "system:migration"],

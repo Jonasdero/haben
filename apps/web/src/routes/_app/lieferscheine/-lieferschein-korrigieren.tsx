@@ -46,7 +46,7 @@ export function LieferscheinKorrigieren({ data }: { data: FinalDeliveryNote }) {
         danger
         facts={[
           { label: "Nummer", value: data.number ?? "–" },
-          { label: "Kunde", value: data.customer },
+          { label: data.confirmation || data.contactId ? "Kunde" : "Empfänger", value: data.customer },
           { label: "Lieferdatum", value: formatDate(data.deliveryDate) },
         ]}
         onConfirm={onCancel}
@@ -70,7 +70,7 @@ export function LieferscheinKorrigieren({ data }: { data: FinalDeliveryNote }) {
             Korrigieren
           </button>
           <p id="lieferschein-korrektur-hinweis" className="field-hint">
-            Legt einen Entwurf mit denselben Mengen an. Festgeschrieben ersetzt er diesen Lieferschein.
+            Legt einen Entwurf mit denselben {data.confirmation ? "Mengen" : "Positionen"} an. Festgeschrieben ersetzt er diesen Lieferschein.
           </p>
         </div>
       </div>

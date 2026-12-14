@@ -75,9 +75,10 @@ describe.skipIf(!testDatabaseUrl)("Migration des Anzahlungs-Bilanzverfahrens: Al
         invoiceTaxes: await sql`select to_jsonb(t)::text as bytes from invoice_taxes t order by invoice_id,rate`,
         entries: await sql`select (to_jsonb(e)-'gbr_partner_number')::text as bytes from journal_entries e order by id`,
         lines: await sql`select (to_jsonb(l)-'kost1'-'kost2'-'euer_gruppierung')::text as bytes from journal_lines l order by id`,
-        seals: await sql`select to_jsonb(s)::text as bytes from seals s order by id`,
+        // Die Migration der Siegel (0480) trägt das Format 0 nach und legt die Formate im Audit-Log ab
+        seals: await sql`select (to_jsonb(s) - 'format')::text as bytes from seals s order by id`,
         audit:
-          await sql`select to_jsonb(a)::text as bytes from audit_log a where table_name not in ('journal_umstellung', 'letterhead_profiles', 'vat_items_since', 'audit_hash_since') and not (table_name = 'audit_chain' and new_value ? 'tabellen') order by seq`,
+          await sql`select to_jsonb(a)::text as bytes from audit_log a where table_name not in ('journal_umstellung', 'letterhead_profiles', 'vat_items_since', 'audit_hash_since', 'seal_formats', 'seal_documents') and not (table_name = 'audit_chain' and new_value ? 'tabellen') order by seq`,
       });
       const old = await snapshot();
       expect(old.entries).toHaveLength(1);
@@ -108,13 +109,17 @@ describe.skipIf(!testDatabaseUrl)("Migration des Anzahlungs-Bilanzverfahrens: Al
       // Neu im Audit-Log sind nur die Zeile der Prüfung beim Update (Migration 0275, #1116), das Briefkopf-Profil mit dem
       // bisherigen Layout für die eingerichtete Firma (Migration 0312, #113) und der Nachtrag von vat_items_since, das 0138
       // vor seinem Audit-Trigger anlegt, mit Hinweis (Migration 0339, #861), dazu der Stichtag der Hashes von PDF und XML
-      // (Migration 0356, #2038)
+      // (Migration 0356, #2038), dann die Formate der Siegel und der Hinweis auf die Umstellung der vorhandenen Siegel
+      // (Migration 0480, #2780)
+      const [{ formate }] = (await sql`select count(*)::int as formate from seal_formats`) as unknown as [{ formate: number }];
       expect(await sql`select table_name, action from audit_log where seq > ${auditHead!.seq} order by seq`).toEqual([
         { table_name: "journal_umstellung", action: "INSERT" },
         { table_name: "letterhead_profiles", action: "INSERT" },
         { table_name: "vat_items_since", action: "INSERT" },
         { table_name: "audit_chain", action: "INSERT" },
         { table_name: "audit_hash_since", action: "INSERT" },
+        ...Array.from({ length: formate }, () => ({ table_name: "seal_formats", action: "INSERT" })),
+        { table_name: "seal_documents", action: "INSERT" },
       ]);
       expect(await sql`select status,advance_type,advance_accounting,replaces_invoice_id from invoices where id=${invoiceId}`).toEqual([
         { status: "final", advance_type: "anzahlung", advance_accounting: null, replaces_invoice_id: null },
@@ -161,7 +166,7 @@ describe.skipIf(!testDatabaseUrl)("Migration des Anzahlungs-Bilanzverfahrens: Al
         select (to_jsonb(l)-'kost1'-'kost2'-'euer_gruppierung')::text as bytes from journal_lines l where entry_id=${entryId} order by id
       `,
       ).toEqual(old.lines);
-      expect(await sql`select to_jsonb(s)::text as bytes from seals s where row_id in (${invoiceId},${entryId}) order by id`).toEqual(old.seals);
+      expect(await sql`select (to_jsonb(s) - 'format')::text as bytes from seals s where row_id in (${invoiceId},${entryId}) order by id`).toEqual(old.seals);
       expect(await sql`select to_jsonb(a)::text as bytes from audit_log a where seq<=${auditHead!.seq} order by seq`).toEqual(old.audit);
       expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);
     } finally {

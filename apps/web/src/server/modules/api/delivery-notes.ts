@@ -107,7 +107,7 @@ const deliveryNoteSchema = z
         description: z.string(),
         unit: z.string(),
         quantity: inMillis(z.number().int()).describe("Menge dieser Lieferung in Tausendsteln; 0 = steht nicht darauf"),
-        detail: z.string().describe("Angehängter Text, etwa Seriennummern; leer = keiner"),
+        detail: z.string().describe("Angehängter Text, etwa Seriennummern, beim Lieferschein ohne Auftragsbestätigung die ganze Beschreibung; leer = keiner"),
       }),
     ),
     warnings: z.array(warningSchema).describe("Nur im Entwurf: Positionen mit mehr als der offenen Menge"),
@@ -154,7 +154,8 @@ function body(note: Note, baseUrl: string): z.output<typeof deliveryNoteSchema> 
       description: line.description,
       unit: line.unit,
       quantity: line.quantity,
-      detail: line.addedDetail,
+      // Zur Bestätigung nur der Zusatz des Lieferscheins, frei (#390) die ganze Beschreibung der Position
+      detail: note.confirmation ? line.addedDetail : line.detail,
     })),
     warnings: warnings.map((w) => ({
       ...w,

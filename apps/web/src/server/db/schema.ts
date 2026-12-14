@@ -87,6 +87,11 @@ const bytea = customType<{ data: Buffer; driverData: Buffer }>({
   dataType: () => "bytea",
 });
 
+/** Liste von JSON-Pfaden (jsonpath[]), etwa die Verweise eines Siegel-Formats auf Inhalte */
+const jsonpathArray = customType<{ data: string[]; driverData: string[] }>({
+  dataType: () => "jsonpath[]",
+});
+
 export const bundeslandEnum = pgEnum("bundesland", ["BW", "BY", "BE", "BB", "HB", "HH", "HE", "MV", "NI", "NW", "RP", "SL", "SN", "ST", "SH", "TH"]);
 
 export const versteuerungEnum = pgEnum("versteuerung", ["ist", "soll"]);
@@ -1234,9 +1239,9 @@ export const auditHashSince = pgTable(
 );
 
 /**
- * Siegel festgeschriebener Datensätze: SHA-256 über die Zeile und ihre abhängigen Zeilen (Buchungszeilen,
- * Positionen, Steuerbeträge), angelegt per Trigger beim Festschreiben; für nur anhängbare Tabellen (Kassenbuch, Zuordnungen,
- * Pauschalen, AfA) beim Einfügen. Steht über das Audit-Log in der Kette.
+ * Siegel festgeschriebener Datensätze: SHA-256 über ihr Dokument in seal_documents (Zeile samt Kindzeilen wie
+ * Buchungszeilen, Positionen, Steuerbeträge), angelegt per Trigger beim Festschreiben; für nur anhängbare Tabellen
+ * (Kassenbuch, Zuordnungen, Pauschalen, AfA) beim Einfügen. Steht über das Audit-Log in der Kette.
  * Nur anhängen.
  */
 export const seals = pgTable(
@@ -1247,8 +1252,10 @@ export const seals = pgTable(
       enum: ["journal_entries", "invoices", "documents", "vat_returns", "cash_entries", "allocations", "pauschalen", "asset_depreciations"],
     }).notNull(),
     rowId: uuid("row_id").notNull(),
-    /** Spalten je Tabelle, über die der Hash gebildet ist; spätere neue Spalten bleiben außen vor */
-    columns: jsonb("columns").$type<Record<string, string[]>>().notNull(),
+    /** Nur Format 0: Spalten je Tabelle, über die der Hash gebildet ist; spätere neue Spalten bleiben außen vor */
+    columns: jsonb("columns").$type<Record<string, string[]>>(),
+    /** Format des Dokuments (seal_formats); 0 ist der Bestand aus der Zeit, als das Siegel über die Zeile ging */
+    format: integer("format").notNull(),
     digest: text("digest").notNull(),
     /** true: nachträglich für schon festgeschriebene Datensätze angelegt, nicht beim Festschreiben */
     genesis: boolean("genesis").notNull().default(false),
@@ -1256,6 +1263,44 @@ export const seals = pgTable(
   },
   (t) => [uniqueIndex("seals_row").on(t.tableName, t.rowId)],
 );
+
+/** Ein Feld oder eine Kindtabelle, die ein Format als erstes liest (seal_formats.new_fields) */
+export type SealNewField = { tabelle: string; feld: string; standard: unknown; teil?: string } | { tabelle: string; teil: string; leer: true };
+
+/**
+ * Formate der Siegel je Art (Name der Tabelle bei der Anmeldung): welche Dokumentfunktion das Dokument baut und an
+ * welchen Stellen es auf Inhalte in seal_contents verweist. Das höchste Format gilt für neue Siegel. Nur anhängen.
+ */
+export const sealFormats = pgTable(
+  "seal_formats",
+  {
+    tableName: text("table_name").notNull(),
+    format: integer("format").notNull(),
+    builder: text("builder").notNull(),
+    contentPaths: jsonpathArray("content_paths").notNull().default(sql`'{}'`),
+    /**
+     * Was dieses Format als erstes liest, mit dem Wert, den Zeilen älterer Formate dort haben dürfen (Standardwert beim
+     * Anlegen des Formats, sonst NULL): je Eintrag tabelle und feld, bei einer Kindtabelle dazu teil; eine neue Kindtabelle
+     * als teil mit leer. Die Namen sind die Schlüssel im Dokument dieses Formats; sie folgen keinem Umbenennen.
+     */
+    newFields: jsonb("new_fields").$type<SealNewField[]>().notNull().default(sql`'[]'`),
+  },
+  (t) => [primaryKey({ columns: [t.tableName, t.format] }), check("seal_formats_builder_prefix", sql`starts_with(${t.builder}, 'haben_')`)],
+);
+
+/** Dokument eines Siegels: der Text, über den sein SHA-256 geht. Nur anhängen. */
+export const sealDocuments = pgTable("seal_documents", {
+  sealId: bigint("seal_id", { mode: "number" })
+    .primaryKey()
+    .references(() => seals.id),
+  body: text("body").notNull(),
+});
+
+/** Binärdaten aus Dokumenten (PDF), einmal unter ihrem SHA-256; im Dokument steht der Hash. Nur anhängen. */
+export const sealContents = pgTable("seal_contents", {
+  sha256: text("sha256").primaryKey().generatedAlwaysAs(sql`encode(sha256(content), 'hex')`),
+  content: bytea("content").notNull(),
+});
 
 /** Kunden und Lieferanten. Jede Änderung legt per Trigger eine Version in contact_versions ab. */
 export const contacts = pgTable(
@@ -2052,13 +2097,16 @@ export const orderConfirmations = pgTable(
     externalSource: text("external_source"),
     externalId: text("external_id"),
     document: jsonb("document").$type<NumberedConfirmationDocument>().notNull(),
-    pdf: bytea("pdf").notNull(),
+    /** Nur bei Zeilen aus der Zeit vor #2835; seither liegt das PDF im Dokumentenspeicher unter `pdfSha256` */
+    pdf: bytea("pdf"),
+    pdfSha256: text("pdf_sha256"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
     uniqueIndex("order_confirmations_number_counter").on(t.numberYear, t.numberCounter),
     uniqueIndex("order_confirmations_external_ref").on(t.externalSource, t.externalId),
     check("order_confirmations_external_ref_pair", sql`(${t.externalSource} is null) = (${t.externalId} is null)`),
+    check("order_confirmations_has_pdf", sql`${t.pdf} is not null or ${t.pdfSha256} is not null`),
     check("order_confirmations_number_year", sql`${t.numberYear} = extract(year from ${t.issueDate}) and ${t.numberCounter} > 0`),
   ],
 );
@@ -2143,7 +2191,9 @@ export const deliveryNotes = pgTable(
     orderConfirmationId: uuid("order_confirmation_id").references(() => orderConfirmations.id),
     replacesId: uuid("replaces_id"),
     document: jsonb("document").$type<StoredDeliveryNote>().notNull(),
-    pdf: bytea("pdf").notNull(),
+    /** Nur bei Zeilen aus der Zeit vor #2835; seither liegt das PDF im Dokumentenspeicher unter `pdfSha256` */
+    pdf: bytea("pdf"),
+    pdfSha256: text("pdf_sha256"),
     /** Vorgang im Quellsystem der REST-API (#2433), vom Entwurf übernommen */
     externalSource: text("external_source"),
     externalId: text("external_id"),
@@ -2161,6 +2211,7 @@ export const deliveryNotes = pgTable(
     // Schnellsuche (#2479): Nummer und Kunde als Teilstring
     index("delivery_notes_number_trgm_idx").using("gin", sql`haben_unaccent(${t.number}) gin_trgm_ops`),
     index("delivery_notes_customer_trgm_idx").using("gin", sql`haben_unaccent(${t.document} #>> '{buyer,name}') gin_trgm_ops`),
+    check("delivery_notes_has_pdf", sql`${t.pdf} is not null or ${t.pdfSha256} is not null`),
     check("delivery_notes_number_year", sql`${t.numberYear} = extract(year from ${t.issueDate}) and ${t.numberCounter} > 0`),
   ],
 );
@@ -2430,6 +2481,29 @@ export const articles = pgTable(
   (t) => [
     index("articles_number_trgm_idx").using("gin", sql`haben_unaccent(${t.number}) gin_trgm_ops`),
     index("articles_description_trgm_idx").using("gin", sql`haben_unaccent(${t.description}) gin_trgm_ops`),
+  ],
+);
+
+/** Rabatt je Kunde und Artikel. Ein fester Betrag gilt je Einheit in der Preisart des Artikels. */
+export const articleDiscounts = pgTable(
+  "article_discounts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    articleId: uuid("article_id")
+      .notNull()
+      .references(() => articles.id),
+    contactId: uuid("contact_id")
+      .notNull()
+      .references(() => contacts.id),
+    discountPercent: integer("discount_percent").$type<BasisPoints>(),
+    discountAmount: bigint("discount_amount", { mode: "number" }).$type<Cents>(),
+  },
+  (t) => [
+    unique("article_discounts_pair").on(t.articleId, t.contactId),
+    index("article_discounts_contact_idx").on(t.contactId),
+    check("article_discounts_one", sql`num_nonnulls(${t.discountPercent}, ${t.discountAmount}) = 1`),
+    check("article_discounts_percent", sql`${t.discountPercent} between 1 and 10000`),
+    check("article_discounts_amount", sql`${t.discountAmount} > 0`),
   ],
 );
 
@@ -5409,7 +5483,8 @@ export const dunnings = pgTable(
     total: bigint("total", { mode: "number" }).$type<Cents>().notNull(),
     intro: text("intro").notNull(),
     closing: text("closing").notNull(),
-    pdf: bytea("pdf").notNull(),
+    /** Nur bei Zeilen aus der Zeit vor #2835; seither liegt das PDF im Dokumentenspeicher unter `pdfSha256` */
+    pdf: bytea("pdf"),
     pdfSha256: text("pdf_sha256").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
@@ -5729,7 +5804,8 @@ export const payslips = pgTable(
   (t) => [
     index("payslips_employee_month").on(t.employeeId, t.year, t.month),
     uniqueIndex("payslips_replaces").on(t.replacesId),
-    check("payslips_final_has_pdf", sql`${t.lockedAt} is null or (${t.pdf} is not null and ${t.sha256} is not null)`),
+    // Festgeschrieben mit PDF: im Dokumentenspeicher unter `sha256`, bei Zeilen aus der Zeit vor #2835 in `pdf`
+    check("payslips_final_has_pdf", sql`${t.lockedAt} is null or ${t.sha256} is not null`),
     check("payslips_month_range", sql`${t.month} between 1 and 12`),
     check("payslips_gegengeprueft", sql`${t.lockedAt} is null or not ${t.gegenpruefen} or ${t.gegengeprueft}`),
   ],

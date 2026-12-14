@@ -317,7 +317,7 @@ export const API_ROUTES: ApiRoute[] = [
     description: "Nur die genannten Felder ändern sich. Ein leeres Objekt gibt den Artikel zurück.",
     requestBody: "ArticlePatch",
     responses: { 200: { schema: "Article", description: "Der Artikel nach der Änderung" } },
-    errors: { 422: "Die Einheit ist in Haben nicht bekannt" },
+    errors: { 422: "Die Einheit ist in Haben nicht bekannt oder der neue Einzelpreis liegt unter einem festen Kundenrabatt" },
     handler: updateArticleHandler,
   },
   ...SERVICE_ENTRY_ROUTES,

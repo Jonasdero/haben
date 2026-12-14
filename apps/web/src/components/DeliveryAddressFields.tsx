@@ -62,6 +62,15 @@ export function deliveryVorgabe(saved: readonly Lieferanschrift[] | undefined): 
   return deliveryValues(lieferVorgabe(saved), saved);
 }
 
+/**
+ * Lieferanschrift nach dem Wechsel zu einem anderen Kunden: seine Vorgabe; ohne Vorgabe fällt nur eine gespeicherte des
+ * bisherigen weg, eine nur für diesen Beleg eingetippte bleibt. Rechnungseditor und freier Lieferschein (#390)
+ */
+export function deliveryNachKundenwechsel(bisher: DeliveryValues, saved: readonly Lieferanschrift[] | undefined): DeliveryValues {
+  const vorgabe = deliveryVorgabe(saved);
+  return vorgabe.art === "gespeichert" || bisher.art === "gespeichert" ? vorgabe : bisher;
+}
+
 /** Was der Entwurf speichert; „Wie Rechnungsanschrift“ ist null, die eingegebenen Felder bleiben im Editor stehen */
 export function deliveryAddressInput(value: DeliveryValues): DeliveryAddress | null {
   if (value.art === "kunde") return null;

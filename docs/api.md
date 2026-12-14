@@ -395,7 +395,7 @@ Eine Integration, die die Auslieferung führt, legt je Paket einen [Lieferschein
 
 Mehr als offen ist erlaubt: Die Antwort kommt mit `201` und nennt die Position unter `warnings` mit der Restmenge. Eine unbekannte Auftragsbestätigung, eine unbekannte oder doppelte Position und ein `detail`, mit dem der Text der Position länger als 2000 Zeichen würde, ergeben `422`; `issues` nennt das Feld. `PATCH` ändert nur die genannten Felder eines Entwurfs, `lines` ersetzt alle Positionen; `DELETE` löscht ihn. Ein festgeschriebener Lieferschein bleibt, wie er ist: `PATCH` und `DELETE` geben `409`. `GET /lieferscheine` filtert nach `orderConfirmationId`, `status` (`draft`, `final`) und externer Referenz. Jeder Lieferschein nennt unter `url` seine Seite in Haben.
 
-Einen [Lieferschein ohne Auftragsbestätigung](angebote.md#lieferscheine) liest `GET` mit `orderConfirmationId` und `orderConfirmationNumber` als `null` und dem Empfänger unter `customer`. Anlegen und ändern lässt er sich nur in Haben: `PATCH` gibt `422`, `DELETE` löscht den Entwurf wie jeden anderen.
+Einen [Lieferschein ohne Auftragsbestätigung](angebote.md#lieferscheine) liest `GET` mit `orderConfirmationId` und `orderConfirmationNumber` als `null` und dem Namen des Empfängers unter `customer`; `detail` einer Position ist ihre ganze Beschreibung. Anlegen und ändern lässt er sich nur in Haben: `PATCH` gibt `422`, `DELETE` löscht den Entwurf wie jeden anderen.
 
 ## Artikelkatalog
 
@@ -403,7 +403,7 @@ Einen [Lieferschein ohne Auftragsbestätigung](angebote.md#lieferscheine) liest 
 
 Für `POST /artikel` brauchst du eine einzeilige Bezeichnung (`description`), Einheit (`unit`), Einzelpreis in Cent (`unitPrice`) und Steuersatz in Basispunkten (`taxRate`). Die Einheit muss in Haben vorhanden sein. Mit `priceIncludesTax: true` gibst du einen Bruttopreis an. Du kannst Artikelnummer (`number`), Positionstext (`detail`), Bezeichnung und Text auf Englisch (`descriptionEn`, einzeilig, und `detailEn`), die Vorgabe `arbeitskosten` für § 35a EStG und interne Notiz (`note`) mitsenden. Bei Erfolg liefert Haben `201`, den angelegten Artikel und seinen API-Pfad im Header `Location`. Auch bei gleicher Artikelnummer legt `POST` einen neuen Artikel an.
 
-`PATCH /artikel/{id}` speichert die gesendeten Felder und liefert den Artikel mit `200` zurück. Für eine Preisänderung genügt etwa `{"unitPrice": 2380}`. Speichere für spätere Änderungen die `id` des Artikels. Zum Archivieren öffnest du den [Artikelkatalog](rechnungen-texte.md#artikelkatalog) in Haben.
+`PATCH /artikel/{id}` speichert die gesendeten Felder und liefert den Artikel mit `200` zurück. Für eine Preisänderung genügt etwa `{"unitPrice": 2380}`. Liegt der neue Einzelpreis unter einem festen [Kundenrabatt](rechnungen-texte.md#rabatte-je-kunde), antwortet Haben mit `422`. Speichere für spätere Änderungen die `id` des Artikels. Zum Archivieren öffnest du den [Artikelkatalog](rechnungen-texte.md#artikelkatalog) in Haben.
 
 ## Leistungen und Zeiterfassung
 

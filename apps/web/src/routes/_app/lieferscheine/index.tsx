@@ -66,7 +66,8 @@ function DeliveryNotesPage() {
         {alle === 0 ? (
           <>
             <p className="muted" style={{ margin: 0 }}>
-              Hier stehen deine Lieferscheine. Zu einer Auftragsbestätigung legst du ihn dort an, ohne sie hier, etwa für ein Leihgerät.
+              Hier stehen deine Lieferscheine. Einen Lieferschein zu einer Auftragsbestätigung legst du bei der Bestätigung an, einen ohne sie hier, etwa für
+              ein Leihgerät.
             </p>
             <div style={{ alignSelf: "flex-start" }}>{neuKnopf}</div>
           </>
@@ -95,7 +96,7 @@ function DeliveryNotesPage() {
               <Link key={row.id} to="/lieferscheine/$id" params={{ id: row.id }} className="table-row invoice-cols">
                 <div className="mono small">{row.number ?? "–"}</div>
                 <div>
-                  {row.customer}
+                  {row.customer || <span className="muted">Ohne Empfänger</span>}
                   {!row.number && row.replacesNumber && (
                     <span className="small muted" style={{ display: "block" }}>
                       Korrektur zu {row.replacesNumber}

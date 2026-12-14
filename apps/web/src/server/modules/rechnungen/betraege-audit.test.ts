@@ -145,7 +145,9 @@ describe.skipIf(!testDatabaseUrl)("Positionen und Steuerzeilen einer Rechnung im
       const siegel = async (rowId: string) =>
         (
           await sql<{ digest: string; berechnet: string }[]>`
-            select digest, haben_seal_digest(table_name, row_id, columns) as berechnet from seals where table_name = 'invoices' and row_id = ${rowId}`
+            select s.digest, encode(sha256(convert_to(haben_seal_build(f.builder, s.row_id)::text, 'UTF8')), 'hex') as berechnet
+              from seals s join seal_formats f on f.table_name = s.table_name and f.format = s.format
+             where s.table_name = 'invoices' and s.row_id = ${rowId}`
         )[0];
       const vorher = await siegel(id);
       expect(vorher!.berechnet).toBe(vorher!.digest);

@@ -2,7 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { setupTestDb, testDatabaseUrl } from "../test-db.ts";
 
-/** Versiegelte Tabellen (docs/architektur.md, Manipulationserkennung; `haben_seal_columns` ab 0138) */
+/** Versiegelte Tabellen (docs/architektur.md, Manipulationserkennung; die Dokumentfunktionen in `seal_formats` ab #2780) */
 const versiegelt = [
   "journal_entries",
   "journal_lines",

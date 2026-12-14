@@ -11,8 +11,8 @@ const MIGRATIONS = fileURLToPath(new URL("../../../../drizzle", import.meta.url)
 const VORANMELDUNG = "00000000-0000-4000-8000-0000000000f1";
 
 /*
- * Bricht haben_integrity_problems ab, etwa weil sich der Standardwert einer Spalte, die ein älteres Siegel nicht abdeckt,
- * nicht auswerten lässt oder weil die Funktion fehlt, darf weder „Kette prüfen“ mit einem Fehler enden noch die
+ * Bricht haben_integrity_problems ab, etwa weil sich der eingefrorene Standardwert einer Spalte, die ein älteres Siegel
+ * nicht abdeckt, nicht auswerten lässt oder weil die Funktion fehlt, darf weder „Kette prüfen“ mit einem Fehler enden noch die
  * Prüfwert-Mail ausbleiben (#1604). Dafür braucht es ein Siegel aus einem älteren Schemastand: Die Voranmeldung wird auf
  * dem Stand von 0064 festgeschrieben, kz41 kam erst mit 0143 dazu (wie in siegel-altbestand.test.ts).
  */
@@ -90,17 +90,41 @@ describe.skipIf(!testDatabaseUrl)("Abgebrochene Prüfung von Kette und Siegeln (
 
   const unauswertbar = /Standardwert von vat_returns\.kz41 lässt sich nicht auswerten: division by zero/;
 
-  it("Standardwert, der sich nicht auswerten lässt: Befund an der Spalte, die Prüfung läuft durch (#1716)", async () => {
+  /**
+   * Die Standardwerte der Spalten, die ein Siegel aus dem Bestand nicht abdeckt, hat die Migration der Siegel (#2780)
+   * eingefroren. Lässt sich einer davon nicht auswerten, hier über eine ausgetauschte Funktion, ist das der Befund an der
+   * Spalte (#1716); der Sollbestand meldet die ausgetauschte Funktion.
+   */
+  let urfassung: string | undefined;
+  const standardwerteAustauschen = async (kz41: string) => {
+    urfassung ??= (await sql<{ def: string }[]>`select pg_get_functiondef('haben_seal_legacy_defaults()'::regprocedure) as def`)[0]!.def;
+    const [zeile] = await sql<{ standard: Record<string, unknown> }[]>`select haben_seal_legacy_defaults() as standard`;
+    const geaendert = structuredClone(zeile!.standard) as Record<string, Record<string, Record<string, string | null>>>;
+    geaendert.vat_returns!.vat_returns!.kz41 = kz41;
+    await sql.unsafe(`create or replace function haben_seal_legacy_defaults() returns jsonb language sql immutable
+      set search_path = public, pg_temp as $f$ select '${JSON.stringify(geaendert).replaceAll("'", "''")}'::jsonb $f$`);
+  };
+
+  it("geänderter Standardwert der Spalte: die Siegel bleiben beim eingefrorenen Wert, der Sollbestand meldet ihn", async () => {
     expect((await integrity.checkIntegrity()).problems).toEqual([]);
     await sql`alter table vat_returns alter kz41 set default (1/0)`;
+    expect(await sql`select art, tabelle, befund from haben_integrity_problems()`).toEqual([]);
+    const report = await integrity.checkIntegrity();
+    expect(report.problems.filter((p) => p.tabelle === "haben_integrity_problems" || p.art === "siegel")).toEqual([]);
+    // Der Vergleich mit dem Sollbestand (#1591) meldet den geänderten Standardwert
+    expect(report.problems.some((p) => p.art === "sperre" && /kz41/.test(`${p.tabelle} ${p.befund}`))).toBe(true);
+  }, 60_000);
+
+  it("Standardwert, der sich nicht auswerten lässt: Befund an der Spalte, die Prüfung läuft durch (#1716)", async () => {
+    await standardwerteAustauschen("(1/0)::bigint");
     // Die Prüffunktion selbst meldet die Spalte und bricht nicht ab; die übrigen Siegel bleiben ohne Befund
     const befunde = await sql<{ art: string; tabelle: string; befund: string }[]>`select art, tabelle, befund from haben_integrity_problems()`;
     expect(befunde).toEqual([{ art: "sperre", tabelle: "vat_returns", befund: expect.stringMatching(unauswertbar) }]);
     const report = await integrity.checkIntegrity();
     expect(report.problems).toContainEqual(expect.objectContaining({ art: "sperre", tabelle: "vat_returns", befund: expect.stringMatching(unauswertbar) }));
     expect(report.problems.filter((p) => p.tabelle === "haben_integrity_problems" || p.art === "siegel")).toEqual([]);
-    // Der Vergleich mit dem Sollbestand (#1591) meldet den geänderten Standardwert weiter
-    expect(report.problems.some((p) => p.art === "sperre" && p.tabelle !== "haben_integrity_problems" && /kz41/.test(`${p.tabelle} ${p.befund}`))).toBe(true);
+    // Der Vergleich mit dem Sollbestand (#1591) meldet die ausgetauschte Funktion
+    expect(report.problems.some((p) => p.art === "sperre" && /haben_seal_legacy_defaults/.test(`${p.tabelle} ${p.befund}`))).toBe(true);
     // Kopf und Anzahlen aus derselben Transaktion kommen trotzdem
     expect(report.head?.seq).toBeGreaterThan(0);
     // „Vergleichen“ mit dem richtigen Prüfwert: unbestätigt, weil der Sollbestand abweicht, keine Ausnahme
@@ -116,7 +140,7 @@ describe.skipIf(!testDatabaseUrl)("Abgebrochene Prüfung von Kette und Siegeln (
     expect(sent[0]!.text).toMatch(/kz41/);
   }, 60_000);
 
-  it("geänderter Wert hinter dem nicht auswertbaren Standardwert: Befunde bleiben, nach dem Zurücksetzen meldet das Siegel ihn", async () => {
+  it("geänderter Wert hinter dem nicht auswertbaren Standardwert: Befunde bleiben, mit dem eingefrorenen Wert meldet das Siegel ihn", async () => {
     // Direkt an den Sperren vorbei, ohne Eintrag im Audit-Log: Den Wert prüft das ältere Siegel nur am Standardwert
     await sql.begin(async (tx) => {
       await tx`set local session_replication_role = replica`;
@@ -125,7 +149,8 @@ describe.skipIf(!testDatabaseUrl)("Abgebrochene Prüfung von Kette und Siegeln (
     const report = await integrity.checkIntegrity();
     expect(report.problems).toContainEqual(expect.objectContaining({ art: "sperre", tabelle: "vat_returns", befund: expect.stringMatching(unauswertbar) }));
     expect(report.problems.some((p) => p.art === "sperre" && /kz41/.test(p.befund) && !unauswertbar.test(p.befund))).toBe(true);
-    // Den gemeldeten Standardwert auf den aus den Migrationen zurückgesetzt: Jetzt fällt der geänderte Wert auf
+    // Funktion und Standardwert wie aus den Migrationen: Jetzt fällt der geänderte Wert auf
+    await sql.unsafe(urfassung!);
     await sql`alter table vat_returns alter kz41 set default 0`;
     expect((await integrity.checkIntegrity()).problems).toEqual([
       expect.objectContaining({
@@ -138,7 +163,6 @@ describe.skipIf(!testDatabaseUrl)("Abgebrochene Prüfung von Kette und Siegeln (
   }, 60_000);
 
   it("gelöschte Prüffunktion: Befund statt Ausnahme, die Mail nennt ihn", async () => {
-    await sql`alter table vat_returns alter kz41 set default 0`;
     await sql`drop function haben_integrity_problems(integer)`;
     const report = await integrity.checkIntegrity();
     expect(report.problems).toContainEqual(

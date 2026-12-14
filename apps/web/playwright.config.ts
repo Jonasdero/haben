@@ -22,7 +22,9 @@ import {
   MIT_DATEN,
   type Projekt,
   portFuer,
+  projekteAusAufruf,
   projekteFuerTeil,
+  mitAbhaengigkeiten,
   SEVDESK_PORT,
   STRIPE_PORT,
   VIVID_PORT,
@@ -45,7 +47,6 @@ const ausAbzug = Boolean(process.env.E2E_ABZUG);
 if (gewaehlt("abzug") && !gewaehlt("ablauf") && !ausAbzug) {
   throw new Error(`E2E_TEIL=${process.env.E2E_TEIL} braucht E2E_ABZUG=1 (Abzug aus e2e-vorlauf oder lokalem Lauf ohne E2E_ABZUG).`);
 }
-const hauptserver = HAUPTPROJEKTE.some(gewaehlt);
 
 const chromium = { ...devices["Desktop Chrome"], viewport: { width: 1440, height: 900 } };
 
@@ -71,6 +72,7 @@ function webServer(durchlauf?: Durchlauf) {
       DOCUMENTS_DIR: `${process.env.E2E_DOCUMENTS_DIR ?? "test-results/e2e-belege"}${suffix}`,
       ERIC_DIR: `test-results/e2e-eric${suffix}`,
       HABEN_SCHEDULER: "off",
+      HABEN_CSP: !durchlauf && process.env.E2E_SERVER_COMMAND ? "enforce" : "report-only",
       HABEN_UPDATE_CHECK: "off",
       E2E_BMF_STUB: durchlauf === "belege-steuern-bank" ? "1" : "",
       // muss zu SETUP_CODE in e2e/app.spec.ts passen
@@ -151,6 +153,7 @@ const gruppen: Record<(typeof MIT_DATEN)[number], { testMatch: string[] }> = {
       "bankverbindungen.spec.ts",
       "barrierefreiheit.spec.ts",
       "bestaetigung.spec.ts",
+      "csp.spec.ts",
       "dateiauswahl.spec.ts",
       "einstellungen-export.spec.ts",
       "handy-felder.spec.ts",
@@ -198,6 +201,53 @@ const gruppen: Record<(typeof MIT_DATEN)[number], { testMatch: string[] }> = {
   },
 };
 
+const projekte = [
+  // Der Betrieb in der leeren Datenbank, Schritt für Schritt (test.describe.configure serial in der Datei); legt
+  // an, was „mit-daten“ liest
+  ...(ausAbzug ? [] : [{ name: "ablauf", testMatch: "app.spec.ts", use: chromium }]),
+  // Sichert den Stand nach „ablauf“ und spielt ihn ein (e2e/abzug.ts); mit E2E_ABZUG=1 nur den eines früheren Laufs
+  { name: "abzug", testMatch: "abzug.setup.ts", dependencies: ausAbzug ? [] : ["ablauf"], use: chromium },
+  // Lesen nur, was „ablauf“ angelegt hat, mit dessen Sitzung (e2e/daten.ts), aus dem Abzug. Drei Gruppen ähnlicher Dauer
+  // für drei CI-Teile (TEILE); Playwright startet „abzug“ (und ohne E2E_ABZUG „ablauf“) auch mit, wenn nur eine dieser
+  // Dateien laufen soll
+  ...MIT_DATEN.map((name) => ({ name, ...gruppen[name], dependencies: ["abzug"], use: chromium })),
+  // Das Blatt am Handy auch in WebKit, der Engine von Safari am iPhone (Tastatur über visualViewport, Fokus, Top Layer);
+  // läuft im Nacht- und Release-Workflow (ci-voll.yml) sowie im PR bei passenden Änderungen (e2e-webkit)
+  { name: "handy-webkit", testMatch: "auswahl-blatt.spec.ts", grep: /Handy:/, dependencies: ["abzug"], use: { ...devices["iPhone 13"] } },
+  // Durchläufe mit eigenem Server und eigener Datenbank, von Anfang an daneben: die GmbH, weil die Rechtsform ab der
+  // ersten Buchung fest ist, die übrigen, damit app.spec.ts kurz bleibt
+  ...durchlaeufe.map((durchlauf) => ({
+    name: durchlauf,
+    testMatch: durchlauf === "gmbh" ? [`${durchlauf}.spec.ts`, "csp.spec.ts"] : `${durchlauf}.spec.ts`,
+    // Ein Abschnitt beginnt mit dem Abzug seines Durchlaufs (e2e/abzug.ts)
+    dependencies: ABZUG_AUS[durchlauf] ? [ABZUG_AUS[durchlauf]] : [],
+    use: { ...chromium, baseURL: `http://localhost:${portFuer(durchlauf)}` },
+  })),
+  // Braucht keine Daten aus der App
+  {
+    name: "ohne-daten",
+    testMatch: [
+      "elster-helfer.spec.ts",
+      "elster-helfer-erweiterung.spec.ts",
+      "langsame-anfrage.spec.ts",
+      "beenden.spec.ts",
+      "doku-startseite.spec.ts",
+      "datenbankrolle.spec.ts",
+      "felder-fehler.spec.ts",
+      "knoepfe.spec.ts",
+      "navigation-kontrast.spec.ts",
+      "navigation-rollen.spec.ts",
+    ],
+    use: chromium,
+  },
+].filter((projekt) => gewaehlt(projekt.name as Projekt));
+
+// Server nur für die Projekte aus `--project` und ihre Abhängigkeiten; ohne `--project` für alle des Teils. Die Worker
+// laden die Konfiguration ohne `--project`, starten aber keine Server
+const ausAufruf = projekteAusAufruf();
+const mitAufruf = ausAufruf && mitAbhaengigkeiten(projekte, ausAufruf);
+const mitServer = (projekt: Projekt) => gewaehlt(projekt) && (!mitAufruf || mitAufruf.has(projekt));
+
 export default defineConfig({
   testDir: "e2e",
   testMatch: "**/*.spec.ts",
@@ -226,45 +276,6 @@ export default defineConfig({
       ...(process.env.DOKU_SCREENSHOTS ? { args: ["--lang=de-DE"] } : {}),
     },
   },
-  projects: [
-    // Der Betrieb in der leeren Datenbank, Schritt für Schritt (test.describe.configure serial in der Datei); legt
-    // an, was „mit-daten“ liest
-    ...(ausAbzug ? [] : [{ name: "ablauf", testMatch: "app.spec.ts", use: chromium }]),
-    // Sichert den Stand nach „ablauf“ und spielt ihn ein (e2e/abzug.ts); mit E2E_ABZUG=1 nur den eines früheren Laufs
-    { name: "abzug", testMatch: "abzug.setup.ts", dependencies: ausAbzug ? [] : ["ablauf"], use: chromium },
-    // Lesen nur, was „ablauf“ angelegt hat, mit dessen Sitzung (e2e/daten.ts), aus dem Abzug. Drei Gruppen ähnlicher Dauer
-    // für drei CI-Teile (TEILE); Playwright startet „abzug“ (und ohne E2E_ABZUG „ablauf“) auch mit, wenn nur eine dieser
-    // Dateien laufen soll
-    ...MIT_DATEN.map((name) => ({ name, ...gruppen[name], dependencies: ["abzug"], use: chromium })),
-    // Das Blatt am Handy auch in WebKit, der Engine von Safari am iPhone (Tastatur über visualViewport, Fokus, Top Layer);
-    // läuft im Nacht- und Release-Workflow (ci-voll.yml) sowie im PR bei passenden Änderungen (e2e-webkit)
-    { name: "handy-webkit", testMatch: "auswahl-blatt.spec.ts", grep: /Handy:/, dependencies: ["abzug"], use: { ...devices["iPhone 13"] } },
-    // Durchläufe mit eigenem Server und eigener Datenbank, von Anfang an daneben: die GmbH, weil die Rechtsform ab der
-    // ersten Buchung fest ist, die übrigen, damit app.spec.ts kurz bleibt
-    ...durchlaeufe.map((durchlauf) => ({
-      name: durchlauf,
-      testMatch: `${durchlauf}.spec.ts`,
-      // Ein Abschnitt beginnt mit dem Abzug seines Durchlaufs (e2e/abzug.ts)
-      dependencies: ABZUG_AUS[durchlauf] ? [ABZUG_AUS[durchlauf]] : [],
-      use: { ...chromium, baseURL: `http://localhost:${portFuer(durchlauf)}` },
-    })),
-    // Braucht keine Daten aus der App
-    {
-      name: "ohne-daten",
-      testMatch: [
-        "elster-helfer.spec.ts",
-        "elster-helfer-erweiterung.spec.ts",
-        "langsame-anfrage.spec.ts",
-        "beenden.spec.ts",
-        "doku-startseite.spec.ts",
-        "datenbankrolle.spec.ts",
-        "felder-fehler.spec.ts",
-        "knoepfe.spec.ts",
-        "navigation-kontrast.spec.ts",
-        "navigation-rollen.spec.ts",
-      ],
-      use: chromium,
-    },
-  ].filter((projekt) => gewaehlt(projekt.name as Projekt)),
-  webServer: [...(hauptserver ? [webServer()] : []), ...durchlaeufe.filter(gewaehlt).map(webServer)],
+  projects: projekte,
+  webServer: [...(HAUPTPROJEKTE.some(mitServer) ? [webServer()] : []), ...durchlaeufe.filter(mitServer).map(webServer)],
 });

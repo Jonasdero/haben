@@ -9,7 +9,8 @@ export interface FieldControlProps {
 }
 
 /**
- * Feldname, Eingabefeld und Hinweis in der Form, die alle Formulare teilen.
+ * Feldname, Eingabefeld und Hinweis in der Form, die alle Formulare teilen. Mehrere Eingaben unter einem Namen
+ * (Optionsfelder, Kästchen) gehören in `FieldGroup`.
  *
  * Bewusst kein umschließendes `<label>`: Dessen Fläche reicht über die ganze Zeile, ein Klick neben den Feldnamen träfe
  * das Feld, und ein Hinweis darin würde zum zugänglichen Namen des Felds. Hier ist das `<label>` nur so breit wie der
@@ -55,12 +56,9 @@ export function Field({
   const id = idProp ?? generatedId;
   const wrapper = useRef<HTMLDivElement>(null);
   const constraintError = useConstraintError(wrapper, labelName);
-  const shownError = error ?? constraintError ?? undefined;
-  const hintId = hint ? `${id}-hint` : undefined;
-  const errorId = shownError ? `${id}-error` : undefined;
-  const description = [describedBy, hintId, errorId].filter(Boolean).join(" ");
+  const notes = fieldNotes(id, { hint, error: error ?? constraintError ?? undefined, describedBy, announceError });
   const labelEl = (
-    <label id={`${id}-label`} className={hideLabel ? "field-label visually-hidden" : "field-label"} htmlFor={id}>
+    <label id={`${id}-label`} className={labelClassName(hideLabel)} htmlFor={id}>
       {label}
     </label>
   );
@@ -74,24 +72,48 @@ export function Field({
       ) : (
         labelEl
       )}
-      {children({ id, "aria-describedby": description || undefined, "aria-invalid": shownError ? true : undefined })}
-      {errorId && (
-        <span id={errorId} className="field-error" role={announceError ? "alert" : undefined}>
-          {shownError}
-        </span>
-      )}
-      {hintId && (
-        <span id={hintId} className="field-hint">
-          {hint}
-        </span>
-      )}
+      {children({ id, "aria-describedby": notes.describedBy, "aria-invalid": notes.invalid })}
+      {notes.elements}
     </div>
   );
 }
 
 /**
+ * Fehler und Hinweis unter dem Inhalt, wie `Field` und `FieldGroup` sie zeigen: erst der Fehler, darunter der Hinweis.
+ * describedBy und invalid gehören an das, was den Feldnamen trägt (Eingabefeld oder `fieldset`).
+ */
+export function fieldNotes(
+  id: string,
+  { hint, error, describedBy, announceError }: { hint: ReactNode; error: ReactNode; describedBy: string | undefined; announceError: boolean },
+) {
+  const hintId = hint ? `${id}-hint` : undefined;
+  const errorId = error ? `${id}-error` : undefined;
+  return {
+    describedBy: [describedBy, hintId, errorId].filter(Boolean).join(" ") || undefined,
+    invalid: errorId ? (true as const) : undefined,
+    elements: (
+      <>
+        {errorId && (
+          <span id={errorId} className="field-error" role={announceError ? "alert" : undefined}>
+            {error}
+          </span>
+        )}
+        {hintId && (
+          <span id={hintId} className="field-hint">
+            {hint}
+          </span>
+        )}
+      </>
+    ),
+  };
+}
+
+export const labelClassName = (hideLabel: boolean) => (hideLabel ? "field-label visually-hidden" : "field-label");
+
+/**
  * Die Meldung einer Regel am Feld (`eingabeFehler`), sobald `ungueltigeFelder` es beim Absenden prüft: `invalid` setzt sie,
- * `FELD_GUELTIG` (auch dort ausgelöst) nimmt sie wieder weg, falls der Wert ohne Eingabe kam (Kalender von `DatumFeld`).
+ * `FELD_GUELTIG` (auch dort ausgelöst) an derselben Eingabe nimmt sie wieder weg, falls der Wert ohne Eingabe kam (Kalender
+ * von `DatumFeld`).
  * Nach dem ersten Fehler folgt sie der Eingabe und dem Verlassen des Felds, vorher meldet Tippen nichts. `fieldName` liefert
  * den Namen für die Meldung, im Bereich `wrapper`.
  */
@@ -111,7 +133,10 @@ export function useConstraintError(wrapper: RefObject<HTMLElement | null>, field
         setError(eingabeFehler(control, name.current(element)));
       }
     };
-    const onValid = () => setError(null);
+    // Nur die gemeldete Eingabe nimmt die Meldung weg: In einer FieldGroup meldet eine gültige daneben sonst die ganze Gruppe gültig
+    const onValid = (event: Event) => {
+      if (event.target === gemeldet.feld) setError(null);
+    };
     const onInput = () => setError((previous) => fehlerNachEreignis(previous, gemeldet.feld, name.current(element)));
     const events = ["input", "change", "focusout"] as const;
     element.addEventListener("invalid", onInvalid, true);
@@ -126,7 +151,10 @@ export function useConstraintError(wrapper: RefObject<HTMLElement | null>, field
   return error;
 }
 
-/** Der Name über dem Feld ohne Zusatz in Klammern: „Betrag“ statt „Betrag (€)“, „Text“ statt „Text (optional)“ */
-const labelName = (element: HTMLElement) =>
+/**
+ * Der Name über dem Feld ohne Zusatz in Klammern: „Betrag“ statt „Betrag (€)“, „Text“ statt „Text (optional)“; in
+ * `FieldGroup` die `legend.field-label`
+ */
+export const labelName = (element: HTMLElement) =>
   (element.querySelector(":scope > .field-label, :scope > .field-label-row > .field-label")?.textContent ?? "").replace(/\s*\([^)]*\)\s*$/, "").trim() ||
   "Feld";

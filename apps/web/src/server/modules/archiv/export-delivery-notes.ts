@@ -5,6 +5,7 @@ import { stornoUndErsatz } from "../rechnungen/index.ts";
 import { csv, type CsvValue } from "./csv.ts";
 import { safeName, uniquePath } from "./export-paths.ts";
 import type { ArchiveFile } from "./export-zip.ts";
+import { archivePdf } from "./export-erzeugte-pdf.ts";
 
 /**
  * Festgeschriebene Lieferscheine des Jahres (#2479) als gespeichertes PDF, dazu eine Übersicht wie bei den
@@ -25,10 +26,10 @@ export async function* deliveryNoteFiles(year: number, problems: string[]): Asyn
   const rows: CsvValue[][] = [];
   const folder = "lieferscheine";
   for (const { id, number, issueDate, document } of notes) {
-    const [file] = await db.select({ pdf: table.pdf }).from(table).where(eq(table.id, id));
-    const path = file ? uniquePath(paths, `${folder}/${safeName(number, 60)}.pdf`) : "";
-    if (file) yield { path, content: file.pdf, compress: false };
-    else problems.push(`Lieferschein ${number}: PDF fehlt.`);
+    const [row] = await db.select({ pdf: table.pdf, sha256: table.pdfSha256 }).from(table).where(eq(table.id, id));
+    const pdf = await archivePdf(row, `Lieferschein ${number}`, problems);
+    const path = pdf ? uniquePath(paths, `${folder}/${safeName(number, 60)}.pdf`) : "";
+    if (pdf) yield { path, content: pdf, compress: false };
     rows.push([
       number,
       issueDate,
@@ -37,7 +38,7 @@ export async function* deliveryNoteFiles(year: number, problems: string[]): Asyn
       document.reference?.number ?? null,
       cancelled(id),
       replacedBy(id)?.number ?? null,
-      file ? createHash("sha256").update(file.pdf).digest("hex") : null,
+      pdf ? createHash("sha256").update(pdf).digest("hex") : (row?.sha256 ?? null),
       path.slice(folder.length + 1),
       id,
     ]);

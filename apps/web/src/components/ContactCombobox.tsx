@@ -17,6 +17,7 @@ export interface ContactChoice {
   isCustomer: boolean;
   isSupplier: boolean;
   ustId: string;
+  language?: "de" | "en" | undefined;
   /** Zuletzt in der Rolle verwendet (ISO-Zeitpunkt), für „Zuletzt verwendet“; null = nie */
   lastUsed: string | null;
 }
@@ -28,6 +29,7 @@ export const savedAsChoice = (saved: SavedContact): ContactChoice => ({
   ort: saved.ort ?? "",
   nummer: null,
   ustId: saved.ustId ?? "",
+  language: saved.language,
   isCustomer: saved.isCustomer ?? true,
   isSupplier: saved.isSupplier ?? false,
   lastUsed: new Date().toISOString(),
@@ -47,6 +49,7 @@ export function replaceContactChoice(list: readonly ContactChoice[], saved: Save
           name: saved.name,
           ort: saved.ort ?? "",
           ustId: saved.ustId ?? "",
+          language: saved.language ?? c.language,
           nummer: (rolle === "kunde" ? saved.kundennummer : saved.lieferantennummer) || null,
           isCustomer: saved.isCustomer ?? c.isCustomer,
           isSupplier: saved.isSupplier ?? c.isSupplier,

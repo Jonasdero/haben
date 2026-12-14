@@ -218,8 +218,9 @@ describe.skipIf(!testDatabaseUrl)("Nur anhängbare Tabellen gegen das Audit-Log 
   it("gleicht jede nur anhängbare Tabelle ohne Siegel mit dem Audit-Log ab", async () => {
     const inventory = JSON.parse(readFileSync(new URL("../../db/trigger-inventory.json", import.meta.url), "utf8")) as { sealedTables: string[] };
     const versiegelt = new Set(inventory.sealedTables.map((t) => t.replace(/^public\./, "")));
-    // Sie selbst trägt die Kette (audit_log, audit_chain) bzw. 0311 gleicht sie ab (seals)
-    const ausnahmen = new Set(["audit_log", "audit_chain", "seals"]);
+    // Sie selbst trägt die Kette (audit_log, audit_chain) bzw. 0311 gleicht sie ab (seals). Formate, Dokumente und Inhalte
+    // der Siegel prüft haben_integrity_problems gegen Audit-Log und Hash des Siegels (#2780)
+    const ausnahmen = new Set(["audit_log", "audit_chain", "seals", "seal_formats", "seal_documents", "seal_contents"]);
     // tgtype: 1 = je Zeile, 8 = DELETE, 16 = UPDATE
     const nurAnhaengbar = await sql<{ name: string }[]>`select distinct c.relname as name from pg_trigger t
       join pg_class c on c.oid = t.tgrelid join pg_proc p on p.oid = t.tgfoid

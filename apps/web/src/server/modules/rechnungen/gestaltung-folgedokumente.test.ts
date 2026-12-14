@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { loadFile } from "../../storage.ts";
 
 describe.skipIf(!testDatabaseUrl)("Gestaltung und festgeschriebene Belege (Postgres)", () => {
   let invoices: typeof import("./index.ts");
@@ -59,13 +60,13 @@ describe.skipIf(!testDatabaseUrl)("Gestaltung und festgeschriebene Belege (Postg
 
   it("das PDF eines festgeschriebenen Belegs bleibt, eine neue Mahnung nimmt die aktuelle Gestaltung", async () => {
     const input = { invoiceId, level: 1 as const, dueDate: "2026-10-25", fee: 0, flatFee: false, interest: null, intro: "Bitte zahlen.", closing: "" };
-    const [before] = await sql`select pdf from invoices where id = ${invoiceId}`;
+    const pdf = async () => loadFile((await sql`select pdf_sha256 from invoices where id = ${invoiceId}`)[0]!.pdf_sha256);
+    const before = await pdf();
     const dunningBefore = await dunning.dunningDraftPdf(input, "2026-10-15");
 
     await stammdaten.saveDesign(actor, { accent: "#9B1C1C", foldMarks: false });
 
-    const [after] = await sql`select pdf from invoices where id = ${invoiceId}`;
-    expect(same(after!.pdf, before!.pdf)).toBe(true);
+    expect(same(await pdf(), before)).toBe(true);
     expect(same((await dunning.dunningDraftPdf(input, "2026-10-15")).pdf, dunningBefore.pdf)).toBe(false);
   });
 });

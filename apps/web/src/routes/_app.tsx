@@ -135,7 +135,7 @@ function useRailState() {
 
 /**
  * Esc blendet den Hinweis unter Zeiger oder Fokus aus, bis beides weiterzieht (WCAG 1.4.13, „dismissible“): die Namen der
- * eingeklappten Leiste und die Hinweise am Status (components/Status.tsx, .status-tip)
+ * eingeklappten Leiste, die Hinweise am Status (components/Status.tsx, .status-tip) und Erklärungen auf Abruf
  */
 function useNavTipEscape() {
   useEffect(() => {
@@ -145,7 +145,15 @@ function useNavTipEscape() {
     // Die Symbole, deren Hinweis Esc ausgeblendet hat
     let ausgeblendet: Element[] = [];
     const taste = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || root.dataset.navTip === "aus") return;
+      if (event.key !== "Escape") return;
+      const erklaerungen = document.querySelectorAll('.erklaerung:has(> [role="tooltip"]:not([hidden]))');
+      if (erklaerungen.length > 0) {
+        event.preventDefault();
+        event.stopPropagation();
+        for (const erklaerung of erklaerungen) erklaerung.dispatchEvent(new Event("cancel"));
+        return;
+      }
+      if (root.dataset.navTip === "aus") return;
       const leiste = root.dataset.nav && desktop.matches ? ".nav-tip-anker:is(:hover, :focus-visible), " : "";
       const anker = [
         ...document.querySelectorAll(

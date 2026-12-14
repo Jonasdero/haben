@@ -10,6 +10,7 @@ import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { bestaetigen, durchlaufSeite, einrichten } from "./einrichtung.ts";
 import { proxyMitGrenze } from "./proxy-grenze.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
 
 /** Umzug aus BuchhaltungsButler mit Testlauf, Import und PDF im Archiv, in eigener, leerer Datenbank (Projekt „bb-import“, e2e/durchlaeufe.ts) */
 const BB_HEADERS = [
@@ -129,7 +130,7 @@ test("BuchhaltungsButler: Testlauf, Import und PDF im Archiv", async ({ browser 
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "BuchhaltungsButler", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "BuchhaltungsButler");
   const card = page.getByRole("region", { name: "BuchhaltungsButler-Exporte prüfen und importieren" });
   await card.getByLabel("BuchhaltungsButler-Exporte").setInputFiles(exportFiles());
   // Dateiauswahl von Haben statt des Dateifelds des Browsers (#927)

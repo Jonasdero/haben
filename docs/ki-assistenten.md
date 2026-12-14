@@ -86,7 +86,7 @@ Caddy signiert Zertifikate für lokale Namen wie `haben.lan` mit seiner eigenen 
 | `ueberfaellige_rechnungen` | überfällige Rechnungen mit letzter Mahnstufe |
 | `rechnungen` | Ausgangsrechnungen, filterbar nach Status, Jahr und Kunde oder Rechnungsnummer |
 | `lieferscheine` | festgeschriebene [Lieferscheine](angebote.md#lieferscheine), filterbar nach Jahr und Nummer, Kunde oder Auftragsbestätigung |
-| `lieferschein` | ein Lieferschein mit Positionen und Mengen, im Entwurf mit bestellter und gelieferter Menge und dem Hinweis bei Übermenge |
+| `lieferschein` | ein Lieferschein mit Positionen und Mengen, im Entwurf zu einer Auftragsbestätigung mit bestellter und gelieferter Menge und dem Hinweis bei Übermenge |
 | `belege` | Belege zu prüfen, gebucht oder alle |
 | `beleg` | ein Beleg mit Positionen, Beträgen je Steuersatz, Privatanteil, Vorsteueranteil und den offenen Punkten vor dem Buchen |
 | `konten` | der Kontenrahmen mit den Konten, die Haben kennt, den [Belegkategorien](buchhaltung.md#aufwandskonten-der-belegkategorien) mit ihrem Konto und den [eigenen Konten](buchhaltung.md#eigene-konten) |

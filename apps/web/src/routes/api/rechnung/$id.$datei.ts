@@ -5,6 +5,7 @@ import { z } from "zod";
 import { lesend } from "../../../server/lese-route.ts";
 import { db, schema } from "../../../server/db/index.ts";
 import { fileResponse } from "../../../server/file-response.ts";
+import { generatedPdf } from "../../../server/erzeugtes-pdf.ts";
 
 /** PDF bzw. XML einer festgeschriebenen Rechnung: /api/rechnung/<id>/pdf oder /xml */
 export const Route = createFileRoute("/api/rechnung/$id/$datei")({
@@ -22,6 +23,7 @@ export const Route = createFileRoute("/api/rechnung/$id/$datei")({
             variant: schema.invoices.variant,
             language: schema.invoices.language,
             pdf: schema.invoices.pdf,
+            sha256: schema.invoices.pdfSha256,
             xml: schema.invoices.xml,
             format: schema.invoices.format,
           })
@@ -31,7 +33,8 @@ export const Route = createFileRoute("/api/rechnung/$id/$datei")({
 
         const download = new URL(request.url).searchParams.has("download");
         const filename = invoiceFilename({ ...row, number: row.number }, params.datei);
-        if (params.datei === "pdf" && row.pdf) return fileResponse(row.pdf, { mimeType: "application/pdf", filename }, download);
+        const pdf = params.datei === "pdf" ? await generatedPdf(row.pdf, row.sha256) : null;
+        if (pdf) return fileResponse(pdf, { mimeType: "application/pdf", filename }, download);
         if (params.datei === "xml" && row.xml) return fileResponse(new TextEncoder().encode(row.xml), { mimeType: "application/xml", filename }, download);
         return new Response("Nicht gefunden", { status: 404 });
       }),

@@ -46,7 +46,7 @@ export const getQuoteTextHits = createServerFn({ method: "GET" })
 
 export const getNewQuote = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(async () => ({ draft: await newQuoteDefaults(today()), ...(await editorContext("angebot")) }));
+  .handler(async () => ({ draft: await newQuoteDefaults(today()), ...(await editorContext("angebot", "draft")) }));
 
 export const getQuoteDetail = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -58,7 +58,7 @@ export const getQuoteDetail = createServerFn({ method: "GET" })
     const draft = quote.status === "draft";
     return {
       ...result,
-      quote: { ...quote, hasPdf: pdf !== null },
+      quote: { ...quote, hasPdf: pdf !== null || quote.pdfSha256 !== null },
       listStatus: quoteStatus(quote, today()),
       issues: draft ? await quoteIssues(data) : [],
       mails: draft ? [] : await mailsForQuote(data),
@@ -66,7 +66,7 @@ export const getQuoteDetail = createServerFn({ method: "GET" })
       orderConfirmations: draft ? [] : await orderConfirmationsForQuote(data),
       deliveryNotes: draft ? [] : await listDeliveryNotes({ quoteId: data }),
       attachments: (await listQuoteAttachments(data)).map(({ id, filename, size }) => ({ id, filename, size })),
-      ...(await editorContext("angebot")),
+      ...(await editorContext("angebot", quote.status)),
     };
   });
 

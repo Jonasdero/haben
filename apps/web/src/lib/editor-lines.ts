@@ -1,6 +1,9 @@
 // Positionen im Editor von Rechnung und Angebot: Eingabestand je Zeile und seine Prüfung (InvoiceEditor.tsx)
 import {
+  convertPrice,
   DISCOUNT_AMOUNT_MAX,
+  type Cents,
+  type PriceMode,
   discountInput,
   formatDecimal,
   formatQuantity,
@@ -16,6 +19,7 @@ import {
   type InvoiceLineInput,
   type QuoteLineKind,
 } from "@haben/core";
+import type { ArticleOption } from "../components/ArticleCombobox.tsx";
 import type { DraftInput } from "../server/modules/rechnungen/index.ts";
 
 export interface LineState {
@@ -31,6 +35,8 @@ export interface LineState {
   taxRate: 1900 | 700 | 0;
   /** Positionsrabatt wie eingegeben, „10 %“ oder „50,00“ */
   discount: string;
+  /** Beim Einfügen übernommener Betrag je Einheit, bis der Rabatt von Hand geändert wird. */
+  discountPerUnit?: Cents | undefined;
   /** Nur im Angebot: optional oder Alternative zur Hauptposition davor */
   kind: QuoteLineKind | null;
   /** Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG, #712), aus dem Artikel vorbelegt */
@@ -41,6 +47,65 @@ export interface LineState {
   subtotalAfter: boolean;
   /** Einzelpreis, Betrag und Rabatt auf dem Blatt leer (#2084) */
   hidePrice: boolean;
+}
+
+/** Ein fester Positionsrabatt gilt für die ganze Zeile. Der Katalog nennt den Betrag je Einheit. */
+function discountForQuantity(quantity: string, unitPrice: Cents): string {
+  const value = lineAmount(parseQuantity(quantity) ?? 0, unitPrice);
+  return value > 0 ? discountInput({ kind: "betrag", value }) : "";
+}
+
+export function articleDiscount(
+  article: { priceIncludesTax: boolean; taxRate: number; discounts?: { contactId: string; discount: Discount }[] },
+  contactId: string,
+  quantity: string,
+  mode: PriceMode | null,
+): Pick<LineState, "discount" | "discountPerUnit"> {
+  const discount = article.discounts?.find((d) => d.contactId === contactId)?.discount;
+  if (discount?.kind !== "betrag") return { discount: discountInput(discount), discountPerUnit: undefined };
+  const from = article.priceIncludesTax ? "brutto" : "netto";
+  const discountPerUnit = convertPrice(discount.value, article.taxRate, from, mode ?? from);
+  return { discountPerUnit, discount: discountForQuantity(quantity, discountPerUnit) };
+}
+
+/** Beide Wege in den Katalog übernehmen die Werte nur beim Einfügen. Ohne Umsatzsteuer bleibt die Preisart des Artikels. */
+export function lineWithArticle(
+  line: LineState,
+  article: ArticleOption,
+  contactId: string,
+  language: "de" | "en",
+  mode: PriceMode | null,
+  fixedRate: LineState["taxRate"] | null,
+): LineState {
+  const { description, detail } = articleTexts(article, language);
+  const from = article.priceIncludesTax ? "brutto" : "netto";
+  return {
+    ...line,
+    description,
+    detail: detail || line.detail,
+    itemNumber: article.number,
+    unit: article.unit,
+    unitPrice: formatDecimal(convertPrice(article.unitPrice, article.taxRate, from, mode ?? from)),
+    taxRate: fixedRate ?? (article.taxRate as LineState["taxRate"]),
+    arbeitskosten: article.arbeitskosten,
+    ...articleDiscount(article, contactId, line.quantity, mode),
+  };
+}
+
+/** In der einzigen leeren Position bleibt die Gliederung stehen. Bei eigenen Eingaben kommt der Artikel dahinter. */
+export function insertCatalogLine(lines: LineState[], line: LineState): LineState[] {
+  const first = lines[0];
+  if (lines.length !== 1 || !first) return [...lines, line];
+  const hasText = [first.description, first.detail, first.itemNumber, first.unitPrice, first.discount].some((value) => value.trim());
+  if (hasText || first.quantity !== "1" || first.arbeitskosten || first.kind) return [...lines, line];
+  return [{ ...line, heading: first.heading, subtotalAfter: first.subtotalAfter, hidePrice: first.hidePrice }];
+}
+
+export function updateEditorLine(line: LineState, patch: Partial<LineState>): LineState {
+  const next = { ...line, ...patch };
+  if (patch.discount !== undefined) delete next.discountPerUnit;
+  else if (patch.quantity !== undefined && line.discountPerUnit !== undefined) next.discount = discountForQuantity(patch.quantity, line.discountPerUnit);
+  return next;
 }
 
 /** Position im Entwurf; im Angebot zusätzlich die Art */

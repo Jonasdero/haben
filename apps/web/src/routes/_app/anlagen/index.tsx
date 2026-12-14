@@ -13,6 +13,7 @@ import { Status } from "../../../components/Status.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { JahrAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
 import { ERSTES_JAHR, LETZTES_JAHR, jahrSchritt } from "../../../lib/jahre.ts";
+import styles from "../../../styles/auswertungen.css?url";
 
 import { IabAnlagen } from "./-iab.tsx";
 
@@ -23,7 +24,7 @@ export const Route = createFileRoute("/_app/anlagen/")({
     const [anlagen, iab] = await Promise.all([getAssets({ data: deps.year }), getIabFn()]);
     return { ...anlagen, iab };
   },
-  head: () => ({ meta: [{ title: "Anlagen · Haben" }] }),
+  head: () => ({ meta: [{ title: "Anlagen · Haben" }], links: [{ rel: "stylesheet", href: styles }] }),
   component: AssetsPage,
 });
 
@@ -117,7 +118,7 @@ function AssetsPage() {
             </Link>
           </>
         ) : (
-          <div className="table">
+          <div className="table asset-liste">
             <div className="table-row head asset-cols">
               <div>Anlage</div>
               <div>Anschaffung</div>
@@ -126,20 +127,12 @@ function AssetsPage() {
               <div className="num">{person ? "AfA inkl. Sonder-AfA" : "AfA"}</div>
               <div className="num">Abgang</div>
               <div className="num">Buchwert 31.12.</div>
+              <div>Status</div>
             </div>
             {shown.map((asset) => (
               <Link key={asset.id} to="/anlagen/$id" params={{ id: asset.id }} className="table-row asset-cols">
                 <div>
-                  {asset.name}{" "}
-                  {asset.bookedYears.includes(year) ? (
-                    <Status tone="ok" inline>
-                      Gebucht
-                    </Status>
-                  ) : asset.year && (asset.year.depreciation || asset.year.specialDepreciation || asset.year.disposal) ? (
-                    <Status inline detail="Abschreibung nicht gebucht">
-                      Offen
-                    </Status>
-                  ) : null}
+                  {asset.name}
                   <div className="small muted">
                     {ASSET_KINDS[asset.kind].label} · {ASSET_METHODS[asset.method]}
                     {asset.privateUseYear && asset.privateUseYear.months.length > 0 ? ` · Privatnutzung ${formatEuro(asset.privateUseYear.withdrawal)}` : ""}
@@ -154,6 +147,13 @@ function AssetsPage() {
                 <div className="num">{formatEuro((asset.year?.depreciation ?? 0) + (asset.year?.specialDepreciation ?? 0))}</div>
                 <div className="num">{formatEuro(asset.year?.disposal ?? 0)}</div>
                 <div className="num">{formatEuro(asset.year?.closing ?? asset.closing ?? 0)}</div>
+                <div>
+                  {asset.bookedYears.includes(year) ? (
+                    <Status tone="ok">Gebucht</Status>
+                  ) : asset.year && (asset.year.depreciation || asset.year.specialDepreciation || asset.year.disposal) ? (
+                    <Status detail="AfA nicht gebucht">Offen</Status>
+                  ) : null}
+                </div>
               </Link>
             ))}
             <div className="table-row asset-cols" style={{ fontWeight: 600 }}>
@@ -164,6 +164,7 @@ function AssetsPage() {
               <div className="num">{formatEuro(total((a) => (a.year?.depreciation ?? 0) + (a.year?.specialDepreciation ?? 0)))}</div>
               <div className="num">{formatEuro(total((a) => a.year?.disposal ?? 0))}</div>
               <div className="num">{formatEuro(total((a) => a.year?.closing ?? a.closing ?? 0))}</div>
+              <div />
             </div>
           </div>
         )}

@@ -130,7 +130,7 @@ Unter **Rechnungen zu diesem Angebot** stehen alle Abschläge und die Schlussrec
 
 Eine **festgeschriebene Auftragsbestätigung** hat eine eigene Nummer in der festen Form `AB-JJJJ-NNN` und ein gespeichertes PDF. Sie bucht nichts und erzeugt keine Rechnung. Du legst sie an:
 
-- **direkt** unter **Verkauf › Auftragsbestätigungen** mit Kunde, Belegdatum und Positionen wie im Rechnungseditor, die Bestellnummer des Kunden eingeklappt unter **Bestellung**,
+- **direkt** unter **Verkauf › Auftragsbestätigungen** mit Kunde, Belegdatum und Positionen wie im Rechnungseditor. Wähle Artikel aus dem Katalog oder gib sie von Hand ein. [Rabatte je Kunde](rechnungen-texte.md#rabatte-je-kunde) gelten auch hier. Die Bestellnummer des Kunden steht eingeklappt unter **Bestellung**.
 - **aus einem angenommenen Angebot** mit **Bestätigung festschreiben** unter **Antwort des Kunden**: mit der Auswahl des Kunden, Preisen, Rabatten und Lieferanschrift, auf Wunsch mit Zahlungsplan; das Belegdatum liegt frühestens am Tag der Annahme. Zu einem Angebot kann es mehrere geben.
 - über die [REST-API](api.md#auftragsbestätigungen).
 
@@ -145,7 +145,7 @@ Lieferscheine legst du an einer festgeschriebenen Auftragsbestätigung an, belie
 - **Stornieren** hebt die Lieferung auf: Der Lieferschein bleibt mit seinem PDF erhalten, ist als storniert erkennbar und zählt nicht mehr als geliefert. **Korrigieren** legt einen neuen Lieferschein mit denselben Mengen an, den du vor dem Festschreiben änderst; festgeschrieben verweist er auf den alten und zählt statt seiner. Wird eine Korrektur storniert, bleibt auch der ersetzte Lieferschein unwirksam; die Mengen sind offen und für eine neue Lieferung legst du einen neuen Lieferschein an.
 - Als **geliefert** zählt nur, was auf festgeschriebenen Lieferscheinen steht, die weder storniert noch ersetzt sind. Ist zu einem Angebot ein solcher Lieferschein festgeschrieben, lässt sich „angenommen“ nicht mehr zurücknehmen.
 
-**Ohne Auftragsbestätigung**, etwa für ein Leih- oder Vorführgerät, legst du einen Lieferschein mit **Neuer Lieferschein** unter **Verkauf › Lieferscheine** an. Er geht an einen Kunden aus den Kontakten, mit seiner Lieferanschrift, oder an einen Empfänger nur für diesen Lieferschein. Die Positionen trägst du frei ein oder wählst einen Artikel; eine Rückgabe vermerkst du in der Beschreibung der Position oder im Hinweis. Nummer, Festschreiben, Stornieren und Korrigieren sind wie oben, nur zählt keine Menge als geliefert.
+**Ohne Auftragsbestätigung**, etwa für ein Leih- oder Vorführgerät, legst du einen Lieferschein mit **Neuer Lieferschein** unter **Verkauf › Lieferscheine** an. Er geht an einen Kunden aus den Kontakten, mit seiner Lieferanschrift, oder an einen Empfänger, den du nur für diesen Lieferschein eintippst; er bekommt ihn auf Deutsch. Die Positionen trägst du frei ein oder wählst einen Artikel, jede mit einer Menge über 0; eine Rückgabe vermerkst du in der Beschreibung der Position oder im Hinweis. Nummer, Festschreiben, Stornieren und Korrigieren sind wie oben, nur zählt keine Menge als geliefert.
 
 Alle Lieferscheine stehen unter **Verkauf › Lieferscheine**: Entwürfe zuerst, dann die festgeschriebenen absteigend nach Nummer, jeder mit Kunde, Lieferdatum, Auftragsbestätigung und Status. Die Suche nimmt Nummer, Kunde oder Nummer der Auftragsbestätigung.
 

@@ -3,6 +3,7 @@ import { beleglinkZip20, fixture, innerZip, unmaskedStack10, zip } from "../../.
 import { databaseUrlFuer, portFuer } from "./durchlaeufe.ts";
 import { bestaetigen, durchlaufSeite, einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
 
 /**
  * Umzug aus sevDesk ohne API (#1105): Export-ZIP hochladen, Vorschau, übernehmen, Abgleich je Jahr (#1106), Beleg mit
@@ -86,7 +87,7 @@ test("sevDesk ohne API: Export prüfen, übernehmen und Beleg mit Belegbild im A
   const { page, pageErrors } = await durchlaufSeite(browser);
   await einrichten(page);
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "sevDesk", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
   const card = page.getByRole("region", { name: "DATEV-Export übernehmen" });
 
   // Eine fremde ZIP wird mit Grund abgelehnt
@@ -118,7 +119,7 @@ test("sevDesk ohne API: Export prüfen, übernehmen und Beleg mit Belegbild im A
 
   // Abgleich je Jahr mit den Belegen aus dem Export (#1106)
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "sevDesk", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
   const jahr = page.getByRole("region", { name: "Geschäftsjahr 2024" });
   await expect(jahr.getByRole("listitem").filter({ hasText: "Belege aus dem sevDesk-Export übernommen" })).toContainText("4 Belege, 4 mit Datei");
   await expect(jahr.getByRole("listitem").filter({ hasText: "Jeder Beleg hat eine Datei" })).toContainText("alle mit Datei");
@@ -133,7 +134,7 @@ test("sevDesk ohne API: Export prüfen, übernehmen und Beleg mit Belegbild im A
   await expect(page.getByRole("link", { name: /herunterladen/ })).toHaveCount(0);
 
   await gehe(page, "/archiv");
-  await page.getByRole("radio", { name: "sevDesk", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
   await card.getByLabel("Export-ZIP").setInputFiles({ name: "DATEV-Belegbild-2026.zip", mimeType: "application/zip", buffer: einBild2026() });
   await card.getByRole("button", { name: "Hochladen und prüfen" }).click();
   await expect(card.getByText("Ein Belegbild aus dem DATEV-Export wird an einen vorhandenen API-Beleg angehängt.")).toBeVisible();

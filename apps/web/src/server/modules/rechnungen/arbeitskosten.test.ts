@@ -3,6 +3,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { pdfText } from "./test-pdf-text.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 // Anteil der Arbeits-, Maschinen- und Fahrtkosten (§ 35a EStG, #712): Kennzeichen je Position, Satz unter den Summen und im XML
 describe.skipIf(!testDatabaseUrl)("Arbeits-, Maschinen- und Fahrtkosten nach § 35a EStG (Postgres, #712)", () => {
@@ -75,8 +76,7 @@ describe.skipIf(!testDatabaseUrl)("Arbeits-, Maschinen- und Fahrtkosten nach § 
     const rechnung = await invoices.finalizeInvoice(actor, (await entwurf([melder, montage, anfahrt])).id, kleinunternehmerStand);
     expect(await kennzeichen("invoice_lines", "invoice_id", rechnung.id)).toEqual([false, true, true]);
     expect(ohneNbsp(rechnung.xml)).toContain(satz);
-    expect(rechnung.pdf).toBeTruthy();
-    const text = pdfText(rechnung.pdf!);
+    const text = pdfText(await pdfOf(rechnung));
     if (text !== null) expect(text).toContain(satz);
 
     const storno = await invoices.cancelInvoice(actor, rechnung.id, "2026-11-03");

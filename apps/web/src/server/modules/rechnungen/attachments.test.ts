@@ -149,12 +149,14 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Rechnungen (Postgres
     expect((await attachments.loadInvoiceAttachment(attachmentId))?.filename).toBe("stundenzettel.pdf");
 
     // Das Siegel der Rechnung schließt die Anhänge ein; die Integritätsprüfung findet nichts
-    const [seal] = await sql`select columns from seals where table_name = 'invoices' and row_id = ${id}`;
-    expect(seal!.columns).toHaveProperty("invoice_attachments");
+    const [seal] = await sql`select d.body::jsonb as dokument from seals s join seal_documents d on d.seal_id = s.id
+      where s.table_name = 'invoices' and s.row_id = ${id}`;
+    expect(seal!.dokument.invoice_attachments).toHaveLength(1);
     const problems = await sql`select * from haben_integrity_problems()`;
     expect(problems).toEqual([]);
   });
 
+  // haben_seal_digest bleibt für den Jahresabschluss (haben_year_digest); neue Siegel haben keine Spaltenliste mehr (#2780)
   it("ein Siegel ohne Anhänge in seinen Spalten (vor 0125) ergibt denselben Inhalt wie bisher", async () => {
     const { id } = await draft();
     await invoices.finalizeInvoice(actor, id, kleinunternehmerStand);
@@ -166,7 +168,7 @@ describe.skipIf(!testDatabaseUrl)("Zusätzliche Anhänge an Rechnungen (Postgres
                                    from invoice_lines l where l.invoice_id = ${id}),
                'invoice_taxes', (select coalesce(jsonb_agg(haben_pick(to_jsonb(t), s.columns -> 'invoice_taxes') order by t.rate), '[]'::jsonb)
                                    from invoice_taxes t where t.invoice_id = ${id}))::text, 'UTF8')), 'hex') as bisher
-        from seals s where s.table_name = 'invoices' and s.row_id = ${id}`;
+        from (select haben_seal_columns('invoices') as columns) s`;
     expect(row!.ohne).toBe(row!.bisher);
   });
 

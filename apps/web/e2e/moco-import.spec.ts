@@ -4,6 +4,7 @@ import { testClient } from "../src/server/test-db-client.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { durchlaufSeite, einrichten } from "./einrichtung.ts";
 import { gehe } from "./warten.ts";
+import { pickOption } from "./pick-option.ts";
 
 /**
  * Umzug aus MOCO: Prüfungen im Formular der Verbindung, der verbundene Stand nach einem Abruf und der Kasten der offenen Zeiten, in eigener, leerer Datenbank
@@ -52,7 +53,7 @@ test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des
   await einrichten(page);
   await gehe(page, "/archiv");
 
-  await page.getByRole("radio", { name: "MOCO", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "MOCO");
   const verbindung = page.getByRole("region", { name: "Verbindung zu MOCO" });
   await verbindung.getByRole("button", { name: "Prüfen und speichern" }).click();
   await expect(verbindung.getByText("Trag die Subdomain deines MOCO-Kontos ein.")).toBeVisible();
@@ -67,7 +68,7 @@ test("MOCO: Subdomain und Schlüssel prüfen, danach verbunden mit dem Stand des
   await abrufNachstellen();
   await gehe(page, "/archiv");
   // Die zuletzt genutzte Quelle ist vorgewählt
-  await expect(page.getByRole("radio", { name: "MOCO", exact: true })).toBeChecked();
+  await expect(page.getByRole("combobox", { name: "Bisherige Buchhaltung" })).toContainText("MOCO");
   await expect(page.getByText("Verbunden mit firma.mocoapp.com")).toBeVisible();
   await expect(page.getByRole("button", { name: "Zugang entfernen" })).toBeVisible();
   // Offene Zeiten erst mit Zugang; die Vorschau selbst ruft MOCO auf und steht in modules/archiv/moco-zeiten.test.ts

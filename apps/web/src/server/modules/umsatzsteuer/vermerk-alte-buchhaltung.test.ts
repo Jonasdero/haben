@@ -179,6 +179,6 @@ describe.skipIf(!testDatabaseUrl)("Vermerk â€žIn der alten Buchhaltung bezahltâ€
       await tx`update vat_return_filings set paid_in_previous_books = false where vat_return_id = ${draft.id}`;
       await tx`alter table vat_return_filings enable trigger vat_return_filings_append_only`;
     });
-    expect(await problems()).toEqual([expect.objectContaining({ tabelle: "vat_returns", zeile: draft.id, befund: "Inhalt passt nicht zum Siegel" })]);
+    expect(await problems()).toEqual([expect.objectContaining({ tabelle: "vat_returns", zeile: draft.id, befund: "Tabellen weichen vom Dokument ab" })]);
   }, 60_000);
 });

@@ -161,7 +161,8 @@ die App-Rolle und, für [getrennte Rollen](installation-konfiguration.md#getrenn
 für den Eigentümer, bei CloudNativePG etwa über den `-rw`-Service. Ein Pooler davor muss im Sitzungsmodus laufen, siehe
 [Extern verwaltete Datenbank](installation-konfiguration.md#getrennte-datenbankrollen). Das Backup braucht den Eigentümerzugang auch: `PGHOST`, `PGUSER` und `PGDATABASE` unter `backup.env`, `PGPASSWORD`
 unter `backup.secretEnv`. Es bringt `pg_dump` für PostgreSQL 16 bis 19 mit. Schaltest du es ab, weil der Operator die
-Datenbank sichert, fehlen im Backup die Belege.
+Datenbank sichert, fehlt im Backup das Belegverzeichnis: die Belege und die PDFs der erzeugten Rechnungen, Angebote und
+anderen Dokumente ([Datenablage](installation-konfiguration.md#datenablage)).
 
 ## Ingress und Gateway API
 

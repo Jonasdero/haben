@@ -572,6 +572,7 @@ code { overflow-wrap: anywhere; }
 /* .field input (padding 0 12px) steht später mit derselben Spezifität und nähme dem Pfeil sonst den Platz */
 .combobox input[role="combobox"] { padding-right: var(--field-end); }
 .combobox input::placeholder { text-overflow: ellipsis; }
+.artikelrabatte input::placeholder { color: var(--muted); opacity: 1; }
 /* Freier Text mit Vorschlägen (Ort zur PLZ): ohne Pfeil, sonst wirkte das Feld wie eine feste Auswahl; ohne Symbole im Feld */
 .combobox.combobox-no-arrow { --field-end: 12px; }
 .combobox.combobox-no-arrow input { background-image: none; }
@@ -759,6 +760,9 @@ html:has(:is(.option-sheet, .position-blatt)[open]) body { padding-right: var(--
 .btn:disabled, .btn[aria-disabled="true"] { opacity: 0.5; cursor: not-allowed; box-shadow: none; }
 
 .field { display: flex; flex-direction: column; gap: 8px; font-size: 13px; color: var(--muted); }
+/* FieldGroup: Die legend steht außerhalb des flex-Inhalts, den gap zum Inhalt gibt deshalb ihr Abstand */
+fieldset.field { border: 0; padding: 0; margin: 0; min-width: 0; }
+fieldset.field > legend { padding: 0; margin-bottom: 8px; }
 .field input { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
 /* Jede Auswahlliste sieht so aus, auch eine ohne `Field` (Positionszeilen, Tabellen); ein eigenes Aussehen setzt eine spezifischere Regel */
 select { min-height: var(--control-h); padding: 0 12px; border: 1px solid var(--control-border); border-radius: 8px; font: inherit; font-size: 14px; color: var(--ink); background-color: var(--surface); }
@@ -1079,7 +1083,7 @@ section.elster-zu { gap: 4px; }
 /* In Listen ragt die Fläche nach links in den Spaltenabstand, damit der Punkt mit den ruhigen Punkten darüber fluchtet;
    im Seitenkopf und in Fließtext bleibt sie bündig mit Titel und Knöpfen */
 /* Rechts an der Kante einer Zeile (Verlauf im Finanzamt) ragt die Fläche ebenso in den Rand, der Punkt fluchtet */
-:is(.table-row, .csv-preview) .status-urgent:not(.status-inline) .status-label, .status-edge.status-urgent:not(.status-inline) .status-label { margin-left: -6px; }
+:is(.table-row, .csv-preview, .iab-status) .status-urgent:not(.status-inline) .status-label, .status-edge.status-urgent:not(.status-inline) .status-label { margin-left: -6px; }
 .status-urgent .status-detail { color: var(--status-ink); }
 /* Im Seitenkopf und in Fließtext eine Zeile, die Auskunft daneben */
 .title-with-status .status, .status-inline { flex-direction: row; align-items: center; gap: 12px; }
@@ -1088,12 +1092,12 @@ section.elster-zu { gap: 4px; }
 /* Listen mit Status (DESIGN.md › Status): Alle Zellen stehen auf der ersten Grundlinie, so liegt das Statuswort auf der
    Textzeile daneben und die Auskunft hängt darunter. Zwei Zeilen Platz sind immer reserviert, damit Zeilen mit und ohne
    Auskunft gleich hoch sind; vor der Spalte 12px mehr Luft zum Betrag. */
-:is(.invoice-cols, .invoice-cols-compact, .document-cols, .tx-cols):not(.head) { align-items: first baseline; min-height: 0; padding-top: 8px; padding-bottom: 8px; }
-:is(.invoice-cols, .invoice-cols-compact, .document-cols, .tx-cols):not(.head) .status { min-height: 38px; vertical-align: baseline; }
-:is(.invoice-cols, .document-cols, .tx-cols) > :last-child { margin-left: 12px; }
+:is(.invoice-cols, .invoice-cols-compact, .document-cols, .tx-cols, .asset-cols):not(.head) { align-items: first baseline; min-height: 0; padding-top: 8px; padding-bottom: 8px; }
+:is(.invoice-cols, .invoice-cols-compact, .document-cols, .tx-cols, .asset-cols):not(.head) .status { min-height: 38px; vertical-align: baseline; }
+:is(.invoice-cols, .document-cols, .tx-cols, .asset-cols) > :last-child { margin-left: 12px; }
 /* Am Handy bleibt jede Zeile zweizeilig: Wort und Auskunft nebeneinander, eine zu lange Auskunft endet mit „…“ */
 @media (max-width: 760px) {
-  :is(.invoice-cols, .document-cols, .tx-cols) > :last-child { margin-left: 0; }
+  :is(.invoice-cols, .document-cols, .tx-cols, .asset-cols) > :last-child { margin-left: 0; }
   :is(.invoice-cols, .document-cols):not(.head) { row-gap: 4px; }
   :is(.invoice-cols, .document-cols) > :last-child { justify-self: end; min-width: 0; }
   :is(.invoice-cols, .document-cols):not(.head) > :last-child .status { flex-direction: row; align-items: baseline; gap: 6px; min-height: 0; max-width: 100%; }
@@ -1239,6 +1243,13 @@ section.elster-zu { gap: 4px; }
 .history-row ~ .trimmed-more { padding-inline: 0; border-top: 1px solid var(--line-soft); border-radius: 0; }
 .history-row ~ .trimmed-more:hover { background: none; text-decoration: underline; }
 .history-row ~ .trimmed-all { margin-inline: 0; }
+/* Erklärung auf Abruf (Erklaerung.tsx): Der Text steht unter der ganzen Zeile, nicht unter dem Knopf, damit er am Handy nicht über den Rand ragt */
+.titel-mit-erklaerung { position: relative; display: flex; align-items: center; gap: 4px; }
+.erklaerung { display: inline-flex; color: var(--muted); }
+.erklaerung-text { position: absolute; top: calc(100% + 4px); left: 0; z-index: 30; max-width: min(480px, 100%); padding: 8px 12px; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); box-shadow: 0 8px 24px rgb(0 0 0 / 0.12); color: var(--ink); font-size: 13px; font-weight: 400; line-height: 20px; }
+.erklaerung-text[hidden] { display: none; }
+/* Brücke über den Abstand, damit der Zeiger vom Knopf auf den Text wechseln kann, ohne dass er schließt */
+.erklaerung-text::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 8px; }
 
 .auth-page { min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .auth-card { width: 100%; max-width: 420px; }
@@ -1293,7 +1304,15 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 .dunning-cols .overdue-word { display: none; }
 .recurring-cols { grid-template-columns: minmax(0, 2fr) minmax(0, 1.4fr) 120px 110px 120px; }
 .recurring-history-cols { grid-template-columns: 110px minmax(0, 1fr) 120px; }
-.asset-cols { grid-template-columns: minmax(0, 2fr) 110px repeat(5, minmax(0, 1fr)); }
+.asset-cols { grid-template-columns: minmax(0, 2fr) 110px repeat(5, minmax(0, 1fr)) 140px; }
+/* Ist die Liste der Anlagen schmaler als alle Spalten (Tablet, Seitenleiste daneben), fallen Buchwert 1.1., Zugang und
+   Abgang weg; AfA, Buchwert 31.12. und Status bleiben (DESIGN.md › Barrierefreiheit, Listen im Raster) */
+.asset-liste { container: asset-liste / inline-size; }
+@container asset-liste (max-width: 860px) {
+  .asset-cols { grid-template-columns: minmax(0, 1.4fr) 100px repeat(2, minmax(0, 1fr)) 140px; }
+  .asset-cols > :is(:nth-child(3), :nth-child(4), :nth-child(6)) { display: none; }
+  .asset-cols > :first-child { overflow-wrap: anywhere; hyphens: auto; }
+}
 .transfer-cols { grid-template-columns: 28px 96px minmax(0, 1.3fr) minmax(0, 1fr) 130px; padding-top: 8px; padding-bottom: 8px; }
 .row-check { width: 18px; height: 18px; accent-color: var(--accent); }
 .sepa-file-cols { grid-template-columns: 150px 110px minmax(0, 1fr) 130px auto; padding-top: 8px; padding-bottom: 8px; }
@@ -1361,7 +1380,13 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
   .contact-cols { grid-template-columns: minmax(0, 1fr) auto; padding-top: 8px; padding-bottom: 8px; }
   .contact-cols > :nth-child(2), .contact-cols > :nth-child(4) { display: none; }
   .table-row.head.contact-cols { display: none; }
+  /* Anlagen: Name und Art links über zwei Zeilen, rechts die AfA und darunter nur das Statuswort (DESIGN.md › Status) */
   .asset-cols { grid-template-columns: minmax(0, 1fr) 110px; }
+  .asset-cols:not(.head) { row-gap: 4px; }
+  .asset-cols:not(.head) > :nth-child(1) { grid-row: 1 / span 2; }
+  .asset-cols:not(.head) > :nth-child(8) { grid-column: 2; grid-row: 2; justify-self: end; min-width: 0; }
+  .asset-cols .status { min-height: 0; }
+  .asset-cols .status-detail { display: none; }
   .recurring-cols { grid-template-columns: minmax(0, 1fr) 110px; }
   /* Oben die Nummer als Link über beide Spalten (neben dem Knopf bräche sie bei 320 px um), darunter der Kunde mit dem
      Betrag rechts und „34 Tage überfällig“; unten Zuletzt samt „Frist läuft bis …“ (der Knopf sagt das nicht mehr, #2108)
@@ -1377,7 +1402,7 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
   .dunning-cols .overdue-word { display: inline; }
   .dunning-cols > :nth-child(3) > .muted, .table-row.head.dunning-cols { display: none; }
   .recurring-cols > :nth-child(2), .recurring-cols > :nth-child(3), .recurring-cols > :nth-child(5) { display: none; }
-  .asset-cols > :nth-child(n + 2):not(:nth-child(5)) { display: none; }
+  .asset-cols > :nth-child(n + 2):not(:nth-child(5), :nth-child(8)), .table-row.head.asset-cols > :nth-child(8) { display: none; }
 }
 
 .recurring-invoice-list { container: recurring-invoice-list / inline-size; }
@@ -1669,7 +1694,7 @@ html:has(.preview-dialog) body { padding-right: var(--page-scrollbar, 0px); }
 .positionen-beleg-rahmen[data-breite="handy"] .line-zahlen > :nth-child(2) { grid-column: span 2; }
 .positionen-beleg-rahmen[data-breite="handy"] .line-zahlen > :nth-child(3) { grid-column: 1 / span 3; }
 .positionen-beleg-rahmen[data-breite="handy"] .line-zahlen > :nth-child(4) { grid-column: span 3; }
-/* Serie und Auftragsbestätigung haben keinen Rabatt: eine Spalte weniger, der Betrag schmal und am Handy in eigener Zeile */
+/* Die Serie hat keinen Rabatt: eine Spalte weniger, der Betrag schmal und am Handy in eigener Zeile */
 .positionen-beleg-rahmen[data-breite="breit"]:has(.line-zahlen-ohne-rabatt) { --zahlen-ohne-knoepfe: 508px; }
 .positionen-beleg-rahmen[data-breite="breit"] .line-zahlen-ohne-rabatt { grid-template-columns: 160px 120px 84px 120px; }
 .positionen-beleg-rahmen[data-breite="mittel"] .line-zahlen-ohne-rabatt { grid-template-columns: minmax(160px, 184px) minmax(96px, 1fr) minmax(84px, 0.7fr) minmax(120px, 1fr); }
@@ -2099,8 +2124,7 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 /* „Details zur Voranmeldung“ unter der Umsatzsteuer: Abstand zum Feld und 24 px Zielfläche (WCAG 2.5.8) */
 .beleg-umsatzsteuer > details { margin-top: 8px; }
 .beleg-umsatzsteuer > details > summary { display: flex; align-items: center; min-height: 24px; cursor: pointer; }
-fieldset.beleg-leistung, fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; }
-fieldset.beleg-leistung > legend { padding: 0; margin-bottom: 8px; }
+fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; }
 .beleg-leistung-felder { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
 .beleg-leistung-bis { font-size: 14px; color: var(--muted); }
 .positionen-basis { display: inline-flex; align-items: center; gap: 8px; }
@@ -2647,9 +2671,6 @@ summary { cursor: pointer; min-height: 24px; }
 .design-logo-row { display: flex; flex-wrap: wrap; gap: 8px; }
 .layout-options { display: grid; gap: 12px; justify-items: start; margin-top: 8px; }
 .layout-options h3, .layout-options p { margin: 0; }
-/* Gruppe mit Namen darüber: Segmented (Logo, Briefpapier, Optionen eines Layouts) und die Auswahl im Download-Dialog */
-.builtin-download fieldset.field, fieldset.field:has(> .segmented) { border: 0; padding: 0; margin: 0; min-width: 0; }
-.builtin-download fieldset.field > legend, fieldset.field:has(> .segmented) > legend { padding: 0; margin-bottom: 8px; }
 .design-logo-row .segmented .btn { padding-inline: 8px; }
 .segmented { display: inline-flex; }
 .segmented .btn { min-width: 44px; min-height: 44px; border-radius: 0; margin-left: -1px; }
@@ -2672,8 +2693,7 @@ summary { cursor: pointer; min-height: 24px; }
 }
 
 /* Schalter im Formular (`Optionsfelder`): Optionsfelder nebeneinander statt Chips */
-.optionsfelder { margin: 0; padding: 0; border: 0; min-width: 0; }
-.optionsfelder > legend { padding: 0; margin-bottom: 4px; }
+fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .optionsfelder-reihe { display: flex; flex-wrap: wrap; gap: 0 24px; }
 .optionsfelder-reihe > .checkbox { color: var(--ink); }
 

@@ -79,7 +79,8 @@ describe.skipIf(!testDatabaseUrl)("Übergang einer gemischten Anzahlungs-Schluss
         invoiceTaxes: await sql`select to_jsonb(t)::text as bytes from invoice_taxes t where invoice_id=${oldId} order by rate`,
         entry: await sql`select (to_jsonb(e)-'gbr_partner_number')::text as bytes from journal_entries e where id=${entryId}`,
         lines: await sql`select (to_jsonb(l)-'kost1'-'kost2'-'euer_gruppierung')::text as bytes from journal_lines l where entry_id=${entryId} order by id`,
-        seals: await sql`select to_jsonb(s)::text as bytes from seals s where row_id in (${oldId},${entryId}) order by id`,
+        // Die Migration der Siegel (0480, #2780) trägt das Format 0 nach
+        seals: await sql`select (to_jsonb(s) - 'format')::text as bytes from seals s where row_id in (${oldId},${entryId}) order by id`,
         audit: await sql`select to_jsonb(a)::text as bytes from audit_log a where seq<=${head!.seq} order by seq`,
       });
       const unchanged = await oldState();

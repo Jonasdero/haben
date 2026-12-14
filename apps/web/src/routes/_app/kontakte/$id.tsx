@@ -1,4 +1,4 @@
-import { formatDuration } from "@haben/core";
+import { discountLabel, formatDuration } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -10,11 +10,13 @@ import { LieferanschriftenCard } from "../../../components/LieferanschriftenCard
 import { MandateCard } from "../../../components/MandateCard.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { NumberingCard } from "../../../components/NumberingCard.tsx";
+import { TrimmedList } from "../../../components/TrimmedList.tsx";
 import { UstIdBestaetigungCard } from "../../../components/UstIdBestaetigungCard.tsx";
 import { formatDateTime } from "../../../lib/format.ts";
 import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
+import { getArticleDiscounts } from "../../../server/functions/articles.ts";
 import { getBankverbindungAuswahl } from "../../../server/functions/bankverbindungen.ts";
 import { archiveContact, getContactDetail, getContactHistory } from "../../../server/functions/contacts.ts";
 import { getContactPersons } from "../../../server/functions/contact-persons.ts";
@@ -34,7 +36,7 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr }),
   loader: async ({ params, deps }) => {
-    const [detail, mandates, personen, history, ustid, kreise, service, bankverbindungen] = await Promise.all([
+    const [detail, mandates, personen, history, ustid, kreise, service, bankverbindungen, rabatte] = await Promise.all([
       getContactDetail({ data: params.id }),
       getMandates({ data: params.id }),
       getContactPersons({ data: params.id }),
@@ -43,8 +45,9 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
       getCustomerNumbering({ data: { contactId: params.id } }),
       getContactServiceSummary({ data: params.id }),
       getBankverbindungAuswahl(),
+      getArticleDiscounts({ data: params.id }),
     ]);
-    return { ...detail, ...mandates, ...personen, history, ustid, kreise, service, bankverbindungen };
+    return { ...detail, ...mandates, ...personen, history, ustid, kreise, service, bankverbindungen, rabatte };
   },
   head: ({ loaderData }) => ({
     meta: [{ title: `${loaderData?.contact.name ?? "Kontakt"} · Haben` }],
@@ -137,7 +140,8 @@ function ContactPage() {
 
 /** Karten neben dem Formular; nachSpeichern: nach dem Anlegen oder Speichern einmal beim BZSt nachfragen (#1385) */
 function ContactCards({ nachSpeichern, onNachSpeichernErledigt }: { nachSpeichern: boolean; onNachSpeichernErledigt: () => void }) {
-  const { contact, versions, mandates, persons, today, ustid, kreise } = Route.useLoaderData();
+  const { contact, versions, mandates, persons, today, ustid, kreise, rabatte } = Route.useLoaderData();
+  const artikel = useBereichAktiv("/artikel");
   return (
     <div className="stack">
       {/* Abgeschaltet wie vor #1385: ohne Karte, außer es gibt schon Antworten */}
@@ -150,6 +154,29 @@ function ContactCards({ nachSpeichern, onNachSpeichernErledigt }: { nachSpeicher
           nachSpeichern={nachSpeichern}
           onNachSpeichernErledigt={onNachSpeichernErledigt}
         />
+      )}
+      {artikel && rabatte.length > 0 && (
+        <section className="card stack" aria-label="Artikel mit Rabatt">
+          <h2>Artikel mit Rabatt</h2>
+          <TrimmedList
+            items={rabatte}
+            noun="Artikel"
+            title="Artikel mit Rabatt"
+            renderItem={(a) => (
+              <div className="history-row" key={a.id}>
+                <Link to="/artikel" search={{ bearbeiten: a.id, archiv: a.archivedAt ? true : undefined }}>
+                  {a.number && `${a.number} · `}
+                  {a.description}
+                  {a.archivedAt && " (archiviert)"}
+                </Link>
+                <span className="num">
+                  {discountLabel(a.discount)}
+                  {a.discount.kind === "betrag" && ` ${a.priceIncludesTax ? "brutto" : "netto"} je ${a.unit}`}
+                </span>
+              </div>
+            )}
+          />
+        </section>
       )}
       <ContactPersonsCard contactId={contact.id} persons={persons} />
       {contact.isCustomer && <LieferanschriftenCard contactId={contact.id} lieferanschriften={contact.lieferanschriften} />}

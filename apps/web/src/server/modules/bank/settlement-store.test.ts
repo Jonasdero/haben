@@ -3,10 +3,15 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { expect, it } from "vitest";
 
+/** Dateien ohne Tests und ohne die Testdaten der Siegel (test-siegel-bestand.ts), rekursiv */
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const path = join(dir, entry.name);
-    return entry.isDirectory() ? sources(path) : entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") ? [path] : [];
+    return entry.isDirectory()
+      ? sources(path)
+      : entry.name.endsWith(".ts") && !entry.name.endsWith(".test.ts") && entry.name !== "test-siegel-bestand.ts"
+        ? [path]
+        : [];
   });
 }
 

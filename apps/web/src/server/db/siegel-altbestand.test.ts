@@ -193,23 +193,10 @@ describe.skipIf(!testDatabaseUrl)("Siegel aus älteren Schemaständen (Postgres)
     expect(await checkTriggerIntegrity(drizzle(sql))).toEqual({ problems: [], hints: [] });
   });
 
-  // #1580: Den Standardwert liest die Prüfung der Siegel aus dem Katalog. Wer ihn nachzieht und die alte Zeile auf
-  // denselben Wert setzt, fällt ihr nicht auf, dem Sollbestand der Standardwerte schon. Dasselbe gilt für eine Spalte,
-  // die durch eine erzeugte Spalte mit festem Wert ersetzt wird: Auch deren Ausdruck steht in pg_attrdef.
-  it.each([
-    [
-      "der Standardwert von vat_returns.kz41 nachgezogen ist",
-      "vat_returns",
-      "Standardwert von vat_returns.kz41 wurde verändert",
-      ["alter table vat_returns alter column kz41 set default 500000", `update vat_returns set kz41 = 500000 where id = '${ID.voranmeldung}'`],
-    ],
-    [
-      "journal_lines.basis durch eine erzeugte Spalte mit festem Wert ersetzt ist",
-      "journal_lines",
-      "Zusätzlicher Standardwert von journal_lines.basis",
-      ["alter table journal_lines drop column basis, add column basis integer generated always as (99999) stored"],
-    ],
-  ])("meldet über den Sollbestand, wenn %s", async (_fall, tabelle, befund, statements) => {
+  // #1580: Den Standardwert eines Siegels aus dem Bestand nimmt die Prüfung seit #2780 aus der Migration der Siegel, nicht
+  // aus dem Katalog. Wer ihn nachzieht und die alte Zeile auf denselben Wert setzt, fällt dem Siegel und dem Sollbestand
+  // der Standardwerte auf.
+  it("meldet über Siegel und Sollbestand, wenn der Standardwert von vat_returns.kz41 nachgezogen ist", async () => {
     const { sql: query } = await import("drizzle-orm");
     const { drizzle } = await import("drizzle-orm/postgres-js");
     const { checkTriggerIntegrity } = await import("./trigger-inventory.ts");
@@ -219,7 +206,8 @@ describe.skipIf(!testDatabaseUrl)("Siegel aus älteren Schemaständen (Postgres)
     await drizzle(sql)
       .transaction(async (tx) => {
         await tx.execute(query`set local session_replication_role = replica`);
-        for (const statement of statements) await tx.execute(query.raw(statement));
+        await tx.execute(query`alter table vat_returns alter column kz41 set default 500000`);
+        await tx.execute(query`update vat_returns set kz41 = 500000 where id = ${ID.voranmeldung}`);
         await tx.execute(query`set local session_replication_role = origin`);
         siegel = [...(await tx.execute(query`select art, tabelle, zeile, befund from haben_integrity_problems()`))];
         sperren = (await checkTriggerIntegrity(tx)).problems;
@@ -228,19 +216,35 @@ describe.skipIf(!testDatabaseUrl)("Siegel aus älteren Schemaständen (Postgres)
       .catch((error) => {
         if (error !== rollback) throw error;
       });
-    expect(siegel).toEqual([]);
-    expect(sperren).toEqual([{ art: "sperre", tabelle, zeile: null, seq: null, befund }]);
+    expect(siegel).toEqual([
+      { art: "siegel", tabelle: "vat_returns", zeile: ID.voranmeldung, befund: "Spalte vat_returns.kz41 geändert, die das Siegel nicht abdeckt" },
+    ]);
+    expect(sperren).toEqual([{ art: "sperre", tabelle: "vat_returns", zeile: null, seq: null, befund: "Standardwert von vat_returns.kz41 wurde verändert" }]);
   });
 
-  it("bricht ab, wenn ein Siegel eine Kindtabelle nennt, die die Prüfung nicht kennt", async () => {
+  // Bis #2780 ließ sich journal_lines.basis durch eine erzeugte Spalte mit festem Wert ersetzen; das fing nur der
+  // Sollbestand. Jetzt liest die Dokumentfunktion des Formats 0 die Spalte, Postgres lehnt das Löschen ab.
+  it("lehnt ab, journal_lines.basis durch eine erzeugte Spalte zu ersetzen", async () => {
     await expect(
-      sql.begin(async (tx) => {
+      sql.begin((tx) => tx`alter table journal_lines drop column basis, add column basis integer generated always as (99999) stored`),
+    ).rejects.toThrow(/cannot drop column basis of table journal_lines because other objects depend on it/);
+  });
+
+  // Die Prüfung liest die Teile eines Siegels aus dem Bestand aus seinem Dokument, nicht aus haben_seal_columns
+  it("bleibt ohne Befund, wenn haben_seal_columns eine Kindtabelle nennt, die es nicht gibt", async () => {
+    const rollback = new Error("rollback");
+    let result: unknown[] | undefined;
+    await sql
+      .begin(async (tx) => {
         await tx`create or replace function haben_seal_columns(tbl text) returns jsonb language sql stable as
           $$ select jsonb_build_object(tbl, haben_columns(tbl::regclass), 'neue_kindtabelle', '[]'::jsonb) $$`;
-        await befunde(tx);
-      }),
-    ).rejects.toThrow(/Integritätsprüfung kennt neue_kindtabelle im Siegel von journal_entries nicht/);
-    expect(await befunde()).toEqual([]);
+        result = await befunde(tx);
+        throw rollback;
+      })
+      .catch((error) => {
+        if (error !== rollback) throw error;
+      });
+    expect(result).toEqual([]);
   });
 
   it.each([
@@ -365,7 +369,8 @@ describe.skipIf(!testDatabaseUrl)("Siegel aus älteren Schemaständen (Postgres)
         await tx`set local session_replication_role = replica`;
         await tx`update journal_lines set basis = 99999 where entry_id = ${e!.id} and account = '1776'`;
         await tx`set local session_replication_role = origin`;
-        expect(await befunde(tx)).toEqual([{ art: "siegel", tabelle: "journal_entries", zeile: e!.id, befund: "Inhalt passt nicht zum Siegel" }]);
+        // Das Siegel stimmt mit seinem Dokument, die Tabellen weichen davon ab (#2780)
+        expect(await befunde(tx)).toEqual([{ art: "abgleich", tabelle: "journal_entries", zeile: e!.id, befund: "Tabellen weichen vom Dokument ab" }]);
         throw rollback;
       })
       .catch((error) => {

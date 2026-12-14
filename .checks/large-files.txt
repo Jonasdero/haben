@@ -2,3 +2,5 @@
 # They may grow; split them in a pull request of their own. `checks file-size --clean` removes the
 # ones that are gone or small again.
 apps/web/src/server/db/schema.ts
+apps/web/src/styles.css
+packages/dokumente/templates/layout-basis.typ

@@ -63,6 +63,7 @@ const PAGES = [
   "/auswertungen",
   "/auswertungen/bwa?zeitraum=jahr&zeile=erloese",
   "/auswertungen/liquiditaet?horizont=12m",
+  `/auswertungen/kunden?jahr=${YEAR}`,
   "/auswertungen/bwa?zeitraum=jahr&leer=1",
   "/buchungen",
   "/buchungen/neu",
@@ -629,14 +630,17 @@ test("Feld aus der gemeinsamen Komponente: Nur der Name klickt, der Hinweis geh�
   await expect(adresszusatz).toHaveAccessibleDescription(/Abteilung, c\/o, Gebäude/);
 });
 
-/** Felder, die nicht über `Field` gebaut sind: ein umschließendes `label.field`, oder ein Feldname, dessen `for` ins Leere zeigt */
+/**
+ * Felder, die nicht über `Field` gebaut sind: ein umschließendes `label.field`, oder ein Feldname, dessen `for` ins Leere zeigt.
+ * Die `legend.field-label` einer `FieldGroup` hat kein `for`: Sie benennt das `fieldset.field` selbst.
+ */
 function fieldsOffComponent(p: Page) {
   return p.evaluate(() => {
     const where = (el: Element) => `${el.tagName.toLowerCase()}.${el.className} „${(el.textContent ?? "").trim().slice(0, 40)}“`;
     const wrapping = [...document.querySelectorAll("label.field")].map((el) => `umschließendes ${where(el)}`);
     const dangling = [...document.querySelectorAll(".field")].flatMap((field) => {
       const name = field.querySelector(":scope > .field-label");
-      if (!name) return [];
+      if (!name || (name.tagName === "LEGEND" && field.tagName === "FIELDSET")) return [];
       const id = name.getAttribute("for");
       const target = id ? document.getElementById(id) : null;
       const labels = target && "labels" in target ? [...((target as HTMLInputElement).labels ?? [])] : [];
@@ -915,7 +919,7 @@ test("Dateiwähler: Der zugängliche Name enthält den sichtbaren Feldnamen (Lab
   }
   // Accountable hat einen eigenen Upload, den die Seite erst nach der Wahl der Quelle zeigt
   await open(page, "/archiv");
-  await page.getByRole("radio", { name: "Accountable", exact: true }).check();
+  await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "Accountable");
   // Der Upload dieser Quelle muss da sein; der andere Dateiwähler der Seite (Archiv) stünde sonst für ihn
   await expect(page.getByLabel("Exportdatei (ZIP)")).toBeAttached();
   await pruefen("/archiv (Accountable)");

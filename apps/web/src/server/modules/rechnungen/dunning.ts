@@ -14,7 +14,6 @@ import {
 } from "@haben/core";
 import { buildDunningDraftPdf, buildDunningPdf, type DraftPdf, type DunningDocument, dunningDraftPdfData, dunningSheetText } from "@haben/dokumente";
 import { desc, eq, inArray } from "drizzle-orm";
-import { createHash } from "node:crypto";
 import { z } from "zod";
 import { loadCompany, mahnstufeStandard, standardTexte } from "../stammdaten/index.ts";
 import { withActor } from "../../db/actor.ts";
@@ -24,6 +23,7 @@ import { withCurrentBuyer, withCurrentSeller } from "./invoice-document.ts";
 import { listInvoices } from "./invoices.ts";
 import { importedDunnings, type ImportedDunning } from "./mahnung-altbestand.ts";
 import { loadDesign, loadLetterhead, logoInfo, withCustomLayout } from "../stammdaten/index.ts";
+import { generatedPdf, storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 export class DunningError extends UserError {}
 
@@ -281,6 +281,7 @@ export async function createDunning(actor: string, input: DunningInput, today: s
   return withActor(actor, async (tx) => {
     const doc = await dunningDocument(tx, input, today, checked, true);
     const pdf = await withCustomLayout("mahnung", doc, (letterhead) => buildDunningPdf({ ...doc, ...letterhead }));
+    const pdfSha256 = await storeGeneratedPdf(tx, pdf);
     const [created] = await tx
       .insert(schema.dunnings)
       .values({
@@ -291,8 +292,7 @@ export async function createDunning(actor: string, input: DunningInput, today: s
         ...doc.amounts,
         intro: doc.intro,
         closing: doc.closing,
-        pdf: Buffer.from(pdf),
-        pdfSha256: createHash("sha256").update(pdf).digest("hex"),
+        pdfSha256,
       })
       .returning(dunningColumns);
     return created!;
@@ -301,12 +301,15 @@ export async function createDunning(actor: string, input: DunningInput, today: s
 
 export async function loadDunningPdf(id: string) {
   const [row] = await db
-    .select({ pdf: schema.dunnings.pdf, level: schema.dunnings.level, number: schema.invoices.number })
+    .select({ pdf: schema.dunnings.pdf, sha256: schema.dunnings.pdfSha256, level: schema.dunnings.level, number: schema.invoices.number })
     .from(schema.dunnings)
     .innerJoin(schema.invoices, eq(schema.invoices.id, schema.dunnings.invoiceId))
     .where(eq(schema.dunnings.id, id));
   if (!row) return null;
-  return { pdf: row.pdf, filename: `${DUNNING_LEVELS[row.level as DunningLevel].title.replace(/ /g, "-")}-${row.number}.pdf` };
+  return {
+    pdf: (await generatedPdf(row.pdf, row.sha256))!,
+    filename: `${DUNNING_LEVELS[row.level as DunningLevel].title.replace(/ /g, "-")}-${row.number}.pdf`,
+  };
 }
 
 /** Texte je Stufe: Kopftext des Standards der Stufe als Einleitung, sein Fußtext als Schluss (#1678), sonst die Vorgabe der Stufe */

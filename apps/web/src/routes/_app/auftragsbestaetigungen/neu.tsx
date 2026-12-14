@@ -7,9 +7,9 @@ import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
 import { savedAsChoice } from "../../../components/ContactCombobox.tsx";
 import { NewContactDialog } from "../../../components/NewContactDialog.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import { newLine, parseLine } from "../../../components/RecurringLines.tsx";
+import { newLine } from "../../../components/RecurringLines.tsx";
 import { useAbschnitte } from "../../../components/use-abschnitte.ts";
-import { positionenFehler } from "../../../lib/editor-lines.ts";
+import { parseLine, positionenFehler } from "../../../lib/editor-lines.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
@@ -64,7 +64,7 @@ function useDirectFields(direct: NewConfirmation["direct"]) {
   const [note, setNote] = useState(direct?.texts.fuss ?? "");
   const [lines, setLines] = useState(() => [newLine(undefined)]);
   const special = direct?.kleinunternehmer ?? false;
-  const parsed = lines.map((line) => parseLine(line, special));
+  const parsed = lines.map((line) => parseLine(special ? { ...line, taxRate: 0 } : line));
   const contacts = direct?.contacts ?? [];
   const allContacts = newContact && !contacts.some((contact) => contact.id === newContact.id) ? [...contacts, newContact] : contacts;
   return {
@@ -105,7 +105,7 @@ function directInput(fields: DirectFields, issueDate: string) {
     priceMode: fields.priceMode,
     intro: fields.intro,
     note: fields.note,
-    lines: fields.parsed.map(({ valid: _valid, ...line }) => line),
+    lines: fields.parsed.map(({ valid: _valid, kind: _kind, discountError: _error, ...line }) => line),
   };
 }
 

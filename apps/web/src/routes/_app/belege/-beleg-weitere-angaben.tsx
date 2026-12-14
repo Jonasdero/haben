@@ -2,6 +2,7 @@ import { useState } from "react";
 import { CURRENCY_CODE, describeExchangeRate, parseExchangeRate } from "@haben/core";
 import { DatumFeld } from "../../../components/DatumFeld.tsx";
 import { Field } from "../../../components/Field.tsx";
+import { FieldGroup } from "../../../components/FieldGroup.tsx";
 import { FundMarke } from "../../../components/Fundstellen.tsx";
 import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
 import { teilleistungenWaehlbar, weitereAngabenKurz } from "../../../components/WeitereAngaben.tsx";
@@ -210,10 +211,17 @@ export function Leistung({ f }: { f: DocumentFormState }) {
   const [vonUngueltig, setVonUngueltig] = useState(false);
   const [bisUngueltig, setBisUngueltig] = useState(false);
   return (
-    <fieldset className="field beleg-leistung" aria-describedby={fehler ? "leistung-hint leistung-fehler" : "leistung-hint"}>
-      <legend className="field-label">
-        Leistung <FundMarke feld="serviceFrom" /> <FundMarke feld="serviceTo" />
-      </legend>
+    <FieldGroup
+      label={
+        <>
+          Leistung <FundMarke feld="serviceFrom" /> <FundMarke feld="serviceTo" />
+        </>
+      }
+      id="leistung"
+      className="beleg-leistung"
+      error={fehler}
+      hint={leistungHinweis({ documentDate, serviceFrom, serviceTo }, vonUngueltig || bisUngueltig)}
+    >
       <div className="beleg-leistung-felder">
         <DatumFeld
           data-fund="serviceFrom"
@@ -232,19 +240,11 @@ export function Leistung({ f }: { f: DocumentFormState }) {
           value={serviceTo}
           disabled={fieldsDisabled}
           aria-invalid={fehler ? true : undefined}
-          aria-describedby={fehler ? "leistung-fehler" : undefined}
+          aria-describedby={fehler ? "leistung-error" : undefined}
           onChange={touch(setServiceTo)}
           onUngueltig={setBisUngueltig}
         />
       </div>
-      <span id="leistung-hint" className="field-hint">
-        {leistungHinweis({ documentDate, serviceFrom, serviceTo }, vonUngueltig || bisUngueltig)}
-      </span>
-      {fehler && (
-        <span id="leistung-fehler" className="field-error">
-          {fehler}
-        </span>
-      )}
-    </fieldset>
+    </FieldGroup>
   );
 }

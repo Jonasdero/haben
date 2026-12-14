@@ -2,7 +2,7 @@ import { abschnitt, alsMarkdown, kernAbschnitt, tagInDeutschland, verfahrensdoku
 import { releaseNotesUrl } from "../../../lib/release-notes.ts";
 import { loadProcedureDetails, type ProcedureDetails } from "./angaben.ts";
 import { readInstanzStand, type InstanzStand } from "./stand.ts";
-import { allgemein, anwender, betrieb, ergaenzungen, zeit, zugaenge } from "./texte.ts";
+import { allgemein, anwender, betrieb, ergaenzungen, tag, zeit, zugaenge } from "./texte.ts";
 
 /**
  * Verfahrensdokumentation aus der eigenen Instanz (#860, GoBD Rz. 151 bis 155), bei jedem Aufruf aus dem aktuellen
@@ -17,24 +17,34 @@ const VERSIEGELT = [
   "festgeschriebene Buchungen mit ihren Buchungszeilen",
   "gesendete oder vermerkte Voranmeldungen mit dem Abgabevermerk",
   "die Zeilen von Kassenbuch, Zuordnungen, Pauschalen und AfA, jede schon beim Anlegen",
+  "festgeschriebene Angebote mit Positionen, Anhängen und PDF",
+  "gebuchte Anlagen mit den Angaben, die ab der ersten Buchung fest sind",
+  "Lohnabrechnungen mit PDF sowie Stornos von Belegen und Lohnabrechnungen",
 ];
 
 function system(s: InstanzStand): ReturnType<typeof kernAbschnitt> {
   const kern = kernAbschnitt("3. Technische Systemdokumentation: Unveränderbarkeit und Änderungsprotokoll", {
     versiegelt: VERSIEGELT,
     pruefwert: s.pruefwert,
+    // Siegel über Dokumente mit Formatversion (0480, #2780)
+    dokumente: true,
     dateien: true,
     zugriff: { anmeldung: s.datenbank.loginRole, eingeschraenkt: s.datenbank.restricted, probleme: s.datenbank.problems },
   });
   const mail = s.pruefwertMail
     ? `Haben prüft wöchentlich Kette, Siegel und Sperren und schickt den Prüfwert an ${s.pruefwertMail}, damit er außerhalb des Servers liegt.`
     : "Die wöchentliche Mail mit dem Prüfwert ist ausgeschaltet; außerhalb des Servers liegt der Prüfwert dann nur im Jahresarchiv oder dort, wo der Betrieb ihn selbst ablegt.";
+  // Aktualisierte Installation (GoBD Rz. 142): wie der Bestand in die Dokumente überführt wurde und was sein Dokument belegt
+  const umstellung = s.siegelUmstellung
+    ? `Bei der Umstellung am ${tag(s.siegelUmstellung.am)} behielten die ${s.siegelUmstellung.anzahl} vorhandenen Siegel ihren ursprünglichen Hash. Haben hat die von ihnen erfassten Daten aus dem Stand bei der Umstellung als Format 0 abgelegt; für die Nachrechnung setzt Haben die referenzierten PDF-Inhalte wieder ein. War ein Siegel bereits gebrochen, bleibt der Befund sichtbar; in diesem Fall belegt das Dokument nur den Stand bei der Umstellung. Zeitpunkt und Anzahl der überführten Siegel stehen im Änderungsprotokoll.`
+    : null;
   return {
     ...kern,
     absaetze: [
       ...kern.absaetze,
+      ...(umstellung ? [umstellung] : []),
       mail,
-      "Mahnungen, Übermittlungen an ELSTER und Angebote tragen kein Siegel; ihr Anlegen steht im Änderungsprotokoll. Kontoumsätze stehen nicht im Protokoll; sie sind ab dem Import gegen Ändern gesperrt, ihre Auszugsdatei ist mit SHA-256 erfasst. Geprüft wird unter Einstellungen › Prüfung und Betrieb › Änderungsprotokoll prüfen.",
+      "Mahnungen und Übermittlungen an ELSTER tragen kein Siegel; ihr Anlegen steht im Änderungsprotokoll. Kontoumsätze stehen nicht im Protokoll; sie sind ab dem Import gegen Ändern gesperrt, ihre Auszugsdatei ist mit SHA-256 erfasst. Geprüft wird unter Einstellungen › Prüfung und Betrieb › Änderungsprotokoll prüfen.",
     ],
   };
 }

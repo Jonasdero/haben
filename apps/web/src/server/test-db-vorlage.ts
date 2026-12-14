@@ -3,7 +3,7 @@ import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import type postgres from "postgres";
-import { testClient } from "./test-db-client.ts";
+import { testClient, zeilenAusJsonEinfuegen } from "./test-db-client.ts";
 
 const VORLAGE_DATEI = "vorlage.json";
 
@@ -149,7 +149,7 @@ export async function tryFastReset(workerUrl: string, vorlage: VorlageStand): Pr
           END $$`);
       }
       for (const { table, rowsJson } of vorlage.seeds) {
-        await tx.unsafe(`insert into public."${table}" select * from jsonb_populate_recordset(null::public."${table}", ($1::text)::jsonb)`, [rowsJson]);
+        await zeilenAusJsonEinfuegen(tx, table, rowsJson);
       }
       if (seqNames.length > 0) {
         await tx`select setval(n::regclass, v, c) from unnest(${seqNames}::text[], ${seqValues}::bigint[], ${seqCalled}::boolean[]) as t(n, v, c)`;

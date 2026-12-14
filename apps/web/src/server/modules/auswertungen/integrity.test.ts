@@ -101,10 +101,13 @@ describe.skipIf(!testDatabaseUrl)("Hash-Kette und Siegel (Postgres)", () => {
   it("versiegelt beim Festschreiben, auch die abhängigen Zeilen", async () => {
     const entry = await lockedEntry();
     const invoice = await lockedInvoice();
-    const seals = await sql`select table_name, row_id, genesis, columns from seals where row_id in (${entry}, ${invoice})`;
+    const seals = await sql`select s.table_name, s.row_id, s.genesis, d.body::jsonb as dokument
+      from seals s join seal_documents d on d.seal_id = s.id where s.row_id in (${entry}, ${invoice})`;
     expect(seals.map((s) => s.table_name).sort()).toEqual(["invoices", "journal_entries"]);
     expect(seals.every((s) => s.genesis === false)).toBe(true);
-    expect(seals.find((s) => s.table_name === "invoices")!.columns).toHaveProperty("invoice_taxes");
+    // Das Dokument (#2780) enthält die abhängigen Zeilen
+    expect(seals.find((s) => s.table_name === "invoices")!.dokument.invoice_taxes).toHaveLength(1);
+    expect(seals.find((s) => s.table_name === "journal_entries")!.dokument.journal_lines.length).toBeGreaterThan(1);
     // Das Siegel steht selbst in der Kette
     const [audited] = await sql`select new_value from audit_log where table_name = 'seals' and new_value ->> 'row_id' = ${invoice}`;
     expect(audited!.new_value).toHaveProperty("digest");
@@ -159,17 +162,44 @@ describe.skipIf(!testDatabaseUrl)("Hash-Kette und Siegel (Postgres)", () => {
           union all select id, '8400', 0, 11900 from unnest(${ids}::uuid[]) id`;
         const cash = await tx<{ id: string }[]>`insert into cash_entries (number, date, amount, kind, text)
           select 100000 + i, '2026-03-01', 100, 'einlage', 'Einlage ' || i from generate_series(1, ${je}) i returning id`;
-        // Passende Siegel wie von haben_seal, aber ohne Eintrag im Audit-Log
-        await tx`insert into seals (table_name, row_id, columns, digest)
-          select t.name, t.id, haben_seal_columns(t.name), haben_seal_digest(t.name, t.id, haben_seal_columns(t.name))
-            from (select 'journal_entries' as name, unnest(${ids}::uuid[]) as id
-                  union all select 'cash_entries', unnest(${cash.map((c) => c.id)}::uuid[])) t`;
+        // Passende Siegel samt Dokument wie von haben_seal (#2780), aber ohne Eintrag im Audit-Log
+        await tx`with neu as (
+            insert into seals (table_name, row_id, format, digest)
+            select t.name, t.id, f.format, encode(sha256(convert_to(haben_seal_build(f.builder, t.id)::text, 'UTF8')), 'hex')
+              from (select 'journal_entries' as name, unnest(${ids}::uuid[]) as id
+                    union all select 'cash_entries', unnest(${cash.map((c) => c.id)}::uuid[])) t
+              cross join lateral (select format, builder from seal_formats where table_name = t.name order by format desc limit 1) f
+            returning id, table_name, row_id, format)
+          insert into seal_documents (seal_id, body)
+          select n.id, haben_seal_build(f.builder, n.row_id)::text from neu n
+            join seal_formats f on f.table_name = n.table_name and f.format = n.format`;
       });
       return problems(tx);
     });
     const count = (tabelle: string) => found.filter((p) => p.tabelle === tabelle && p.befund === "Siegel fehlt im Audit-Log").length;
     expect({ journal_entries: count("journal_entries"), cash_entries: count("cash_entries") }).toEqual({ journal_entries: je, cash_entries: je });
     expect(found).toHaveLength(2 * je);
+  });
+
+  // Abgleich und gebrochenes Siegel derselben Art sind getrennte Arten von Befund (#2780); integrity.ts sagt „oder mehr“ erst,
+  // wenn eine von beiden die Grenze erreicht. Eine gemeinsame Grenze schnitte Befunde ab, ohne dass die Meldung es sagt.
+  it("zeigt Abgleich und gebrochene Siegel derselben Art je bis zur Grenze", async () => {
+    const je = 60;
+    const found = await rolledBack(async (tx) => {
+      const cash = await tx<{ id: string }[]>`insert into cash_entries (number, date, amount, kind, text)
+        select 200000 + i, '2026-03-01', 100, 'einlage', 'Einlage ' || i from generate_series(1, ${2 * je}) i returning id`;
+      const ids = cash.map((c) => c.id);
+      await tamper(tx, async () => {
+        await tx`update cash_entries set amount = 999 where id = any(${ids.slice(0, je)}::uuid[])`;
+        await tx`update seals set digest = repeat('0', 64) where table_name = 'cash_entries' and row_id = any(${ids.slice(je)}::uuid[])`;
+      });
+      return problems(tx);
+    });
+    const count = (art: string, befund: string) => found.filter((p) => p.tabelle === "cash_entries" && p.art === art && p.befund === befund).length;
+    expect({ abgleich: count("abgleich", "Tabellen weichen vom Dokument ab"), siegel: count("siegel", "Inhalt passt nicht zum Siegel") }).toEqual({
+      abgleich: je,
+      siegel: je,
+    });
   });
 
   it("erkennt geänderte Buchungszeilen, Positionen und Steuerbeträge", async () => {
@@ -180,13 +210,13 @@ describe.skipIf(!testDatabaseUrl)("Hash-Kette und Siegel (Postgres)", () => {
         await tamper(tx, () => tx`update journal_lines set account = '8300' where entry_id = ${entry} and account = '8400'`);
         return problems(tx);
       }),
-    ).toEqual([{ art: "siegel", tabelle: "journal_entries", zeile: entry, befund: "Inhalt passt nicht zum Siegel" }]);
+    ).toEqual([{ art: "abgleich", tabelle: "journal_entries", zeile: entry, befund: "Tabellen weichen vom Dokument ab" }]);
     expect(
       await rolledBack(async (tx) => {
         await tamper(tx, () => tx`update invoice_taxes set tax = 1 where invoice_id = ${invoice}`);
         return problems(tx);
       }),
-    ).toEqual([{ art: "siegel", tabelle: "invoices", zeile: invoice, befund: "Inhalt passt nicht zum Siegel" }]);
+    ).toEqual([{ art: "abgleich", tabelle: "invoices", zeile: invoice, befund: "Tabellen weichen vom Dokument ab" }]);
     // Auch das PDF selbst, nicht nur seine Prüfsumme
     expect(
       await rolledBack(async (tx) => {
@@ -226,7 +256,7 @@ describe.skipIf(!testDatabaseUrl)("Hash-Kette und Siegel (Postgres)", () => {
       await tamper(tx, () => tx`update cash_entries set text = 'Privat', amount = 500 where id = ${entry!.id}`);
       return problems(tx);
     });
-    expect(changed).toEqual([{ art: "siegel", tabelle: "cash_entries", zeile: entry!.id, befund: "Inhalt passt nicht zum Siegel" }]);
+    expect(changed).toEqual([{ art: "abgleich", tabelle: "cash_entries", zeile: entry!.id, befund: "Tabellen weichen vom Dokument ab" }]);
 
     const deleted = await rolledBack(async (tx) => {
       await tamper(tx, () => tx`delete from cash_entries where id = ${entry!.id}`);
@@ -272,7 +302,10 @@ describe.skipIf(!testDatabaseUrl)("Hash-Kette und Siegel (Postgres)", () => {
       return problems(tx);
     });
     expect(changed.map(({ tabelle, zeile, befund }) => ({ tabelle, zeile, befund }))).toEqual(
-      Object.entries(rows).map(([tabelle, zeile]) => ({ tabelle, zeile, befund: "Inhalt passt nicht zum Siegel" })),
+      // Je Art gemeldet, die Arten nach Namen (#2780)
+      Object.entries(rows)
+        .sort(([a], [b]) => a.localeCompare(b))
+        .map(([tabelle, zeile]) => ({ tabelle, zeile, befund: "Tabellen weichen vom Dokument ab" })),
     );
 
     const deleted = await rolledBack(async (tx) => {
@@ -296,7 +329,12 @@ describe.skipIf(!testDatabaseUrl)("Hash-Kette und Siegel (Postgres)", () => {
     const found = await rolledBack(async (tx) => {
       await tamper(tx, async () => {
         await tx`update invoice_lines set net = 1 where invoice_id = ${invoice}`;
-        await tx`update seals set digest = haben_seal_digest(table_name, row_id, columns) where row_id = ${invoice}`;
+        // Dokument und Hash passend zur geänderten Position, an den Triggern vorbei (#2780)
+        await tx`update seal_documents d set body = haben_seal_build(f.builder, s.row_id)::text
+          from seals s join seal_formats f on f.table_name = s.table_name and f.format = s.format
+         where d.seal_id = s.id and s.row_id = ${invoice}`;
+        await tx`update seals s set digest = encode(sha256(convert_to(d.body, 'UTF8')), 'hex')
+          from seal_documents d where d.seal_id = s.id and s.row_id = ${invoice}`;
       });
       return problems(tx);
     });

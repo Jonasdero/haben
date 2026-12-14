@@ -13,8 +13,9 @@ Nur Testdaten zeigen, nie echte Belege, Steuernummern, IBANs oder Zugangsdaten: 
 
 ## 1. Vorher aufnehmen
 
-- App starten: mit Bun `bun run dev`, sonst Dev-Container mit eigener Instanz (Skill `checks`, Schritt 2). Erstes Konto mit dem Einrichtungscode aus dem Log.
-- Testdaten so anlegen, dass die betroffene Ansicht etwas zeigt, und sich merken, wie (dieselben Daten für „nachher“).
+- App starten: eigene Instanz im Dev-Container (Skill `checks`, Schritt 2, eigenes Compose-Projekt und Ports).
+- Testdaten mit `bun run dev:daten` statt über die E2E-Tests, im Container mit dem Befehl aus `docs/entwicklung.md` unter „Mit Docker Compose“; `COMPOSE_PROJECT_NAME` und die Ports gelten auch für `exec`. Danach hat jeder Belegeditor Beispiele; angemeldet wird mit dem Testzugang, den der Befehl ausgibt.
+- Zeigt die betroffene Ansicht noch nichts, die fehlenden Daten in der Oberfläche ergänzen und sich merken, wie (dieselben Daten für „nachher“).
 - Mit einem Browser-Werkzeug (Browserfenster der Session, Playwright o. Ä.) je betroffene Ansicht:
   - hell und dunkel: unten in der Navigation unter „Darstellung“ den Modus wählen oder vor dem Laden `localStorage` `haben-modus` auf `hell` bzw. `dunkel` setzen; ohne gespeicherten Modus gilt „System“ und damit `prefers-color-scheme`, ein gespeicherter geht vor;
   - Desktop (etwa 1280 breit) und, wo es darauf ankommt, Handy (375 × 812);
@@ -53,4 +54,4 @@ Als Tabelle, Vorher links, Nachher rechts, je Theme und Größe eine Zeile:
 
 ## Nachträglich
 
-Fehlen die Bilder für „vorher“, weil schon geändert ist: einen Worktree auf `origin/main` anlegen, dort eine eigene Instanz starten (Skill `checks`, Schritt 2, anderer Projektname und Ports), dieselben Testdaten anlegen und aufnehmen. Danach die Instanz mit `down -v` und den Worktree wieder entfernen.
+Fehlen die Bilder für „vorher“, weil schon geändert ist: einen Worktree auf `origin/main` anlegen, dort eine eigene Instanz starten (Skill `checks`, Schritt 2, anderer Projektname und Ports), dieselben Testdaten anlegen (`bun run dev:daten` wie oben; fehlt der Befehl auf diesem Stand, von Hand einrichten wie in der Oberfläche) und aufnehmen. Danach die Instanz mit `down -v` und den Worktree wieder entfernen.

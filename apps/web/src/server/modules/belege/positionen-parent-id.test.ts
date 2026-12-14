@@ -1,6 +1,6 @@
 import postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 
 /*
  * Verweis eines Privatanteils auf seine Ausgangsposition (#1975, document_splits.parent_id): Die Belegansicht zeigt
@@ -122,14 +122,13 @@ describe.skipIf(!testDatabaseUrl)("Privatanteil mit Verweis auf seine Position (
       expect(await problems(id)).toEqual([]);
 
       // Das Siegel deckt den Verweis ab: an den Triggern vorbei geleert, meldet die Prüfung den Beleg
-      const [siegel] = await sql<{ columns: Record<string, string[]> }[]>`select columns from seals where row_id = ${id} and table_name = 'documents'`;
-      expect(siegel!.columns.document_splits).toContain("parent_id");
+      expect((await siegelDokument(sql, "documents", id))!.document_splits[0]).toHaveProperty("parent_id");
       await sql
         .begin(async (tx) => {
           await tx`set local session_replication_role = replica`;
           await tx`update document_splits set parent_id = null where id = ${privat!.id}`;
           await tx`set local session_replication_role = origin`;
-          expect(await problems(id, tx)).toEqual([{ tabelle: "documents", befund: "Inhalt passt nicht zum Siegel" }]);
+          expect(await problems(id, tx)).toEqual([{ tabelle: "documents", befund: "Tabellen weichen vom Dokument ab" }]);
           throw new Error("rollback");
         })
         .catch((error: Error) => {

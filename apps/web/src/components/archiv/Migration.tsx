@@ -1,7 +1,8 @@
 import { Link } from "@tanstack/react-router";
 import { useState } from "react";
+import { Field } from "../Field.tsx";
 import { Icon } from "../Icon.tsx";
-import { Optionsfelder } from "../Optionsfelder.tsx";
+import { Select } from "../Select.tsx";
 import { Anfangsbestaende } from "./Anfangsbestaende.tsx";
 import { ArchiveUpload } from "./ArchiveUpload.tsx";
 import { auftragsarchivText } from "./auftragsarchiv-text.ts";
@@ -11,6 +12,8 @@ import { MigrationCards } from "./MigrationKarten.tsx";
 import { OpenItems } from "./OpenItems.tsx";
 import { SevdeskAssets } from "./SevdeskAssets.tsx";
 import { ALL_SOURCES, type MigrationData, type Source } from "./migration-quellen.ts";
+
+const SOURCE_OPTIONS = (Object.keys(ALL_SOURCES) as Source[]).map((s) => ({ value: s, label: ALL_SOURCES[s].product }));
 
 /** Die zuletzt genutzte Quelle, sonst Lexware Office */
 function startSource(data: MigrationData): Source {
@@ -51,12 +54,10 @@ export function Migration({ data }: { data: MigrationData }) {
         Haben übernimmt alle Jahre aus {config.product}, damit du nach der Kündigung jede Frage des Finanzamts aus Haben beantworten kannst. Kündige erst, wenn
         der Abgleich unten für jedes Jahr aufgeht. Alles, was hier landet, ist danach unveränderlich.
       </div>
-      <Optionsfelder
-        label="Bisherige Buchhaltung"
-        options={(Object.keys(ALL_SOURCES) as Source[]).map((s) => ({ value: s, label: ALL_SOURCES[s].product }))}
-        value={source}
-        onChange={setSource}
-      />
+      {/* Auswahl statt Optionsfeldern: Die Quellen sind viele und werden mehr (DESIGN.md › Felder) */}
+      <Field label="Bisherige Buchhaltung" style={{ maxWidth: 280 }}>
+        {(control) => <Select {...control} value={source} options={SOURCE_OPTIONS} onChange={(s) => setSource(s as Source)} />}
+      </Field>
       <MigrationCards source={source} data={data} />
       <OpenItems
         items={data.openItems}

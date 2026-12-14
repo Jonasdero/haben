@@ -11,7 +11,7 @@ import {
   orderConfirmationCount,
   orderConfirmationInputSchema,
 } from "../modules/rechnungen/index.ts";
-import { listContactChoices, listTextBlocks, listUnits, loadCompany, standardTexte } from "../modules/stammdaten/index.ts";
+import { editorArticles, listContactChoices, listTextBlocks, listUnits, loadCompany, standardTexte } from "../modules/stammdaten/index.ts";
 import { today } from "../today.ts";
 import { detailId } from "./schemas.ts";
 
@@ -34,14 +34,19 @@ export const getNewOrderConfirmation = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const base = { issueDate: today() };
     if (data) return { ...base, quote: await confirmationQuotePreview(data), direct: null };
-    const [contacts, units, { kleinunternehmer }, texts, textBlocks] = await Promise.all([
+    const [contacts, units, { kleinunternehmer }, texts, textBlocks, articles] = await Promise.all([
       listContactChoices("kunde"),
       listUnits(),
       loadCompany(),
       standardTexte("auftragsbestaetigung"),
       listTextBlocks(),
+      editorArticles(),
     ]);
-    return { ...base, quote: null, direct: { contacts, units: units.filter((u) => !u.archivedAt).map((u) => u.label), kleinunternehmer, texts, textBlocks } };
+    return {
+      ...base,
+      quote: null,
+      direct: { contacts, articles, units: units.filter((u) => !u.archivedAt).map((u) => u.label), kleinunternehmer, texts, textBlocks },
+    };
   });
 
 export const finalizeOrderConfirmation = createServerFn({ method: "POST" })

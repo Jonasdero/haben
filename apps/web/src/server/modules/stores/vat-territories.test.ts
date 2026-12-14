@@ -101,9 +101,9 @@ describe.skipIf(!testDatabaseUrl)("Store-Entwürfe an Sondergebiete (Postgres)",
         land: country === "DE" ? "DE" : "ES",
         plz: "28001",
       });
-      const [unchanged] = await sql`select tax_treatment, buyer, pdf, xml, net, tax, gross from invoices where id = ${final.id}`;
+      const [unchanged] = await sql`select tax_treatment, buyer, pdf, pdf_sha256, xml, net, tax, gross from invoices where id = ${final.id}`;
       expect(unchanged).toMatchObject({ tax_treatment: "drittland", buyer: { land: country, plz: postcode }, net: 10_000, tax: 0 });
-      expect(Buffer.from(unchanged!.pdf)).toEqual(Buffer.from(final.pdf!));
+      expect(unchanged).toMatchObject({ pdf: final.pdf, pdf_sha256: final.pdfSha256 });
       expect(unchanged!.xml).toBe(final.xml);
       await expect(sql`update invoices set tax_treatment = 'reverse_charge' where id = ${final.id}`).rejects.toThrow(/festgeschrieben/);
       expect(await drafts.createSettlementDrafts(actor, "googleplay", [settlement], "2026-09-30")).toMatchObject({ created: 0 });

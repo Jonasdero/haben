@@ -1,5 +1,5 @@
 import { and, desc, gt, lt, lte, sql } from "drizzle-orm";
-import { FILE_REFERENCES, fileInUse } from "../../db/file-in-use.ts";
+import { FILE_REFERENCES, fileInUse, referencesFile } from "../../db/file-in-use.ts";
 import { db, schema } from "../../db/index.ts";
 import type { FileCheckProblem } from "../../db/schema.ts";
 import { checkFiles } from "../../storage.ts";
@@ -43,8 +43,8 @@ async function referencesByFile(): Promise<Map<string, { first: Reference; weite
   const parts = FILE_REFERENCES.map(
     (r, i) =>
       sql`select ${i}::int as ord, cast(${r.table} as text) as tabelle, cast(${r.label} as text) as art, id::text as zeile,
-        ${sql.identifier(r.nameColumn)} as datei, ${sql.identifier(r.column)} as sha256
-        from ${sql.identifier(r.table)} where ${sql.identifier(r.column)} is not null`,
+        ${sql.identifier(r.nameColumn)}::text as datei, ${sql.identifier(r.column)} as sha256
+        from ${sql.identifier(r.table)} where ${referencesFile(r)}`,
   );
   const rows = await db.execute<Reference & { ord: number }>(sql`${sql.join(parts, sql` union all `)} order by sha256, ord, zeile`);
   const byFile = new Map<string, { first: Reference; weitere: number }>();

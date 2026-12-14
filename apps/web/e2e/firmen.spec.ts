@@ -205,7 +205,7 @@ test("Steuerberatung sieht den Namen der Firma, aber keine Zeile zum Wechseln", 
 
   const context = await browser.newContext(ANONYMOUS);
   const stb = await context.newPage();
-  await stb.goto(url);
+  await gehe(stb, url);
   await stb.getByLabel("Name").fill(KANZLEI.name);
   await stb.getByLabel("E-Mail").fill(KANZLEI.email);
   await stb.getByLabel("Passwort").fill(KANZLEI.password);

@@ -34,6 +34,7 @@ const TABELLEN: Record<string, string> = {
   asset_depreciations: "AfA",
   quotes: "Angebot",
   assets: "Anlage",
+  seal_formats: "Format der Siegel",
 };
 
 /** Prüfsumme der Sperren (#1683), zum Vergleich mit der Prüfsumme in den Versionshinweisen auf GitHub */
@@ -143,7 +144,7 @@ export function IntegrityCard({ head }: { head: Head }) {
             <li key={i} style={{ overflowWrap: "anywhere" }}>
               <strong>{TABELLEN[p.tabelle] ?? p.tabelle}</strong>
               {p.seq !== null && ` Nr. ${p.seq}`}
-              {p.art === "siegel" && p.zeile && <span className="mono muted"> {p.zeile}</span>}: {p.befund}
+              {(p.art === "siegel" || p.art === "abgleich") && p.zeile && <span className="mono muted"> {p.zeile}</span>}: {p.befund}
             </li>
           ))}
         </ul>

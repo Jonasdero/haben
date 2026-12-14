@@ -1,7 +1,7 @@
 import { computeInvoiceTotals } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 
 // Die KI wird nicht aufgerufen: ausgeschaltet, außer im Test der Auslesung, der feste Werte bekommt
 const ki = vi.hoisted(() => ({ available: false }));
@@ -470,8 +470,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/belege (Postgres)", () => {
       // Die Referenz eines gebuchten Belegs liefert weiter diesen Beleg
       expect((await upload(t, jpeg(43), { externalSource: "archiv", externalId: "100" })).json).toMatchObject({ id: a.id, status: "gebucht" });
       // Die Referenz steckt im Siegel und ist mit dem Beleg gesperrt
-      const [seal] = await sql`select columns from seals where table_name = 'documents' and row_id = ${a.id as string}`;
-      expect((seal!.columns as Record<string, string[]>).documents).toEqual(expect.arrayContaining(["external_source", "external_id"]));
+      expect(Object.keys((await siegelDokument(sql, "documents", a.id as string))!)).toEqual(expect.arrayContaining(["external_source", "external_id"]));
       await expect(sql`update documents set external_id = '999' where id = ${a.id as string}`).rejects.toThrow();
 
       expect((await send(t, "GET", "/belege/00000000-0000-4000-8000-000000000000")).status).toBe(404);

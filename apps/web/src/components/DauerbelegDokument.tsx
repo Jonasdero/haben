@@ -3,6 +3,7 @@ import type { RefObject } from "react";
 import type { Fehler } from "./DauerbelegTeile.tsx";
 import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
+import { FieldGroup } from "./FieldGroup.tsx";
 
 /* Abschnitt „Dokument“ des Formulars für einen Dauerbeleg (DauerbelegForm.tsx): Vertrag und was er zur Umsatzsteuer sagt */
 
@@ -53,15 +54,14 @@ export function DauerbelegDokument(props: {
           />
         )}
       </Field>
-      <fieldset className="field" style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}>
-        <legend>Umsatzsteuer im Dokument</legend>
+      <FieldGroup label="Umsatzsteuer im Dokument">
         {(Object.keys(NACHWEIS_LABEL) as SteuerNachweis[]).map((n) => (
           <label key={n} className="checkbox">
             <input type="radio" name="steuer-nachweis" checked={nachweis === n} onChange={() => chooseNachweis(n)} />
             {NACHWEIS_LABEL[n]}
           </label>
         ))}
-      </fieldset>
+      </FieldGroup>
       {nachweis === "keine" && (
         <p className="small banner banner-info" style={{ margin: 0 }}>
           {VORSTEUER_HINWEIS} Wohnraum- und viele Gewerbemieten sind steuerfrei (§ 4 Nr. 12 UStG), Versicherungen ebenso.

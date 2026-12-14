@@ -107,9 +107,10 @@ describe.skipIf(!testDatabaseUrl)("Migration: Siegel für Angebote und Anlagen i
       .catch((error) => {
         if (error !== rollback) throw error;
       });
+    // Seit #2780 passt das Siegel weiter zu seinem Dokument (Format 0); die Tabellen weichen davon ab. Gemeldet je Art
     expect(befunde).toEqual([
-      { tabelle: "quotes", zeile: angebot, befund: "Inhalt passt nicht zum Siegel" },
-      { tabelle: "assets", zeile: eroeffnet, befund: "Inhalt passt nicht zum Siegel" },
+      { tabelle: "assets", zeile: eroeffnet, befund: "Tabellen weichen vom Dokument ab" },
+      { tabelle: "quotes", zeile: angebot, befund: "Tabellen weichen vom Dokument ab" },
     ]);
   }, 120_000);
 });

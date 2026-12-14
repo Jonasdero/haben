@@ -1,6 +1,7 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 /**
  * Angebote in Fremdwährung (#2063, aus #516): Währung am Angebot ohne Kurs, Beträge in dieser Währung, Übernahme in die
@@ -74,7 +75,7 @@ describe.skipIf(!testDatabaseUrl)("Angebote in Fremdwährung (Postgres)", () => 
     expect(created).toMatchObject({ currency: "CHF", net: 480_000, tax: 91_200, gross: 571_200 });
     const final = await quotes.finalizeQuote(actor, created.id);
     expect(final).toMatchObject({ currency: "CHF", number: "AN-2026-001", net: 480_000, tax: 91_200, gross: 571_200 });
-    expect(final.pdf?.subarray(0, 5).toString()).toBe("%PDF-");
+    expect((await pdfOf(final)).subarray(0, 5).toString()).toBe("%PDF-");
     expect((await invoices.listQuotes("2026-10-05")).find((q) => q.id === final.id)).toMatchObject({ currency: "CHF", gross: 571_200 });
   });
 

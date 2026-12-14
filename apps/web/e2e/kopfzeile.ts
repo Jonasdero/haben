@@ -1,4 +1,5 @@
 import { expect, type Locator, type Page } from "@playwright/test";
+import { gehe } from "./warten.ts";
 
 /**
  * Prüfungen zum festen Seitenkopf, für kopfzeile.spec.ts und für Durchläufe mit eigenen Daten
@@ -49,7 +50,7 @@ export async function statusBleibtSichtbar(p: Page, path: string): Promise<void>
   const vorher = p.viewportSize();
   await p.setViewportSize(HANDY);
   try {
-    await p.goto(path);
+    await gehe(p, path);
     const head = p.locator(".main > .page-head");
     await expect(head.getByRole("heading", { level: 1 })).toBeVisible();
     await zumEnde(p);

@@ -1,7 +1,7 @@
 import { parseDatevBuchungsstapel } from "@haben/import";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { leeren, setupTestDb, siegelDokument, testDatabaseUrl } from "../../test-db.ts";
 
 /*
  * Aufteilung eines Eingangsbelegs auf mehrere Kontierungszeilen (#271). Beispiel aus dem Issue, je 19 %: 100 € Handelsware,
@@ -332,8 +332,7 @@ describe.skipIf(!testDatabaseUrl)("Beleg aufteilen (Postgres)", () => {
     await expect(
       sql`insert into document_splits (document_id, position, category, tax_rate, net, tax) values (${id}, 4, 'software', 1900, 1, 0)`,
     ).rejects.toThrow(/gebucht/);
-    const [seal] = await sql`select columns from seals where table_name = 'documents' and row_id = ${id}`;
-    expect(Object.keys(seal!.columns as object)).toContain("document_splits");
+    expect((await siegelDokument(sql, "documents", id))!.document_splits.length).toBeGreaterThan(0);
     // Siegel früherer Tests überdauern das Leeren der Tabellen; geprüft wird dieser Beleg
     const problems = async () => (await sql`select tabelle, zeile, befund from haben_integrity_problems(100)`).filter((p) => p.zeile === id);
     expect(await problems()).toEqual([]);
@@ -350,6 +349,6 @@ describe.skipIf(!testDatabaseUrl)("Beleg aufteilen (Postgres)", () => {
       await tx`alter table document_splits enable trigger document_splits_locked`;
       await tx`alter table document_splits enable trigger document_splits_audit`;
     });
-    expect(await problems()).toEqual([{ tabelle: "documents", zeile: id, befund: "Inhalt passt nicht zum Siegel" }]);
+    expect(await problems()).toEqual([{ tabelle: "documents", zeile: id, befund: "Tabellen weichen vom Dokument ab" }]);
   });
 });

@@ -8,9 +8,10 @@ import { deliveryAddressSchema, loadLetterhead, standardTexte, withCustomLayout 
 import { activeDeliveryNote, changeableNote } from "./delivery-note-changes.ts";
 import { DeliveryNoteError, DeliveryNoteLockedError } from "./delivery-note-error.ts";
 import { deliveryNoteNumber } from "./delivery-note-number.ts";
-import { datum, type FreeDeliveryNoteDraftInput, freeDeliveryNoteDraftSchema, freeDraftContent, freieZeilen } from "./delivery-notes-frei.ts";
+import { date, type FreeDeliveryNoteDraftInput, freeDeliveryNoteDraftSchema, freeDraftContent, freeLines } from "./delivery-notes-frei.ts";
 import type { ExternalReference } from "./external-reference.ts";
 import { deliveryNoteContent } from "./order-documents.ts";
+import { storeGeneratedPdf } from "../../erzeugtes-pdf.ts";
 
 /*
  * Lieferschein als eigener Beleg zur festgeschriebenen Auftragsbestätigung (#2479). Der Entwurf übernimmt die Positionen
@@ -31,8 +32,8 @@ const lineSchema = z.strictObject({
 });
 
 export const deliveryNoteDraftSchema = z.strictObject({
-  issueDate: datum,
-  deliveryDate: datum,
+  issueDate: date,
+  deliveryDate: date,
   note: z.string().max(5000),
   /** fehlt = bleibt, null = die des Kunden */
   deliveryAddress: deliveryAddressSchema.nullable().optional(),
@@ -210,7 +211,7 @@ export async function updateFreeDeliveryNoteDraft(actor: string, id: string, inp
     }
     await tx
       .update(drafts)
-      .set({ ...values, lines: await freieZeilen(tx, lines), updatedAt: new Date() })
+      .set({ ...values, lines: await freeLines(tx, lines), updatedAt: new Date() })
       .where(eq(drafts.id, id));
   });
 }
@@ -304,6 +305,7 @@ export async function finalizeDeliveryNote(actor: string, id: string): Promise<{
     const { number, numberYear, numberCounter } = await deliveryNoteNumber(tx, draft.issueDate, content.buyer.kundennummer);
     const document = { ...content, number };
     const pdf = await withCustomLayout("lieferschein", await loadLetterhead(tx), (letterhead) => buildDeliveryNotePdf({ ...document, ...letterhead }), tx);
+    const pdfSha256 = await storeGeneratedPdf(tx, pdf);
     await tx.insert(finals).values({
       id,
       number,
@@ -314,7 +316,7 @@ export async function finalizeDeliveryNote(actor: string, id: string): Promise<{
       orderConfirmationId: confirmation?.id ?? null,
       replacesId: draft.replacesId,
       document,
-      pdf: Buffer.from(pdf),
+      pdfSha256,
       externalSource: draft.externalSource,
       externalId: draft.externalId,
     });

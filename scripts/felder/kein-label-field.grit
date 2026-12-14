@@ -1,14 +1,14 @@
 language js(typescript, jsx);
 
-// Formularfelder gehören in `Field` (apps/web/src/components/Field.tsx), nicht in ein eigenes Element mit der Klasse `field`:
-// weder ein umschließendes <label className="field"> noch ein <div className="field"> mit eigenem <label htmlFor>. Das gäbe
+// Formularfelder gehören in `Field` (apps/web/src/components/Field.tsx), mehrere Eingaben unter einem Namen in `FieldGroup`
+// (FieldGroup.tsx daneben), nicht in ein eigenes Element mit der Klasse `field`: weder ein umschließendes <label className="field">
+// noch ein <div className="field"> mit eigenem <label htmlFor> noch ein <fieldset className="field"> mit eigener <legend>. Das gäbe
 // denselben Aufbau wie Field, ohne dass Hinweis, Fehler und Beschriftung zusammenhängen (Namen und aria-describedby setzt Field).
-// Ausgenommen ist <fieldset className="field">: eine Gruppe mit <legend>, kein einzelnes Feld.
+// Nur die beiden Komponenten setzen die Klasse, berechnet aus ihrem className.
 // $props sind alle Attribute des Elements als Text; gemeint ist `field` als ganzes Wort in className, nicht `field-label`.
 // Erfasst "field", "field weitere", {"field"} und Varianten mit Backticks; berechnete Klassen sieht ein Muster nicht,
 // dafür gibt es den Playwright-Test in apps/web/e2e/barrierefreiheit.spec.ts.
 or { `<$tag $props>$children</$tag>`, `<$tag $props />` } as $element where {
-    $tag <: not `fieldset`,
     $props <: r"(?s).*className=\{?[\"'`](?:[^\"'`]* )?field(?:[ \"'`][^\"'`]*)?[\"'`]\}?.*",
-    register_diagnostic(span=$props, message="Eigenes Element mit Klasse field: Formularfelder gehören in <Field label=…> (components/Field.tsx, DESIGN.md, Felder). Eine Gruppe mit legend ist ein fieldset mit der Klasse field, kein Feld.", severity="error")
+    register_diagnostic(span=$props, message="Eigenes Element mit Klasse field: Formularfelder gehören in <Field label=…>, mehrere Eingaben unter einem Namen in <FieldGroup label=…> (components/Field.tsx, components/FieldGroup.tsx, DESIGN.md, Felder).", severity="error")
 }

@@ -24,11 +24,12 @@ import {
 import { randomUUID } from "node:crypto";
 import { and, asc, count, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
+import { removeFiles } from "../../datei-entfernen.ts";
 import { withActor } from "../../db/actor.ts";
 import { fileInUse, lockFileUse } from "../../db/file-in-use.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
-import { removeFile, sha256Of, sniff, storeFile } from "../../storage.ts";
+import { sha256Of, sniff, storeFile } from "../../storage.ts";
 import { contactRoleProblem } from "../stammdaten/index.ts";
 import { documentFileProblem } from "./documents.ts";
 
@@ -126,7 +127,7 @@ async function storeContract(tx: Tx, file: DauerbelegFile) {
   return { sha256, filename: file.filename.slice(0, 200), mimeType: sniff(file.bytes)!.mimeType, size: file.bytes.byteLength };
 }
 
-/** Löscht die Datei, wenn nach dem Ersetzen oder Löschen niemand sie mehr nutzt; in derselben Transaktion fragen */
+/** Die Datei, wenn nach dem Ersetzen oder Löschen niemand sie mehr nutzt, sonst null; in derselben Transaktion fragen. Entfernt wird sie nach dem Commit (removeFiles). */
 async function unusedFile(tx: Tx, sha256: string): Promise<string | null> {
   await lockFileUse(tx, sha256);
   return (await fileInUse(tx, sha256)) ? null : sha256;
@@ -230,7 +231,7 @@ export async function updateDauerbeleg(actor: string, id: string, input: Dauerbe
     const replaced = file && previous.sha256 && previous.sha256 !== saved!.sha256 ? await unusedFile(tx, previous.sha256) : null;
     return { updated: saved!, unused: replaced };
   });
-  if (unused) await removeFile(unused);
+  if (unused) await removeFiles([unused]);
   return updated;
 }
 
@@ -279,7 +280,7 @@ export async function deleteDauerbeleg(actor: string, id: string): Promise<void>
     await tx.delete(schema.recurringDocuments).where(eq(schema.recurringDocuments.id, id));
     return vorlage.sha256 ? unusedFile(tx, vorlage.sha256) : null;
   });
-  if (unused) await removeFile(unused);
+  if (unused) await removeFiles([unused]);
 }
 
 /** Datei der Vorlage zum Herunterladen */

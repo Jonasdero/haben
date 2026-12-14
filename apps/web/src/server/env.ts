@@ -69,6 +69,7 @@ const envSchema = z
     ERIC_HOME: z.string().optional(),
     /** Commit, aus dem das Image gebaut ist; setzt das Containerfile aus dem gleichnamigen Build-Argument */
     HABEN_COMMIT: z.string().optional(),
+    HABEN_CSP: z.enum(["report-only", "enforce"]).default("report-only"),
     /** Ab welcher Stufe der Serverprozess schreibt (#1860); debug meldet jeden Lauf der Hintergrundjobs mit Dauer */
     HABEN_LOG_LEVEL: z.enum(LOG_LEVELS).default("info"),
     /** text: lesbare Zeilen, wie bisher mit console.*; json: ein Objekt je Zeile mit time, level, component und msg (#1860) */

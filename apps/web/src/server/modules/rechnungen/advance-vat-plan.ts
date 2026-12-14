@@ -4,7 +4,6 @@ import {
   isKapitalgesellschaft,
   advanceVatSchedule,
   advanceVatDifference,
-  recordedTaxShares,
   type AdvanceBalanceChange,
   type AdvanceBalanceEvent,
   type AdvanceVatEvent,
@@ -13,6 +12,7 @@ import {
 } from "@haben/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { advancePayments } from "./advance-payments.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
 import { invoiceTaxReader } from "./invoice-tax.ts";
 import { UserError } from "../../errors.ts";
@@ -45,28 +45,12 @@ const legacy = (invoice: Invoice) => invoice.kind !== "rechnung" && invoice.redu
 export async function paymentEvents(invoices: Invoice[], q: Db | Tx): Promise<AdvanceBalanceEvent[]> {
   const ids = invoices.map((i) => i.id);
   const byId = new Map(invoices.map((i) => [i.id, i]));
-  const totals = await invoiceTotalsById(ids, q);
-  const rows = await q.execute<{
-    invoice_id: string;
-    date: string;
-    amount: number;
-    tax_shares: typeof schema.allocations.$inferSelect.taxShares;
-    tax_shares_invoice_id: string | null;
-    source: "payment" | "write_off" | "settlement";
-    kind: "skonto" | "forderungsausfall" | null;
-  }>(sql`select a.invoice_id, coalesce(a.date, b.booking_date)::text as date, a.amount, a.tax_shares, a.tax_shares_invoice_id, 'payment' as source
-    , null::text as kind
-    from allocations a join bank_transactions b on b.id = a.transaction_id where a.invoice_id in ${ids}
-    union all select invoice_id, date::text, amount, tax_shares, tax_shares_invoice_id, 'payment', null from cash_entries where invoice_id in ${ids}
-    union all select invoice_id, date::text, amount, tax_shares, tax_shares_invoice_id, 'write_off', kind from write_offs where invoice_id in ${ids}
-    union all select invoice_id, date::text, amount, null, null, 'settlement', null from invoice_settlements where invoice_id in ${ids}`);
-  return [...rows].flatMap((r) => {
-    // `amount` ist bigint und kommt als Text aus dem Treiber; recordedTaxShares vergleicht Zahlen (#2587)
-    const shares = recordedTaxShares(totals.get(r.invoice_id)!, Number(r.amount), r.tax_shares_invoice_id === r.invoice_id ? r.tax_shares : null);
+  const rows = await advancePayments(ids, q, "plan");
+  return rows.flatMap<AdvanceBalanceEvent>(({ invoiceId, date, kind, shares }) => {
     // Rückzahlung oder Verrechnung einer Korrektur ohne Kennzeichen tilgt deren Anspruch; Verrechnen ist kein Zufluss.
-    const claim = legacy(byId.get(r.invoice_id)!) ? { legacyClaim: { id: r.invoice_id, shares } } : {};
-    if (r.source === "settlement") return Object.keys(claim).length ? [{ date: r.date, ...claim }] : [];
-    return [{ date: r.date, ...(r.kind ? { kind: r.kind } : {}), [r.source === "write_off" ? "writtenOff" : "paid"]: shares, ...claim }];
+    const claim = legacy(byId.get(invoiceId)!) ? { legacyClaim: { id: invoiceId, shares } } : {};
+    if (kind === "settlement") return claim.legacyClaim ? [{ date, ...claim }] : [];
+    return kind === "payment" ? [{ date, paid: shares, ...claim }] : [{ date, kind, writtenOff: shares, ...claim }];
   });
 }
 
@@ -142,16 +126,16 @@ export interface ManagedAdvancePlan {
 }
 
 /**
- * Rechnung mit normalen Buchungen, auch ein Teilleistungs-Abschlag: Erstattungsregel nur als Ergänzung
- * (ManagedAdvancePlan, „refund“). Anzahlungen versteuert ihr eigener Plan.
- */
-/**
  * Aus dem Altprogramm übernommene Gutschrift an einen Kunden (#472), mit oder ohne Rechnung in Haben: Sie gehört in keinen
  * Plan der Rückgewähr. Bei Soll hat das Altprogramm die Minderung schon gemeldet; bei Ist bucht die Rückzahlung die Steuer
  * (istZahlungsanteil), wie bei jeder Zahlung.
  */
 export const ausAltprogramm = (invoice: Pick<Invoice, "kind" | "lexofficeVoucherId">) => invoice.kind !== "rechnung" && invoice.lexofficeVoucherId !== null;
 
+/**
+ * Rechnung mit normalen Buchungen, auch ein Teilleistungs-Abschlag: Erstattungsregel nur als Ergänzung
+ * (ManagedAdvancePlan, „refund“). Anzahlungen versteuert ihr eigener Plan.
+ */
 export const refundOnly = (original: Pick<Invoice, "advanceType" | "advanceAccounting" | "variant">) =>
   original.advanceType !== "anzahlung" && (original.advanceAccounting === null || original.variant === "schluss");
 

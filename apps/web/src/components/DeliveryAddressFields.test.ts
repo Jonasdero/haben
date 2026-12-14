@@ -1,7 +1,15 @@
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
-import { deliveryAddressInput, DeliveryAddressFields, deliveryErrors, deliveryValues, deliveryVorgabe, gespeicherteIndex } from "./DeliveryAddressFields.tsx";
+import {
+  deliveryAddressInput,
+  DeliveryAddressFields,
+  deliveryErrors,
+  deliveryNachKundenwechsel,
+  deliveryValues,
+  deliveryVorgabe,
+  gespeicherteIndex,
+} from "./DeliveryAddressFields.tsx";
 
 /* Lieferanschrift im Editor (#913): Art aus der Kopie am Beleg, Vorgabe des Kunden, Fehler je Art */
 
@@ -30,6 +38,17 @@ describe("deliveryVorgabe", () => {
     expect(gespeicherteIndex(vorgabe, SAVED)).toBe(1);
     expect(deliveryVorgabe([{ ...LAGER, vorgabe: false }]).art).toBe("kunde");
     expect(deliveryVorgabe(undefined).art).toBe("kunde");
+  });
+});
+
+describe("deliveryNachKundenwechsel", () => {
+  it("nimmt die Vorgabe des neuen Kunden; ohne sie fällt nur eine gespeicherte des bisherigen weg, eine eigene bleibt", () => {
+    const gespeichert = deliveryValues(LAGER, SAVED);
+    const eigene = deliveryValues({ ...LAGER, strasse: "Lagerweg 8" }, SAVED);
+    expect(deliveryNachKundenwechsel(deliveryValues(null), SAVED)).toMatchObject({ art: "gespeichert", strasse: "Kaiserkai 1" });
+    expect(deliveryNachKundenwechsel(gespeichert, undefined).art).toBe("kunde");
+    expect(deliveryNachKundenwechsel(eigene, [])).toBe(eigene);
+    expect(deliveryNachKundenwechsel(eigene, SAVED)).toMatchObject({ art: "gespeichert", strasse: "Kaiserkai 1" });
   });
 });
 

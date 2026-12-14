@@ -1,3 +1,5 @@
+import { testStylesheet } from "./test-stylesheet.ts";
+import { vorschauBilderMerken, vorschauSvg } from "./vorschau-svg.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { readFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
@@ -48,6 +50,7 @@ async function editor(
     ],
   }));
   const page = await (await browser.newContext({ viewport, storageState: { ...state, origins } })).newPage();
+  await vorschauBilderMerken(page);
   await page.goto("/rechnungen/neu");
   await warteAufHydrierung(page);
   return page;
@@ -60,11 +63,7 @@ const dialog = (p: Page) => p.getByRole("dialog", { name: "Vorschau" });
 const panel = (p: Page) => dialog(p).getByRole("complementary", { name: "Gestaltung" });
 const blatt = (p: Page) => dialog(p).getByLabel("Vorschau der Rechnung");
 /** Das gesetzte SVG des Blatts; was nur als Bild existiert, lässt sich daran prüfen */
-const svg = (p: Page) =>
-  blatt(p)
-    .locator(".sheet-page img")
-    .first()
-    .evaluate(async (img: HTMLImageElement) => (await fetch(img.src)).text());
+const svg = (p: Page) => vorschauSvg(blatt(p).locator(".sheet-page img").first());
 /** Akzentfarbe des Blatts: die kräftigste Farbe darin, die Grautöne sind aus ihr abgeleitet und blasser */
 const brand = async (p: Page) => {
   const farben = [...new Set([...(await svg(p)).matchAll(/(?:fill|stroke)="(#[0-9a-fA-F]{6})"/g)].map((m) => m[1]!))];
@@ -144,7 +143,7 @@ test("Die Spalte Gestaltung zeigt Änderungen sofort und verwirft sie", async ({
 
 test("Die Farbkreise stehen nebeneinander, auch mit den Stilen der Auswertungen", async ({ browser }) => {
   const page = await editor(browser, BREIT);
-  await page.addStyleTag({ content: readFileSync("src/styles/auswertungen.css", "utf8") });
+  await testStylesheet(page, readFileSync("src/styles/auswertungen.css", "utf8"));
   await gestaltungOeffnen(page);
   const blau = await panel(page).getByRole("button", { name: "Blau" }).boundingBox();
   const gruen = await panel(page).getByRole("button", { name: "Grün" }).boundingBox();

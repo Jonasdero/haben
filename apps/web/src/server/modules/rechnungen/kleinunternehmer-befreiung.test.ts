@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 describe.skipIf(!testDatabaseUrl)("Kleinunternehmer mit eigener Steuerbefreiung (Postgres)", () => {
   let sql: postgres.Sql;
@@ -109,7 +110,7 @@ describe.skipIf(!testDatabaseUrl)("Kleinunternehmer mit eigener Steuerbefreiung 
     const final = await invoices.finalizeInvoice(actor, fromQuote.id, kleinunternehmerStand);
     expect(final.exemptionReason).toBe("Steuerfreie Leistung nach § 4 Nr. 14 Buchst. a UStG.");
     expect(final.xml).toContain("Steuerfreie Leistung nach § 4 Nr. 14 Buchst. a UStG.");
-    expect(final.pdf?.length).toBeGreaterThan(0);
+    expect((await pdfOf(final)).length).toBeGreaterThan(0);
     await expect(sql`update invoices set tax_details = null where id = ${final.id}`).rejects.toThrow();
 
     const recurring = await import("./recurring.ts");

@@ -130,6 +130,7 @@ export * from "./skonto.ts";
 export * from "./tax-rate.ts";
 export * from "./network.ts";
 export * from "./lebenszyklus.ts";
+export * from "./zahlungsdauer.ts";
 export * from "./email-list.ts";
 export * from "./personenkonten.ts";
 export * from "./telefon.ts";

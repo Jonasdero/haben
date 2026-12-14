@@ -207,6 +207,21 @@ describe.skipIf(!testDatabaseUrl)("Lastschriften im Bankabgleich: Sammelgutschri
           expect((await bank.transactionDetail(txId))?.lastschrift).toBeNull();
         });
 
+        it("Kundenbericht zählt eine zurückgegebene Lastschrift nicht als wirksame Teilzahlung", async () => {
+          await importRows([row("16.11.26", "SEPA-Lastschrift Sammler", "416,50", true)]);
+          await bank.allocateDirectDebitBatch(actor, await transactionOn("2026-11-16"));
+          await importRows([row("20.11.26", `Rücklastschrift Rechnung ${a.number}`, "-297,50", false)]);
+          await bank.allocateDirectDebitReturn(actor, await transactionOn("2026-11-20"));
+          await importRows([row("30.11.26", `Erneute Zahlung ${a.number}`, "297,50", true)]);
+          await bank.allocate(actor, { kind: "invoice", transactionId: await transactionOn("2026-11-30"), invoiceId: a.id, amount: 29_750 });
+          expect(await open(a.id)).toBe(0);
+
+          const { kundenBericht } = await import("../auswertungen/index.ts");
+          const bericht = await kundenBericht({ von: "2026-01-01", bis: "2026-12-31" }, "2026-12-31");
+          // A: 02.11. bis 30.11. = 28 Tage; B: 02.11. bis 16.11. = 14 Tage. Mittel: 21.
+          expect(bericht.zeilen[0]!.dauer).toMatchObject({ anzahl: 2, durchschnittBisZahlung: 21 });
+        }, 60_000);
+
         it("Aufheben der Rücklastschrift: die Rechnung ist wieder bezahlt und wird nicht neu eingezogen", async () => {
           await importRows([row("16.11.26", "SEPA-Lastschrift Sammler", "416,50", true)]);
           await bank.allocateDirectDebitBatch(actor, await transactionOn("2026-11-16"));

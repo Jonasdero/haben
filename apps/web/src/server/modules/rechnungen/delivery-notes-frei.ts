@@ -17,7 +17,7 @@ import { deliveryNoteContent } from "./order-documents.ts";
  * Bestätigung (delivery-notes.ts); einen Abgleich gelieferter Mengen gibt es ohne Bestätigung nicht.
  */
 
-export const datum = z.iso.date().refine((value) => {
+export const date = z.iso.date().refine((value) => {
   const year = Number(value.slice(0, 4));
   return year >= ERSTES_JAHR && year <= LETZTES_JAHR;
 }, `Das Datum muss zwischen ${ERSTES_JAHR} und ${LETZTES_JAHR} liegen.`);
@@ -32,8 +32,8 @@ const freeLineSchema = z.strictObject({
 
 export const freeDeliveryNoteDraftSchema = z
   .strictObject({
-    issueDate: datum,
-    deliveryDate: datum,
+    issueDate: date,
+    deliveryDate: date,
     note: z.string().max(5000),
     /** null = die des Empfängers */
     deliveryAddress: deliveryAddressSchema.nullable(),
@@ -49,13 +49,13 @@ export const freeDeliveryNoteDraftSchema = z
 export type FreeDeliveryNoteDraftInput = z.input<typeof freeDeliveryNoteDraftSchema>;
 
 /** Positionen in der Form des Entwurfs, `position` laufend ab 1; unbekannte Einheiten lehnt sie ab */
-export async function freieZeilen(q: Db | Tx, lines: z.output<typeof freeLineSchema>[]): Promise<DeliveryNoteLineRef[]> {
+export async function freeLines(q: Db | Tx, lines: z.output<typeof freeLineSchema>[]): Promise<DeliveryNoteLineRef[]> {
   for (const unit of new Set(lines.map((line) => line.unit))) await assertKnownUnit(unit, q);
-  return lines.map((line, i) => freieZeile({ ...line, position: i + 1 }));
+  return lines.map((line, i) => freeLine({ ...line, position: i + 1 }));
 }
 
 /** Eine Position ohne leere Felder; auch für die Korrektur aus dem gespeicherten Dokument */
-export function freieZeile(line: { position: number; description: string; detail?: string; itemNumber?: string; quantity: number; unit: string }) {
+export function freeLine(line: { position: number; description: string; detail?: string; itemNumber?: string; quantity: number; unit: string }) {
   return {
     position: line.position,
     description: line.description,
@@ -69,7 +69,7 @@ export function freieZeile(line: { position: number; description: string; detail
 type Draft = typeof schema.deliveryNoteDrafts.$inferSelect;
 
 /** Empfänger des freien Entwurfs als Käufer: der Kontakt von heute oder der eingetippte; null, solange keiner gewählt ist */
-async function empfaenger(q: Db | Tx, draft: Draft): Promise<{ buyer: Buyer; language: "de" | "en" } | null> {
+async function recipientOf(q: Db | Tx, draft: Draft): Promise<{ buyer: Buyer; language: "de" | "en" } | null> {
   if (draft.contactId) {
     const [contact] = await q.select().from(schema.contacts).where(eq(schema.contacts.id, draft.contactId));
     if (!contact) throw new DeliveryNoteError("Kontakt nicht gefunden.");
@@ -80,8 +80,8 @@ async function empfaenger(q: Db | Tx, draft: Draft): Promise<{ buyer: Buyer; lan
 
 /** Inhalt des freien Lieferscheins aus dem Entwurf, ohne Positionen mit Menge 0; null ohne Empfänger */
 export async function freeDraftContent(q: Db | Tx, draft: Draft) {
-  const an = await empfaenger(q, draft);
-  if (!an) return null;
+  const recipient = await recipientOf(q, draft);
+  if (!recipient) return null;
   const lines = draft.lines.filter((line) => line.quantity > 0);
   return deliveryNoteContent(
     q,
@@ -91,9 +91,9 @@ export async function freeDraftContent(q: Db | Tx, draft: Draft) {
       deliveryDate: draft.deliveryDate,
       serviceFrom: null,
       seller: sellerFrom(await loadCompany(q)),
-      buyer: an.buyer,
+      buyer: recipient.buyer,
       contactId: draft.contactId,
-      language: an.language,
+      language: recipient.language,
       groupedNumbering: false,
       references: {},
       deliveryAddress: draft.deliveryAddress,

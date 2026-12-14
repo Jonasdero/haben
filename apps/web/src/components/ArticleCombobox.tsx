@@ -1,4 +1,4 @@
-import { formatEuro } from "@haben/core";
+import { type Discount, formatEuro } from "@haben/core";
 import { useState } from "react";
 import { sameEntry, searchOptions } from "../lib/combobox.ts";
 import { Combobox, type ComboboxOption } from "./Combobox.tsx";
@@ -18,6 +18,7 @@ export interface ArticleOption {
   taxRate: number;
   /** Preis inklusive Umsatzsteuer */
   priceIncludesTax: boolean;
+  discounts?: { contactId: string; discount: Discount }[];
   /** Vorgabe für die Position (§ 35a EStG, #712) */
   arbeitskosten: boolean;
 }

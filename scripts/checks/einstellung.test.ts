@@ -29,6 +29,15 @@ function projektOhneListen(): string {
 
 const checks = (ordner: string, ...args: string[]) => spawnSync("bun", [CLI, ...args], { cwd: ordner, encoding: "utf8" });
 
+/** Wie projektOhneListen, mit den Ausnahmen der Seiten und einer eigenen Liste großer Dateien */
+function projekt(grosseDateien: string[]): string {
+  const ordner = projektOhneListen();
+  mkdirSync(join(ordner, ".checks"));
+  copyFileSync(join(WURZEL, ".checks/pages.txt"), join(ordner, ".checks/pages.txt"));
+  writeFileSync(join(ordner, ".checks/large-files.txt"), grosseDateien.map((datei) => `${datei}\n`).join(""));
+  return ordner;
+}
+
 describe("checks mit der Einstellung von Haben", () => {
   it.each([[[]], [["--clean"]], [["--init"]]])("file-size %j bricht ohne .checks/large-files.txt ab und schreibt keine", (args) => {
     const ordner = projektOhneListen();
@@ -44,18 +53,37 @@ describe("checks mit der Einstellung von Haben", () => {
     expect(lauf.stderr).toContain(".checks/pages.txt not found");
     expect(lauf.stderr).not.toContain("is missing");
   });
+
+  it("file-size zählt CSS unter apps/*/src und Typst unter templates/ samt Unterordnern, nicht die eingefrorenen, public/, docs/ und Tests", () => {
+    const ordner = projekt([]);
+    for (const datei of [
+      "apps/web/src/styles/neu.css",
+      "apps/firmenportal/src/neu.css",
+      "packages/dokumente/templates/neu.typ",
+      "packages/dokumente/templates/teil/neu.typ",
+      "packages/dokumente/templates/kompatibel/v1/neu.typ",
+      "packages/dokumente/src/neu.typ",
+      "docs/neu.typ",
+      "apps/web/public/skript.js",
+      "docs/assets/stylesheets/neu.css",
+      "apps/web/src/neu.test.ts",
+    ]) {
+      mkdirSync(dirname(join(ordner, datei)), { recursive: true });
+      writeFileSync(join(ordner, datei), "x\n".repeat(401));
+    }
+    const lauf = checks(ordner, "file-size");
+    expect(lauf.status).toBe(1);
+    const gemeldet = lauf.stderr.split("\n").filter((zeile) => zeile.includes("  401 Zeilen"));
+    expect(gemeldet.map((zeile) => zeile.split("  ")[0]).sort()).toEqual([
+      "apps/firmenportal/src/neu.css",
+      "apps/web/src/styles/neu.css",
+      "packages/dokumente/templates/neu.typ",
+      "packages/dokumente/templates/teil/neu.typ",
+    ]);
+  });
 });
 
 describe("Meldungen wie früher (language: de)", () => {
-  /** Wie projektOhneListen, mit den Ausnahmen der Seiten und einer eigenen Liste großer Dateien */
-  function projekt(grosseDateien: string[]): string {
-    const ordner = projektOhneListen();
-    mkdirSync(join(ordner, ".checks"));
-    copyFileSync(join(WURZEL, ".checks/pages.txt"), join(ordner, ".checks/pages.txt"));
-    writeFileSync(join(ordner, ".checks/large-files.txt"), grosseDateien.map((datei) => `${datei}\n`).join(""));
-    return ordner;
-  }
-
   it("file-size meldet wie scripts/dateigroesse, mit der Liste und dem Befehl von heute", () => {
     const ordner = projekt(["apps/web/src/weg.ts"]);
     writeFileSync(join(ordner, "apps/web/src/neu.ts"), "x\n".repeat(401));

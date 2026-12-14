@@ -85,7 +85,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
       deliveryAddress: null,
       contactId: null,
       recipient: { name: "Lieferung Gamma", strasse: "Prüfweg 3", plz: "00003", ort: "Testort", land: "DE" },
-      lines: [{ description: "Leihgerät", quantity: 1_000, unit: "Stk." }],
+      lines: [{ description: "Leihgerät", quantity: 1_000, unit: "Stk.", detail: "Seriennummer 4711" }],
     });
     const entwurf = await call("GET", `/lieferscheine/${id}`, undefined, reader);
     expect(entwurf.status).toBe(200);
@@ -94,7 +94,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
       orderConfirmationId: null,
       orderConfirmationNumber: null,
       customer: "Lieferung Gamma",
-      lines: [{ position: 1, description: "Leihgerät", unit: "Stk.", quantity: 1_000 }],
+      lines: [{ position: 1, description: "Leihgerät", unit: "Stk.", quantity: 1_000, detail: "Seriennummer 4711" }],
       warnings: [],
     });
     await rechnungen.finalizeDeliveryNote(actor, id);
@@ -103,6 +103,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für Lieferscheine (Postgres)", () =
       number: "LS-2026-001",
       orderConfirmationId: null,
       customer: "Lieferung Gamma",
+      lines: [{ position: 1, detail: "Seriennummer 4711" }],
     });
   });
 

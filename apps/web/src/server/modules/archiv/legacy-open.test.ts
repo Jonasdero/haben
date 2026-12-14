@@ -4,6 +4,8 @@ import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { today as heute } from "../../today.ts";
 import { addDays } from "@haben/core";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
+import { loadFile } from "../../storage.ts";
 
 function dkbCsv(rows: string[][]) {
   const header = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n`;
@@ -119,7 +121,7 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
       const result = await legacy.takeOverLegacyItem(actor, id);
       const detail = await invoices.getInvoice(result.id);
       expect(detail).toMatchObject({ importSource: { source, sourceName: source === "import" ? "Beispiel-App" : null } });
-      expect(Buffer.from(detail!.invoice.pdf!).toString()).toBe(new TextDecoder().decode(PDF));
+      expect((await pdfOf(detail!.invoice)).toString()).toBe(new TextDecoder().decode(PDF));
     },
   );
 
@@ -264,9 +266,11 @@ describe.skipIf(!testDatabaseUrl)("Offene Posten aus Lexoffice (Postgres)", () =
     expect(result.kind).toBe("invoice");
     await expect(legacy.takeOverLegacyItem(actor, id)).rejects.toThrow(/Schon übernommen/);
 
-    const [invoice] = await sql`select number, status, gross, pdf, locked_at, lexoffice_voucher_id from invoices where id = ${result.id}`;
+    const [invoice] = await sql`select number, status, gross, pdf, pdf_sha256, locked_at, lexoffice_voucher_id from invoices where id = ${result.id}`;
     expect(invoice).toMatchObject({ number: "RE1019", status: "final", gross: 476_000, lexoffice_voucher_id: id });
-    expect(Buffer.from(invoice!.pdf as Uint8Array).toString()).toContain("RE1019 aus Lexoffice");
+    // Das Original ist die Archivdatei im Dokumentenspeicher; die Zeile trägt nur ihren SHA-256 (#2835)
+    expect(invoice!.pdf).toBeNull();
+    expect((await loadFile(invoice!.pdf_sha256)).toString()).toContain("RE1019 aus Lexoffice");
     const lines =
       await sql`select account, debit, credit from journal_lines l join journal_entries e on e.id = l.entry_id where e.source_id = ${result.id} order by account`;
     expect(lines.map((l) => [l.account, l.debit, l.credit])).toEqual([

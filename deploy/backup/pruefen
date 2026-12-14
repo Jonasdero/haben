@@ -53,12 +53,15 @@ fi
 
 # Stichprobe der Dateien: liegen unter /belege/<ersten zwei Zeichen>/<SHA-256>. Tabelle:Spalte jedes Verweises auf eine
 # Datei, wie FILE_REFERENCES in apps/web/src/server/db/file-in-use.ts (pruefen.test.ts vergleicht beide); ältere
-# Backups haben noch nicht alle Tabellen
-refs="shareholder_resolutions:sha256 shareholder_resolution_files:sha256 documents:sha256 archive_files:sha256 lexoffice_voucher_files:sha256 legacy_order_files:sha256 legacy_dunning_files:sha256 legacy_vat_report_files:sha256 postfach_documents:sha256 invoice_attachments:sha256 quote_attachments:sha256 quote_default_attachments:sha256 vat_return_filings:sha256 zm_filings:sha256 sv_portal_filings:protokoll_sha256 recurring_documents:sha256 sepa_mandate_files:sha256 fastbill_receipts:sha256 inbox_outgoing:sha256"
+# Backups haben noch nicht alle Tabellen und Spalten. Ein dritter Teil nennt die Spalte, in der das PDF bei Zeilen aus
+# der Zeit vor der Ablage im Speicher steht (#2835): Ist sie gefüllt, gehört zum SHA-256 keine Datei
+refs="shareholder_resolutions:sha256 shareholder_resolution_files:sha256 documents:sha256 archive_files:sha256 lexoffice_voucher_files:sha256 legacy_order_files:sha256 legacy_dunning_files:sha256 legacy_vat_report_files:sha256 postfach_documents:sha256 invoice_attachments:sha256 quote_attachments:sha256 quote_default_attachments:sha256 vat_return_filings:sha256 zm_filings:sha256 sv_portal_filings:protokoll_sha256 recurring_documents:sha256 sepa_mandate_files:sha256 fastbill_receipts:sha256 inbox_outgoing:sha256 invoices:pdf_sha256:pdf quotes:pdf_sha256:pdf order_confirmations:pdf_sha256:pdf delivery_notes:pdf_sha256:pdf dunnings:pdf_sha256:pdf payslips:sha256:pdf"
 sources=()
 for ref in $refs; do
-  if [ "$(q -d "$check_db" -c "SELECT to_regclass('public.${ref%%:*}') IS NOT NULL")" = t ]; then
-    sources+=("SELECT ${ref#*:} AS sha256 FROM ${ref%%:*} WHERE ${ref#*:} IS NOT NULL")
+  IFS=: read -r table column inline <<< "$ref"
+  if [ "$(q -d "$check_db" -c "SELECT count(*) = 1 FROM information_schema.columns
+      WHERE table_schema = 'public' AND table_name = '$table' AND column_name = '$column'")" = t ]; then
+    sources+=("SELECT $column AS sha256 FROM $table WHERE $column IS NOT NULL${inline:+ AND $inline IS NULL}")
   fi
 done
 if [ "$samples" != 0 ] && [ "${#sources[@]}" -gt 0 ]; then

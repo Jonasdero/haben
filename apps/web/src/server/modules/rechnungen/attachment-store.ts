@@ -1,10 +1,11 @@
 import { and, asc, eq, inArray } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
+import { removeFiles } from "../../datei-entfernen.ts";
 import { withActor } from "../../db/actor.ts";
 import { fileInUse, lockFileUse } from "../../db/file-in-use.ts";
 import { db, type schema, type Db, type Tx } from "../../db/index.ts";
 import { attachmentFileProblem, storeAttachmentFile, type AttachmentFile } from "../../pdf-anhang.ts";
-import { loadFile, removeFile } from "../../storage.ts";
+import { loadFile } from "../../storage.ts";
 import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
 
 /**
@@ -14,6 +15,7 @@ import { MAX_INVOICE_ATTACHMENTS } from "./attachment-limit.ts";
  * liegt in der Datenbank (invoice_attachments_locked in 0125, quote_attachments_locked in 0164).
  */
 
+export { removeFiles };
 export { attachmentFileIssue, attachmentFileProblem, attachmentFilename, storeAttachmentFile, type AttachmentFile } from "../../pdf-anhang.ts";
 export type Attachment = { id: string; filename: string; size: number; sha256: string; createdAt: Date };
 export type MailAttachment = { filename: string; content: Buffer; contentType: string };
@@ -40,19 +42,6 @@ export async function unusedFiles(tx: Tx, hashes: string[]): Promise<string[]> {
   const unused: string[] = [];
   for (const sha256 of new Set(hashes)) if (!(await fileInUse(tx, sha256))) unused.push(sha256);
   return unused;
-}
-
-/**
- * Nach dem Commit: nicht mehr genutzte Dateien aus dem Speicher nehmen. Unter der Sperre auf den Hash noch einmal
- * prüfen: Ein Anhang, der die Datei inzwischen nutzt, war bei der Prüfung in der Transaktion noch nicht sichtbar.
- */
-export async function removeFiles(hashes: string[]): Promise<void> {
-  for (const sha256 of hashes) {
-    await db.transaction(async (tx) => {
-      await lockFileUse(tx, sha256);
-      if (!(await fileInUse(tx, sha256))) await removeFile(sha256);
-    });
-  }
 }
 
 /** Die Funktionen für die Anhänge einer Belegart */

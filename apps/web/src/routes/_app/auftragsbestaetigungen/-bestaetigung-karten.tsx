@@ -104,6 +104,7 @@ export function ConfirmationLines({ form, direct }: { form: ConfirmationFormStat
       priceMode={form.special ? null : form.priceMode}
       setPriceMode={form.setPriceMode}
       units={direct.units}
+      catalog={{ articles: direct.articles, language: form.allContacts.find((c) => c.id === form.contactId)?.language ?? "de" }}
       error={form.check.error}
       texte={{
         intro: form.intro,

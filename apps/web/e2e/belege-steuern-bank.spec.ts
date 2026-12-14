@@ -24,10 +24,11 @@ import { LAPTOP } from "./kopfzeile.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
 import { eingabeNachAktion, fokusNachFehlschlag, kurzNacheinanderSpeichern } from "./felder-sperre.ts";
+import { pickOption } from "./pick-option.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
 import { pruefeDateiZumAbrufstichtag } from "./bank-datei-abruf.ts";
 import { bezahlungFeld, bezahlungWaehlen, kategorieFeld, nettoEintragen, positionsKarte } from "./beleg-positionen.ts";
-import { abgearbeitet, gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
+import { abgearbeitet, aufgeklappt, gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von belege-steuern (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -63,37 +64,85 @@ test("IAB erfassen, einer Anlage zuordnen und wieder freigeben (#1913)", async (
   }
   await go("/anlagen");
   const iab = page.getByRole("region", { name: "Investitionsabzugsbeträge" });
-  await iab.getByText("IAB erfassen", { exact: true }).click();
-  await iab.getByLabel("Erfassung").selectOption("altbestand");
+  const hilfe = iab.getByRole("button", { name: "Was ist ein Investitionsabzugsbetrag?" });
+  await hilfe.focus();
+  await expect(iab.getByRole("tooltip")).toBeVisible();
+  await expect(hilfe).toHaveAccessibleDescription(/bis zu 50 %/);
+  await hilfe.hover();
+  await page.mouse.move(0, 0);
+  await expect(hilfe).toBeFocused();
+  await expect(iab.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(iab.getByRole("tooltip")).toBeHidden();
+  await iab.locator("summary").first().focus();
+  await hilfe.focus();
+  await iab.getByRole("tooltip").hover();
+  await page.keyboard.press("Tab");
+  await expect(hilfe).not.toBeFocused();
+  await expect(iab.getByRole("tooltip")).toBeVisible();
+  await page.mouse.move(0, 0);
+  await expect(iab.getByRole("tooltip")).toBeHidden();
+  await iab.locator("summary").first().focus();
+  await hilfe.hover();
+  await expect(iab.getByRole("tooltip")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(iab.getByRole("tooltip")).toBeHidden();
+  await iab.getByRole("heading", { name: "IAB erfassen" }).click();
+  // Der Knopf zum Speichern steht unten im Block, im Teil, den das Aufgleiten zuletzt freigibt (#3001)
+  await aufgeklappt(iab.locator("details", { has: page.getByRole("heading", { name: "IAB erfassen" }) }));
+  await iab.getByRole("button", { name: "IAB speichern" }).click();
+  await expect(iab.getByLabel("Abzugsbetrag in Euro", { exact: true })).toBeFocused();
+  await expect(iab.getByLabel("Abzugsbetrag in Euro", { exact: true })).toHaveAccessibleDescription("Trag den Betrag ein, etwa 1.234,56.");
+  await iab.getByRole("radio", { name: "Bereits erklärter Altbestand" }).check();
   await iab.getByLabel("Abzugsjahr").fill(String(YEAR - 1));
   // Leer abgeschickt: Die Meldung steht am Feld, der Fokus dort
   await iab.getByRole("button", { name: "IAB speichern" }).click();
   await expect(iab.getByLabel("Offener Altbestand in Euro")).toBeFocused();
-  await expect(iab.getByLabel("Offener Altbestand in Euro")).toHaveAccessibleDescription("Offener Altbestand in Euro fehlt.");
+  await expect(iab.getByLabel("Offener Altbestand in Euro")).toHaveAccessibleDescription("Trag den Betrag ein, etwa 1.234,56.");
   await iab.getByLabel("Offener Altbestand in Euro").fill("20.000,00");
   await iab.getByRole("button", { name: "IAB speichern" }).click();
-  await expect(iab.getByText("Offen: 20.000,00 €")).toBeVisible();
+  await expect(iab.getByText("20.000,00 € · bis")).toBeVisible();
 
-  await iab.getByText("IAB einer Anlage zuordnen", { exact: true }).click();
-  await iab.getByLabel("Investitionsabzugsbetrag", { exact: true }).selectOption({ label: `${YEAR - 1} · offen 20.000,00\u00a0€` });
-  await iab.getByLabel("Anlage", { exact: true }).selectOption({ label: "IAB-Testmaschine" });
+  await iab.getByRole("heading", { name: "IAB einer Anlage zuordnen" }).click();
+  await aufgeklappt(iab.locator("details", { has: page.getByRole("heading", { name: "IAB einer Anlage zuordnen" }) }));
+  await iab.getByRole("button", { name: "IAB zuordnen" }).click();
+  await expect(iab.getByLabel("Investitionsabzugsbetrag", { exact: true })).toBeFocused();
+  await expect(iab.getByLabel("Investitionsabzugsbetrag", { exact: true })).toHaveAccessibleDescription("Wähle den Investitionsabzugsbetrag.");
+  await pickOption(iab.getByLabel("Investitionsabzugsbetrag", { exact: true }), `${YEAR - 1} · offen 20.000,00\u00a0€`);
+  await pickOption(iab.getByLabel("Anlage", { exact: true }), "IAB-Testmaschine");
   await iab.getByLabel("Hinzurechnung in Euro").fill("15.000,00");
-  await iab.getByLabel("Optionale Herabsetzung in Euro").fill("15.000,00");
+  await iab.getByLabel("Herabsetzung in Euro").fill("15.000,00");
   // Ohne Haken meldet sich das Kästchen selbst
-  const nutzung = iab.getByRole("checkbox", { name: /Das bewegliche/ });
+  const nutzung = iab.getByRole("checkbox", { name: "Voraussetzungen für das Wirtschaftsgut erfüllt" });
   await iab.getByRole("button", { name: "IAB zuordnen" }).click();
   await expect(nutzung).toBeFocused();
-  await expect(nutzung).toHaveAccessibleDescription("Bestätigung der Nutzung fehlt.");
+  await expect(nutzung).toHaveAccessibleDescription(/^Bestätige die Voraussetzungen für das Wirtschaftsgut\./);
   await nutzung.check();
   await expect(nutzung).not.toHaveAttribute("aria-invalid");
+  // Eine ausdrückliche Null ist wie das leere optionale Feld: zuordnen, ohne die AfA-Basis zu mindern.
+  await iab.getByLabel("Herabsetzung in Euro").fill("0,00");
   await iab.getByRole("button", { name: "IAB zuordnen" }).click();
-  await expect(iab.getByText("Offen: 5.000,00 €")).toBeVisible();
+  await expect(iab.getByText("5.000,00 € · bis")).toBeVisible();
+  const zuordnungen = iab.getByRole("table", { name: "Zugeordnete Anlagen" });
+  await expect(zuordnungen.getByRole("cell", { name: "0,00 €", exact: true })).toBeVisible();
+  await iab.getByRole("button", { name: "Zuordnung zurücknehmen" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Zuordnung zurücknehmen" }).click();
+  await expect(iab.getByText("20.000,00 € · bis")).toBeVisible();
+  await pickOption(iab.getByLabel("Investitionsabzugsbetrag", { exact: true }), `${YEAR - 1} · offen 20.000,00\u00a0€`);
+  await pickOption(iab.getByLabel("Anlage", { exact: true }), "IAB-Testmaschine");
+  await iab.getByLabel("Hinzurechnung in Euro").fill("15.000,00");
+  await iab.getByLabel("Herabsetzung in Euro").fill("15.000,00");
+  await nutzung.check();
+  await iab.getByRole("button", { name: "IAB zuordnen" }).click();
+  await expect(iab.getByText("5.000,00 € · bis")).toBeVisible();
   await expect(page.getByRole("region", { name: "Anlagen", exact: true }).getByText("IAB-Testmaschine")).toBeVisible();
 
   await iab.getByRole("button", { name: "Zuordnung zurücknehmen" }).click();
-  await expect(iab.getByText("Offen: 20.000,00 €")).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Zuordnung zurücknehmen" }).click();
+  await expect(iab.getByText("20.000,00 € · bis")).toBeVisible();
   await iab.getByRole("button", { name: "Rest zurücknehmen" }).click();
-  await expect(iab.getByText(`Korrektur für ${YEAR - 1}: 20.000,00 €`)).toBeVisible();
+  await page.getByRole("dialog").getByRole("button", { name: "Rest zurücknehmen" }).click();
+  await expect(iab.getByText("zurückgenommen 20.000,00 €")).toBeVisible();
   const aufraeumen = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
   try {
     await aufraeumen`delete from assets where name = 'IAB-Testmaschine'`;

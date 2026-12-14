@@ -8,6 +8,11 @@ export interface FileReference {
   nameColumn: string;
   /** Was die Datei ist, für Befunde in „Kette prüfen“ und der Wochenmail */
   label: string;
+  /**
+   * Spalte, in der der Inhalt bei Zeilen aus der Zeit vor der Ablage im Speicher steht (#2835). Ist sie gefüllt, gehört zum
+   * SHA-256 keine Datei: Die Zeile zählt dann weder als Nutzung noch für die Vollprüfung.
+   */
+  inlineColumn?: string;
 }
 
 /**
@@ -35,11 +40,26 @@ export const FILE_REFERENCES: readonly FileReference[] = [
   { table: "sepa_mandate_files", column: "sha256", nameColumn: "filename", label: "Lastschriftmandat" },
   { table: "fastbill_receipts", column: "sha256", nameColumn: "filename", label: "Ausgabenbeleg aus FastBill vor dem Archivieren" },
   { table: "inbox_outgoing", column: "sha256", nameColumn: "filename", label: "Ausgangsrechnung zum Übernehmen" },
+  // Erzeugte Dokumente (#2835); ohne eigenen Dateinamen steht die Nummer oder das Datum im Befund
+  { table: "invoices", column: "pdf_sha256", nameColumn: "number", label: "PDF einer Rechnung", inlineColumn: "pdf" },
+  { table: "quotes", column: "pdf_sha256", nameColumn: "number", label: "PDF eines Angebots", inlineColumn: "pdf" },
+  { table: "order_confirmations", column: "pdf_sha256", nameColumn: "number", label: "PDF einer Auftragsbestätigung", inlineColumn: "pdf" },
+  { table: "delivery_notes", column: "pdf_sha256", nameColumn: "number", label: "PDF eines Lieferscheins", inlineColumn: "pdf" },
+  { table: "dunnings", column: "pdf_sha256", nameColumn: "date", label: "PDF einer Mahnung", inlineColumn: "pdf" },
+  { table: "payslips", column: "sha256", nameColumn: "zahltag", label: "PDF einer Lohnabrechnung", inlineColumn: "pdf" },
 ];
+
+/** Bedingung, unter der eine Zeile auf eine Datei im Speicher verweist: Hash gesetzt und der Inhalt nicht in der Zeile */
+export function referencesFile(r: FileReference) {
+  const hash = sql`${sql.identifier(r.column)} is not null`;
+  return r.inlineColumn ? sql`${hash} and ${sql.identifier(r.inlineColumn)} is null` : hash;
+}
 
 /** Ob ein Datensatz die Datei nutzt; gelöscht wird eine Datei erst, wenn keiner sie mehr braucht. */
 export async function fileInUse(tx: Tx, sha256: string): Promise<boolean> {
-  const uses = FILE_REFERENCES.map((r) => sql`exists (select 1 from ${sql.identifier(r.table)} where ${sql.identifier(r.column)} = ${sha256})`);
+  const uses = FILE_REFERENCES.map(
+    (r) => sql`exists (select 1 from ${sql.identifier(r.table)} where ${sql.identifier(r.column)} = ${sha256} and ${referencesFile(r)})`,
+  );
   const [use] = await tx.execute<{ used: boolean }>(sql`select ${sql.join(uses, sql` or `)} as used`);
   return Boolean(use?.used);
 }

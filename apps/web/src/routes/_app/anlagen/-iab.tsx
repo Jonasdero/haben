@@ -1,310 +1,289 @@
-import { currentYear, formatDecimal, formatEuro, parseEuro } from "@haben/core";
+import { currentYear, formatEuro } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState, type FormEvent } from "react";
-import { Field } from "../../../components/Field.tsx";
-import { CheckboxField } from "../../../components/CheckboxField.tsx";
+import { useId, useState } from "react";
+import { ConfirmDialog } from "../../../components/ConfirmDialog.tsx";
+import { Erklaerung } from "../../../components/Erklaerung.tsx";
+import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
+import { Status, Tag } from "../../../components/Status.tsx";
 import { useAction } from "../../../lib/use-action.ts";
 import { assignIabFn, correctIabFn, type getIabFn, saveIabFn, undoIabFn } from "../../../server/functions/assets.ts";
-import { nachPruefung } from "../../../lib/felder-pruefen.ts";
+import { type IabErfassung, IabErfassungsformular } from "./-iab-erfassen.tsx";
+import { IabZuordnungsformular } from "./-iab-zuordnen.tsx";
 
 type IabDaten = Awaited<ReturnType<typeof getIabFn>>;
-type Position = IabDaten["bestand"][number];
-type Anlage = { id: string; name: string; acquisitionDate: string; openingDate: string | null; bookedYears: number[] };
+export type Position = IabDaten["bestand"][number];
+type Zuordnung = IabDaten["zuordnungen"][number];
+export type Anlage = { id: string; name: string; acquisitionDate: string; openingDate: string | null; bookedYears: number[] };
 
-function pflichtbetrag(form: FormData, feld: string) {
-  const wert = parseEuro(String(form.get(feld) ?? ""));
-  if (wert === null) throw new Error("Gib die Beträge in Euro ein, zum Beispiel 1.500,00.");
-  return wert;
-}
-
-function passtZurZuordnung(anlage: Anlage, jahr: number, kapitalgesellschaft: boolean): boolean {
-  const anschaffung = Number(anlage.acquisitionDate.slice(0, 4));
-  return anschaffung > jahr && anschaffung <= jahr + 3 && !anlage.openingDate && (kapitalgesellschaft || !anlage.bookedYears.length);
-}
+const fristAbgelaufen = (row: Position) => row.jahr + 3 < currentYear();
 
 export function IabAnlagen({ daten, anlagen, jahr, kapitalgesellschaft }: { daten: IabDaten; anlagen: Anlage[]; jahr: number; kapitalgesellschaft: boolean }) {
   const router = useRouter();
   const speichern = useServerFn(saveIabFn);
   const zuordnen = useServerFn(assignIabFn);
-  const zuruecknehmen = useServerFn(undoIabFn);
-  const korrigieren = useServerFn(correctIabFn);
   const { busy, notice, run } = useAction();
-  const [art, setArt] = useState<"neu" | "altbestand">("neu");
+  const ids = useId();
   const [entwurf, setEntwurf] = useState<Position | null>(null);
-  const [quelle, setQuelle] = useState("");
-  const position = daten.bestand.find((row) => row.id === quelle);
+  const [erfassenOffen, setErfassenOffen] = useState(false);
+  const [zuordnenOffen, setZuordnenOffen] = useState(false);
   const verfuegbar = daten.bestand.filter((row) => row.geprueft && row.offen > 0);
-  const kandidaten = position ? anlagen.filter((anlage) => passtZurZuordnung(anlage, position.jahr, kapitalgesellschaft)) : [];
 
-  function erfassen(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const element = event.currentTarget;
-    const form = new FormData(element);
-    void run(async () => {
-      const basis = { jahr: Number(form.get("jahr")), betrag: pflichtbetrag(form, "betrag") };
-      const eingabe =
-        art === "altbestand"
-          ? { ...basis, art }
-          : {
-              ...basis,
-              art,
-              kosten: pflichtbetrag(form, "kosten"),
-              gewinn: form.get("gewinn") ? pflichtbetrag(form, "gewinn") : null,
-              bestandVollstaendig: form.has("bestand"),
-            };
-      await speichern({ data: { eingabe, entwurfId: entwurf?.id } });
-      setEntwurf(null);
-      element.reset();
-      await router.invalidate();
-    }, "IAB gespeichert.");
-  }
-
-  function zuordnungSpeichern(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const element = event.currentTarget;
-    const form = new FormData(element);
-    void run(async () => {
-      if (!form.has("nutzung")) throw new Error("Bestätige die Voraussetzungen für das Wirtschaftsgut.");
-      await zuordnen({
-        data: {
-          assetId: String(form.get("anlage")),
-          zuordnung: {
-            iabId: quelle,
-            hinzurechnung: pflichtbetrag(form, "hinzurechnung"),
-            herabsetzung: form.get("herabsetzung") ? pflichtbetrag(form, "herabsetzung") : 0,
-            nutzungBestaetigt: true,
-          },
-        },
-      });
-      element.reset();
-      setQuelle("");
-      await router.invalidate();
-    }, "IAB zugeordnet.");
-  }
-
-  function aendern(aktion: () => Promise<unknown>, meldung: string) {
+  function aendern(aktion: () => Promise<unknown>, meldung: string, fertig?: () => void) {
     void run(async () => {
       await aktion();
+      fertig?.();
       await router.invalidate();
     }, meldung);
   }
 
   return (
-    <section className="card stack" aria-labelledby="iab-titel">
-      <h2 id="iab-titel">Investitionsabzugsbeträge</h2>
+    <section className="card stack" aria-labelledby={`${ids}-titel`}>
+      <div className="titel-mit-erklaerung">
+        <h2 id={`${ids}-titel`}>Investitionsabzugsbeträge</h2>
+        <Erklaerung name="Was ist ein Investitionsabzugsbetrag?">
+          Für eine geplante Anschaffung ziehst du bis zu 50 % der Kosten schon in den Jahren davor vom Gewinn ab (Investitionsabzugsbetrag, IAB, § 7g EStG).
+          Wird angeschafft, ordnest du den Betrag der Anlage zu; sonst nimmst du ihn im Abzugsjahr zurück.
+        </Erklaerung>
+      </div>
       <NoticeBanner notice={notice} />
-      <IabBestandsliste
+      <IabAbzuege
         bestand={daten.bestand}
         busy={busy}
-        bearbeiten={(row) => {
-          setArt("neu");
+        ergaenzen={(row) => {
           setEntwurf(row);
+          setErfassenOffen(true);
         }}
-        restZuruecknehmen={(row) => aendern(() => korrigieren({ data: row.id }), `IAB-Rest für ${row.jahr} korrigiert.`)}
+        aendern={aendern}
       />
-      {daten.zuordnungen.map((row) => (
-        <div className="filter-row" key={`${row.assetId}-${row.iabId}`}>
-          <span>
-            {row.name} · Hinzurechnung {formatEuro(row.hinzurechnung)} · Herabsetzung {formatEuro(row.herabsetzung)}
-          </span>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy}
-            onClick={() => aendern(() => zuruecknehmen({ data: { assetId: row.assetId, iabId: row.iabId } }), "Zuordnung zurückgenommen.")}
-          >
-            Zuordnung zurücknehmen
-          </button>
-        </div>
-      ))}
-      <IabErfassungsformular art={art} setArt={setArt} entwurf={entwurf} jahr={jahr} speichern={erfassen} abbrechen={() => setEntwurf(null)} busy={busy} />
-      {verfuegbar.length > 0 && (
-        <IabZuordnungsformular
-          verfuegbar={verfuegbar}
-          kandidaten={kandidaten}
-          quelle={quelle}
-          setQuelle={setQuelle}
-          speichern={zuordnungSpeichern}
+      <IabZuordnungen zuordnungen={daten.zuordnungen} busy={busy} aendern={aendern} />
+      <EinklappAbschnitt
+        id={`${ids}-erfassen`}
+        titel={entwurf ? `IAB ${entwurf.jahr} ergänzen` : "IAB erfassen"}
+        offen={erfassenOffen}
+        onOffen={(offen) => {
+          setErfassenOffen(offen);
+          if (!offen) setEntwurf(null);
+        }}
+      >
+        <IabErfassungsformular
+          key={entwurf?.id ?? String(jahr)}
+          entwurf={entwurf}
+          jahr={jahr}
           busy={busy}
+          speichern={(eingabe: IabErfassung, fertig) =>
+            aendern(
+              () => speichern({ data: { eingabe, entwurfId: entwurf?.id } }),
+              "IAB gespeichert.",
+              () => {
+                setEntwurf(null);
+                fertig();
+              },
+            )
+          }
+          abbrechen={() => {
+            setEntwurf(null);
+            setErfassenOffen(false);
+          }}
         />
+      </EinklappAbschnitt>
+      {verfuegbar.length > 0 && (
+        <EinklappAbschnitt id={`${ids}-zuordnen`} titel="IAB einer Anlage zuordnen" offen={zuordnenOffen} onOffen={setZuordnenOffen}>
+          <IabZuordnungsformular
+            verfuegbar={verfuegbar}
+            anlagen={anlagen}
+            kapitalgesellschaft={kapitalgesellschaft}
+            busy={busy}
+            speichern={(eingabe, fertig) => aendern(() => zuordnen({ data: eingabe }), "IAB zugeordnet.", fertig)}
+          />
+        </EinklappAbschnitt>
       )}
     </section>
   );
 }
 
-function IabZuordnungsformular({
-  verfuegbar,
-  kandidaten,
-  quelle,
-  setQuelle,
-  speichern,
-  busy,
-}: {
-  verfuegbar: Position[];
-  kandidaten: Anlage[];
-  quelle: string;
-  setQuelle: (id: string) => void;
-  speichern: (event: FormEvent<HTMLFormElement>) => void;
-  busy: boolean;
-}) {
-  return (
-    <details>
-      <summary>IAB einer Anlage zuordnen</summary>
-      <form noValidate className="stack" onSubmit={nachPruefung(speichern)}>
-        <Field label="Investitionsabzugsbetrag">
-          {(control) => (
-            <select {...control} value={quelle} onChange={(event) => setQuelle(event.currentTarget.value)} required>
-              <option value="">Bitte wählen</option>
-              {verfuegbar.map((row) => (
-                <option key={row.id} value={row.id}>
-                  {row.jahr} · offen {formatEuro(row.offen)}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label="Anlage">
-          {(control) => (
-            <select {...control} key={quelle} name="anlage" required>
-              <option value="">Bitte wählen</option>
-              {kandidaten.map((anlage) => (
-                <option key={anlage.id} value={anlage.id}>
-                  {anlage.name}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <Field label="Hinzurechnung in Euro">{(control) => <input {...control} name="hinzurechnung" inputMode="decimal" required />}</Field>
-        <Field label="Optionale Herabsetzung in Euro">{(control) => <input {...control} name="herabsetzung" inputMode="decimal" />}</Field>
-        <CheckboxField
-          name="nutzung"
-          required
-          errorName="Bestätigung der Nutzung"
-          label="Das bewegliche, abnutzbare Wirtschaftsgut wird mindestens bis zum Ende des Folgejahres vermietet oder zu mindestens 90 % in einer inländischen Betriebsstätte dieses Betriebs genutzt"
-        />
-        <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={busy || !kandidaten.length}>
-            IAB zuordnen
-          </button>
-        </div>
-      </form>
-    </details>
-  );
-}
+type Aendern = (aktion: () => Promise<unknown>, meldung: string, fertig?: () => void) => void;
 
-function IabErfassungsformular({
-  art,
-  setArt,
-  entwurf,
-  jahr,
-  speichern,
-  abbrechen,
-  busy,
-}: {
-  art: "neu" | "altbestand";
-  setArt: (art: "neu" | "altbestand") => void;
-  entwurf: Position | null;
-  jahr: number;
-  speichern: (event: FormEvent<HTMLFormElement>) => void;
-  abbrechen: () => void;
-  busy: boolean;
-}) {
-  return (
-    <details open={entwurf ? true : undefined}>
-      <summary>IAB erfassen</summary>
-      <form noValidate className="stack" onSubmit={nachPruefung(speichern)} key={entwurf?.id ?? String(jahr)}>
-        {!entwurf && (
-          <Field label="Erfassung">
-            {(control) => (
-              <select {...control} value={art} onChange={(event) => setArt(event.currentTarget.value === "altbestand" ? "altbestand" : "neu")}>
-                <option value="neu">Neuer Abzug</option>
-                <option value="altbestand">Bereits erklärter Altbestand</option>
-              </select>
-            )}
-          </Field>
-        )}
-        <Field label="Abzugsjahr">
-          {(control) => (
-            <input {...control} name="jahr" type="number" defaultValue={entwurf?.jahr ?? jahr} readOnly={Boolean(entwurf)} min={2020} max={2100} required />
-          )}
-        </Field>
-        <Field label={art === "neu" ? "Abzugsbetrag in Euro" : "Offener Altbestand in Euro"}>
-          {(control) => <input {...control} name="betrag" inputMode="decimal" defaultValue={entwurf ? formatDecimal(entwurf.betrag) : ""} required />}
-        </Field>
-        {art === "neu" && (
-          <>
-            <Field label="Voraussichtliche Anschaffungs- oder Herstellungskosten in Euro">
-              {(control) => (
-                <input {...control} name="kosten" inputMode="decimal" defaultValue={entwurf?.kosten == null ? "" : formatDecimal(entwurf.kosten)} required />
-              )}
-            </Field>
-            <Field label="Steuerlicher Gewinn vor IAB in Euro">
-              {(control) => (
-                <input {...control} name="gewinn" inputMode="decimal" defaultValue={entwurf?.gewinn == null ? "" : formatDecimal(entwurf.gewinn)} />
-              )}
-            </Field>
-            <label className="checkbox">
-              <input name="bestand" type="checkbox" defaultChecked={entwurf?.bestandVollstaendig} /> Offene IAB aus diesem Jahr und den drei Vorjahren sind
-              vollständig erfasst
-            </label>
-          </>
-        )}
-        <div className="actions">
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            IAB speichern
-          </button>
-          {entwurf && (
-            <button type="button" className="btn" onClick={abbrechen}>
-              Abbrechen
-            </button>
-          )}
-        </div>
-      </form>
-    </details>
-  );
-}
-
-function IabBestandsliste({
-  bestand,
-  busy,
-  bearbeiten,
-  restZuruecknehmen,
-}: {
-  bestand: Position[];
-  busy: boolean;
-  bearbeiten: (row: Position) => void;
-  restZuruecknehmen: (row: Position) => void;
-}) {
+/** Je Abzug eine Zeile: Jahr und Betrag, der Stand als Status in der letzten Spalte, danach der Knopf, der ihn löst (DESIGN.md › Status) */
+function IabAbzuege({ bestand, busy, ergaenzen, aendern }: { bestand: Position[]; busy: boolean; ergaenzen: (row: Position) => void; aendern: Aendern }) {
+  const korrigieren = useServerFn(correctIabFn);
+  const [rest, setRest] = useState<Position | null>(null);
+  if (bestand.length === 0) {
+    return (
+      <p className="muted" style={{ margin: 0 }}>
+        Noch keine Investitionsabzugsbeträge. Neue erfasst du unter „IAB erfassen“.
+      </p>
+    );
+  }
   return (
     <>
-      {bestand.map((row) => (
-        <div className="filter-row" key={row.id}>
-          <span>
-            {row.jahr} · {formatEuro(row.betrag)}
-            {row.art === "altbestand" ? " · übernommen" : ""}
-          </span>
-          <span>{row.geprueft ? `Offen: ${formatEuro(row.offen)}` : "Prüfung offen"}</span>
-          {row.korrektur > 0 && (
-            <span>
-              Korrektur für {row.jahr}: {formatEuro(row.korrektur)}
-            </span>
-          )}
-          {row.geprueft && row.offen > 0 && row.jahr + 3 < currentYear() && <span>Investitionsfrist abgelaufen</span>}
-          {!row.geprueft && (
-            <button type="button" className="btn" onClick={() => bearbeiten(row)}>
-              Angaben ergänzen
-            </button>
-          )}
-          {row.geprueft && row.offen > 0 && (
-            <button type="button" className="btn" disabled={busy} onClick={() => restZuruecknehmen(row)}>
-              Rest zurücknehmen
-            </button>
-          )}
-        </div>
-      ))}
+      <table className="report-table stack-table iab-abzuege" aria-label="Abzüge">
+        <thead>
+          <tr>
+            <th scope="col">Abzugsjahr</th>
+            <th scope="col" className="num" style={{ width: 130 }}>
+              Betrag
+            </th>
+            <th scope="col" className="iab-status" style={{ width: 200 }}>
+              Status
+            </th>
+            <th scope="col" style={{ width: 180 }}>
+              <span className="visually-hidden">Aktion</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {bestand.map((row) => (
+            <tr key={row.id}>
+              <td data-label="Abzugsjahr">
+                {row.jahr} {row.art === "altbestand" && <Tag>Altbestand</Tag>}
+                {row.korrektur > 0 && <div className="small muted">zurückgenommen {formatEuro(row.korrektur)}</div>}
+              </td>
+              <td data-label="Betrag" className="num">
+                {formatEuro(row.betrag)}
+              </td>
+              <td data-label="Status" className="iab-status">
+                <IabStatus row={row} />
+              </td>
+              <td className="iab-aktion">
+                {!row.geprueft && (
+                  <button type="button" className="btn btn-sm" onClick={() => ergaenzen(row)} aria-label={`Angaben ergänzen, Abzug ${row.jahr}`}>
+                    Angaben ergänzen
+                  </button>
+                )}
+                {row.geprueft && row.offen > 0 && (
+                  <button type="button" className="btn btn-sm" disabled={busy} onClick={() => setRest(row)} aria-label={`Rest zurücknehmen, Abzug ${row.jahr}`}>
+                    Rest zurücknehmen
+                  </button>
+                )}
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ConfirmDialog
+        open={rest !== null}
+        title={`IAB ${rest?.jahr ?? ""} zurücknehmen?`}
+        confirmLabel="Rest zurücknehmen"
+        danger
+        facts={
+          rest
+            ? [
+                { label: "Abzugsjahr", value: String(rest.jahr) },
+                { label: "Zurückgenommen", value: formatEuro(rest.offen), strong: true },
+              ]
+            : undefined
+        }
+        onConfirm={() => {
+          if (rest) aendern(() => korrigieren({ data: rest.id }), `IAB-Rest für ${rest.jahr} korrigiert.`);
+        }}
+        onClose={() => setRest(null)}
+      >
+        <p>
+          Der offene Rest erhöht den Gewinn im Abzugsjahr {rest?.jahr}. Ist dessen Erklärung schon abgegeben, musst du sie berichtigen. Einer Anlage lässt sich
+          der Rest danach nicht mehr zuordnen.
+        </p>
+      </ConfirmDialog>
     </>
+  );
+}
+
+function IabStatus({ row }: { row: Position }) {
+  if (!row.geprueft) {
+    return (
+      <Status tone="warn" emphasis="notice" detail="Angaben fehlen">
+        Zu prüfen
+      </Status>
+    );
+  }
+  if (row.offen <= 0) {
+    return <Status tone="ok">Erledigt</Status>;
+  }
+  if (fristAbgelaufen(row)) {
+    return (
+      <Status tone="warn" emphasis="urgent" detail={`${formatEuro(row.offen)} offen`}>
+        Frist abgelaufen
+      </Status>
+    );
+  }
+  return <Status detail={`${formatEuro(row.offen)} · bis ${row.jahr + 3}`}>Offen</Status>;
+}
+
+/** Zugeordnete Anlagen; Zurücknehmen löscht die Zuordnung und bucht eine Korrektur, deshalb erst nach Rückfrage */
+function IabZuordnungen({ zuordnungen, busy, aendern }: { zuordnungen: Zuordnung[]; busy: boolean; aendern: Aendern }) {
+  const ids = useId();
+  const zuruecknehmen = useServerFn(undoIabFn);
+  const [gewaehlt, setGewaehlt] = useState<Zuordnung | null>(null);
+  if (zuordnungen.length === 0) return null;
+  return (
+    <div>
+      <h3 id={`${ids}-titel`} style={{ margin: "0 0 8px", fontSize: 14 }}>
+        Zugeordnete Anlagen
+      </h3>
+      <table className="report-table stack-table" aria-labelledby={`${ids}-titel`}>
+        <thead>
+          <tr>
+            <th scope="col">Anlage</th>
+            <th scope="col" className="num" style={{ width: 130 }}>
+              Hinzurechnung
+            </th>
+            <th scope="col" className="num" style={{ width: 200 }}>
+              Herabsetzung
+            </th>
+            <th scope="col" style={{ width: 180 }}>
+              <span className="visually-hidden">Aktion</span>
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {zuordnungen.map((row) => (
+            <tr key={`${row.assetId}-${row.iabId}`}>
+              <td data-label="Anlage">{row.name}</td>
+              <td data-label="Hinzurechnung" className="num">
+                {formatEuro(row.hinzurechnung)}
+              </td>
+              <td data-label="Herabsetzung" className="num">
+                {formatEuro(row.herabsetzung)}
+              </td>
+              <td className="iab-aktion">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={busy}
+                  onClick={() => setGewaehlt(row)}
+                  aria-label={`Zuordnung zurücknehmen, ${row.name}`}
+                >
+                  Zuordnung zurücknehmen
+                </button>
+              </td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ConfirmDialog
+        open={gewaehlt !== null}
+        title={`Zuordnung von ${gewaehlt?.name ?? ""} zurücknehmen?`}
+        confirmLabel="Zuordnung zurücknehmen"
+        danger
+        facts={
+          gewaehlt
+            ? [
+                { label: "Hinzurechnung", value: formatEuro(gewaehlt.hinzurechnung) },
+                { label: "Herabsetzung", value: formatEuro(gewaehlt.herabsetzung) },
+              ]
+            : undefined
+        }
+        onConfirm={() => {
+          if (gewaehlt) aendern(() => zuruecknehmen({ data: { assetId: gewaehlt.assetId, iabId: gewaehlt.iabId } }), "Zuordnung zurückgenommen.");
+        }}
+        onClose={() => setGewaehlt(null)}
+      >
+        <p>
+          Der Betrag ist danach wieder offen. Eine Herabsetzung fällt weg. Bereits gebuchte AfA berichtigt Haben im Einzelunternehmen und in der GbR mit einer
+          Differenzbuchung in den offenen Jahren; bei GmbH und UG ändert sich der steuerliche Abschreibungsplan.
+        </p>
+      </ConfirmDialog>
+    </div>
   );
 }

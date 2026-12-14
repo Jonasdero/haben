@@ -8,6 +8,7 @@ import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { csv, csvField, money } from "./csv.ts";
 import { safeName } from "./export-paths.ts";
 import { zipArchive } from "./export-zip.ts";
+import { pdfOf } from "../../test-erzeugtes-pdf.ts";
 
 // Keine KI-Auslesung im Test
 vi.mock("../belege/extraction.ts", async (importOriginal) => ({
@@ -272,10 +273,10 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
     expect(text(files["LIESMICH.txt"])).toContain("sha256sum -c pruefsummen.sha256");
   });
 
-  it("legt Originale unverändert ab", () => {
+  it("legt Originale unverändert ab", async () => {
     expect(files[`belege/2026-09-29_Mueller-Buero-GmbH-Filiale_${documentId.slice(0, 8)}.jpg`]).toEqual(JPEG);
     const pdf = files[`rechnungen/${invoice.number}.pdf`]!;
-    expect(Buffer.from(pdf).equals(invoice.pdf!)).toBe(true);
+    expect(Buffer.from(pdf).equals(await pdfOf(invoice))).toBe(true);
     expect(sha256(pdf)).toBe(invoice.pdfSha256);
     expect(sha256(files[`rechnungen/${invoice.number}.xml`]!)).toBe(invoice.xmlSha256);
   });

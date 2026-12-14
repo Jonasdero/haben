@@ -132,7 +132,8 @@ function DeliveryNotePage() {
               <section className="card" aria-labelledby="facts-heading">
                 <h2 id="facts-heading">Angaben</h2>
                 <dl className="facts">
-                  <dt>Kunde</dt>
+                  {/* Ohne Bestätigung und Kontakt eingetippt (#390) */}
+                  <dt>{data.confirmation || data.contactId ? "Kunde" : "Empfänger"}</dt>
                   <dd>{data.customer}</dd>
                   <dt>Datum</dt>
                   <dd>{formatDate(data.issueDate)}</dd>

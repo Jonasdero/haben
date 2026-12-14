@@ -95,7 +95,9 @@ describe.skipIf(!testDatabaseUrl)("Migration: Beträge, Positionen und Steuerzei
     (
       await sql<{ n: number }[]>`select count(*)::int as n from audit_log
         where not (table_name = 'document_splits' and action = 'INSERT' and actor = 'system:migration')
-          and not (table_name = 'audit_hash_since' and actor = 'system:migration')`
+          and not (table_name = 'audit_hash_since' and actor = 'system:migration')
+          -- Formate der Siegel und Hinweis auf ihre Umstellung (0480, #2780)
+          and not (table_name in ('seal_formats', 'seal_documents') and actor = 'system:migration')`
     )[0]!.n;
 
   it("trägt nichts nach; Kette, Siegel und Sollbestand ohne Befund", async () => {

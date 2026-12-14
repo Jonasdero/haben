@@ -36,7 +36,7 @@ test.beforeAll(async ({ browser }) => {
 test.afterAll(async ({ browser }) => {
   // Andere Tests zählen die Belege
   const page = await browser.newPage({ storageState: SESSION });
-  await page.goto(adresse);
+  await gehe(page, adresse);
   await belegLoeschen(page);
   await page.waitForURL((url) => url.pathname !== adresse);
   await page.close();

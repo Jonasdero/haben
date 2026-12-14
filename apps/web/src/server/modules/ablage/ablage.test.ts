@@ -4,6 +4,7 @@ import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { empfaengerStarten, type Empfaenger } from "./test-empfaenger.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import { removeFile } from "../../storage.ts";
 
 /**
  * Ablage festgeschriebener Rechnungen im Archiv gegen zwei nachgebaute Empfänger mit verschiedenen Feldnamen und
@@ -124,7 +125,7 @@ describe.skipIf(!testDatabaseUrl)("Ablage im Archiv (Postgres)", () => {
     expect(mitId.received[0]!.headers.authorization).toBe("Bearer archiv_geheim_1");
   });
 
-  it("ersetzt „/“ und andere unerlaubte Zeichen der Nummer im Dateinamen für das Archiv (#2400)", () => {
+  it("ersetzt „/“ und andere unerlaubte Zeichen der Nummer im Dateinamen für das Archiv (#2400)", async () => {
     const kandidat: Parameters<typeof lauf.fileFor>[0] = {
       id: "00000000-0000-4000-8000-000000000001",
       number: "RE/2026:1",
@@ -138,8 +139,8 @@ describe.skipIf(!testDatabaseUrl)("Ablage im Archiv (Postgres)", () => {
       xml: "<Invoice/>",
       xmlSha256: "b".repeat(64),
     };
-    expect(lauf.fileFor(kandidat, "pdf")?.filename).toBe("Rechnung-RE-2026-1.pdf");
-    expect(lauf.fileFor(kandidat, "original")?.filename).toBe("Rechnung-RE-2026-1-ubl.xml");
+    expect((await lauf.fileFor(kandidat, "pdf"))?.filename).toBe("Rechnung-RE-2026-1.pdf");
+    expect((await lauf.fileFor(kandidat, "original"))?.filename).toBe("Rechnung-RE-2026-1-ubl.xml");
   });
 
   it("schickt die festgeschriebene Rechnung einmal, mit Feldname, Kopfzeile und Link aus der Antwort", async () => {
@@ -164,6 +165,29 @@ describe.skipIf(!testDatabaseUrl)("Ablage im Archiv (Postgres)", () => {
     expect(mitId.received).toHaveLength(1);
     const audit = await sql`select action from audit_log where table_name = 'archive_deliveries'`;
     expect(audit.map((a) => a.action)).toEqual(["INSERT"]);
+  });
+
+  it("überträgt die übrigen Rechnungen, wenn das PDF einer Rechnung im Dokumentenspeicher fehlt (#2835)", async () => {
+    await ablage.saveArchiveTarget(actor, zielMitId());
+    const ohneDatei = await festschreiben();
+    const zweite = await festschreiben();
+    await removeFile(ohneDatei.pdfSha256!);
+
+    expect(await ablage.deliverInvoices(actor)).toEqual({ uebertragen: 1, fehler: 1 });
+    expect(mitId.received.map((r) => r.files.datei!.name)).toEqual([`Rechnung-${zweite.number}.pdf`]);
+    // Festgehalten wie ein gescheiterter Versand: an der Rechnung, in den Einstellungen und mit Zählung bis MAX_VERSUCHE
+    expect(await zeile(ohneDatei.id)).toMatchObject({
+      status: "fehler",
+      filename: `Rechnung-${ohneDatei.number}.pdf`,
+      sha256: ohneDatei.pdfSha256,
+      http_status: null,
+      attempts: 1,
+    });
+    // Fester Text: die Meldung des Speichers nennt Pfade des Servers
+    expect(await ablage.deliveryForInvoice(ohneDatei)).toMatchObject({ status: "fehler", error: "PDF fehlt im Dokumentenspeicher oder ist beschädigt" });
+    expect((await ablage.archiveTargetOverview()).failed).toMatchObject([{ invoiceId: ohneDatei.id }]);
+    await ablage.deliverInvoices(actor);
+    expect(await zeile(ohneDatei.id)).toMatchObject({ attempts: 2 });
   });
 
   it("schickt einer zweiten Adresse andere Felder: Dateifeld, Token-Kopfzeile, Titel mit Platzhaltern, PDF statt XML", async () => {
