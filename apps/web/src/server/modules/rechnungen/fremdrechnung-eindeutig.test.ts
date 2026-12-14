@@ -19,6 +19,7 @@ const vorschlag = (over: Partial<ForeignInvoiceProposal> = {}): ForeignInvoicePr
   serviceTo: "2026-11-28",
   taxTreatment: "regulaer",
   taxes: [{ rate: 1900, net: 2_513, tax: 477 }],
+  assetDisposal: false,
   contactId: KUNDE,
   buyerName: "Webshop-Kunden",
   warnings: [],
@@ -55,6 +56,12 @@ describe("Eindeutige Ausgangsrechnung aus dem Fremdsystem", () => {
         paymentReference: "PAYPAL-TEST-0001",
       },
     });
+  });
+
+  // #2873: Nennen die Angaben der REST-API einen Verkauf aus dem Anlagevermögen, steht er im Formular auf „Ja“; die Übernahme ohne Formular behält ihn
+  it("Verkauf aus dem Anlagevermögen aus den Angaben bleibt erhalten", () => {
+    const result = eindeutigeAngaben(vorschlag({ assetDisposal: true }), datei([{ category: "S", rate: 1900 }]), regulaer);
+    expect(result).toMatchObject({ angaben: { taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: true } } });
   });
 
   it("S zu 7 % und 19 % gemischt ist regulär", () => {

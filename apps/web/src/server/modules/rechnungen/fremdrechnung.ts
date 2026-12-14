@@ -251,6 +251,8 @@ export interface ForeignInvoiceProposal extends FremdReferenzen {
   serviceTo: string | null;
   taxTreatment: TaxTreatment;
   taxes: { rate: number; net: number; tax: number }[];
+  /** Verkauf aus dem Anlagevermögen (#2873); eine E-Rechnung kennt das Kennzeichen nicht, nur die Angaben der REST-API */
+  assetDisposal: boolean;
   /** Kunde in Haben, wenn USt-IdNr. oder Name der Rechnung zu genau einem Kontakt passen */
   contactId: string | null;
   buyerName: string | null;
@@ -297,6 +299,7 @@ async function proposalOfFile(read: ForeignRead): Promise<ForeignInvoiceProposal
     serviceTo: null,
     taxTreatment: "regulaer",
     taxes: [],
+    assetDisposal: false,
     contactId: null,
     buyerName: null,
     warnings: [],
@@ -338,6 +341,7 @@ async function proposalOfFile(read: ForeignRead): Promise<ForeignInvoiceProposal
     serviceTo: invoice.serviceTo ?? null,
     taxTreatment: await proposedTreatment(invoice, company.kleinunternehmer),
     taxes,
+    assetDisposal: false,
     contactId: matches.length === 1 ? matches[0]!.id : null,
     buyerName,
     warnings,

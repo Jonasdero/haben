@@ -1,9 +1,12 @@
 import { fixedRate, formatDecimal, type OutgoingTaxDetails, parseEuro, TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
 import { Field } from "./Field.tsx";
-import { EMPTY_DETAILS, ForeignTaxFields } from "./OutgoingTaxFields.tsx";
+import { AssetDisposalField, EMPTY_DETAILS, ForeignTaxFields } from "./OutgoingTaxFields.tsx";
 import { treatmentHint } from "./treatment-hint.ts";
 
-/** Steuer der übernommenen Fremdrechnung (#660): Behandlung, Leistungsort im Ausland (#1392), Netto und Steuer je Satz */
+/**
+ * Steuer der übernommenen Fremdrechnung (#660): Behandlung, Leistungsort im Ausland (#1392), Verkauf aus dem Anlagevermögen
+ * (#2873), Netto und Steuer je Satz
+ */
 
 export type TaxRow = { rate: string; net: string; tax: string };
 
@@ -63,6 +66,8 @@ export function TaxSection({
   onExemptionReason,
   foreignPlace,
   onForeignPlace,
+  assetDisposal,
+  onAssetDisposal,
   rows,
   onRows,
 }: {
@@ -73,6 +78,8 @@ export function TaxSection({
   onTreatment: (treatment: TaxTreatment) => void;
   foreignPlace: OutgoingTaxDetails["foreignPlace"];
   onForeignPlace: (place: OutgoingTaxDetails["foreignPlace"]) => void;
+  assetDisposal: boolean;
+  onAssetDisposal: (assetDisposal: boolean) => void;
   exemptionReason: string;
   onExemptionReason: (reason: string) => void;
   rows: TaxRow[];
@@ -120,6 +127,7 @@ export function TaxSection({
           kleinunternehmer={kleinunternehmer}
         />
       )}
+      <AssetDisposalField values={{ ...EMPTY_DETAILS, assetDisposal }} disabled={false} update={(patch) => onAssetDisposal(patch.assetDisposal ?? false)} />
       {!nurNettoFeld(treatment, rows) ? (
         <>
           <TaxRowFields rows={rows} onChange={onRows} />

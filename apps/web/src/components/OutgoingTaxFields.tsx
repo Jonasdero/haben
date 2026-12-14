@@ -289,9 +289,10 @@ export function ForeignTaxFields({
 
 /**
  * Verkauf einer Anlage (#2022): bucht auf die Verkaufskonten, zählt in der EÜR in Zeile 19 und im Gesamtumsatz nicht
- * (§ 19 Abs. 2 Satz 2 UStG). Sichtbar bei den Steuerangaben, weil es Buchung und EÜR jeder Rechnung betrifft.
+ * (§ 19 Abs. 2 Satz 2 UStG). Sichtbar bei den Steuerangaben, weil es Buchung und EÜR jeder Rechnung betrifft; auch beim
+ * Übernehmen einer Fremdrechnung (#2873).
  */
-function AssetDisposalField({ values, disabled, update }: DetailsProps) {
+export function AssetDisposalField({ values, disabled, update }: DetailsProps) {
   return (
     <Field
       label="Verkauf aus dem Anlagevermögen"

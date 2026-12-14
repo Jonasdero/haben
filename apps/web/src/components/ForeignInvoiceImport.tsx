@@ -179,6 +179,7 @@ function ForeignInvoiceForm({
   const [exemptionReason, setExemptionReason] = useState("");
   /** Nur der Leistungsort einer Auslandsleistung; null = ungeklärt, nie aus der Kundenanschrift vorbelegt */
   const [foreignPlace, setForeignPlace] = useState<OutgoingTaxDetails["foreignPlace"]>(null);
+  const [assetDisposal, setAssetDisposal] = useState(p.assetDisposal);
   const [rows, setRows] = useState<TaxRow[]>(() => startZeilen(p.taxes, initialTreatment));
   const [referenzen, setReferenzen] = useState<ForeignReferences>({
     buyerOrderReference: p.buyerOrderReference,
@@ -197,6 +198,7 @@ function ForeignInvoiceForm({
       setError("Bitte einen Kunden wählen oder neu anlegen.");
       return;
     }
+    const ort = FOREIGN.has(treatment) ? foreignPlace : null;
     await adopt({
       number: basics.number,
       issueDate: basics.issueDate,
@@ -204,7 +206,7 @@ function ForeignInvoiceForm({
       contactId,
       taxTreatment: treatment,
       exemptionReason,
-      taxDetails: FOREIGN.has(treatment) && foreignPlace ? { ...EMPTY_DETAILS, foreignPlace } : null,
+      taxDetails: ort || assetDisposal ? { ...EMPTY_DETAILS, foreignPlace: ort, assetDisposal } : null,
       serviceFrom: basics.serviceFrom || null,
       serviceTo: basics.serviceTo || null,
       taxes,
@@ -236,6 +238,8 @@ function ForeignInvoiceForm({
           }}
           foreignPlace={foreignPlace}
           onForeignPlace={setForeignPlace}
+          assetDisposal={assetDisposal}
+          onAssetDisposal={setAssetDisposal}
           kleinunternehmer={read.kleinunternehmer}
           kleinunternehmerAmLeistungstag={kuAmLeistungstag(read, basics)}
           exemptionReason={exemptionReason}

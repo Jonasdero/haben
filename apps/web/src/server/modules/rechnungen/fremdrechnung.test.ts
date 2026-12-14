@@ -171,6 +171,31 @@ describe.skipIf(!testDatabaseUrl)("Fremde Ausgangsrechnung übernehmen (Postgres
     }
   }
 
+  // #2873: Verkauf einer Anlage, Rechnung aus einem anderen System; Konten wie in euer-anlagenverkauf.test.ts (#2022)
+  for (const [kontenrahmen, verkaufskonto] of [
+    ["SKR03", "8820"],
+    ["SKR04", "4845"],
+  ] as const) {
+    it(`${kontenrahmen}: Verkauf aus dem Anlagevermögen bucht auf das Verkaufskonto und zählt mit der Zahlung in EÜR-Zeile 19`, async () => {
+      await company(kontenrahmen, "ist");
+      const contactId = await customer();
+      const details = { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: true };
+      const { id } = await foreign.adoptForeignInvoice(actor, input(contactId, { taxDetails: details }), pdf, kleinunternehmerStand);
+      expect(await balances()).toEqual({
+        [ACCOUNTS[kontenrahmen].forderungen]: 476_000,
+        [verkaufskonto]: -400_000,
+        [ACCOUNTS[kontenrahmen].ustNichtFaellig[1900]]: -76_000,
+      });
+      await cash.createCashInvoiceEntry(actor, { invoiceId: id, date: "2026-10-02", amount: 476_000 }, today);
+      const e = await auswertungen.euerForYear(2026);
+      const zeile = (key: string) => e.einnahmen.find((l) => l.key === key)?.amount ?? 0;
+      expect({ anlagenabgang: zeile("anlagenabgang"), steuerpflichtig: zeile("einnahmenSteuerpflichtig") }).toEqual({
+        anlagenabgang: 400_000,
+        steuerpflichtig: 0,
+      });
+    }, 30_000);
+  }
+
   it("lehnt ab, was nicht stimmt: Steuer nicht centgenau, kein PDF, Fälligkeit vor Rechnungsdatum, unbekannter Steuersatz, fehlende USt-IdNr.", async () => {
     await company("SKR03", "soll");
     const contactId = await customer();

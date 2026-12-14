@@ -78,7 +78,8 @@ export function eindeutigeAngaben(
       contactId: proposal.contactId,
       taxTreatment: steuer.treatment,
       exemptionReason: "",
-      taxDetails: null,
+      // Wie im Formular: Den Verkauf aus dem Anlagevermögen nennen nur die Angaben der REST-API (#2873)
+      taxDetails: proposal.assetDisposal ? { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: true } : null,
       taxes: proposal.taxes,
       buyerOrderReference: proposal.buyerOrderReference,
       sellerOrderReference: proposal.sellerOrderReference,

@@ -244,6 +244,32 @@ test("Auslandsleistung: Leistungsort wie im Rechnungseditor, bei der sonstigen E
   await expect(land).toHaveCount(0);
 });
 
+test("Verkauf aus dem Anlagevermögen wie im Rechnungseditor: gespeichert und auf dem Verkaufskonto gebucht (#2873)", async () => {
+  await formularOeffnen(page);
+  await datei(page, "FS-1006.pdf", await fremdesPdf(page, "FS-1006"));
+  await angabenEintragen("FS-1006");
+  await kundeWaehlen(page, KUNDE);
+  const feld = page.getByLabel("Verkauf aus dem Anlagevermögen", { exact: true });
+  await expect(feld).toHaveText("Nein");
+  await expect(feld).toHaveAccessibleDescription(/in der EÜR in Zeile 19 und nicht im Gesamtumsatz\./);
+  await pickOption(feld, "Ja");
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await page.getByRole("button", { name: "Übernehmen" }).click();
+  await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { name: "Rechnung FS-1006" })).toBeVisible();
+  const sql = testClient(databaseUrlFuer("fremdrechnung"), { max: 1, onnotice: () => {} });
+  try {
+    const [rechnung] = await sql`select id, tax_details from invoices where number = 'FS-1006'`;
+    expect(rechnung!.tax_details.assetDisposal).toBe(true);
+    const konten = await sql`select l.account from journal_lines l join journal_entries e on e.id = l.entry_id
+      where e.source_type = 'invoice' and e.source_id = ${rechnung!.id} and l.credit > 0 and l.account like '8%'`;
+    // SKR03: „Erlöse aus Verkäufen Sachanlagevermögen 19 % USt (bei Buchgewinn)“ statt 8400; SKR04 prüft fremdrechnung.test.ts
+    expect(konten.map((k) => k.account)).toEqual(["8820"]);
+  } finally {
+    await sql.end();
+  }
+});
+
 test("Ein negativer Betrag wird schon im Formular abgefangen", async () => {
   await formularOeffnen(page);
   await datei(page, "FS-1004.pdf", await fremdesPdf(page, "FS-1004"));
@@ -492,7 +518,14 @@ test("Zu übernehmen: ein Fremdsystem liefert über die REST-API ein, die Angabe
     const auth = { Authorization: `Bearer ${await page.getByLabel(/Token für „Webshop-Anbindung“/).inputValue()}` };
 
     const [kunde] = await sql`select id from contacts where name = ${CUSTOMERS[0]!.name}`;
-    const angaben = { number: "API-1", issueDate: day(-20), dueDate: day(-6), contactId: kunde!.id, taxes: [{ rate: 1900, net: 10_000, tax: 1_900 }] };
+    const angaben = {
+      number: "API-1",
+      issueDate: day(-20),
+      dueDate: day(-6),
+      contactId: kunde!.id,
+      taxes: [{ rate: 1900, net: 10_000, tax: 1_900 }],
+      assetDisposal: true,
+    };
     const antwort = await page.request.post("/api/v1/rechnungen/extern", {
       headers: auth,
       multipart: {
@@ -512,6 +545,8 @@ test("Zu übernehmen: ein Fremdsystem liefert über die REST-API ein, die Angabe
     await expect(page.getByText("Über die REST-API (Webshop-Anbindung):")).toContainText("Rechnung-API-1.pdf");
     await expect(page.getByLabel("Rechnungsnummer")).toHaveValue("API-1");
     await expect(page.getByLabel("Netto 1 (€)")).toHaveValue("100,00");
+    // #2873: Verkauf aus dem Anlagevermögen aus den Angaben
+    await expect(page.getByLabel("Verkauf aus dem Anlagevermögen", { exact: true })).toHaveText("Ja");
     await absenden(page);
     await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
     await expect(page.getByRole("heading", { name: "Rechnung API-1" })).toBeVisible();

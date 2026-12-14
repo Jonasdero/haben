@@ -23,6 +23,7 @@ const leer: ForeignInvoiceProposal = {
   buyerOrderReference: "",
   sellerOrderReference: "",
   paymentReference: "",
+  assetDisposal: false,
 };
 
 const aus = (over: Partial<ForeignInvoiceProposal>): ForeignInvoiceProposal => ({ ...leer, warnings: [], from: "zugferd", ...over });
@@ -176,5 +177,23 @@ describe("Bestellnummer, Auftragsnummer und Verwendungszweck (#2554)", () => {
     expect(foreignInvoiceAngabenSchema.safeParse({ buyerOrderReference: "x".repeat(101) }).success).toBe(false);
     expect(foreignInvoiceAngabenSchema.safeParse({ paymentReference: "x".repeat(140) }).success).toBe(true);
     expect(foreignInvoiceAngabenSchema.safeParse({ paymentReference: "x".repeat(141) }).success).toBe(false);
+  });
+});
+
+describe("Verkauf aus dem Anlagevermögen (#2873)", () => {
+  it("füllt ohne E-Rechnung das Feld vor; ohne Angabe bleibt es auf Nein", () => {
+    expect(mitAngaben(leer, foreignInvoiceAngabenSchema.parse({ assetDisposal: true })).assetDisposal).toBe(true);
+    expect(mitAngaben(leer, foreignInvoiceAngabenSchema.parse({ number: "SHOP-1001" })).assetDisposal).toBe(false);
+  });
+
+  it("kommt auch mit E-Rechnung aus den Angaben: Die Datei kennt das Kennzeichen nicht", () => {
+    const xml = aus({ number: "SHOP-1001", issueDate: "2026-09-25", dueDate: "2026-10-09" });
+    const result = mitAngaben(xml, foreignInvoiceAngabenSchema.parse({ assetDisposal: true }));
+    expect(result.assetDisposal).toBe(true);
+    expect(result.warnings).toEqual([]);
+  });
+
+  it("nimmt nur ja oder nein an", () => {
+    expect(foreignInvoiceAngabenSchema.safeParse({ assetDisposal: "ja" }).success).toBe(false);
   });
 });
