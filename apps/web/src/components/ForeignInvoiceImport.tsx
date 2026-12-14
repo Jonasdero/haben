@@ -148,6 +148,15 @@ const kuAmLeistungstag = (read: Read, basics: Basics) =>
     leistungBis: basics.serviceTo || null,
   });
 
+/** Nummer, Daten und Leistungszeitraum aus dem Vorschlag, als Werte der Eingabefelder */
+const basicsOf = (p: Read["proposal"]): Basics => ({
+  number: p.number,
+  issueDate: p.issueDate,
+  dueDate: p.dueDate,
+  serviceFrom: p.serviceFrom ?? "",
+  serviceTo: p.serviceTo ?? "",
+});
+
 /** Netto und Steuer je Zeile in Cent; null, wenn ein Betrag fehlt, unlesbar oder negativ ist */
 function centZeilen(rows: TaxRow[]): { rate: number; net: number; tax: number }[] | null {
   const taxes = rows.map((r) => ({ rate: Number(r.rate), net: parseEuro(r.net), tax: parseEuro(r.tax) }));
@@ -176,13 +185,7 @@ function ForeignInvoiceForm({
 }) {
   const p = read.proposal;
   const { error, setError, busy, pending, setPending, adopt } = useAdopt(file, postfach, onAdopted);
-  const [basics, setBasics] = useState<Basics>({
-    number: p.number,
-    issueDate: p.issueDate,
-    dueDate: p.dueDate,
-    serviceFrom: p.serviceFrom ?? "",
-    serviceTo: p.serviceTo ?? "",
-  });
+  const [basics, setBasics] = useState<Basics>(() => basicsOf(p));
   const [customers, setCustomers] = useState(read.customers);
   const [contactId, setContactId] = useState(p.contactId ?? "");
   /** Offener Dialog „Neuer Kunde“ mit dem vorgetragenen Namen; null = geschlossen */
