@@ -148,6 +148,19 @@ const kuAmLeistungstag = (read: Read, basics: Basics) =>
     leistungBis: basics.serviceTo || null,
   });
 
+/** Netto und Steuer je Zeile in Cent; null, wenn ein Betrag fehlt, unlesbar oder negativ ist */
+function centZeilen(rows: TaxRow[]): { rate: number; net: number; tax: number }[] | null {
+  const taxes = rows.map((r) => ({ rate: Number(r.rate), net: parseEuro(r.net), tax: parseEuro(r.tax) }));
+  if (taxes.some((t) => t.net === null || t.tax === null || t.net < 0 || t.tax < 0)) return null;
+  return taxes.map((t) => ({ rate: t.rate, net: t.net!, tax: t.tax! }));
+}
+
+/** Leistungsort nur bei einer Auslandsleistung (#1392), dazu der Verkauf aus dem Anlagevermögen (#2873); ohne beides null */
+function steuerDetails(treatment: TaxTreatment, foreignPlace: OutgoingTaxDetails["foreignPlace"], assetDisposal: boolean): OutgoingTaxDetails | null {
+  const ort = FOREIGN.has(treatment) ? foreignPlace : null;
+  return ort || assetDisposal ? { ...EMPTY_DETAILS, foreignPlace: ort, assetDisposal } : null;
+}
+
 function ForeignInvoiceForm({
   file,
   read,
@@ -189,8 +202,8 @@ function ForeignInvoiceForm({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const taxes = rows.map((r) => ({ rate: Number(r.rate), net: parseEuro(r.net), tax: parseEuro(r.tax) }));
-    if (taxes.some((t) => t.net === null || t.tax === null || t.net < 0 || t.tax < 0)) {
+    const taxes = centZeilen(rows);
+    if (!taxes) {
       setError(amountError("Netto und Steuer als Betrag ab 0", 100_000));
       return;
     }
@@ -198,7 +211,6 @@ function ForeignInvoiceForm({
       setError("Bitte einen Kunden wählen oder neu anlegen.");
       return;
     }
-    const ort = FOREIGN.has(treatment) ? foreignPlace : null;
     await adopt({
       number: basics.number,
       issueDate: basics.issueDate,
@@ -206,7 +218,7 @@ function ForeignInvoiceForm({
       contactId,
       taxTreatment: treatment,
       exemptionReason,
-      taxDetails: ort || assetDisposal ? { ...EMPTY_DETAILS, foreignPlace: ort, assetDisposal } : null,
+      taxDetails: steuerDetails(treatment, foreignPlace, assetDisposal),
       serviceFrom: basics.serviceFrom || null,
       serviceTo: basics.serviceTo || null,
       taxes,
