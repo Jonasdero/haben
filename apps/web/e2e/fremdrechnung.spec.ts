@@ -247,11 +247,17 @@ test("Auslandsleistung: Leistungsort wie im Rechnungseditor, bei der sonstigen E
 test("Verkauf aus dem Anlagevermögen wie im Rechnungseditor: gespeichert und auf dem Verkaufskonto gebucht (#2873)", async () => {
   await formularOeffnen(page);
   await datei(page, "FS-1006.pdf", await fremdesPdf(page, "FS-1006"));
-  await angabenEintragen("FS-1006");
-  await kundeWaehlen(page, KUNDE);
   const feld = page.getByLabel("Verkauf aus dem Anlagevermögen", { exact: true });
   await expect(feld).toHaveText("Nein");
   await expect(feld).toHaveAccessibleDescription(/in der EÜR in Zeile 19 und nicht im Gesamtumsatz\./);
+  // Wie im Rechnungseditor: „nicht steuerbar“ setzt das Kennzeichen zurück, das die Übernahme sonst ablehnt
+  await pickOption(feld, "Ja");
+  await page.getByLabel("Steuerbehandlung").selectOption("nicht_steuerbar");
+  await expect(feld).toHaveText("Nein");
+  await page.getByLabel("Steuerbehandlung").selectOption("regulaer");
+  await page.getByLabel("Steuersatz 1").selectOption("1900");
+  await angabenEintragen("FS-1006");
+  await kundeWaehlen(page, KUNDE);
   await pickOption(feld, "Ja");
   expect(await axeVerstoesse(page)).toEqual([]);
   await page.getByRole("button", { name: "Übernehmen" }).click();

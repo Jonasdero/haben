@@ -172,19 +172,19 @@ describe.skipIf(!testDatabaseUrl)("Fremde Ausgangsrechnung übernehmen (Postgres
   }
 
   // #2873: Verkauf einer Anlage, Rechnung aus einem anderen System; Konten wie in euer-anlagenverkauf.test.ts (#2022)
-  for (const [kontenrahmen, verkaufskonto] of [
-    ["SKR03", "8820"],
-    ["SKR04", "4845"],
+  for (const [kontenrahmen, versteuerung, verkaufskonto] of [
+    ["SKR03", "ist", "8820"],
+    ["SKR04", "soll", "4845"],
   ] as const) {
-    it(`${kontenrahmen}: Verkauf aus dem Anlagevermögen bucht auf das Verkaufskonto und zählt mit der Zahlung in EÜR-Zeile 19`, async () => {
-      await company(kontenrahmen, "ist");
+    it(`${kontenrahmen}, ${versteuerung}: Verkauf aus dem Anlagevermögen bucht auf das Verkaufskonto und zählt mit der Zahlung in EÜR-Zeile 19`, async () => {
+      await company(kontenrahmen, versteuerung);
       const contactId = await customer();
       const details = { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: true };
       const { id } = await foreign.adoptForeignInvoice(actor, input(contactId, { taxDetails: details }), pdf, kleinunternehmerStand);
       expect(await balances()).toEqual({
         [ACCOUNTS[kontenrahmen].forderungen]: 476_000,
         [verkaufskonto]: -400_000,
-        [ACCOUNTS[kontenrahmen].ustNichtFaellig[1900]]: -76_000,
+        [ACCOUNTS[kontenrahmen][versteuerung === "ist" ? "ustNichtFaellig" : "ust"][1900]]: -76_000,
       });
       await cash.createCashInvoiceEntry(actor, { invoiceId: id, date: "2026-10-02", amount: 476_000 }, today);
       const e = await auswertungen.euerForYear(2026);

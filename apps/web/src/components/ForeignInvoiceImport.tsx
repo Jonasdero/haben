@@ -250,6 +250,7 @@ function ForeignInvoiceForm({
             if (fixedRate(value) === 0) setRows(nurNetto);
             // Wie im Rechnungseditor: Eine neue Behandlung braucht eine erneute Bestätigung des Leistungsorts
             setForeignPlace(null);
+            if (value === "nicht_steuerbar") setAssetDisposal(false);
           }}
           foreignPlace={foreignPlace}
           onForeignPlace={setForeignPlace}
