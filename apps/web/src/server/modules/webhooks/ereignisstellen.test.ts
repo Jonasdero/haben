@@ -178,8 +178,8 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     ]);
   });
 
-  /** Gebuchter Beleg über netto + 19 % */
-  async function beleg(filename: string, payment: "bank" | "privat", net: number) {
+  /** Beleg über netto + 19 %, gebucht, sofern nicht `buchen: false` */
+  async function beleg(filename: string, payment: "bank" | "privat", net: number, { buchen = true } = {}) {
     const fields = mitKontierung({
       supplierName: "Druckerei Süd GmbH",
       supplierUstId: "",
@@ -192,7 +192,7 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
       amounts: [{ taxRate: 1900 as const, net, tax: Math.round(net * 0.19) }],
     });
     const { id } = await belege.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, ...new TextEncoder().encode(filename)]), filename }, { fields });
-    await belege.bookDocument(actor, id);
+    if (buchen) await belege.bookDocument(actor, id);
     return id;
   }
 
@@ -223,6 +223,11 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
       ["beleg.bezahlt", id],
       ["beleg.bezahlt", privat],
     ]);
+  }, 60_000);
+
+  it("meldet beleg.bezahlt nicht für einen ungebuchten Beleg", async () => {
+    await beleg("U-1.jpg", "privat", 2_000, { buchen: false });
+    expect(await belege.belegBezahltMelden()).toBe(0);
   }, 60_000);
 
   it("meldet beleg.bezahlt nicht für einen stornierten Beleg", async () => {
