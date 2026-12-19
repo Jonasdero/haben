@@ -28,7 +28,7 @@ export async function belegBezahltMelden(): Promise<number> {
     "document_id",
     kandidaten.filter((k) => k.payment === "bank").map((k) => k.id),
   );
-  const bezahlt = kandidaten.filter((k) => k.payment !== "bank" || documentListStatus(k.gross ?? 0, paid.get(k.id) ?? 0) === "bezahlt");
+  const bezahlt = kandidaten.filter((k) => k.payment !== "bank" || documentListStatus(k.gross, paid.get(k.id) ?? 0) === "bezahlt");
   if (bezahlt.length === 0) return 0;
   return withActor(WEBHOOK_ACTOR, async (tx) => {
     const neu = await tx

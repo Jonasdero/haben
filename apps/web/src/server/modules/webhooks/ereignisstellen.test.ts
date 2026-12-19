@@ -196,11 +196,11 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     return id;
   }
 
-  /** Abbuchungen im Kontoauszug (DKB-CSV), Beträge wie „-60,00“ */
-  async function abbuchungen(betraege: string[]) {
+  /** Umsätze im Kontoauszug (DKB-CSV) an einem Tag, Beträge wie „-60,00“ */
+  async function kontoauszug(betraege: string[], datum = "20.09.26") {
     const kopf = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
     const zeilen = betraege.map((betrag, i) =>
-      ["20.09.26", "20.09.26", "Gebucht", "Testfirma", "Druckerei Süd GmbH", `Zahlung ${i}`, "Ausgang", "DE02100100100006820101", betrag, "", "", ""]
+      [datum, datum, "Gebucht", "Testfirma", "Druckerei Süd GmbH", `Zahlung ${i}`, "Ausgang", "DE02100100100006820101", betrag, "", "", ""]
         .map((c) => `"${c}"`)
         .join(";"),
     );
@@ -209,7 +209,7 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
 
   it("meldet beleg.bezahlt erst, wenn nichts mehr offen ist, einmal je Beleg; privat bezahlte Belege mit dem Buchen", async () => {
     const id = await beleg("D-1.jpg", "bank", 10_000); // 119,00
-    await abbuchungen(["-60,00", "-59,00"]);
+    await kontoauszug(["-60,00", "-59,00"]);
     const umsatz = async (amount: number) => (await sql`select id from bank_transactions where amount = ${amount}`)[0]!.id as string;
     await bank.allocate(actor, { kind: "document", transactionId: await umsatz(-6_000), documentId: id, amount: -6_000 });
     expect(await belege.belegBezahltMelden()).toBe(0);
@@ -223,5 +223,22 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
       ["beleg.bezahlt", id],
       ["beleg.bezahlt", privat],
     ]);
+  }, 60_000);
+
+  it("meldet beleg.bezahlt nicht für einen stornierten Beleg", async () => {
+    const id = await beleg("S-1.jpg", "privat", 2_000);
+    await belege.cancelDocument(actor, id, { reason: "Doppelt erfasst" }, today);
+    expect(await belege.belegBezahltMelden()).toBe(0);
+    expect((await gemeldet()).filter(([type]) => type === "beleg.bezahlt")).toEqual([]);
+  }, 60_000);
+
+  it("meldet bereits bezahlte Belege beim ersten Abgleich nicht nach", async () => {
+    await beleg("E-1.jpg", "privat", 2_000);
+    await leeren(sql)`truncate webhook_deliveries, webhooks cascade`;
+    // Ohne Abonnenten merkt sich der Abgleich den Beleg nur; ein später angelegter Webhook bekommt ihn nicht
+    expect(await belege.belegBezahltMelden()).toBe(0);
+    await webhooks.createWebhook(actor, { url: "http://127.0.0.1:1/haben", events: ["beleg.bezahlt"] });
+    expect(await belege.belegBezahltMelden()).toBe(0);
+    expect(await gemeldet()).toEqual([]);
   }, 60_000);
 });
