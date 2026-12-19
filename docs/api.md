@@ -12,7 +12,7 @@ description: >-
 
 Die Oberfläche einer solchen Automation kannst du als [eigene Seite](eigene-seiten.md) ins Menü von Haben hängen.
 
-Für n8n gibt es einen [Community-Node](webhooks.md#n8n), der Kontakte und Rechnungsentwürfe anlegt und Rechnungen, Angebote und Belege liest.
+Für n8n gibt es einen [Community-Node](webhooks.md#n8n).
 
 Die API **bucht nichts und schreibt keine Rechnung fest**: Einen Entwurf aus der API prüfst du in Haben und schreibst ihn dort fest; erst dann bekommt die Rechnung Nummer, PDF und Buchung. Einzige Ausnahme sind bereits bezahlte Entwürfe einer freigegebenen Quelle ([Festschreiben und versenden](#festschreiben-und-versenden)). [Auftragsbestätigungen](#auftragsbestätigungen) bekommen dagegen direkt Nummer und PDF, ohne Buchung. Storno, Korrektur und alles, was an ELSTER geht, bleiben ein Klick in Haben. Ein Beleg aus der API wird erst gebucht, wenn du ihn in Haben geprüft hast.
 
