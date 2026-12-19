@@ -155,6 +155,46 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     ]);
   }, 60_000);
 
+  it("meldet rechnung.zahlung auch bei Verrechnung, Ausbuchung und ihrer Aufhebung", async () => {
+    const { id: contactId } = await kunde();
+    const invoice = await rechnung(contactId);
+    const korrekturEntwurf = await rechnungen.createDraft(
+      actor,
+      {
+        ...(await rechnungen.newDraftDefaults("2026-09-05")),
+        contactId,
+        lines: [{ description: "Nachlass", quantity: 1000, unit: "Psch.", unitPrice: -10_000, taxRate: 1900 }],
+      },
+      { kind: "korrektur", correctsId: invoice.id },
+    );
+    const korrektur = await rechnungen.finalizeInvoice(actor, korrekturEntwurf.id, kleinunternehmerStand);
+    expect(await rechnungen.zahlungMelden()).toBe(0);
+    const { ids } = await rechnungen.settleInvoices(actor, {
+      invoiceId: invoice.id,
+      counterInvoiceId: korrektur.id,
+      amount: 11_900,
+      date: "2026-09-06",
+      note: "Nachlass",
+    });
+    // Die Verrechnung steht an beiden Belegen, also je ein Ereignis für Rechnung und Korrektur
+    expect(await rechnungen.zahlungMelden()).toBe(2);
+    await bank.writeOff(actor, { kind: "forderungsausfall", invoiceId: invoice.id, date: "2026-09-30", amount: invoice.gross - 11_900 });
+    expect(await rechnungen.zahlungMelden()).toBe(1);
+    const ausbuchung = (await sql`select id from write_offs where invoice_id = ${invoice.id}`)[0]!.id as string;
+    await bank.reverseWriteOff(actor, ausbuchung, "2026-10-01");
+    expect(await rechnungen.zahlungMelden()).toBe(1);
+    await rechnungen.reverseInvoiceSettlement(actor, ids[0]!, "2026-10-02");
+    expect(await rechnungen.zahlungMelden()).toBe(2);
+    const { payments } = (await apiRechnungen.invoiceBody(invoice.id, { today, baseUrl: "https://haben.example/api/v1" }))!;
+    expect(payments).toMatchObject([
+      { date: "2026-09-06", amount: 11_900, kind: "verrechnung", reverses: null },
+      { date: "2026-09-30", amount: invoice.gross - 11_900, kind: "ausbuchung", reverses: null },
+      { date: "2026-10-01", amount: -(invoice.gross - 11_900), kind: "ausbuchung", reverses: ausbuchung },
+      { date: "2026-10-02", amount: -11_900, kind: "verrechnung", reverses: ids[0] },
+    ]);
+    expect((await gemeldet()).filter(([type]) => type === "rechnung.zahlung").map(([, id]) => id)).toEqual(expect.arrayContaining([invoice.id, korrektur.id]));
+  }, 60_000);
+
   it("meldet rechnung.zahlung nicht für eine als bereits bezahlt übernommene Rechnung und nicht für alte Zahlungen", async () => {
     const { id: contactId } = await kunde();
     const draft = await rechnungen.createDraft(actor, {

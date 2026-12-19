@@ -257,7 +257,7 @@ Ist die Rechnung schon festgeschrieben, antworten Ändern und Löschen mit `409`
 | `kind` | `bank` (Bankabgleich), `kasse` (Kassenbuch), `verrechnung` (mit einer Gutschrift oder Korrektur) oder `ausbuchung` (Skonto, Forderungsausfall, Kursdifferenz) |
 | `reverses` | bei einer Gegenzeile die `id` der aufgehobenen Zahlung, sonst `null` |
 
-Eine Aufhebung löscht nichts: Sie steht als Gegenzeile mit negativem Betrag da. Die Summe der Beträge ist `paid`. Bei einer Schlussrechnung zählt `paid` auch die Zahlungen auf die Abschläge; diese stehen an der Abschlagsrechnung. Jede neue Zeile meldet der Webhook [`rechnung.zahlung`](webhooks.md).
+Eine Aufhebung löscht nichts: Sie steht als Gegenzeile mit negativem Betrag da. Die Summe der Beträge ist `paid`. Bei einer Schlussrechnung zählt `paid` auch die Zahlungen auf die Abschläge; diese stehen an der Abschlagsrechnung. Bei einer Ersatzrechnung zählt `paid` auch die Zahlungen auf die ersetzte Rechnung (`replacesInvoiceId`); diese stehen an der ersetzten Rechnung, und dorthin geht auch `rechnung.zahlung`. Eine Verrechnung steht an der Rechnung und an ihrer Korrektur. Jede neue Zeile meldet der Webhook [`rechnung.zahlung`](webhooks.md).
 
 ## Ablauf für Bestellungen
 
