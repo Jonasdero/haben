@@ -247,17 +247,22 @@ Ist die Rechnung schon festgeschrieben, antworten Ändern und Löschen mit `409`
 
 ## Zahlungen einer Rechnung
 
-`GET /rechnungen/{id}` nennt unter `payments` jede Zahlung direkt auf die Rechnung, nach Wirktag:
+`GET /rechnungen/{id}` nennt unter `payments` jede Zahlung direkt auf die Rechnung, nach Datum:
 
 | Feld | Inhalt |
 | --- | --- |
 | `id` | Kennung der Zahlung; daran erkennt dein Werkzeug, welche es schon kennt |
-| `date` | Wirktag (`JJJJ-MM-TT`) |
+| `date` | Tag, an dem die Zahlung wirkt (`JJJJ-MM-TT`); bei der Bank der Buchungstag des Umsatzes, wenn die Zuordnung keinen eigenen Tag nennt |
 | `amount` | Betrag in Cent; negativ für eine Gegenzeile und eine Rücklastschrift |
-| `kind` | `bank` (Bankabgleich), `kasse` (Kassenbuch), `verrechnung` (mit einer Gutschrift oder Korrektur) oder `ausbuchung` (Skonto, Forderungsausfall, Kursdifferenz) |
+| `kind` | `bank` (Bankabgleich), `kasse` (Kassenbuch), `verrechnung` (mit einer Korrektur) oder `ausbuchung` (Skonto, Forderungsausfall, Kursdifferenz) |
 | `reverses` | bei einer Gegenzeile die `id` der aufgehobenen Zahlung, sonst `null` |
 
-Eine Aufhebung löscht nichts: Sie steht als Gegenzeile mit negativem Betrag da. Die Summe der Beträge ist `paid`. Bei einer Schlussrechnung zählt `paid` auch die Zahlungen auf die Abschläge; diese stehen an der Abschlagsrechnung. Bei einer Ersatzrechnung zählt `paid` auch die Zahlungen auf die ersetzte Rechnung (`replacesInvoiceId`); diese stehen an der ersetzten Rechnung, und dorthin geht auch `rechnung.zahlung`. Eine Verrechnung steht an der Rechnung und an ihrer Korrektur. Jede neue Zeile meldet der Webhook [`rechnung.zahlung`](webhooks.md).
+Die Summe der Beträge ist `paid`, mit zwei Ausnahmen:
+
+- Bei einer Schlussrechnung zählt `paid` auch die Zahlungen auf die Abschläge. Diese stehen an der Abschlagsrechnung.
+- Bei einer Ersatzrechnung zählt `paid` auch die Zahlungen auf die ersetzte Rechnung (`replacesInvoiceId`). Diese stehen an der ersetzten Rechnung, und dorthin geht auch `rechnung.zahlung`.
+
+Eine Verrechnung steht an der Rechnung und an ihrer Korrektur. Jede neue Zeile meldet der Webhook [`rechnung.zahlung`](webhooks.md).
 
 ## Ablauf für Bestellungen
 

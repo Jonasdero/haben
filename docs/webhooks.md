@@ -14,7 +14,7 @@ Ein Webhook meldet Ereignisse an eine Adresse, sobald sie in Haben passieren, et
 | `rechnung.festgeschrieben` | eine Rechnung ist festgeschrieben, auch eine Stornorechnung | `rechnungen:lesen` |
 | `rechnung.versendet` | Haben hat die Rechnung per E-Mail verschickt | `rechnungen:lesen` |
 | `rechnung.bezahlt` | nichts mehr offen, egal ob über Bank, Kasse oder Verrechnung; einmal je Rechnung, bis zu etwa 15 Sekunden später; es geht an die Webhooks, die dann aktiv sind | `rechnungen:lesen` |
-| `rechnung.zahlung` | eine Zahlung ist der Rechnung zugeordnet oder aufgehoben: Bank, Kasse, Verrechnung, Ausbuchung oder Rücklastschrift; mehrere in etwa 15 Sekunden ergeben ein Ereignis. Die Zahlungen stehen unter [`payments`](api.md#zahlungen-einer-rechnung) | `rechnungen:lesen` |
+| `rechnung.zahlung` | eine Zahlung ist der Rechnung zugeordnet oder aufgehoben: Bank, Kasse, Verrechnung, Ausbuchung oder Rücklastschrift; mehrere in etwa 15 Sekunden ergeben ein Ereignis. Eine Verrechnung meldet die Rechnung und ihre Korrektur. Die Zahlungen stehen unter [`payments`](api.md#zahlungen-einer-rechnung) | `rechnungen:lesen` |
 | `rechnung.storniert` | eine Rechnung ist storniert; `id` ist die stornierte Rechnung | `rechnungen:lesen` |
 | `angebot.festgeschrieben`, `angebot.angenommen`, `angebot.abgelehnt` | ein Angebot ist festgeschrieben oder hat eine neue Antwort des Kunden; eine Rechnung aus dem Angebot zählt als angenommen | `angebote:lesen` |
 | `beleg.hochgeladen` | ein Beleg ist hochgeladen, per E-Mail-Postfach oder über die API angekommen oder dupliziert; eine doppelte Datei und ein Beleg aus einem Dauerbeleg nicht | `belege:lesen` |

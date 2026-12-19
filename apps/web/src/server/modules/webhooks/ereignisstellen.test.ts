@@ -195,6 +195,19 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     expect((await gemeldet()).filter(([type]) => type === "rechnung.zahlung").map(([, id]) => id)).toEqual(expect.arrayContaining([invoice.id, korrektur.id]));
   }, 60_000);
 
+  it("nennt in payments eine Gegenzeile vom selben Tag nach ihrer Zahlung", async () => {
+    const { id: contactId } = await kunde();
+    const invoice = await rechnung(contactId);
+    const erwartet: (string | null)[] = [];
+    for (const amount of [10_000, 11_000, 12_000, 13_000, 14_000, 15_000]) {
+      const zahlung = await bank.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-09-10", amount }, today);
+      await bank.reverseCashEntry(actor, zahlung.id, "2026-09-10");
+      erwartet.push(null, zahlung.id);
+    }
+    const { payments } = (await apiRechnungen.invoiceBody(invoice.id, { today, baseUrl: "https://haben.example/api/v1" }))!;
+    expect(payments.map((p) => p.reverses)).toEqual(erwartet);
+  }, 60_000);
+
   it("meldet rechnung.zahlung nicht für eine als bereits bezahlt übernommene Rechnung und nicht für alte Zahlungen", async () => {
     const { id: contactId } = await kunde();
     const draft = await rechnungen.createDraft(actor, {
