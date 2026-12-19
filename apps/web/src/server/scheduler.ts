@@ -14,7 +14,7 @@ import { runDueExchangeRates } from "./modules/stammdaten/index.ts";
 import { runDueFristenMails, runDuePostfachFetch } from "./modules/finanzamt/index.ts";
 import { runDueAmazonAbruf } from "./modules/amazon/index.ts";
 import { mindestbestandHinweis } from "./modules/liquiditaet/index.ts";
-import { applyPublishedRatesToDrafts, bezahltMelden, runDueBaseRate, runDueRecurring } from "./modules/rechnungen/index.ts";
+import { applyPublishedRatesToDrafts, bezahltMelden, runDueBaseRate, runDueRecurring, zahlungMelden } from "./modules/rechnungen/index.ts";
 import { aufraeumen, zustellerStarten } from "./modules/webhooks/index.ts";
 import { runDueEtsySyncs } from "./modules/etsy/index.ts";
 import { runDueStoreSyncs } from "./modules/stores/index.ts";
@@ -348,5 +348,5 @@ export function startScheduler(): void {
   setTimeout(() => void runScheduledJobs(), 30_000).unref();
   setInterval(() => void runScheduledJobs(), HOUR).unref();
   // Webhooks in eigenem Takt (15 Sekunden), damit ein langsamer Empfänger die Buchhaltungsjobs nicht aufhält
-  zustellerStarten(() => Promise.all([bezahltMelden(), belegBezahltMelden()]));
+  zustellerStarten(() => Promise.all([bezahltMelden(), zahlungMelden(), belegBezahltMelden()]));
 }

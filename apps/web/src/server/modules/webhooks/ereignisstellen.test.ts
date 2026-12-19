@@ -4,6 +4,7 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
+import { invoiceBody } from "../api/invoices.ts";
 import { EREIGNIS_ARTEN } from "./arten.ts";
 
 /** Jede Aktion meldet ihr Ereignis: echte Abläufe der Fachmodule, gezählt an den Zustellungen in der Outbox */
@@ -36,7 +37,7 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
   }, 30_000);
 
   beforeEach(async () => {
-    await leeren(sql)`truncate webhook_deliveries, webhooks, webhook_bezahlt, webhook_beleg_bezahlt, mcp_tokens, mail_log, mail_settings,
+    await leeren(sql)`truncate webhook_deliveries, webhooks, webhook_bezahlt, webhook_beleg_bezahlt, webhook_rechnung_zahlung, invoice_settlements, mcp_tokens, mail_log, mail_settings,
       write_offs, allocations, bank_transactions, bank_imports, bank_accounts, cash_entries, journal_lines, journal_entries, document_amounts,
       documents, quote_lines, quotes, quote_number_counters, invoice_lines, invoices, invoice_number_counters, contact_versions, contacts,
       company cascade`;
@@ -116,6 +117,61 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
       ["rechnung.storniert", zweite.id],
     ]);
   }, 60_000);
+
+  it("meldet rechnung.zahlung bei jeder Zahlung und Aufhebung, GET /rechnungen/{id} nennt die Zahlungen", async () => {
+    const { id: contactId } = await kunde();
+    const invoice = await rechnung(contactId);
+    await kontoauszug(["400,00"], "10.09.26");
+    const umsatz = (await sql`select id from bank_transactions where amount = 40000`)[0]!.id as string;
+    await bank.allocate(actor, { kind: "invoice", transactionId: umsatz, invoiceId: invoice.id, amount: 40_000 });
+    expect(await rechnungen.zahlungMelden()).toBe(1);
+    expect(await rechnungen.zahlungMelden()).toBe(0);
+    await bank.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-09-12", amount: invoice.gross - 40_000 }, today);
+    expect(await rechnungen.zahlungMelden()).toBe(1);
+    expect(await rechnungen.bezahltMelden()).toBe(1);
+    const body = async () => (await invoiceBody(invoice.id, { today, baseUrl: "https://haben.example/api/v1" }))!;
+    expect(await body()).toMatchObject({
+      open: 0,
+      payments: [
+        { date: "2026-09-10", amount: 40_000, kind: "bank", reverses: null },
+        { date: "2026-09-12", amount: invoice.gross - 40_000, kind: "kasse", reverses: null },
+      ],
+    });
+
+    // Aufheben: eine Gegenzeile, die Rechnung ist wieder offen
+    const zuordnung = (await sql`select id from allocations where invoice_id = ${invoice.id}`)[0]!.id as string;
+    await bank.reverseAllocation(actor, zuordnung, "2026-09-20");
+    expect(await rechnungen.zahlungMelden()).toBe(1);
+    expect((await body()).payments.at(-1)).toMatchObject({ date: "2026-09-20", amount: -40_000, kind: "bank", reverses: zuordnung });
+    expect((await body()).open).toBe(40_000);
+    expect((await gemeldet()).filter(([type]) => type === "rechnung.zahlung" || type === "rechnung.bezahlt")).toEqual([
+      ["rechnung.zahlung", invoice.id],
+      ["rechnung.zahlung", invoice.id],
+      ["rechnung.bezahlt", invoice.id],
+      ["rechnung.zahlung", invoice.id],
+    ]);
+  }, 60_000);
+
+  it("meldet rechnung.zahlung nicht für eine als bereits bezahlt übernommene Rechnung und nicht für alte Zahlungen", async () => {
+    const { id: contactId } = await kunde();
+    const draft = await rechnungen.createDraft(actor, {
+      ...(await rechnungen.newDraftDefaults("2026-09-01")),
+      contactId,
+      paymentMethod: "bereits_bezahlt",
+      paidVia: "PayPal",
+      paidOn: "2026-09-01",
+      lines: [{ description: "Beratung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }],
+    });
+    await rechnungen.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
+    const alt = await rechnung(contactId);
+    await bank.createCashInvoiceEntry(actor, { invoiceId: alt.id, date: "2026-09-10", amount: 10_000 }, today);
+    await leeren(sql)`truncate webhook_deliveries, webhooks cascade`;
+    // Ohne Abonnenten merkt sich der Abgleich nur den Stand; ein später angelegter Webhook bekommt die alte Zahlung nicht
+    expect(await rechnungen.zahlungMelden()).toBe(0);
+    await webhooks.createWebhook(actor, { url: "http://127.0.0.1:1/haben", events: ["rechnung.zahlung"] });
+    expect(await rechnungen.zahlungMelden()).toBe(0);
+    expect(await gemeldet()).toEqual([]);
+  }, 30_000);
 
   it("meldet bereits bezahlte Rechnungen beim ersten Abgleich nicht nach", async () => {
     const { id: contactId } = await kunde();

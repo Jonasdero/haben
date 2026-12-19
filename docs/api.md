@@ -245,6 +245,20 @@ curl -s -X DELETE "$HABEN/rechnungen/5f3e…" -H "Authorization: Bearer $TOKEN"
 
 Ist die Rechnung schon festgeschrieben, antworten Ändern und Löschen mit `409`. Korrigiert wird dann in Haben per Storno ([Rechnungen](rechnungen.md)). Ob eine Rechnung bezahlt ist, zeigen `listStatus`, `paid` und `open` aus dem Bankabgleich.
 
+## Zahlungen einer Rechnung
+
+`GET /rechnungen/{id}` nennt unter `payments` jede Zahlung direkt auf die Rechnung, nach Wirktag:
+
+| Feld | Inhalt |
+| --- | --- |
+| `id` | Kennung der Zahlung; daran erkennt dein Werkzeug, welche es schon kennt |
+| `date` | Wirktag (`JJJJ-MM-TT`) |
+| `amount` | Betrag in Cent; negativ für eine Gegenzeile und eine Rücklastschrift |
+| `kind` | `bank` (Bankabgleich), `kasse` (Kassenbuch), `verrechnung` (mit einer Gutschrift oder Korrektur) oder `ausbuchung` (Skonto, Forderungsausfall, Kursdifferenz) |
+| `reverses` | bei einer Gegenzeile die `id` der aufgehobenen Zahlung, sonst `null` |
+
+Eine Aufhebung löscht nichts: Sie steht als Gegenzeile mit negativem Betrag da. Die Summe der Beträge ist `paid`. Bei einer Schlussrechnung zählt `paid` auch die Zahlungen auf die Abschläge; diese stehen an der Abschlagsrechnung. Jede neue Zeile meldet der Webhook [`rechnung.zahlung`](webhooks.md).
+
 ## Ablauf für Bestellungen
 
 1. Neue Bestellungen von der Plattform holen (Trigger oder Zeitplan).

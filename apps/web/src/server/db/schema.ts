@@ -6819,6 +6819,18 @@ export const webhookBezahlt = pgTable("webhook_bezahlt", {
   gemeldetAt: timestamp("gemeldet_at", { withTimezone: true }).notNull().defaultNow(),
 });
 
+/**
+ * Stand der Zahlungen je Rechnung für rechnung.zahlung (#3551): Zahl der Zeilen aus Bank, Kasse, Verrechnung und
+ * Ausbuchung. Diese Tabellen nehmen nur an, eine Aufhebung ist eine Gegenzeile; ändert sich die Zahl, meldet der Abgleich.
+ */
+export const webhookRechnungZahlung = pgTable("webhook_rechnung_zahlung", {
+  invoiceId: uuid("invoice_id")
+    .primaryKey()
+    .references(() => invoices.id),
+  zeilen: integer("zeilen").notNull(),
+  gemeldetAt: timestamp("gemeldet_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
 /** Belege, die der Abgleich für beleg.bezahlt schon als bezahlt kennt (#3499), wie webhook_bezahlt für Rechnungen */
 export const webhookBelegBezahlt = pgTable("webhook_beleg_bezahlt", {
   documentId: uuid("document_id")

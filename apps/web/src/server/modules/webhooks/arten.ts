@@ -9,6 +9,7 @@ export const WEBHOOK_EREIGNISSE = {
   "rechnung.festgeschrieben": { label: "Rechnung festgeschrieben", gruppe: "Rechnungen", pfad: "rechnungen", recht: "rechnungen:lesen" },
   "rechnung.versendet": { label: "Rechnung per E-Mail versendet", gruppe: "Rechnungen", pfad: "rechnungen", recht: "rechnungen:lesen" },
   "rechnung.bezahlt": { label: "Rechnung vollständig bezahlt", gruppe: "Rechnungen", pfad: "rechnungen", recht: "rechnungen:lesen" },
+  "rechnung.zahlung": { label: "Zahlung zur Rechnung zugeordnet oder aufgehoben", gruppe: "Rechnungen", pfad: "rechnungen", recht: "rechnungen:lesen" },
   "rechnung.storniert": { label: "Rechnung storniert", gruppe: "Rechnungen", pfad: "rechnungen", recht: "rechnungen:lesen" },
   "angebot.festgeschrieben": { label: "Angebot festgeschrieben", gruppe: "Angebote", pfad: "angebote", recht: "angebote:lesen" },
   "angebot.angenommen": { label: "Angebot angenommen", gruppe: "Angebote", pfad: "angebote", recht: "angebote:lesen" },

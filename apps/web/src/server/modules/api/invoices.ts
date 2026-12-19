@@ -11,9 +11,11 @@ import {
   getInvoice,
   listInvoices,
   newDraftDefaults,
+  rechnungZahlungen,
   updateDraft,
   type Invoice,
   type InvoiceLine,
+  type Zahlungszeile,
 } from "../rechnungen/index.ts";
 import { getContact, listMandates, loadCompany, type Contact } from "../stammdaten/index.ts";
 import { fail, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
@@ -56,7 +58,7 @@ function summaryOut(row: ListRow, baseUrl: string): Summary {
   };
 }
 
-function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], baseUrl: string): z.output<typeof invoiceSchema> {
+function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], payments: Zahlungszeile[], baseUrl: string): z.output<typeof invoiceSchema> {
   return {
     ...summaryOut(row, baseUrl),
     correctsId: invoice.correctsId,
@@ -107,19 +109,20 @@ function invoiceOut(row: ListRow, invoice: Invoice, lines: InvoiceLine[], baseUr
     createdAt: invoice.createdAt.toISOString(),
     updatedAt: invoice.updatedAt.toISOString(),
     lockedAt: invoice.lockedAt?.toISOString() ?? null,
+    payments,
   };
 }
 
 /** Rechnung mit Positionen und Stand aus der Rechnungsliste, oder null */
 async function loadInvoice(id: string, today: string) {
-  const [detail, [row]] = await Promise.all([getInvoice(id), listInvoices(today, id)]);
-  return detail && row ? { ...detail, row } : null;
+  const [detail, [row], payments] = await Promise.all([getInvoice(id), listInvoices(today, id), rechnungZahlungen(id)]);
+  return detail && row ? { ...detail, row, payments } : null;
 }
 
 /** Die Rechnung, wie GET /rechnungen/{id} sie liefert, oder null */
 export async function invoiceBody(id: string, request: Pick<ApiRequest, "today" | "baseUrl">): Promise<z.output<typeof invoiceSchema> | null> {
   const loaded = await loadInvoice(id, request.today);
-  return loaded ? invoiceOut(loaded.row, loaded.invoice, loaded.lines, request.baseUrl) : null;
+  return loaded ? invoiceOut(loaded.row, loaded.invoice, loaded.lines, loaded.payments, request.baseUrl) : null;
 }
 
 async function respondWith(id: string, request: ApiRequest, status = 200, headers: Record<string, string> = {}): Promise<ApiResult> {
