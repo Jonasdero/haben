@@ -187,16 +187,33 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () 
       acquisitionDate: "2022-01-10",
       cost: 360_000,
       usefulLifeMonths: 72,
-      openingDate: "2026-01-01",
-      openingBookValue: 120_000,
+      openingDate: "2025-01-01",
+      openingBookValue: 180_000,
       disposalDate: "2026-05-31",
       note: "",
     });
     const t = await token(["anlagen:lesen"]);
-    const ids = async (query: string) => schemas.assetListSchema.parse((await get(t, `/anlagen?year=2026${query}`)).json).data.map((a) => a.id);
+    const ids = async (year: number, status: string) =>
+      schemas.assetListSchema.parse((await get(t, `/anlagen?year=${year}&status=${status}`)).json).data.map((a) => a.id);
 
-    expect(await ids("&status=active")).toEqual([fraese.assetId]);
-    expect(await ids("&status=disposed")).toEqual([alt.id]);
+    expect(await ids(2026, "active")).toEqual([fraese.assetId]);
+    expect(await ids(2026, "disposed")).toEqual([alt.id]);
+    // Im Jahr vor dem Abgang ist sie noch im Bestand
+    expect(await ids(2025, "active")).toEqual([alt.id]);
+    expect(await ids(2025, "disposed")).toEqual([]);
     expect((await get(t, "/anlagen?status=verkauft")).status).toBe(400);
+  });
+
+  it("nennt die Nummern beider Kostenstellen in Liste und Einzelansicht", async () => {
+    const { createCostCenter } = await import("../kostenstellen/index.ts");
+    const kost1Id = await createCostCenter(actor, { dimension: "kost1", code: "KFZ_A", name: "Fahrzeug A" });
+    const kost2Id = await createCostCenter(actor, { dimension: "kost2", code: "WERK", name: "Werk" });
+    const { assetId } = await kaufMitBeleg("2026-03-10", 1_200_000, { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 84 });
+    const { assetUpdateSchema } = await import("../buchhaltung/asset-schema.ts");
+    await assets.updateAsset(actor, assetId, assetUpdateSchema.parse({ name: "Fräse", kost1Id, kost2Id }));
+    const t = await token(["anlagen:lesen"]);
+
+    expect((await get(t, `/anlagen/${assetId}`)).json.costCenters).toEqual({ kost1: "KFZ_A", kost2: "WERK" });
+    expect(schemas.assetListSchema.parse((await get(t, "/anlagen?year=2026")).json).data[0]!.costCenters).toEqual({ kost1: "KFZ_A", kost2: "WERK" });
   });
 });

@@ -72,7 +72,7 @@ export const assetDetailSchema = z
     schedule: z
       .array(scheduleYearSchema)
       .describe(
-        "Ganzer Abschreibungsplan je Jahr mit AfA und Restbuchwert, bis zum Ende der Nutzungsdauer oder bis zum Abgang; mit Erinnerungswert bis zum laufenden Jahr",
+        "Ganzer Abschreibungsplan je Jahr mit AfA und Restbuchwert, bis zum Ende der Nutzungsdauer oder bis zum Abgang; mit Erinnerungswert bis zum laufenden Jahr. Ein Sammelposten läuft nach einem Abgang weiter über seine fünf Jahre (§ 6 Abs. 2a Satz 3 EStG)",
       ),
   })
   .register(responseSchemas, { id: "Asset" });
@@ -173,7 +173,8 @@ export const ASSET_ROUTES: ApiRoute[] = [
     scope: "anlagen:lesen",
     tag: "Anlagen",
     summary: "Anlage lesen",
-    description: "Stammdaten der Anlage mit Beleg und ganzem Abschreibungsplan bis zum Ende der Nutzungsdauer oder bis zum Abgang.",
+    description:
+      "Stammdaten der Anlage mit Beleg und ganzem Abschreibungsplan bis zum Ende der Nutzungsdauer oder bis zum Abgang; ein Sammelposten über seine fünf Jahre.",
     responses: { 200: { schema: "Asset", description: "Die Anlage" } },
     handler: getAssetHandler,
   },
