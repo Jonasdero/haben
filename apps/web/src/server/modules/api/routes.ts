@@ -3,6 +3,7 @@ import type { TokenScope } from "../mcp/index.ts";
 import { articleQuerySchema, createArticleHandler, getArticleHandler, listArticlesHandler, updateArticleHandler } from "./articles.ts";
 import { BANK_IMPORT_DESCRIPTION, createBankImportHandler, listBankSourcesHandler } from "./bankimporte.ts";
 import { createContactHandler, getContactHandler, listContactsHandler, updateContactHandler } from "./contacts.ts";
+import { ASSET_ROUTES } from "./anlagen.ts";
 import { UPLOAD_LIMIT, type Handler } from "./http.ts";
 import { createDocumentHandler, getDocumentHandler, listDocumentsHandler } from "./documents.ts";
 import { createInvoiceHandler, deleteInvoiceHandler, getInvoiceHandler, listInvoicesHandler, updateInvoiceHandler } from "./invoices.ts";
@@ -52,6 +53,7 @@ export interface ApiRoute {
     | "Auftragsbestätigungen"
     | "Lieferscheine"
     | "Belege"
+    | "Anlagen"
     | "Artikel"
     | "Leistungen"
     | "Bank"
@@ -295,6 +297,7 @@ export const API_ROUTES: ApiRoute[] = [
     responses: { 200: { schema: "Document", description: "Der Beleg" } },
     handler: getDocumentHandler,
   },
+  ...ASSET_ROUTES,
   {
     method: "GET",
     path: "/artikel",

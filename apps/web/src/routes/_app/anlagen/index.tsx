@@ -1,5 +1,14 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { currentYear, ASSET_KINDS, ASSET_METHODS, formatEuro, gewinnermittlungImJahr, nutztHandelsplan, isKapitalgesellschaft } from "@haben/core";
+import {
+  currentYear,
+  ASSET_KINDS,
+  ASSET_METHODS,
+  formatEuro,
+  gewinnermittlungImJahr,
+  nutztHandelsplan,
+  isKapitalgesellschaft,
+  sichtbareAnlagen,
+} from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { Icon } from "../../../components/Icon.tsx";
@@ -16,7 +25,7 @@ import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 
 import { GeleasteFahrzeuge } from "./-fahrzeuge.tsx";
 import { IabAnlagen } from "./-iab.tsx";
-import { offenGrund, privatnutzungText, sichtbareAnlagen } from "./-liste.ts";
+import { offenGrund, privatnutzungText } from "./-liste.ts";
 
 export const Route = createFileRoute("/_app/anlagen/")({
   validateSearch: z.object({ jahr: z.optional(z.int().check(z.minimum(ERSTES_JAHR), z.maximum(LETZTES_JAHR))) }),

@@ -105,6 +105,7 @@ export * from "./iab.ts";
 export * from "./afa-methoden.ts";
 export * from "./afa-entnahme.ts";
 export * from "./anlagenverkauf.ts";
+export * from "./anlagen-liste.ts";
 export * from "./private-use.ts";
 export * from "./recurrence.ts";
 export * from "./recurring.ts";

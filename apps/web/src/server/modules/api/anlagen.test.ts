@@ -1,0 +1,202 @@
+import { sichtbareAnlagen } from "@haben/core";
+import type postgres from "postgres";
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { mitKontierung } from "../belege/test-kontierung.ts";
+
+/* Anlagenverzeichnis über die REST-API lesen (#3467). Erfundene Daten. */
+
+describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () => {
+  type Scope = import("../mcp/index.ts").TokenScope;
+  let api: typeof import("./index.ts");
+  let mcp: typeof import("../mcp/index.ts");
+  let mcpServer: typeof import("../mcp/server.ts");
+  let assets: typeof import("../buchhaltung/assets.ts");
+  let documents: typeof import("../belege/documents.ts");
+  let schemas: typeof import("./anlagen.ts");
+  let sql: postgres.Sql;
+  const actor = "test-user";
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    await sql`insert into "user"(id,name,email,role) values (${actor}, 'Testinhaber', 'inhaber@example.de', 'inhaber') on conflict do nothing`;
+    api = await import("./index.ts");
+    mcp = await import("../mcp/index.ts");
+    mcpServer = await import("../mcp/server.ts");
+    assets = await import("../buchhaltung/assets.ts");
+    documents = await import("../belege/documents.ts");
+    schemas = await import("./anlagen.ts");
+  }, 30_000);
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  beforeEach(async () => {
+    mcpServer.resetRateLimitForTests();
+    await leeren(sql)`truncate mcp_calls, mcp_tokens, asset_depreciations, assets, cost_centers, allocations, bank_transactions, bank_imports,
+      bank_accounts, journal_lines, journal_entries, document_amounts, documents, company cascade`;
+    await sql`insert into company (id, name, versteuerung, kontenrahmen, bundesland) values (1, 'Werkstatt Beispiel', 'ist', 'SKR03', 'BY')`;
+    await mcp.setMcpEnabled(actor, true);
+  }, 30_000);
+
+  async function token(scopes: Scope[]) {
+    return (await mcp.createMcpToken({ name: "Projektübersicht", days: 30, scopes }, new Date(), actor)).token;
+  }
+
+  async function get(tokenValue: string, path: string) {
+    const response = await api.handleApiRequest(new Request(`http://localhost:3000/api/v1${path}`, { headers: { Authorization: `Bearer ${tokenValue}` } }));
+    return { status: response.status, json: (await response.json()) as Record<string, unknown> };
+  }
+
+  let receipt = 10;
+  /** Gebuchter Beleg mit der Kategorie Anlagegut; gibt Beleg und daraus entstandene Anlage zurück */
+  async function kaufMitBeleg(date: string, net: number, asset: { name: string; kind: "sonstiges"; method: "linear" | "degressiv"; usefulLifeMonths: number }) {
+    const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, receipt++]), filename: `${asset.name}.jpg` });
+    await documents.updateDocument(
+      actor,
+      id,
+      mitKontierung({
+        supplierName: "Maschinenhandel",
+        supplierUstId: "",
+        invoiceNumber: `R-${receipt}`,
+        documentDate: date,
+        dueDate: null,
+        category: "anlage",
+        payment: "bank",
+        note: "",
+        amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
+        asset,
+      }),
+    );
+    await documents.bookDocument(actor, id);
+    const [created] = await sql`select id from assets where document_id = ${id}`;
+    return { documentId: id, assetId: created!.id as string };
+  }
+
+  it("verlangt das Recht anlagen:lesen; Belege lesen oder das Recht für KI-Assistenten reicht nicht", async () => {
+    const { assetId } = await kaufMitBeleg("2026-03-10", 1_200_000, { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 84 });
+    for (const scopes of [["haben:lesen"], ["belege:lesen"]] as Scope[][]) {
+      const ohne = await token(scopes);
+      for (const path of ["/anlagen", `/anlagen/${assetId}`]) {
+        const antwort = await get(ohne, path);
+        expect(antwort.status, `${scopes[0]} ${path}`).toBe(403);
+        expect(antwort.json).toMatchObject({ error: { code: "forbidden", message: expect.stringContaining("anlagen:lesen") } });
+      }
+    }
+  });
+
+  it("liefert dieselben Anlagen, AfA und Restbuchwerte wie das Anlagenverzeichnis, linear und degressiv", async () => {
+    const fraese = await kaufMitBeleg("2026-03-10", 1_200_000, { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 84 });
+    const presse = await kaufMitBeleg("2025-07-01", 1_000_000, { name: "Presse", kind: "sonstiges", method: "degressiv", usefulLifeMonths: 120 });
+    const t = await token(["anlagen:lesen"]);
+
+    const antwort = await get(t, "/anlagen?year=2026");
+    expect(antwort.status).toBe(200);
+    const liste = schemas.assetListSchema.parse(antwort.json);
+    expect(liste).toMatchObject({ year: 2026, total: 2, limit: 100, offset: 0 });
+
+    // Das Beispiel aus dem Issue: 12.000 € netto im März, 7 Jahre linear
+    expect(liste.data.find((a) => a.id === fraese.assetId)).toMatchObject({
+      name: "Fräse",
+      method: "linear",
+      usefulLifeMonths: 84,
+      cost: 1_200_000,
+      acquisitionDate: "2026-03-10",
+      status: "active",
+      documentId: fraese.documentId,
+      costCenters: { kost1: null, kost2: null },
+      url: `http://localhost:3000/anlagen/${fraese.assetId}`,
+      fiscalYear: { year: 2026, opening: 0, addition: 1_200_000, depreciation: 142_857, disposal: 0, closing: 1_057_143 },
+    });
+
+    // Gegen die Oberfläche: dieselbe Auswahl und dieselben Zahlen wie /anlagen?jahr=2026
+    const oberflaeche = sichtbareAnlagen(await assets.listAssets(2026), 2026);
+    expect(liste.data.map((a) => a.id)).toEqual(oberflaeche.map((a) => a.id));
+    for (const a of oberflaeche) {
+      const ausApi = liste.data.find((d) => d.id === a.id)!;
+      expect(ausApi.fiscalYear.depreciation + ausApi.fiscalYear.specialDepreciation, a.name).toBe(
+        (a.year?.depreciation ?? 0) + (a.year?.specialDepreciation ?? 0),
+      );
+      expect(ausApi.fiscalYear.closing, a.name).toBe(a.year?.closing ?? a.closing ?? 0);
+      expect(ausApi.privateUse, a.name).toEqual(
+        a.privateUseYear && { months: a.privateUseYear.months, withdrawal: a.privateUseYear.withdrawal, vat: a.privateUseYear.vat },
+      );
+      expect(ausApi.pending, a.name).toBe(a.pending);
+    }
+    const degressiv = liste.data.find((a) => a.id === presse.assetId)!;
+    expect(degressiv).toMatchObject({ method: "degressiv", degressiveRate: expect.any(Number) });
+    expect(degressiv.fiscalYear.opening).toBe(oberflaeche.find((a) => a.id === presse.assetId)!.year!.opening);
+
+    // Wie die Spalte Status der Seite: offen bis zum Buchen der AfA, danach gebucht
+    expect(liste.data.find((a) => a.id === fraese.assetId)).toMatchObject({ pending: true, privateUse: null });
+    await assets.bookDepreciation(actor, 2025, "2026-12-01");
+    await assets.bookDepreciation(actor, 2026, "2026-12-01");
+    const gebucht = schemas.assetListSchema.parse((await get(t, "/anlagen?year=2026")).json);
+    expect(gebucht.data.map((a) => a.pending)).toEqual([false, false]);
+  });
+
+  it("blättert in fester Reihenfolge, auch bei gleichem Datum und Namen", async () => {
+    const erste = await kaufMitBeleg("2026-03-10", 1_200_000, { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 84 });
+    const zweite = await kaufMitBeleg("2026-03-10", 1_200_000, { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 84 });
+    const t = await token(["anlagen:lesen"]);
+    const seite = async (offset: number) =>
+      schemas.assetListSchema.parse((await get(t, `/anlagen?year=2026&limit=1&offset=${offset}`)).json).data.map((a) => a.id);
+
+    const eins = await seite(0);
+    // Eine Änderung zwischen zwei Seiten verschiebt die Zeile in Postgres; ohne feste Reihenfolge käme sie zweimal
+    await sql`update assets set note = 'geändert' where id = ${eins[0]!}`;
+    const zwei = await seite(1);
+    // Bei gleichem Datum und Namen entscheidet die ID
+    expect([...eins, ...zwei]).toEqual([erste.assetId, zweite.assetId].sort());
+  });
+
+  it("nennt in der Einzelansicht den Beleg und den Plan, am Beleg umgekehrt die Anlage", async () => {
+    const { assetId, documentId } = await kaufMitBeleg("2026-03-10", 1_200_000, { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 84 });
+    const ohneAnlage = (await documents.uploadDocument(actor, { bytes: new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 99]), filename: "strom.jpg" })).id;
+    const t = await token(["anlagen:lesen", "belege:lesen"]);
+
+    const anlage = await get(t, `/anlagen/${assetId}`);
+    expect(anlage.status).toBe(200);
+    const detail = schemas.assetDetailSchema.parse(anlage.json);
+    expect(detail).toMatchObject({ id: assetId, documentId, account: "0490" });
+    expect(detail.schedule[0]).toEqual({
+      year: 2026,
+      opening: 0,
+      addition: 1_200_000,
+      depreciation: 142_857,
+      specialDepreciation: 0,
+      disposal: 0,
+      closing: 1_057_143,
+    });
+    // Der ganze Plan: 7 Jahre ab März 2026, die letzten zwei Monate 2033
+    expect(detail.schedule.at(-1)).toMatchObject({ year: 2033, closing: 0 });
+
+    expect((await get(t, `/belege/${documentId}`)).json).toMatchObject({ id: documentId, assetId });
+    expect((await get(t, `/belege/${ohneAnlage}`)).json).toMatchObject({ id: ohneAnlage, assetId: null });
+
+    expect((await get(t, "/anlagen/00000000-0000-4000-8000-000000000000")).status).toBe(404);
+  });
+
+  it("filtert nach Stand: im Bestand oder abgegangen", async () => {
+    const fraese = await kaufMitBeleg("2026-03-10", 1_200_000, { name: "Fräse", kind: "sonstiges", method: "linear", usefulLifeMonths: 84 });
+    const alt = await assets.createAsset(actor, {
+      name: "Alte Bohrmaschine",
+      kind: "sonstiges",
+      method: "linear",
+      acquisitionDate: "2022-01-10",
+      cost: 360_000,
+      usefulLifeMonths: 72,
+      openingDate: "2026-01-01",
+      openingBookValue: 120_000,
+      disposalDate: "2026-05-31",
+      note: "",
+    });
+    const t = await token(["anlagen:lesen"]);
+    const ids = async (query: string) => schemas.assetListSchema.parse((await get(t, `/anlagen?year=2026${query}`)).json).data.map((a) => a.id);
+
+    expect(await ids("&status=active")).toEqual([fraese.assetId]);
+    expect(await ids("&status=disposed")).toEqual([alt.id]);
+    expect((await get(t, "/anlagen?status=verkauft")).status).toBe(400);
+  });
+});

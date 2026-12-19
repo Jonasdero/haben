@@ -12,6 +12,7 @@ import {
   type DocumentReference,
 } from "../belege/index.ts";
 import { type DocumentKind, sniff } from "../../storage.ts";
+import { assetIdOfDocument } from "../buchhaltung/index.ts";
 import { loadCompany, type Company } from "../stammdaten/index.ts";
 import { fail, fileProblemFailure, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { documentQuerySchema, documentUploadSchema, type documentSchema, type documentSummarySchema } from "./belege-schemas.ts";
@@ -31,6 +32,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof getDocument>>> &
   Awaited<ReturnType<typeof documentCancellation>> & {
     company: Pick<Company, "rechtsform" | "kleinunternehmer" | "ohneVorsteuerabzug">;
     inVorlage: boolean;
+    assetId: string | null;
   };
 
 const DOCUMENT_NOT_FOUND = "Beleg nicht gefunden.";
@@ -76,7 +78,7 @@ function summaryOut(row: ListRow, baseUrl: string): z.output<typeof documentSumm
 }
 
 function documentOut(
-  { document, amounts, positionen, cancellation, reentryId, company, inVorlage }: Loaded,
+  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, assetId }: Loaded,
   request: ApiRequest,
 ): z.output<typeof documentSchema> {
   // Vorlagegrundlagen (#3298) haben keine Buchungspositionen: Kategorie und Zeilen bleiben leer, die Splits nur gespeichert
@@ -102,6 +104,7 @@ function documentOut(
     issues: document.lockedAt ? [] : bookingIssues({ ...document, inVorlage }, amounts, request.today, positionen, company),
     replacedById: reentryId,
     replacesId: document.replacesDocumentId,
+    assetId,
     updatedAt: document.updatedAt.toISOString(),
   };
 }
@@ -109,7 +112,15 @@ function documentOut(
 /** Beleg mit Beträgen und Storno */
 async function load(id: string): Promise<Loaded | null> {
   const loaded = await getDocument(id);
-  return loaded && { ...loaded, ...(await documentCancellation(id)), company: await loadCompany(), inVorlage: await inVorlageLautKi(id) };
+  return (
+    loaded && {
+      ...loaded,
+      ...(await documentCancellation(id)),
+      company: await loadCompany(),
+      inVorlage: await inVorlageLautKi(id),
+      assetId: await assetIdOfDocument(id),
+    }
+  );
 }
 
 async function respondWith(id: string, request: ApiRequest, status = 200, headers: Record<string, string> = {}): Promise<ApiResult> {
