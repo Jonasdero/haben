@@ -36,9 +36,10 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
   }, 30_000);
 
   beforeEach(async () => {
-    await leeren(sql)`truncate webhook_deliveries, webhooks, webhook_bezahlt, mcp_tokens, mail_log, mail_settings, cash_entries, journal_lines,
-      journal_entries, document_amounts, documents, quote_lines, quotes, quote_number_counters, invoice_lines, invoices, invoice_number_counters,
-      contact_versions, contacts, company cascade`;
+    await leeren(sql)`truncate webhook_deliveries, webhooks, webhook_bezahlt, webhook_beleg_bezahlt, mcp_tokens, mail_log, mail_settings,
+      write_offs, allocations, bank_transactions, bank_imports, bank_accounts, cash_entries, journal_lines, journal_entries, document_amounts,
+      documents, quote_lines, quotes, quote_number_counters, invoice_lines, invoices, invoice_number_counters, contact_versions, contacts,
+      company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, ust_id, bundesland, iban, bic, bank, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'DE123456789', 'BY',
               'DE89370400440532013000', 'COBADEFFXXX', 'Commerzbank', 'SKR03')`;
@@ -176,4 +177,51 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
       ["beleg.gebucht", id],
     ]);
   });
+
+  /** Gebuchter Beleg über netto + 19 % */
+  async function beleg(filename: string, payment: "bank" | "privat", net: number) {
+    const fields = mitKontierung({
+      supplierName: "Druckerei Süd GmbH",
+      supplierUstId: "",
+      invoiceNumber: filename,
+      documentDate: "2026-09-15",
+      dueDate: null,
+      category: "software" as const,
+      payment,
+      note: "",
+      amounts: [{ taxRate: 1900 as const, net, tax: Math.round(net * 0.19) }],
+    });
+    const { id } = await belege.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, ...new TextEncoder().encode(filename)]), filename }, { fields });
+    await belege.bookDocument(actor, id);
+    return id;
+  }
+
+  /** Abbuchungen im Kontoauszug (DKB-CSV), Beträge wie „-60,00“ */
+  async function abbuchungen(betraege: string[]) {
+    const kopf = `"Girokonto";"DE12 1203 0000 1234 5678 90"\n""\n"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
+    const zeilen = betraege.map((betrag, i) =>
+      ["20.09.26", "20.09.26", "Gebucht", "Testfirma", "Druckerei Süd GmbH", `Zahlung ${i}`, "Ausgang", "DE02100100100006820101", betrag, "", "", ""]
+        .map((c) => `"${c}"`)
+        .join(";"),
+    );
+    await bank.importStatement(actor, { bytes: new TextEncoder().encode(`${kopf + zeilen.join("\n")}\n`), filename: "konto.csv" }, null);
+  }
+
+  it("meldet beleg.bezahlt erst, wenn nichts mehr offen ist, einmal je Beleg; privat bezahlte Belege mit dem Buchen", async () => {
+    const id = await beleg("D-1.jpg", "bank", 10_000); // 119,00
+    await abbuchungen(["-60,00", "-59,00"]);
+    const umsatz = async (amount: number) => (await sql`select id from bank_transactions where amount = ${amount}`)[0]!.id as string;
+    await bank.allocate(actor, { kind: "document", transactionId: await umsatz(-6_000), documentId: id, amount: -6_000 });
+    expect(await belege.belegBezahltMelden()).toBe(0);
+    await bank.allocate(actor, { kind: "document", transactionId: await umsatz(-5_900), documentId: id, amount: -5_900 });
+    expect(await belege.belegBezahltMelden()).toBe(1);
+    expect(await belege.belegBezahltMelden()).toBe(0);
+
+    const privat = await beleg("P-1.jpg", "privat", 2_000);
+    expect(await belege.belegBezahltMelden()).toBe(1);
+    expect((await gemeldet()).filter(([type]) => type === "beleg.bezahlt")).toEqual([
+      ["beleg.bezahlt", id],
+      ["beleg.bezahlt", privat],
+    ]);
+  }, 60_000);
 });

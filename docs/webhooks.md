@@ -18,9 +18,10 @@ Ein Webhook meldet Ereignisse an eine Adresse, sobald sie in Haben passieren, et
 | `angebot.festgeschrieben`, `angebot.angenommen`, `angebot.abgelehnt` | ein Angebot ist festgeschrieben oder hat eine neue Antwort des Kunden; eine Rechnung aus dem Angebot zählt als angenommen | `angebote:lesen` |
 | `beleg.hochgeladen` | ein Beleg ist hochgeladen, per E-Mail-Postfach oder über die API angekommen oder dupliziert; eine doppelte Datei und ein Beleg aus einem Dauerbeleg nicht | `belege:lesen` |
 | `beleg.gebucht` | ein Beleg ist gebucht, auch ein Beleg aus einem Dauerbeleg | `belege:lesen` |
+| `beleg.bezahlt` | ein gebuchter Beleg ist ganz bezahlt: über das Geschäftskonto, sobald nichts mehr offen ist, bar oder privat mit dem Buchen; einmal je Beleg, bis zu etwa 15 Sekunden später; es geht an die Webhooks, die dann aktiv sind | `belege:lesen` |
 | `kontakt.angelegt`, `kontakt.geaendert` | ein Kontakt ist in Haben oder über die API angelegt oder geändert, auch archiviert, mit geänderter Lieferanschrift oder mit der IBAN aus der ersten Zahlung | `kontakte:lesen` |
 
-Keine Ereignisse melden: Rechnungen und Belege aus einem Import oder Umzug, übernommene Ausgangsrechnungen aus einem Fremdsystem, Kontakte aus einem CSV-Import oder Umzug und Rechnungen, die schon bezahlt waren, bevor es einen Webhook gab. Wird eine übernommene Rechnung später in Haben bezahlt, meldet Haben `rechnung.bezahlt`.
+Keine Ereignisse melden: Rechnungen und Belege aus einem Import oder Umzug, übernommene Ausgangsrechnungen aus einem Fremdsystem, Kontakte aus einem CSV-Import oder Umzug und Rechnungen und Belege, die schon bezahlt waren, bevor es einen Webhook gab. Wird eine übernommene Rechnung später in Haben bezahlt, meldet Haben `rechnung.bezahlt`.
 
 Innerhalb von `v1` kommen Ereignisse und Felder nur dazu: Namen, Felder und `data.url` ändern sich nicht. Ein Empfänger übergeht Arten und Felder, die er nicht kennt. Welche Arten deine Version kennt, steht in `/api/v1/openapi.json` beim Anlegen eines Webhooks.
 

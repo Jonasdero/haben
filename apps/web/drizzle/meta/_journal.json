@@ -3795,6 +3795,13 @@
       "when": 1797699543850,
       "tag": "0541_betriebe_vorsteuer",
       "breakpoints": true
+    },
+    {
+      "idx": 542,
+      "version": "7",
+      "when": 1797719773592,
+      "tag": "0542_webhook_beleg_bezahlt",
+      "breakpoints": true
     }
   ]
 }

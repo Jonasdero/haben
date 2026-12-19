@@ -6818,3 +6818,11 @@ export const webhookBezahlt = pgTable("webhook_bezahlt", {
     .references(() => invoices.id),
   gemeldetAt: timestamp("gemeldet_at", { withTimezone: true }).notNull().defaultNow(),
 });
+
+/** Belege, die der Abgleich für beleg.bezahlt schon als bezahlt kennt (#3499), wie webhook_bezahlt für Rechnungen */
+export const webhookBelegBezahlt = pgTable("webhook_beleg_bezahlt", {
+  documentId: uuid("document_id")
+    .primaryKey()
+    .references(() => documents.id),
+  gemeldetAt: timestamp("gemeldet_at", { withTimezone: true }).notNull().defaultNow(),
+});

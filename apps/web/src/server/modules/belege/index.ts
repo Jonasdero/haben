@@ -132,3 +132,4 @@ export {
 } from "./dauerbelege-lauf.ts";
 export { belegSeitenAngaben, belegSeitenbild, belegSeitentext, belegSuche, type Seitentext, schliesseBelegseiten, vorschaubild } from "./belegseiten.ts";
 export { belegFundstellen } from "./fundstellen.ts";
+export { belegBezahltMelden } from "./webhook-bezahlt.ts";

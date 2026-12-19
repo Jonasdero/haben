@@ -15,6 +15,7 @@ export const WEBHOOK_EREIGNISSE = {
   "angebot.abgelehnt": { label: "Angebot abgelehnt", gruppe: "Angebote", pfad: "angebote", recht: "angebote:lesen" },
   "beleg.hochgeladen": { label: "Beleg hochgeladen", gruppe: "Belege", pfad: "belege", recht: "belege:lesen" },
   "beleg.gebucht": { label: "Beleg gebucht", gruppe: "Belege", pfad: "belege", recht: "belege:lesen" },
+  "beleg.bezahlt": { label: "Beleg vollständig bezahlt", gruppe: "Belege", pfad: "belege", recht: "belege:lesen" },
   "kontakt.angelegt": { label: "Kontakt angelegt", gruppe: "Kontakte", pfad: "kontakte", recht: "kontakte:lesen" },
   "kontakt.geaendert": { label: "Kontakt geändert", gruppe: "Kontakte", pfad: "kontakte", recht: "kontakte:lesen" },
 } as const;
