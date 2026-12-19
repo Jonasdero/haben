@@ -30,9 +30,9 @@ import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { Field } from "../../components/Field.tsx";
 import { Select } from "../../components/Select.tsx";
-import { ZEITRAEUME } from "../../components/Ledger.tsx";
+import { zeitraeume } from "../../components/Ledger.tsx";
 import { JahrAuswahl, ZeitraumAuswahl, Zeitraumwahl } from "../../components/Zeitraumwahl.tsx";
-import { artZuCode, codeZuArt, naheJahre, zeitraumSchritt } from "../../lib/jahre.ts";
+import { artZuCode, codeZuArt, laufendesJahr, naheJahre, zeitraumSchritt } from "../../lib/jahre.ts";
 import { kasseDateiAdresse, kasseWahl, kasseZeitraumFelder, type KasseWahl } from "../../lib/kasse-auswahl.ts";
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
@@ -54,13 +54,11 @@ type Data = Awaited<ReturnType<typeof getCashBook>>;
 
 const KINDS = Object.keys(CASH_BOOKINGS) as CashBooking[];
 
-const ZEITRAUM_OPTIONEN = ZEITRAEUME.map(([value, label]) => ({ value, label }));
-
 /** Zeitraum und Jahr im Seitenkopf; die Pfeile blättern um den gewählten Zeitraum, auch über den Jahreswechsel */
-function ZeitraumImKopf({ jahr, art }: KasseWahl) {
+function ZeitraumImKopf({ jahr, art, beginnMonat }: KasseWahl & { beginnMonat: number }) {
   const navigate = useNavigate();
   const ziel = (schritt: 1 | -1) => {
-    const s = zeitraumSchritt({ jahr, code: artZuCode(art) }, schritt);
+    const s = zeitraumSchritt({ jahr, code: artZuCode(art) }, schritt, beginnMonat);
     return s ? { label: s.label, link: { to: "/kasse" as const, search: { jahr: s.ziel.jahr, zeitraum: codeZuArt(s.ziel.code) } } } : null;
   };
   return (
@@ -68,17 +66,23 @@ function ZeitraumImKopf({ jahr, art }: KasseWahl) {
       <ZeitraumAuswahl
         label="Zeitraum"
         wert={art}
-        optionen={ZEITRAUM_OPTIONEN}
+        optionen={zeitraeume(jahr, beginnMonat)}
         onWahl={(zeitraum) => void navigate({ to: "/kasse", search: { jahr, zeitraum } })}
       />
-      <JahrAuswahl jahr={jahr} jahre={naheJahre(jahr)} onWahl={(j) => void navigate({ to: "/kasse", search: { jahr: j, zeitraum: art } })} />
+      <JahrAuswahl
+        jahr={jahr}
+        jahre={naheJahre(jahr, laufendesJahr(beginnMonat))}
+        beginnMonat={beginnMonat}
+        onWahl={(j) => void navigate({ to: "/kasse", search: { jahr: j, zeitraum: art } })}
+      />
     </Zeitraumwahl>
   );
 }
 
 function CashPage() {
   const data = Route.useLoaderData();
-  const wahl = kasseWahl(Route.useSearch(), Route.useRouteContext().wirtschaftsjahrBeginn);
+  const { wirtschaftsjahrBeginn } = Route.useRouteContext();
+  const wahl = kasseWahl(Route.useSearch(), wirtschaftsjahrBeginn);
   const zeitraum = bwaZeitraumText(data.zeitraum);
   const summen = cashBookTotals(data.entries);
   const [notice, setNotice] = useState<Notice>(null);
@@ -91,7 +95,7 @@ function CashPage() {
           <h1>Kassenbuch {zeitraum}</h1>
         </div>
         <div className="actions">
-          <ZeitraumImKopf {...wahl} />
+          <ZeitraumImKopf {...wahl} beginnMonat={wirtschaftsjahrBeginn} />
           <a className="btn" href={kasseDateiAdresse("csv", wahl)} download>
             CSV
           </a>

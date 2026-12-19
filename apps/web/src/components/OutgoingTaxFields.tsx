@@ -1,4 +1,5 @@
 import {
+  behandlungPasstZurFirma,
   kleinunternehmerRegelnGelten,
   outgoingTaxIssues,
   section4Note,
@@ -18,8 +19,6 @@ import { ExemptionFields, VorsteuerBefreiungField } from "./BefreiungFelder.tsx"
 export { befreiungsOptionen } from "./BefreiungFelder.tsx";
 
 export const EMPTY_DETAILS: OutgoingTaxDetails = { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false };
-const KU_TREATMENTS: TaxTreatment[] = ["kleinunternehmer", "steuerfrei", "reverse_charge", "drittland", "eu_sonstige", "nicht_steuerbar"];
-
 /** Die Behandlungen nach Ort des Kunden, je mit einem Satz; Paragrafen stehen im Hinweis unter der Auswahl (treatmentHint) */
 const TREATMENT_GROUPS: { title: string; treatments: [TaxTreatment, string][] }[] = [
   {
@@ -68,7 +67,7 @@ const TREATMENT_GROUPS: { title: string; treatments: [TaxTreatment, string][] }[
  * nach dem Wechsel zum Kleinunternehmer gelten für eine Leistung aus einem Jahr davor die Regeln ohne § 19 (Abs. 5, #2938).
  */
 const allowed = (value: TaxTreatment, kleinunternehmer: boolean, amLeistungstag?: boolean) =>
-  kleinunternehmerRegelnGelten(kleinunternehmer, amLeistungstag) ? KU_TREATMENTS.includes(value) : value !== "kleinunternehmer" || amLeistungstag === true;
+  behandlungPasstZurFirma(value, kleinunternehmerRegelnGelten(kleinunternehmer, amLeistungstag)) || (value === "kleinunternehmer" && amLeistungstag === true);
 
 /**
  * Warum die Behandlung nicht zur Kleinunternehmerregelung der Firma passt: derselbe Satz wie der Fehler beim Speichern

@@ -1,4 +1,14 @@
-import { RECHTSFORM_KEYS, RECHTSFORMEN, bilanziert, isKapitalgesellschaft, isEinzelunternehmen, rechtsformBuchungsgleich, type Rechtsform } from "@haben/core";
+import {
+  MONTHS,
+  RECHTSFORM_KEYS,
+  RECHTSFORMEN,
+  bilanziert,
+  isKapitalgesellschaft,
+  isEinzelunternehmen,
+  rechtsformBuchungsgleich,
+  wirtschaftsjahr,
+  type Rechtsform,
+} from "@haben/core";
 import { useState } from "react";
 import { formatDate } from "../../lib/format.ts";
 import { land } from "../../lib/land.ts";
@@ -147,6 +157,7 @@ export function Steuern({
           )}
         </Field>
       </div>
+      {gesellschaft && <WirtschaftsjahrBeginn company={company} gesperrt={locks.wirtschaftsjahr} />}
       <GewinnUndEinkunftsart company={company} rechtsform={rechtsform} leer={elsterLeer("einkunftsart")} />
       <Versteuerung company={company} locks={locks} />
       <Umsatzsteuer company={company} locks={locks} regel={regel} error={error} />
@@ -193,6 +204,45 @@ function GewinnUndEinkunftsart({ company, rechtsform, leer }: { company: Firma; 
         </div>
       )}
     </>
+  );
+}
+
+const tagMonat = (datum: string) => `${datum.slice(8, 10)}.${datum.slice(5, 7)}.`;
+
+/** Monat mit den Tagen seines Wirtschaftsjahres, etwa „Oktober (01.10. bis 30.09.)“ */
+function beginnText(monat: number): string {
+  if (monat === 1) return "Januar (Kalenderjahr)";
+  const { von, bis } = wirtschaftsjahr(2026, { beginnMonat: monat })!;
+  // Februar endet im Schaltjahr am 29.: „bis Ende Februar“ statt eines festen Tages
+  return `${MONTHS[monat - 1]} (${tagMonat(von)} bis ${bis.slice(5, 7) === "02" ? "Ende Februar" : tagMonat(bis)})`;
+}
+
+/** Beginn des Wirtschaftsjahres (#2881), nur GmbH und UG; nach der ersten Buchung gesperrt (settings-guard.ts) */
+function WirtschaftsjahrBeginn({ company, gesperrt }: { company: Firma; gesperrt: string | null }) {
+  const hint =
+    "Ein Wirtschaftsjahr heißt nach dem Jahr, in dem es endet: 01.10.2025 bis 30.09.2026 ist 2026, angezeigt als „2025/26“. Umsatzsteuer und Lohn bleiben beim Kalenderjahr.";
+  return (
+    <div className="form-row cols-2">
+      <Field label="Beginn des Wirtschaftsjahres" hint={gesperrt ? `${hint} ${gesperrt}` : hint}>
+        {(control) => (
+          <>
+            {gesperrt && <input type="hidden" name="wirtschaftsjahrBeginn" value={company.wirtschaftsjahrBeginn} />}
+            <select
+              {...control}
+              name={gesperrt ? undefined : "wirtschaftsjahrBeginn"}
+              defaultValue={company.wirtschaftsjahrBeginn}
+              disabled={Boolean(gesperrt)}
+            >
+              {MONTHS.map((_, i) => (
+                <option key={i + 1} value={i + 1}>
+                  {beginnText(i + 1)}
+                </option>
+              ))}
+            </select>
+          </>
+        )}
+      </Field>
+    </div>
   );
 }
 

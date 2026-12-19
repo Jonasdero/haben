@@ -1,4 +1,7 @@
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
+import { VorsteuerAnteil, steuerSpalte } from "../../../components/VorsteuerAnteil.tsx";
 import type { DocumentFields, DocumentRows } from "./-beleg-felder.ts";
 import { positionenAusDetail } from "./-beleg-laden.ts";
 import { neuerAnteil } from "./-beleg-privatanteil.ts";
@@ -261,5 +264,83 @@ describe("Kategorie des Belegs neben einer Entnahme ohne Verweis (Review #2463)"
     const zahlen = documentFigures(felder, z, data, false);
     expect(zahlen.category).toBe("anlage");
     expect(documentInput(felder, z, zahlen).asset).not.toBeNull();
+  });
+});
+
+// Vorsteuervorschau im Entwurf mit mehreren Betrieben (#484): dieselbe Auflösung je Position wie beim Buchen
+describe("Vorsteuervorschau mit Betrieben (#484)", () => {
+  const felder = {
+    ...{ supplierName: "Beispiel Telekom GmbH", supplierUstId: "", supplierContactId: null, invoiceNumber: "T-1", note: "" },
+    ...{ documentDate: "2026-09-15", dueDate: "", serviceFrom: "", serviceTo: "", currency: "EUR", reverseCharge: null },
+    ...{ payment: "bank", vorsteuerAnteil: "", erstattetBezahltes: false, teilleistungen13b: false, confirmedRate: null },
+    ...{ exchangeRate: "", exchangeRateGeladen: null, exchangeRateDate: "", assetMethod: "linear" },
+  } as unknown as DocumentFields;
+  // Photovoltaik als Rückfall mit Abzug (erbt die Firma), Lehrtätigkeit nach § 4 UStG ohne Abzug
+  const data = {
+    document: { vorsteuerAbzug: true },
+    privatanteilAmBeleg: false,
+    kleinunternehmer: false,
+    ohneVorsteuerabzug: false,
+    kostenstellen: [
+      { id: "k-pv", betriebId: "b-pv" },
+      { id: "k-lehre", betriebId: "b-lehre" },
+    ],
+    betriebe: [
+      { id: "b-pv", isFallback: true, ohneVorsteuerabzug: null },
+      { id: "b-lehre", isFallback: false, ohneVorsteuerabzug: true },
+    ],
+  } as unknown as Detail;
+  const telefon = (kost1Id: string) => ({
+    category: "telefon",
+    ownAccountId: null,
+    kost1Id,
+    description: "",
+    taxRate: 1900 as const,
+    net: 4_000,
+    tax: 760,
+    originalNet: null,
+  });
+  const vorschau = (kosten: string[], daten = data) => {
+    const z = {
+      positionen: positionenAusDetail(kosten.map(telefon), [], false, "netto"),
+      steuerLautBeleg: {},
+      zusatzSaetze: [],
+      verworfeneSaetze: [],
+      vorsteuerAnteile: {},
+      gesamt: "",
+    } as unknown as DocumentRows;
+    const zahlen = documentFigures(felder, z, daten, false);
+    const rows = zahlen.parsed.map((p, i) => ({ key: i, taxRate: p.taxRate, net: p.net, tax: p.tax, vorsteuerAnteil: "" }));
+    const props = { rows, beleg: zahlen.vorsteuerBeleg, privateShare: 0, asset: false, onChange() {}, onRateChange() {} };
+    return { html: renderToStaticMarkup(createElement(VorsteuerAnteil, props)), spalte: steuerSpalte(null, zahlen.vorsteuerBeleg, rows) };
+  };
+
+  it("Telefonbeleg je zur Hälfte in Photovoltaik und Lehrtätigkeit zeigt die halbe Vorsteuer wie „So wird gebucht“", () => {
+    const { html, spalte } = vorschau(["k-pv", "k-lehre"]);
+    expect(html).toMatch(/Abziehbare Vorsteuer <strong class="amount">7,60\s€/);
+    expect(html).toMatch(/Nicht abziehbare Steuer <span class="amount">7,60\s€/);
+    expect(html).toContain("Leer gilt je Position die Vorgabe ihres Betriebs.");
+    expect(spalte).toBe("Vorsteuer");
+  });
+
+  it("ein Beleg nur in der Lehrtätigkeit zeigt keine Vorsteuer und heißt Umsatzsteuer", () => {
+    const { html, spalte } = vorschau(["k-lehre"]);
+    expect(html).toMatch(/Abziehbare Vorsteuer <strong class="amount">0,00\s€/);
+    expect(html).toMatch(/Nicht abziehbare Steuer <span class="amount">7,60\s€/);
+    expect(html).toContain("Leer gilt die Vorgabe des Betriebs von 0 %.");
+    expect(spalte).toBe("Umsatzsteuer");
+  });
+
+  it("Firma ohne Abzug, Betrieb ausdrücklich mit: der Betrieb entscheidet, auch bei mehreren Betrieben mit Abzug", () => {
+    const arzt = {
+      ...data,
+      ohneVorsteuerabzug: true,
+      betriebe: [
+        { id: "b-pv", isFallback: true, ohneVorsteuerabzug: false },
+        { id: "b-lehre", isFallback: false, ohneVorsteuerabzug: false },
+      ],
+    } as unknown as Detail;
+    expect(vorschau(["k-pv"], arzt).html).toMatch(/Abziehbare Vorsteuer <strong class="amount">7,60\s€/);
+    expect(vorschau(["k-pv", "k-lehre"], arzt).html).toMatch(/Abziehbare Vorsteuer <strong class="amount">15,20\s€/);
   });
 });

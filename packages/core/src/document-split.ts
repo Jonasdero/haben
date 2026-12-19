@@ -35,6 +35,11 @@ export interface DocumentSplitLine {
    * übrigen Zeilen verteilt es die Steuer immer neu.
    */
   tax?: Cents;
+  /**
+   * Abziehbarer Anteil der Position nach ihrem Betrieb (#484). Gilt nur in einem Satz, dessen betriebliche Zeilen
+   * verschiedene Anteile tragen (gemischterAbzug), sonst der Anteil am Satz.
+   */
+  vorsteuerAnteil?: BasisPoints | null;
 }
 
 /** Kontierungszeile mit ihrem Anteil an der Vorsteuer des Satzes */

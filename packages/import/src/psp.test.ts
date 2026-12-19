@@ -85,6 +85,37 @@ describe("PayPal", () => {
     ]);
   });
 
+  // #3489: Sofortabbuchung vom PayPal-Guthaben aufs Bankkonto, steht dauerhaft auf „Wird bearbeitet“ (Zahlen erfunden)
+  const sofortabbuchung = [
+    `"Datum","Uhrzeit","Zeitzone","Name","Typ","Status","Währung","Brutto","Gebühr","Netto","Transaktionscode","Guthaben","Auswirkung auf Guthaben"`,
+    `"23.02.2026","10:00:00","MEZ","Beispiel Kunde","Website-Zahlung","Abgeschlossen","EUR","173,40","0,00","173,40","8HH00000HH0000008","173,40","Haben"`,
+    `"24.02.2026","12:06:51","MEZ","","Von Nutzer eingeleitete Abbuchung","Wird bearbeitet","EUR","-123,40","0,00","-123,40","9JJ00000JJ0000009","50,00","Soll"`,
+  ].join("\n");
+
+  it("übernimmt die Sofortabbuchung aufs Bankkonto, die auf „Wird bearbeitet“ bleibt, und das Guthaben stimmt (#3489)", () => {
+    const statement = parseStatement(bytes(sofortabbuchung), "paypal.csv");
+    expect(brief(statement)).toEqual([
+      ["2026-02-23", 17_340, "Beispiel Kunde", "Website-Zahlung · 8HH00000HH0000008"],
+      ["2026-02-24", -12_340, "", "Von Nutzer eingeleitete Abbuchung · 9JJ00000JJ0000009"],
+    ]);
+    expect(statement.transactions.reduce((sum, t) => sum + t.amount, 0)).toBe(5_000);
+    expect(statement.warnings).toEqual([]);
+  });
+
+  it("andere Zeilen mit „Wird bearbeitet“ bleiben übersprungen (#3489)", () => {
+    const andere = [
+      `"Datum","Uhrzeit","Zeitzone","Name","Typ","Status","Währung","Brutto","Gebühr","Netto","Transaktionscode","Auswirkung auf Guthaben"`,
+      `"24.02.2026","12:06:51","MEZ","","Von Nutzer eingeleitete Abbuchung","Wird bearbeitet","EUR","123,40","0,00","123,40","1KK00000KK0000001","Haben"`,
+      `"24.02.2026","12:07:00","MEZ","Beispiel Kunde","Website-Zahlung","Wird bearbeitet","EUR","-20,00","0,00","-20,00","2LL00000LL0000002","Soll"`,
+      `"24.02.2026","12:08:00","MEZ","","Von Nutzer eingeleitete Abbuchung","Wird bearbeitet","EUR","-5,00","0,00","-5,00","3MM00000MM0000003",""`,
+      `"24.02.2026","12:09:00","MEZ","","Bankgutschrift auf PayPal-Konto","Wird bearbeitet","EUR","5,00","0,00","5,00","4NN00000NN0000004","Haben"`,
+      `"24.02.2026","12:10:00","MEZ","","Von Nutzer eingeleitete Abbuchung","Ausstehend","EUR","-7,00","0,00","-7,00","5PP00000PP0000005","Soll"`,
+    ].join("\n");
+    const statement = parseStatement(bytes(andere), "paypal.csv");
+    expect(brief(statement)).toEqual([]);
+    expect(statement.warnings).toEqual(["5 Zeilen übersprungen: nicht abgeschlossen (ausstehend, abgelehnt, storniert)."]);
+  });
+
   it("stornierte oder abgelehnte Bankgutschrift bleibt übersprungen, auch mit Wirkung „Haben“ (#2025)", () => {
     const declined = [
       `"Datum","Uhrzeit","Zeitzone","Name","Typ","Status","Währung","Brutto","Gebühr","Netto","Transaktionscode","Auswirkung auf Guthaben"`,

@@ -1,9 +1,9 @@
-import { ACCOUNTS, documentEuerEffects, journalDocumentEuerEffects, type DocumentEuerEffect, type EuerPayment } from "@haben/core";
+import { ACCOUNTS, documentEuerEffects, gemischterAbzug, journalDocumentEuerEffects, type DocumentEuerEffect, type EuerPayment } from "@haben/core";
 import { inArray, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { abrechnungPrivatteil, auswertungsKontierung, positionenJeBeleg } from "../belege/index.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
-import { documentsMitEntnahme } from "../umsatzsteuer/index.ts";
+import { abzugZeilen, documentsMitEntnahme } from "../umsatzsteuer/index.ts";
 import { documentTotalsById } from "./euer-belege.ts";
 import { bloecke, buchungenJe, offenerPosten, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
 
@@ -66,8 +66,15 @@ export async function belegZahlungsWirkungen(
   // Kumuliert fortgeschrieben werden Teilabzüge und Belege mit Entnahmezeile (#1975): Je Zahlung gerundet ergäben ihre
   // Zeilen über mehrere Raten einen Cent mehr oder weniger Aufwand als die Vollzahlung.
   const mitEntnahme = await documentsMitEntnahme(ids, q);
+  const anteilszeilen = await abzugZeilen(ids, q);
   const partial = ids.filter(
-    (id) => mitEntnahme.has(id) || totals.get(id)?.taxes.some((t) => (t.vorsteuerAnteil ?? 0) > 0 && (t.vorsteuerAnteil ?? 10_000) < 10_000),
+    (id) =>
+      mitEntnahme.has(id) ||
+      totals
+        .get(id)
+        ?.taxes.some(
+          (t) => ((t.vorsteuerAnteil ?? 0) > 0 && (t.vorsteuerAnteil ?? 10_000) < 10_000) || gemischterAbzug(anteilszeilen.get(id) ?? [], t.rate) !== null,
+        ),
   );
   if (partial.length === 0) return result;
   const d = schema.documents;

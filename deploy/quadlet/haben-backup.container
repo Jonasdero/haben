@@ -12,6 +12,9 @@ Network=haben.network
 Environment=PGHOST=haben-db
 Secret=haben-db-password,type=env,target=PGPASSWORD
 Secret=haben-restic-password,type=env,target=RESTIC_PASSWORD
+# Liegen die Belege verschlüsselt (STORAGE_ENCRYPTION_KEY in haben-app.container), prüft der Test-Restore sie mit
+# demselben Schlüssel
+# Secret=haben-storage-key,type=env,target=STORAGE_ENCRYPTION_KEY
 # Optional RESTIC_REPOSITORY (sftp:…, s3:…, rest:…, rclone:ABSCHNITT:…) und Zugangsdaten (bei S3 auch AWS_DEFAULT_REGION, bei Cloudflare R2 auto);
 # ohne liegt das Backup im Volume haben-backups. Für rclone-Ziele die rclone.conf ins Heimverzeichnis legen und diese Zeile
 # einkommentieren; der Pfad im Container ist im Image als RCLONE_CONFIG hinterlegt

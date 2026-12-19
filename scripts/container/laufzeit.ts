@@ -41,6 +41,7 @@ export const SKRIPTE = [
   "apps/web/src/server/db/sso-uebernahme.ts",
   "apps/web/src/server/db/local-owner.ts",
   "apps/web/src/server/modules/umstellung/cli.ts",
+  "apps/web/src/server/modules/betrieb/belegspeicher-start-cli.ts",
   "apps/web/src/server/modules/datenimport/import-cli.ts",
   "packages/elster/src/worker.ts",
   "packages/elster/src/install-cli.ts",

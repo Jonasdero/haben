@@ -1,10 +1,14 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatEuro, inCentRange, parseEuroSearchRange } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod/mini";
 import { useVorschauFenster, VorschauKnopf } from "../../../components/DokumentVorschau.tsx";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
+import type { ActionMenuItem } from "../../../components/MoreActionsMenu.tsx";
+import { EntwurfLoeschenDialog, entwurfLoeschenPunkt, useEntwurfLoeschen, ZeilenAktionen } from "../../../components/ZeilenAktionen.tsx";
 import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
 import { isoDatum, zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
 import { FILTER_NAME, filterRechnungen, RECHNUNGSFILTER } from "../../../lib/rechnungsliste.ts";
@@ -13,12 +17,14 @@ import { PostfachAusgang } from "../../../components/PostfachAusgang.tsx";
 import { InvoiceTabs } from "../../../components/InvoiceTabs.tsx";
 import { InvoiceStatus } from "../../../components/InvoiceStatus.tsx";
 import { rechnungBild } from "../../../lib/dokument-vorschau.ts";
+import { useAction } from "../../../lib/use-action.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { VARIANT_TITLE } from "../../../lib/invoice.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
-import { getInvoiceTextHits, getInvoices } from "../../../server/functions/invoices.ts";
+import { copyInvoiceAsDraft, getInvoiceTextHits, getInvoices, removeInvoiceDraft } from "../../../server/functions/invoices.ts";
 import styles from "../../../styles/dokument-vorschau.css?url";
+import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
 import { Icon } from "../../../components/Icon.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { RechnungFenster } from "./-rechnung-fenster.tsx";
@@ -33,11 +39,33 @@ export const Route = createFileRoute("/_app/rechnungen/")({
     uebernehmen: z.optional(z.uuid()),
   }),
   loader: () => getInvoices(),
-  head: () => ({ meta: [{ title: tabTitel("Rechnungen") }], links: [{ rel: "stylesheet", href: styles }] }),
+  head: () => ({
+    meta: [{ title: tabTitel("Rechnungen") }],
+    links: [
+      { rel: "stylesheet", href: styles },
+      { rel: "stylesheet", href: aktionenStyles },
+    ],
+  }),
   component: InvoicesPage,
 });
 
 const ladeTextTreffer = (suche: string) => getInvoiceTextHits({ data: { suche } });
+
+type Zeile = Awaited<ReturnType<typeof getInvoices>>[number];
+
+/**
+ * Menü ⋯ einer Zeile: Öffnen, Kopieren nur wo die Rechnung selbst „Kopieren“ anbietet (useInvoiceCopy), Entwurf löschen;
+ * ohne Aktion (null) fehlt der Punkt
+ */
+function rechnungMenue(invoice: Zeile, duplizieren: ((id: string) => void) | null, loeschen: ((invoice: Zeile) => void) | null): ActionMenuItem[] {
+  return [
+    { key: "open", label: invoice.number ? "Öffnen" : "Entwurf öffnen", icon: "invoice", href: `/rechnungen/${invoice.id}` },
+    ...(duplizieren && invoice.kind === "rechnung" && invoice.variant === null
+      ? [{ key: "duplicate", label: "Kopieren", icon: "plus" as const, onSelect: () => duplizieren(invoice.id) }]
+      : []),
+    ...(loeschen && !invoice.number ? [entwurfLoeschenPunkt(() => loeschen(invoice))] : []),
+  ];
+}
 
 function InvoicesPage() {
   const invoices = Route.useLoaderData();
@@ -48,6 +76,15 @@ function InvoicesPage() {
   const [query, setQuery] = useTextInAdresse(suche, (suche) => void navigate({ search: { suche, status, von, bis }, replace: true, resetScroll: false }));
   const [importing, setImporting] = useState(false);
   const schreiben = useBereichAktiv("rechnungserstellung");
+  const copyInvoice = useServerFn(copyInvoiceAsDraft);
+  const deleteInvoice = useServerFn(removeInvoiceDraft);
+  const { busy, notice, run } = useAction();
+  const onDuplicate = (id: string) =>
+    void run(async () => {
+      const draft = await copyInvoice({ data: id });
+      await navigate({ to: "/rechnungen/$id", params: { id: draft.id } });
+    });
+  const loeschen = useEntwurfLoeschen((id) => deleteInvoice({ data: id }), run);
   const needle = query.trim().toLowerCase();
   const range = parseEuroSearchRange(query);
   // Positionen, Einleitung, Hinweis und Lieferscheinnummer durchsucht der Server (#2075)
@@ -88,6 +125,7 @@ function InvoicesPage() {
       {inhaber && <InvoiceTabs />}
       {inhaber && importing && <ForeignInvoiceImport onClose={() => setImporting(false)} />}
       {inhaber && <PostfachAusgang eingehend={uebernehmen} />}
+      <NoticeBanner notice={notice} />
       {invoices.length > 0 && (
         <FilterLeiste label="Rechnungen filtern" zaehler={zaehlerText(shown.length, invoices.length, ["Rechnung", "Rechnungen", "Rechnungen"])}>
           <FilterSuche label="Rechnungen durchsuchen" placeholder="Suchen: Nummer, Kunde oder Text" value={query} onChange={setQuery} />
@@ -169,12 +207,25 @@ function InvoicesPage() {
                     )}
                   </div>
                 </Link>
+                <ZeilenAktionen
+                  name={`${invoice.number ?? "Entwurf"}, ${invoice.customer}`}
+                  pdfUrl={invoice.number ? `/api/rechnung/${invoice.id}/pdf` : `/api/entwurf/rechnung/${invoice.id}`}
+                  busy={busy}
+                  items={rechnungMenue(
+                    invoice,
+                    inhaber && schreiben ? onDuplicate : null,
+                    inhaber ? ({ id, customer }) => loeschen.fragen({ id, kunde: customer }) : null,
+                  )}
+                />
               </div>
             ))}
             <RechnungFenster rechnungen={shown} fenster={fenster} rolle={rolle} />
           </div>
         )}
       </section>
+      <EntwurfLoeschenDialog loeschen={loeschen}>
+        Der Entwurf{loeschen.entwurf?.kunde ? ` für ${loeschen.entwurf.kunde}` : ""} wird endgültig entfernt. Das lässt sich nicht rückgängig machen.
+      </EntwurfLoeschenDialog>
     </>
   );
 }

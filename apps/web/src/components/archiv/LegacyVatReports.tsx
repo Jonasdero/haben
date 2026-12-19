@@ -19,7 +19,8 @@ export function LegacyVatReports({ rows, year, years, search }: { rows: Row[]; y
         In sevDesk übermittelte Umsatzsteuer-Voranmeldungen mit Kennzahlen und Übermittlungsprotokoll, unverändert archiviert. Haben rechnet sie nicht neu und
         sendet sie nicht; deine Voranmeldungen in Haben bleiben davon unberührt.
       </p>
-      <YearSwitch year={year} years={years} search={search} />
+      {/* Kalenderjahr: Voranmeldungen gelten im Kalenderjahr (§ 18 UStG) */}
+      <YearSwitch year={year} years={years} search={search} beginnMonat={1} />
       {rows.length === 0 ? (
         <p className="muted">Keine Voranmeldungen für dieses Jahr.</p>
       ) : (

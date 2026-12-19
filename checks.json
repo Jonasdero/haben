@@ -6,6 +6,10 @@
     "files": "disk",
     "requireList": true
   },
+  "props": {
+    "include": ["apps/web/src/**/*.tsx"],
+    "ignore": ["Field", "DatumFeld", "FilePicker", "UploadButton", "MonthPicker", "Combobox", "Select"]
+  },
   "pages": {
     "routeTree": "apps/web/src/routeTree.gen.ts",
     "specs": ["apps/web/e2e/seiten.spec.ts", "apps/web/e2e/barrierefreiheit.spec.ts"],

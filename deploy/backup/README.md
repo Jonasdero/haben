@@ -5,8 +5,8 @@ Backup für [Haben](https://github.com/Speicherstadt/haben), die selbst gehostet
 | Skript | |
 | --- | --- |
 | `ablegen` | `pg_dump` in der Version, in der die Datenbank läuft, damit sich der Dump in dieselbe Datenbank wieder einspielen lässt |
-| `einspielen` | Datenbank und Belege ersetzen, nur ohne offene Verbindung zur Datenbank |
-| `pruefen` | Test-Restore: Dump in eine Wegwerf-Datenbank, Hash-Kette und Siegel, Kopf der Kette gegen die laufende Datenbank, Stichprobe der Belege |
+| `einspielen` | Datenbank und Belege ersetzen, nur ohne offene Verbindung zur Datenbank; verschlüsselte Belege nur mit ihrem `STORAGE_ENCRYPTION_KEY` |
+| `pruefen` | Test-Restore: Dump in eine Wegwerf-Datenbank, Hash-Kette und Siegel, Kopf der Kette gegen die laufende Datenbank, Stichprobe der Belege; verschlüsselte Belege mit demselben `STORAGE_ENCRYPTION_KEY` (oder `STORAGE_ENCRYPTION_KEY_FILE`) wie die App |
 | `melden` | Jeden Lauf in die Tabelle `backup_status` der App eintragen (Einstellungen › Prüfung und Betrieb, Hinweis in der Übersicht) |
 
 - Compose: Dienst `backup` in [`deploy/compose.yml`](https://github.com/Speicherstadt/haben/blob/main/deploy/compose.yml), sichert täglich um `BACKUP_TIME` (Standard 03:15).
@@ -20,7 +20,7 @@ Backup für [Haben](https://github.com/Speicherstadt/haben), die selbst gehostet
 | `backup.sh` | Ein Backup jetzt; alle `RESTORE_CHECK_DAYS` Tage (Standard 7) folgt ein Test-Restore |
 | `restore-check.sh` / `restore-check.sh <id>` | Test-Restore jetzt: in eine Wegwerf-Datenbank einspielen, Hash-Kette, Siegel und eine Stichprobe der Dateien prüfen, nichts ersetzen |
 | `restore.sh` | Verfügbare Stände anzeigen |
-| `restore.sh latest` / `restore.sh <id>` | Datenbank und Belege ersetzen (App vorher stoppen, `/belege` schreibbar einhängen) |
+| `restore.sh latest` / `restore.sh <id>` | Datenbank und Belege ersetzen (App vorher stoppen, `/belege` schreibbar einhängen, bei verschlüsselten Belegen ihren `STORAGE_ENCRYPTION_KEY` mitgeben) |
 | `backup-gesund` | Healthcheck: ungesund, wenn der letzte Lauf fehlschlug oder seit zwei Tagen keiner durchlief |
 
 Die Tags folgen Haben (`:latest`, `:0.2`, `:0.2.0`, `:next`). Einrichten, Wiederherstellen und Update zurücknehmen: [Backup und Updates › Backup und Wiederherstellen](https://haben.app/installation-backup.html#backup-und-wiederherstellen).

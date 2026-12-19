@@ -252,6 +252,18 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(row).toMatchObject({ is_customer: false, is_supplier: true, lieferantennummer: "L-7", kundennummer: null });
     });
 
+    it("liest und schreibt den Sammelkontakt; PATCH ohne ihn behält ihn, ein Lieferant kann keiner sein (#3442)", async () => {
+      const t = await token(["kontakte:schreiben"]);
+      const created = await call(t, "POST", "/kontakte", { ...kunde, name: "Webshop-Kunden", isSammelkontakt: true });
+      expect(created.status).toBe(201);
+      const contact = schemas.contactSchema.parse(created.json);
+      expect(contact.isSammelkontakt).toBe(true);
+      const patched = await call(t, "PATCH", `/kontakte/${contact.id}`, { email: "shop@example.com" });
+      expect(schemas.contactSchema.parse(patched.json).isSammelkontakt).toBe(true);
+      expect(schemas.contactSchema.parse((await call(t, "PATCH", `/kontakte/${contact.id}`, { isSammelkontakt: false })).json).isSammelkontakt).toBe(false);
+      expect((await call(t, "POST", "/kontakte", { ...kunde, isCustomer: false, isSupplier: true, isSammelkontakt: true })).status).toBe(422);
+    });
+
     it("liest und schreibt den Adresszusatz; PATCH ohne ihn behält ihn (#914)", async () => {
       const t = await token(["kontakte:schreiben"]);
       const created = await call(t, "POST", "/kontakte", { ...kunde, adresszusatz: "c/o Atelier Linde" });

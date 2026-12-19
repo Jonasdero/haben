@@ -7,7 +7,7 @@ import type { LayoutHints } from "./LayoutHint.tsx";
 
 // Die Server-Funktion zum Speichern braucht die Umgebung der App; gerendert wird hier nur
 vi.mock("../server/functions/logo.ts", () => ({ saveLetterheadDesign: () => undefined }));
-// Was die Auswahl „Schrift“ bekommt; ihr Verhalten selbst prüfen Select.test.ts und gestaltung.spec.ts
+// Was die Auswahl „Schrift“ bekommt; ihr Verhalten selbst prüfen Select.test.ts und gestaltung-schrift.spec.ts
 type SelectProps = { keepOpen?: boolean; renderLabel?: (item: { key: string; label: string }, state: { active: boolean }) => ReactNode | undefined };
 const selectProps: SelectProps[] = [];
 vi.mock("./Select.tsx", () => ({

@@ -1,3 +1,4 @@
+import { fixedRate, type KontaktSteuer, kontaktSteuerFelder, mitFestemSatz, type OutgoingTaxDetails, type TaxTreatment } from "@haben/core";
 import type { DeliveryAddress } from "@haben/dokumente";
 import type { DraftInput } from "../server/modules/rechnungen/index.ts";
 
@@ -60,6 +61,29 @@ interface DraftContact<S, L> {
   skonto: S[] | null;
   bankverbindungId?: string | null;
   lieferanschriften?: readonly (DeliveryAddress & { vorgabe: boolean })[];
+  /** Umsatzsteuer-Vorgabe (#2512); fehlt = keine */
+  taxTreatment?: KontaktSteuer["taxTreatment"];
+  taxExemption?: KontaktSteuer["taxExemption"];
+}
+
+/**
+ * Kundenwechsel in einem neuen Entwurf, dessen Behandlung noch niemand selbst gewählt hat (#2512): die Vorgabe des neuen
+ * Kunden, ohne passende die aus den Firmendaten (§ 19 bzw. regulär). Ein fester Satz gilt für alle Positionen; kommt der
+ * Entwurf aus einem festen Satz (etwa 0 % bei § 13b) in eine Behandlung mit Wahl je Position, beginnt er wieder beim Regelsatz.
+ */
+export function steuerBeiKundenwechsel<P extends { taxRate: number }>(
+  contact: Partial<KontaktSteuer> | null | undefined,
+  kleinunternehmer: boolean,
+  bisher: TaxTreatment,
+  lines: readonly P[],
+): { taxTreatment: TaxTreatment; taxDetails: OutgoingTaxDetails | null; exemptionReason: string; lines: P[] } {
+  const steuer = kontaktSteuerFelder(contact, kleinunternehmer) ?? {
+    taxTreatment: kleinunternehmer ? ("kleinunternehmer" as const) : ("regulaer" as const),
+    taxDetails: null,
+    exemptionReason: "",
+  };
+  const ausFestemSatz = fixedRate(bisher) !== null && fixedRate(steuer.taxTreatment) === null;
+  return { ...steuer, lines: ausFestemSatz ? lines.map((line) => ({ ...line, taxRate: 1900 })) : mitFestemSatz(lines, steuer.taxTreatment) };
 }
 
 /** Höchstzahl gespeicherter Lieferanschriften je Kontakt (#913): eine Grenze gegen versehentliche Massen, keine fachliche */
@@ -76,7 +100,7 @@ export function lieferVorgabe(saved: DraftContact<unknown, unknown>["lieferansch
 /**
  * Neuer Entwurf für einen Kunden (Kontaktseite, #1557; Schlussrechnung) mit seinen Vorgaben wie beim Wählen im Editor
  * (chooseContact in use-invoice-editor-figures.ts): Format (mit Leitweg-ID XRechnung), Sprache, Skonto ohne Fristen über das
- * Zahlungsziel hinaus, der einzige aktive Ansprechpartner (einzigerAnsprechpartner), das bevorzugte Zahlungskonto (#1887), die Lieferanschrift aus der Vorgabe (#913). null, wenn der Kontakt fehlt (archiviert, unbekannt) oder kein Kunde ist.
+ * Zahlungsziel hinaus, der einzige aktive Ansprechpartner (einzigerAnsprechpartner), das bevorzugte Zahlungskonto (#1887), die Lieferanschrift aus der Vorgabe (#913), die Umsatzsteuer (kontaktSteuerFelder, #2512). null, wenn der Kontakt fehlt (archiviert, unbekannt) oder kein Kunde ist.
  */
 export function customerDraft<S extends { days: number }, L, D extends { format: InvoiceFormat; paymentTermDays: number }>(
   draft: D,
@@ -86,6 +110,8 @@ export function customerDraft<S extends { days: number }, L, D extends { format:
   persons: readonly DraftPerson[] = [],
   /** Weitere Zahlungskonten (#1887): das bevorzugte des Kunden, solange es das Konto gibt */
   bankverbindungen: readonly { id: string }[] = [],
+  /** Kleinunternehmerregelung der Firma: Eine Vorgabe, die nicht dazu passt, gilt nicht (#2512) */
+  kleinunternehmer = false,
 ):
   | (Omit<D, "contactId" | "language" | "format" | "skonto"> & {
       contactId: string;
@@ -95,7 +121,7 @@ export function customerDraft<S extends { days: number }, L, D extends { format:
       contactPersonId: string;
       bankverbindungId: string | null;
       deliveryAddress: DeliveryAddress | null;
-    })
+    } & Partial<NonNullable<ReturnType<typeof kontaktSteuerFelder>>>)
   | null {
   const contact = contacts.find((c) => c.id === contactId && c.isCustomer);
   if (!contact) return null;
@@ -108,7 +134,16 @@ export function customerDraft<S extends { days: number }, L, D extends { format:
     contactPersonId: einzigerAnsprechpartner(persons, contact.id),
     bankverbindungId: bankverbindungen.some((b) => b.id === contact.bankverbindungId) ? contact.bankverbindungId! : null,
     deliveryAddress: lieferVorgabe(contact.lieferanschriften),
+    ...steuerNachKunde(draft, contact, kleinunternehmer),
   };
+}
+
+/** Die Steuerfelder des Kunden für customerDraft, dazu die Positionen mit festem Satz; ohne Vorgabe nichts */
+function steuerNachKunde<D>(draft: D, contact: Partial<KontaktSteuer>, kleinunternehmer: boolean) {
+  const steuer = kontaktSteuerFelder(contact, kleinunternehmer);
+  if (!steuer) return {};
+  const lines = (draft as { lines?: readonly { taxRate: number }[] }).lines;
+  return { ...steuer, ...(lines ? { lines: mitFestemSatz(lines, steuer.taxTreatment) } : {}) };
 }
 
 /** Ob Seite und Vorschaufenster einer festgeschriebenen Rechnung die Karte „Zahlungen“ zeigen: etwas gezahlt oder noch offen */

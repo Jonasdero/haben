@@ -1,5 +1,6 @@
 import { type CSSProperties, type KeyboardEvent, type PointerEventHandler, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
 import { Icon, type IconName } from "./Icon.tsx";
+import { NewTabLink } from "./NewTabLink.tsx";
 
 export type ActionMenuItem = {
   key: string;
@@ -16,6 +17,8 @@ export type ActionMenuItem = {
   hinweis?: string;
   /** Ein Link statt einer Aktion, etwa „Original herunterladen“: Der Browser lädt die Datei, onSelect entfällt */
   href?: string;
+  /** Öffnet den Link über `NewTabLink` in einem neuen Tab (mit Screenreader-Hinweis) */
+  newTab?: boolean;
   onSelect?: () => void;
 };
 
@@ -211,10 +214,17 @@ function MenuPunkte({ items, schliessen }: { items: ActionMenuItem[]; schliessen
   return items.map((item, index) => [
     item.trenner && index > 0 && <hr key={`${item.key}-trenner`} className="split-menu-trenner" />,
     item.href ? (
-      <a key={item.key} href={item.href} role="menuitem" tabIndex={-1} aria-describedby={item.beschreibung} onClick={schliessen}>
-        {item.icon && <Icon name={item.icon} size={16} />}
-        <span>{item.label}</span>
-      </a>
+      item.newTab ? (
+        <NewTabLink key={item.key} href={item.href} role="menuitem" tabIndex={-1} aria-describedby={item.beschreibung} onClick={schliessen}>
+          {item.icon && <Icon name={item.icon} size={16} />}
+          <span>{item.label}</span>
+        </NewTabLink>
+      ) : (
+        <a key={item.key} href={item.href} role="menuitem" tabIndex={-1} aria-describedby={item.beschreibung} onClick={schliessen}>
+          {item.icon && <Icon name={item.icon} size={16} />}
+          <span>{item.label}</span>
+        </a>
+      )
     ) : (
       <button
         key={item.key}

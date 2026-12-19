@@ -51,7 +51,7 @@ const quoteDraftApiFields = {
     .describe(
       "Abweichende Lieferanschrift wie bei der Rechnung (name, adresszusatz, strasse, plz, ort, land); geht in Auftragsbestätigung, Lieferschein und Rechnung aus dem Angebot über. null = wie die Anschrift des Kunden",
     ),
-  taxTreatment: quoteFields.taxTreatment.removeDefault().describe("Umsatzsteuer des Angebots, Vorgabe aus den Firmendaten"),
+  taxTreatment: quoteFields.taxTreatment.removeDefault().describe("Umsatzsteuer des Angebots"),
   exemptionReason: quoteFields.exemptionReason.removeDefault(),
   // Die Beschreibung hängt an der Vorgabe; removeDefault gibt das Schema darunter zurück
   taxDetails: quoteFields.taxDetails.removeDefault().describe(quoteFields.taxDetails.description!),
@@ -68,6 +68,12 @@ const quoteDraftApiFields = {
 export const quoteDraftCreateSchema = z
   .object({
     ...optional(quoteDraftApiFields),
+    // Die Vorgabe vom Kunden gilt nur beim Anlegen (#2512)
+    taxTreatment: quoteDraftApiFields.taxTreatment
+      .optional()
+      .describe(
+        "Umsatzsteuer des Angebots; ohne Angabe die des Kunden (taxTreatment am Kontakt, dann mit festem Satz für alle Positionen), sonst aus den Firmendaten",
+      ),
     lines: quoteDraftApiFields.lines,
     externalSource: externalReferenceSchema.shape.externalSource.optional().describe("Quellsystem, z. B. desk; nur zusammen mit externalId"),
     externalId: externalReferenceSchema.shape.externalId.optional().describe("Vorgangs-ID im Quellsystem; mit externalSource eindeutig"),

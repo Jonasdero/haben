@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { customerDraft, einzigerAnsprechpartner, invoiceTitle } from "./invoice.ts";
+import { customerDraft, einzigerAnsprechpartner, invoiceTitle, steuerBeiKundenwechsel } from "./invoice.ts";
 
 describe("invoiceTitle", () => {
   it("nennt Abschlags- und Schlussrechnung nur bei Rechnungen", () => {
@@ -64,10 +64,78 @@ describe("customerDraft (#1557)", () => {
     expect(customerDraft(draft, [kunde], "k1", firmenSkonto)?.deliveryAddress).toBeNull();
   });
 
+  describe("Umsatzsteuer-Vorgabe des Kunden (#2512)", () => {
+    const entwurf = {
+      ...draft,
+      taxTreatment: "regulaer" as const,
+      exemptionReason: "",
+      lines: [
+        { description: "Montage", taxRate: 1900 as const },
+        { description: "Material", taxRate: 700 as const },
+      ],
+    };
+
+    it("beginnt mit der Behandlung des Kunden; ein fester Satz gilt für alle Positionen", () => {
+      const ulmer = { ...kunde, taxTreatment: "bauleistung_13b" as const, taxExemption: null };
+      expect(customerDraft(entwurf, [ulmer], "k1", firmenSkonto)).toMatchObject({
+        taxTreatment: "bauleistung_13b",
+        taxDetails: { exemption: null, foreignPlace: null },
+        exemptionReason: "",
+        lines: [
+          { description: "Montage", taxRate: 0 },
+          { description: "Material", taxRate: 0 },
+        ],
+      });
+    });
+
+    it("übernimmt bei „steuerfrei“ die Vorschrift samt Hinweis", () => {
+      const schule = { ...kunde, taxTreatment: "steuerfrei" as const, taxExemption: { number: "21" } };
+      const neu = customerDraft(entwurf, [schule], "k1", firmenSkonto);
+      expect(neu?.taxDetails?.exemption).toEqual({ number: "21" });
+      expect(neu?.exemptionReason).toMatch(/§ 4 Nr\. 21/);
+    });
+
+    it("ohne Vorgabe oder wenn sie nicht zur Kleinunternehmerregelung passt, bleibt der Entwurf", () => {
+      expect(customerDraft(entwurf, [kunde], "k1", firmenSkonto)).toMatchObject({ taxTreatment: "regulaer", lines: entwurf.lines });
+      const ku = { ...entwurf, taxTreatment: "kleinunternehmer" as const };
+      const ulmer = { ...kunde, taxTreatment: "bauleistung_13b" as const, taxExemption: null };
+      expect(customerDraft(ku, [ulmer], "k1", firmenSkonto, [], [], true)).toMatchObject({ taxTreatment: "kleinunternehmer" });
+    });
+  });
+
   it("ein reiner Lieferant oder ein unbekannter Kontakt wird nicht vorausgewählt", () => {
     expect(customerDraft(draft, [{ ...kunde, isCustomer: false }], "k1", firmenSkonto)).toBeNull();
     expect(customerDraft(draft, [kunde], "k2", firmenSkonto)).toBeNull();
     expect(customerDraft(draft, [kunde], undefined, firmenSkonto)).toBeNull();
+  });
+});
+
+describe("steuerBeiKundenwechsel (#2512)", () => {
+  const zeilen = [{ taxRate: 1900 }, { taxRate: 700 }];
+  const ulmer = { taxTreatment: "bauleistung_13b" as const, taxExemption: null };
+
+  it("setzt die Behandlung des neuen Kunden und den festen Satz", () => {
+    expect(steuerBeiKundenwechsel(ulmer, false, "regulaer", zeilen)).toMatchObject({
+      taxTreatment: "bauleistung_13b",
+      taxDetails: { exemption: null },
+      exemptionReason: "",
+      lines: [{ taxRate: 0 }, { taxRate: 0 }],
+    });
+  });
+
+  it("ohne Vorgabe zurück zur Firmenvorgabe; aus einem festen Satz wird der Regelsatz", () => {
+    expect(steuerBeiKundenwechsel(undefined, false, "bauleistung_13b", [{ taxRate: 0 }])).toEqual({
+      taxTreatment: "regulaer",
+      taxDetails: null,
+      exemptionReason: "",
+      lines: [{ taxRate: 1900 }],
+    });
+    // War die Behandlung schon frei wählbar, bleiben die Sätze der Positionen
+    expect(steuerBeiKundenwechsel({ taxTreatment: null, taxExemption: null }, false, "regulaer", zeilen).lines).toEqual(zeilen);
+    expect(steuerBeiKundenwechsel(ulmer, true, "kleinunternehmer", [{ taxRate: 0 }])).toMatchObject({
+      taxTreatment: "kleinunternehmer",
+      lines: [{ taxRate: 0 }],
+    });
   });
 });
 

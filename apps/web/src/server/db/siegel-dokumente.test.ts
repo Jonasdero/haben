@@ -69,12 +69,13 @@ describe.skipIf(!testDatabaseUrl).each<Kontenrahmen>(["SKR03", "SKR04"])("Siegel
     const arten = await sql<{ table_name: string; format: number }[]>`select table_name, max(format) as format from seal_formats group by 1 order by 1`;
     expect(Object.keys(ids).sort()).toEqual(arten.map((a) => a.table_name));
     // Format 1 seit 0480; invoices Format 3 mit EU-Anzahlungen (0505, #2862), Format 4 mit Kostenstellen an Rechnung und Position (0531, #2521);
-    // documents Format 2 mit dem Merker abrechnung (0497, #3080), Format 3 mit abgelegt_am/abgelegt_grund (0519, #3298);
+    // documents Format 2 mit dem Merker abrechnung (0497, #3080), Format 3 mit abgelegt_am/abgelegt_grund (0519, #3298),
+    // Format 4 mit document_splits.vorsteuer_anteil (0541, #484);
     // asset_depreciations und leased_vehicle_years Format 2 mit haben_wirtschaftsjahr (0491, #2880);
     // vat_returns Format 2 mit Kz 64 (0495, #3144), Format 3 mit Kz 87 (0535, #3407)
     expect(arten.filter((a) => a.format !== 1)).toEqual([
       { table_name: "asset_depreciations", format: 2 },
-      { table_name: "documents", format: 3 },
+      { table_name: "documents", format: 4 },
       { table_name: "invoices", format: 4 },
       { table_name: "leased_vehicle_years", format: 2 },
       { table_name: "vat_returns", format: 3 },

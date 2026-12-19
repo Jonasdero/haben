@@ -71,12 +71,19 @@ export type PositionInput = z.output<typeof positionInputSchema>;
  * Zeile auf ihr eigenes Sachkonto (#270); ohne gilt das Konto der Kategorie.
  */
 export function splitLines(
-  splits: readonly (Pick<Belegposition, "category" | "taxRate" | "net" | "tax"> & { ownAccountId?: string | null })[],
+  splits: readonly (Pick<Belegposition, "category" | "taxRate" | "net" | "tax"> & { ownAccountId?: string | null; vorsteuerAnteil?: number | null })[],
   eigene: ReadonlyMap<string, string> = new Map(),
 ): AllocatedSplitLine[] {
-  return splits.map(({ category, taxRate, net, tax, ownAccountId }) => {
+  return splits.map(({ category, taxRate, net, tax, ownAccountId, vorsteuerAnteil }) => {
     const account = ownAccountId ? eigene.get(ownAccountId) : undefined;
-    return { category: category as ExpenseCategory, ...(account ? { account } : {}), taxRate, net, tax };
+    return {
+      category: category as ExpenseCategory,
+      ...(account ? { account } : {}),
+      taxRate,
+      net,
+      tax,
+      ...(vorsteuerAnteil !== undefined && vorsteuerAnteil !== null ? { vorsteuerAnteil } : {}),
+    };
   });
 }
 

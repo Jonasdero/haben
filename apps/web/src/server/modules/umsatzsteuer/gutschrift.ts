@@ -4,6 +4,7 @@ import {
   betrieblichNetto,
   betrieblichSteuer,
   gespeicherterAnteil,
+  keinGemischterAbzug,
   paidTaxShares,
   periodRange,
   type Cents,
@@ -11,6 +12,7 @@ import {
   type VatPeriod,
   type Prozent,
 } from "@haben/core";
+import { abzugZeilen } from "./abzug-zeilen.ts";
 import { entnahmeZeilen } from "./entnahme-zeilen.ts";
 import { and, eq, inArray, isNull, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -155,6 +157,8 @@ export async function gutschriftAnteile(period: VatPeriod, q: Db | Tx = db): Pro
   if (vorgaenge.length === 0) return [];
   const ids = [...new Set(vorgaenge.map((v) => v.documentId))];
   const rows = await q.select().from(schema.documentAmounts).where(inArray(schema.documentAmounts.documentId, ids));
+  // Gemischte Abzüge je Betrieb gibt es bei „erstattet Bezahltes“ nicht (#484, D3); ein Altbestand wirft statt „voll“.
+  for (const zeilen of (await abzugZeilen(ids, q)).values()) keinGemischterAbzug(zeilen);
   // Eine Gutschrift mit Zeilen privatentnahme trägt ihren Privatanteil dort (#1975)
   const entnahme = await entnahmeZeilen(ids, q);
   // Stand je Gutschrift: der Betrag, der schon ausgeglichen ist, und die dafür erfassten Anteile

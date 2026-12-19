@@ -47,7 +47,11 @@ function readDatevZip(zipName: string, entries: NonNullable<ReturnType<typeof da
  * wie bisher (archiveProblems). Eine DATEV-ZIP packt Haben aus, Art und Jahr aus dem Formular gelten für ihre Stapel
  * nicht. Die ZIP aus dem DATEV-Skript für FastBill (#2027) geht ihren eigenen Weg: Ihre Stapel legt Haben je Jahr ab.
  */
-export async function archiveUploads(actor: string, files: File[], formular: UploadOptions): Promise<ArchiveUploadResult[]> {
+export async function archiveUploads(
+  actor: string,
+  files: Pick<File, "name" | "size" | "arrayBuffer">[],
+  formular: UploadOptions,
+): Promise<ArchiveUploadResult[]> {
   const options = { ...formular, beginnMonat: (await loadCompany()).wirtschaftsjahrBeginn };
   // Alle ZIPs eines Uploads teilen sich ein Entpack-Budget (packages/import/src/entpack-grenze.ts)
   const budget = entpackBudget(files.reduce((sum, file) => sum + file.size, 0));
@@ -64,7 +68,7 @@ export async function archiveUploads(actor: string, files: File[], formular: Upl
       if (zip) reads.push(...readDatevZip(file.filename, zip, options));
       else {
         const result = read({ ...file, ...options });
-        // Nur die gelesenen Buchungsdaten behalten; die Originaldatei bleibt bis zum Ablegen auf der Platte.
+        // Nur die gelesenen Buchungsdaten behalten; das Original liest das Ablegen erneut aus dem Formular (formDateien).
         if ("item" in result) result.item.bytes = source;
         reads.push(result);
       }

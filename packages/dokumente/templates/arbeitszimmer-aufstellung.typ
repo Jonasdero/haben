@@ -2,6 +2,9 @@
 // mit Fläche und betrieblichem/privatem Anteil, darunter die Jahrespauschale, am Ende die Hinweise. Alle Texte und Beträge
 // kommen fertig formatiert als JSON über sys.inputs.data; diese Vorlage rechnet nichts und liest nur `d`.
 
+// Beleg-Spalte: Ein Dateiname ohne Leerstelle (#3485) bricht in der Spalte um, statt in die Bezeichnung zu laufen
+#import "footer-format.typ": zellentext
+
 #let d = json(bytes(sys.inputs.data))
 
 #let muted = rgb("666666")
@@ -57,7 +60,7 @@
       ),
       ..b.zeilen.map(z => (
         z.datum,
-        z.beleg,
+        zellentext(z.beleg),
         [#z.bezeichnung #text(size: 7.5pt, fill: muted, [#z.vermerk])],
         [#z.flaeche #if z.prozent != none [\ #text(size: 7.5pt, fill: muted, z.prozent)]],
         z.betrieblich,

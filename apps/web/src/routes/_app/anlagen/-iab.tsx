@@ -1,4 +1,4 @@
-import { currentYear, formatEuro } from "@haben/core";
+import { formatEuro } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState } from "react";
@@ -7,6 +7,7 @@ import { Erklaerung } from "../../../components/Erklaerung.tsx";
 import { EinklappAbschnitt } from "../../../components/firma/EinklappAbschnitt.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { Status, Tag } from "../../../components/Status.tsx";
+import { jahrText, laufendesJahr } from "../../../lib/jahre.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { assignIabFn, correctIabFn, type getIabFn, saveIabFn, undoIabFn } from "../../../server/functions/assets.ts";
 import { type IabErfassung, IabErfassungsformular } from "./-iab-erfassen.tsx";
@@ -17,11 +18,22 @@ export type Position = IabDaten["bestand"][number];
 type Zuordnung = IabDaten["zuordnungen"][number];
 export type Anlage = { id: string; name: string; acquisitionDate: string; openingDate: string | null; bookedYears: number[] };
 
-const fristAbgelaufen = (row: Position) => row.jahr + 3 < currentYear();
+const fristAbgelaufen = (row: Position, beginnMonat: number) => row.jahr + 3 < laufendesJahr(beginnMonat);
 
-export function IabAnlagen({ daten, anlagen, jahr, kapitalgesellschaft }: { daten: IabDaten; anlagen: Anlage[]; jahr: number; kapitalgesellschaft: boolean }) {
+export function IabAnlagen({
+  daten,
+  anlagen,
+  jahr,
+  kapitalgesellschaft,
+  beginnMonat,
+}: {
+  daten: IabDaten;
+  anlagen: Anlage[];
+  jahr: number;
+  kapitalgesellschaft: boolean;
+  beginnMonat: number;
+}) {
   const router = useRouter();
-  const speichern = useServerFn(saveIabFn);
   const zuordnen = useServerFn(assignIabFn);
   const { busy, notice, run } = useAction();
   const ids = useId();
@@ -51,6 +63,7 @@ export function IabAnlagen({ daten, anlagen, jahr, kapitalgesellschaft }: { date
       <IabAbzuege
         bestand={daten.bestand}
         busy={busy}
+        beginnMonat={beginnMonat}
         ergaenzen={(row) => {
           setEntwurf(row);
           setErfassenOffen(true);
@@ -58,36 +71,17 @@ export function IabAnlagen({ daten, anlagen, jahr, kapitalgesellschaft }: { date
         aendern={aendern}
       />
       <IabZuordnungen zuordnungen={daten.zuordnungen} busy={busy} aendern={aendern} />
-      <EinklappAbschnitt
+      <IabErfassen
         id={`${ids}-erfassen`}
-        titel={entwurf ? `IAB ${entwurf.jahr} ergänzen` : "IAB erfassen"}
+        jahr={jahr}
+        beginnMonat={beginnMonat}
+        busy={busy}
+        entwurf={entwurf}
+        setEntwurf={setEntwurf}
         offen={erfassenOffen}
-        onOffen={(offen) => {
-          setErfassenOffen(offen);
-          if (!offen) setEntwurf(null);
-        }}
-      >
-        <IabErfassungsformular
-          key={entwurf?.id ?? String(jahr)}
-          entwurf={entwurf}
-          jahr={jahr}
-          busy={busy}
-          speichern={(eingabe: IabErfassung, fertig) =>
-            aendern(
-              () => speichern({ data: { eingabe, entwurfId: entwurf?.id } }),
-              "IAB gespeichert.",
-              () => {
-                setEntwurf(null);
-                fertig();
-              },
-            )
-          }
-          abbrechen={() => {
-            setEntwurf(null);
-            setErfassenOffen(false);
-          }}
-        />
-      </EinklappAbschnitt>
+        setOffen={setErfassenOffen}
+        aendern={aendern}
+      />
       {verfuegbar.length > 0 && (
         <EinklappAbschnitt id={`${ids}-zuordnen`} titel="IAB einer Anlage zuordnen" offen={zuordnenOffen} onOffen={setZuordnenOffen}>
           <IabZuordnungsformular
@@ -106,8 +100,19 @@ export function IabAnlagen({ daten, anlagen, jahr, kapitalgesellschaft }: { date
 type Aendern = (aktion: () => Promise<unknown>, meldung: string, fertig?: () => void) => void;
 
 /** Je Abzug eine Zeile: Jahr und Betrag, der Stand als Status in der letzten Spalte, danach der Knopf, der ihn löst (DESIGN.md › Status) */
-function IabAbzuege({ bestand, busy, ergaenzen, aendern }: { bestand: Position[]; busy: boolean; ergaenzen: (row: Position) => void; aendern: Aendern }) {
-  const korrigieren = useServerFn(correctIabFn);
+function IabAbzuege({
+  bestand,
+  busy,
+  beginnMonat,
+  ergaenzen,
+  aendern,
+}: {
+  bestand: Position[];
+  busy: boolean;
+  beginnMonat: number;
+  ergaenzen: (row: Position) => void;
+  aendern: Aendern;
+}) {
   const [rest, setRest] = useState<Position | null>(null);
   if (bestand.length === 0) {
     return (
@@ -144,7 +149,7 @@ function IabAbzuege({ bestand, busy, ergaenzen, aendern }: { bestand: Position[]
                 {formatEuro(row.betrag)}
               </td>
               <td data-label="Status" className="iab-status">
-                <IabStatus row={row} />
+                <IabStatus row={row} beginnMonat={beginnMonat} />
               </td>
               <td className="iab-aktion">
                 {!row.geprueft && (
@@ -162,34 +167,110 @@ function IabAbzuege({ bestand, busy, ergaenzen, aendern }: { bestand: Position[]
           ))}
         </tbody>
       </table>
-      <ConfirmDialog
-        open={rest !== null}
-        title={`IAB ${rest?.jahr ?? ""} zurücknehmen?`}
-        confirmLabel="Rest zurücknehmen"
-        danger
-        facts={
-          rest
-            ? [
-                { label: "Abzugsjahr", value: String(rest.jahr) },
-                { label: "Zurückgenommen", value: formatEuro(rest.offen), strong: true },
-              ]
-            : undefined
-        }
-        onConfirm={() => {
-          if (rest) aendern(() => korrigieren({ data: rest.id }), `IAB-Rest für ${rest.jahr} korrigiert.`);
-        }}
-        onClose={() => setRest(null)}
-      >
-        <p>
-          Der offene Rest erhöht den Gewinn im Abzugsjahr {rest?.jahr}. Ist dessen Erklärung schon abgegeben, musst du sie berichtigen. Einer Anlage lässt sich
-          der Rest danach nicht mehr zuordnen.
-        </p>
-      </ConfirmDialog>
+      <RestZuruecknehmen rest={rest} beginnMonat={beginnMonat} schliessen={() => setRest(null)} aendern={aendern} />
     </>
   );
 }
 
-function IabStatus({ row }: { row: Position }) {
+/** Neuen IAB erfassen oder einen aus der Übernahme ergänzen (`entwurf`) */
+function IabErfassen({
+  id,
+  jahr,
+  beginnMonat,
+  busy,
+  entwurf,
+  setEntwurf,
+  offen,
+  setOffen,
+  aendern,
+}: {
+  id: string;
+  jahr: number;
+  beginnMonat: number;
+  busy: boolean;
+  entwurf: Position | null;
+  setEntwurf: (row: Position | null) => void;
+  offen: boolean;
+  setOffen: (offen: boolean) => void;
+  aendern: Aendern;
+}) {
+  const speichern = useServerFn(saveIabFn);
+  return (
+    <EinklappAbschnitt
+      id={id}
+      titel={entwurf ? `IAB ${jahrText(entwurf.jahr, beginnMonat)} ergänzen` : "IAB erfassen"}
+      offen={offen}
+      onOffen={(offen) => {
+        setOffen(offen);
+        if (!offen) setEntwurf(null);
+      }}
+    >
+      <IabErfassungsformular
+        key={entwurf?.id ?? String(jahr)}
+        entwurf={entwurf}
+        jahr={jahr}
+        busy={busy}
+        speichern={(eingabe: IabErfassung, fertig) =>
+          aendern(
+            () => speichern({ data: { eingabe, entwurfId: entwurf?.id } }),
+            "IAB gespeichert.",
+            () => {
+              setEntwurf(null);
+              fertig();
+            },
+          )
+        }
+        abbrechen={() => {
+          setEntwurf(null);
+          setOffen(false);
+        }}
+      />
+    </EinklappAbschnitt>
+  );
+}
+
+/** Rückfrage, bevor der offene Rest eines Abzugs zurückgenommen wird */
+function RestZuruecknehmen({
+  rest,
+  beginnMonat,
+  schliessen,
+  aendern,
+}: {
+  rest: Position | null;
+  beginnMonat: number;
+  schliessen: () => void;
+  aendern: Aendern;
+}) {
+  const korrigieren = useServerFn(correctIabFn);
+  const abzugsjahr = rest ? jahrText(rest.jahr, beginnMonat) : "";
+  return (
+    <ConfirmDialog
+      open={rest !== null}
+      title={`IAB ${abzugsjahr} zurücknehmen?`}
+      confirmLabel="Rest zurücknehmen"
+      danger
+      facts={
+        rest
+          ? [
+              { label: "Abzugsjahr", value: abzugsjahr },
+              { label: "Zurückgenommen", value: formatEuro(rest.offen), strong: true },
+            ]
+          : undefined
+      }
+      onConfirm={() => {
+        if (rest) aendern(() => korrigieren({ data: rest.id }), `IAB-Rest für ${abzugsjahr} korrigiert.`);
+      }}
+      onClose={schliessen}
+    >
+      <p>
+        Der offene Rest erhöht den Gewinn im Abzugsjahr {abzugsjahr}. Ist dessen Erklärung schon abgegeben, musst du sie berichtigen. Einer Anlage lässt sich
+        der Rest danach nicht mehr zuordnen.
+      </p>
+    </ConfirmDialog>
+  );
+}
+
+function IabStatus({ row, beginnMonat }: { row: Position; beginnMonat: number }) {
   if (!row.geprueft) {
     return (
       <Status tone="warn" emphasis="notice" detail="Angaben fehlen">
@@ -200,7 +281,7 @@ function IabStatus({ row }: { row: Position }) {
   if (row.offen <= 0) {
     return <Status tone="ok">Erledigt</Status>;
   }
-  if (fristAbgelaufen(row)) {
+  if (fristAbgelaufen(row, beginnMonat)) {
     return (
       <Status tone="warn" emphasis="urgent" detail={`${formatEuro(row.offen)} offen`}>
         Frist abgelaufen

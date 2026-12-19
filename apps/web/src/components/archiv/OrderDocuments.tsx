@@ -31,7 +31,8 @@ export function OrderDocuments({
   return (
     <>
       <p className="muted">Übernommene Angebote, Auftragsbestätigungen und Lieferscheine. Originale ohne zusätzliche Buchungswirkung.</p>
-      <YearSwitch year={year} years={years} search={search} />
+      {/* Kalenderjahr: Belege stehen im Archiv nach dem Jahr ihres Datums (§ 147 AO) */}
+      <YearSwitch year={year} years={years} search={search} beginnMonat={1} />
       {gesamt > 0 && (
         <ArchivFilter
           search={search}

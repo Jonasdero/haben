@@ -8,7 +8,7 @@ const AUFTRAG_ID = "723bf34b-f8ab-48f0-b391-656af4b72a96";
 
 /**
  * Ein Angebot aus einem sevDesk-Abruf im Auftragsarchiv, ohne Original-PDF beim Abruf, danach von Hand nachgereicht. Die
- * Zeilen des Abrufs schreibt sonst nur der Import, deshalb direkt in die Tabellen wie in app.spec.ts.
+ * Zeilen des Abrufs schreibt sonst nur der Import, deshalb direkt in die Tabellen wie in ablauf-umzug.spec.ts.
  */
 export async function auftragImArchiv(actor: string, browser: Browser): Promise<void> {
   const { withActor } = await import("../../src/server/db/actor.ts");

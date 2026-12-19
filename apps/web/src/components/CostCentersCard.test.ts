@@ -84,18 +84,18 @@ describe("Sphären an KOST1 (#497)", () => {
 });
 
 describe("Betriebe an KOST1 (#484)", () => {
-  const pv = { id: "b-pv", name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true } as const;
-  const lehre = { id: "b-lehre", name: "Lehrtätigkeit", einkunftsart: "selbstaendig", isFallback: false } as const;
+  const pv = { id: "b-pv", name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true, ohneVorsteuerabzug: null } as const;
+  const lehre = { id: "b-lehre", name: "Lehrtätigkeit", einkunftsart: "selbstaendig", isFallback: false, ohneVorsteuerabzug: null } as const;
   const kost1 = { id: "pv1", dimension: "kost1", code: "PV1", name: "PV 1", sphaere: null, betriebId: "b-pv", archivedAt: null } as const;
 
   it("zeigt den Schalter ohne Betriebe und ohne Formular", () => {
-    const karte = renderToStaticMarkup(createElement(BetriebeKarte, { betriebe: [], aktiv: false }));
+    const karte = renderToStaticMarkup(createElement(BetriebeKarte, { betriebe: [], aktiv: false, firmaOhneVorsteuerabzug: false }));
     expect(karte).toContain("Mehrere Betriebe erfassen");
     expect(karte).not.toContain("Neuer Betrieb");
   });
 
   it("zeigt mit eingeschalteten Betrieben die Betriebe, den Fallback, das Formular und den Hinweis zur Steuerberatung", () => {
-    const karte = renderToStaticMarkup(createElement(BetriebeKarte, { betriebe: [pv, lehre], aktiv: true }));
+    const karte = renderToStaticMarkup(createElement(BetriebeKarte, { betriebe: [pv, lehre], aktiv: true, firmaOhneVorsteuerabzug: false }));
     expect(karte).toContain("Photovoltaik");
     expect(karte).toContain("Gewerbebetrieb");
     expect(karte).toContain("Selbständige Arbeit");
@@ -120,11 +120,15 @@ describe("Betriebe an KOST1 (#484)", () => {
   });
 
   it("zeigt beim Bearbeiten eines Betriebs ohne Einkunftsart „Bitte wählen“ statt Gewerbebetrieb", () => {
-    const ohne = { id: "b-alt", name: "Hauptbetrieb", einkunftsart: null, isFallback: true } as const;
-    const formular = renderToStaticMarkup(createElement(BetriebBearbeiten, { betrieb: ohne, busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }));
+    const ohne = { id: "b-alt", name: "Hauptbetrieb", einkunftsart: null, isFallback: true, ohneVorsteuerabzug: null } as const;
+    const formular = renderToStaticMarkup(
+      createElement(BetriebBearbeiten, { betrieb: ohne, firmaOhne: false, busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }),
+    );
     expect(formular).toContain("Bitte wählen");
     expect(formular).not.toContain(">Gewerbebetrieb<");
-    const mit = renderToStaticMarkup(createElement(BetriebBearbeiten, { betrieb: pv, busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }));
+    const mit = renderToStaticMarkup(
+      createElement(BetriebBearbeiten, { betrieb: pv, firmaOhne: false, busy: false, run: vi.fn(), setNotice: vi.fn(), onClose: vi.fn() }),
+    );
     expect(mit).toContain("Gewerbebetrieb");
   });
 
@@ -144,7 +148,7 @@ describe("Betriebe an KOST1 (#484)", () => {
 });
 
 describe("Betriebe nur im Einzelunternehmen und e.K. (#484)", () => {
-  const pv = { id: "b-pv", name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true } as const;
+  const pv = { id: "b-pv", name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true, ohneVorsteuerabzug: null } as const;
   const konten = (rechtsform: "einzelunternehmen" | "ek" | "gbr" | "gmbh" | "ug") =>
     renderToStaticMarkup(
       createElement(KontenBereich, {
@@ -152,7 +156,7 @@ describe("Betriebe nur im Einzelunternehmen und e.K. (#484)", () => {
         costCenters: [],
         betriebe: [pv],
         // Schalter gespeichert, etwa aus der Zeit vor einem Wechsel der Rechtsform
-        company: { rechtsform, sphaeren: false, mehrereBetriebe: true },
+        company: { rechtsform, sphaeren: false, mehrereBetriebe: true, ohneVorsteuerabzug: false },
       }),
     );
 

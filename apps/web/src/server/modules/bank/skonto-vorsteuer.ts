@@ -1,6 +1,6 @@
 import {
   ACCOUNTS,
-  abziehbareSteuer,
+  abziehbareSteuerDesSatzes,
   documentWriteOffPosting,
   gespeicherterAnteil,
   inputTaxCode,
@@ -12,7 +12,7 @@ import {
 } from "@haben/core";
 import { sql } from "drizzle-orm";
 import type { Tx } from "../../db/index.ts";
-import { belegTotals, vorsteuerkontoGewichte, zwischenkontoGewichte, ZWISCHENKONTEN } from "../umsatzsteuer/index.ts";
+import { abzugZeilen, belegTotals, vorsteuerkontoGewichte, zwischenkontoGewichte, ZWISCHENKONTEN } from "../umsatzsteuer/index.ts";
 import { vorsteuerAbschreibung } from "./vorsteuer-ausgleich.ts";
 
 /** Gemeinsame Skontobuchung: Originalbeträge, kumulierter Abzug und gegebenenfalls der Rest des Zwischenkontos. */
@@ -60,7 +60,9 @@ async function skontoVorsteuer(
   totals: InvoiceTotals,
   amount: number,
 ): Promise<TaxShare[] | null> {
-  if (doc.vorsteuerAnteil === null) return null;
+  const zeilen = (await abzugZeilen([doc.id], tx)).get(doc.id) ?? [];
+  const mitAnteil = doc.vorsteuerAnteil !== null || totals.taxes.some((t) => t.vorsteuerAnteil != null) || zeilen.some((z) => z.vorsteuerAnteil != null);
+  if (!mitAnteil) return null;
   // Auch frühere Skonti vor einem Kontenrahmenwechsel bleiben in der kumulierten Berichtigung enthalten.
   const konten = [...new Set([...Object.values(ACCOUNTS).flatMap((a) => Object.values(a.vorsteuer)), ...ZWISCHENKONTEN])];
   const [stand] = await tx.execute<{ amount: number }>(sql`
@@ -80,7 +82,7 @@ async function skontoVorsteuer(
     return {
       ...s,
       tax:
-        abziehbareSteuer(s.tax, gespeicherterAnteil(doc, totals.taxes.find((t) => t.rate === s.rate)?.vorsteuerAnteil)) -
+        abziehbareSteuerDesSatzes(s.tax, gespeicherterAnteil(doc, totals.taxes.find((t) => t.rate === s.rate)?.vorsteuerAnteil), zeilen, s.rate) -
         bisher.filter((r) => r.tax_code === code).reduce((sum, r) => sum + Number(r.tax), 0),
     };
   });

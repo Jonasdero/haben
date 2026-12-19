@@ -122,6 +122,11 @@ export const documentSchema = z
           taxRate: inBasisPoints(z.number().int()).describe("Steuersatz in Basispunkten, 1900 = 19 %"),
           net: inCents(z.number().int()).describe(`Netto in Euro; ${CENTS}`),
           tax: inCents(z.number().int()).describe(`Anteil an der Steuer des Satzes in Euro; ${CENTS}`),
+          vorsteuerAnteil: inBasisPoints(z.number().int().min(0).max(10_000))
+            .nullable()
+            .describe(
+              "Abziehbarer Anteil der Position in Basispunkten, beim Buchen festgehalten (bei Positionen in mehreren Betrieben 0 oder 10000); null im Entwurf und bei Altbelegen: dann gilt der Anteil am Satz oder Beleg; null auch an Entnahmen, sie tragen keine Vorsteuer",
+            ),
         }),
       )
       .describe(

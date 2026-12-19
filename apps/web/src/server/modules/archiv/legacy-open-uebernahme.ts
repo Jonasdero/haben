@@ -16,7 +16,7 @@ import { openBooks, post, stapelOpeningCovering } from "../buchhaltung/index.ts"
 import { db, schema, type Tx } from "../../db/index.ts";
 import { createTakenOverInvoice, invoicePostingMode, rebuildInvoiceLines } from "../rechnungen/index.ts";
 import { loadFile } from "../../storage.ts";
-import { schreibePositionenAusBeleg, wirksameVorsteuer } from "../belege/index.ts";
+import { betriebeDerPositionen, schreibePositionenAusBeleg, wirksameVorsteuer, type Belegposition } from "../belege/index.ts";
 import { kleinunternehmerStand } from "../stammdaten/index.ts";
 import { importedTaxTreatment } from "./legacy-import-tax.ts";
 import { referencedInvoice } from "./legacy-gutschrift-bezug.ts";
@@ -268,10 +268,10 @@ function documentNote(voucher: LegacyVoucher, meldung: VorsteuerMeldung): string
 
 type VorsteuerMeldung = "angemeldet" | "nachtragen" | "berichtigen" | "keine";
 
-type Vorsteuer = ReturnType<typeof wirksameVorsteuer>;
+type Vorsteuer = ReturnType<typeof wirksameVorsteuer<{ taxRate: number; tax: number }, Belegposition>>;
 
 /** Ein abziehbarer Satz mit ausgewiesener Steuer; bei 0 % gibt es nichts nachzutragen oder zu berichtigen */
-const ausgewiesen = (vorsteuer: Vorsteuer) => vorsteuer.wirksameBetraege.some((a) => a.vorsteuerAnteil > 0 && a.tax !== 0);
+const ausgewiesen = (vorsteuer: Vorsteuer) => vorsteuer.wirksameBetraege.some((a) => a.vorsteuerAnteil !== 0 && a.tax !== 0);
 
 /**
  * Was das Altprogramm von der Vorsteuer gemeldet hat, verglichen mit dem, was Haben abzieht: Das Altprogramm nahm den
@@ -306,13 +306,20 @@ async function vorsteuerDerUebernahme(
 ) {
   const { serviceFrom, serviceTo } = belegterLeistungszeitraum(voucher);
   const stand = await kleinunternehmerStand(tx);
+  const positionen: Belegposition[] = amounts.map((a, i) => ({
+    position: i + 1,
+    category,
+    ownAccountId: null,
+    taxRate: a.taxRate,
+    net: a.net,
+    tax: a.tax,
+    description: "",
+    originalNet: null,
+  }));
+  // Übernommene Belege haben keine KOST1: Bei eingeschalteten Betrieben gehören sie zum Rückfall-Betrieb wie jede Zeile ohne KOST1
+  const betriebe = await betriebeDerPositionen(tx, positionen, company);
   const vorsteuerBei = (kleinunternehmer: boolean) =>
-    wirksameVorsteuer(
-      { ...company, kleinunternehmer },
-      { vorsteuerAnteil: null },
-      amounts,
-      amounts.map((a) => ({ category, taxRate: a.taxRate })),
-    );
+    wirksameVorsteuer({ ...company, kleinunternehmer }, { vorsteuerAnteil: null }, amounts, positionen, betriebe);
   const vorsteuer = vorsteuerBei(kleinunternehmerBeimBezug(stand, { belegdatum: voucher.date, leistungVon: serviceFrom, leistungBis: serviceTo }));
   return { ...vorsteuer, meldung: vorsteuerMeldung(vorsteuerBei(kleinunternehmerAm(stand, voucher.date)), vorsteuer) };
 }

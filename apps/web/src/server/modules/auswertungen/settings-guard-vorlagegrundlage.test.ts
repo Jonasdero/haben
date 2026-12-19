@@ -41,7 +41,13 @@ describe.skipIf(!testDatabaseUrl)("Einstellungssperren mit Vorlagegrundlagen (Po
 
   it("Abgelegt und In Vorlage übernommen sperren den Wechsel nicht; ein offener Beleg zählt", async () => {
     await vorlagegrundlagenImVorjahr();
-    expect(await guard.settingsLocks("2026-01-05")).toEqual({ kontenrahmen: null, versteuerung: null, kleinunternehmer: null, rechtsform: null });
+    expect(await guard.settingsLocks("2026-01-05")).toEqual({
+      kontenrahmen: null,
+      versteuerung: null,
+      kleinunternehmer: null,
+      rechtsform: null,
+      wirtschaftsjahr: null,
+    });
 
     await sql`insert into documents (sha256, filename, mime_type, size, document_date) values ('offen', 'c.pdf', 'application/pdf', 1, '2025-12-28')`;
     const locks = await guard.settingsLocks("2026-01-05");

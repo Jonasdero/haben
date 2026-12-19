@@ -6,6 +6,7 @@ import {
   betrieblichNetto,
   betrieblichSteuer,
   gespeicherterAnteil,
+  keinGemischterAbzug,
   isTableRate,
   leistungNichtAusgefuehrt,
   leistungsdatum,
@@ -16,6 +17,7 @@ import {
 } from "@haben/core";
 import { and, eq, sql, type SQL } from "drizzle-orm";
 import { schema, type Tx } from "../../db/index.ts";
+import { abzugZeilen } from "./abzug-zeilen.ts";
 import { entnahmeZeilen } from "./entnahme-zeilen.ts";
 import { jahrDesTages } from "../stammdaten/index.ts";
 
@@ -243,6 +245,7 @@ export async function vorsteuerAnteile(
   // bucht dann im eingestellten Rahmen, mit dessen Vorsteuerkonto, damit Kz 66 sie sieht
   // Die geparkte Steuer nach § 13b rechnet steuer13b-anteil.ts (#2181); dort steht keine Vorsteuer zu 19 % oder 7 %
   if ((await parkart(tx, doc.id)) !== "vorsteuer") return null;
+  keinGemischterAbzug((await abzugZeilen([doc.id], tx)).get(doc.id) ?? []);
   const ausfuehrung = await ausfuehrungMitFreigabe(tx, doc.id);
   if (ausfuehrung !== null && datum >= ausfuehrung) return null;
   if (kursdifferenz && ausfuehrung !== null && datum < ausfuehrung) return [];

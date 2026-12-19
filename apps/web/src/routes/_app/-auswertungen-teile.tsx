@@ -1,12 +1,11 @@
-import { MONTHS, formatEuro, type EuerLine } from "@haben/core";
+import { formatEuro, type EuerLine } from "@haben/core";
 import { useState } from "react";
 import { barPath, euroAxis, niceTicks, useChartWidth } from "../../lib/chart.ts";
 import { Accordion } from "../../components/Accordion.tsx";
 import { EinklappAbschnitt } from "../../components/firma/EinklappAbschnitt.tsx";
 import { ScrollTable } from "../../components/ScrollTable.tsx";
 import type { Data } from "./-auswertungen-offen.tsx";
-
-export const MONTHS_SHORT = MONTHS.map((m) => m.slice(0, 3));
+import { jahrText, type Monat, monateImJahr } from "../../lib/jahre.ts";
 
 /** Die EÜR des Jahres nach § 4 Abs. 3 EStG, nur im Einzelunternehmen */
 export function EuerCard({ euer, versteuerung }: { euer: Data["euer"]; versteuerung: Data["versteuerung"] }) {
@@ -37,17 +36,35 @@ export function EuerCard({ euer, versteuerung }: { euer: Data["euer"]; versteuer
             <th scope="row">{euer.gewinn >= 0 ? "Gewinn" : "Verlust"}</th>
             <td className="num">{formatEuro(euer.gewinn)}</td>
           </tr>
-          {euer.gewerbesteuerNichtAbziehbar !== 0 && (
-            <tr>
-              <th scope="row" className="muted">
-                Nachrichtlich: Gewerbesteuer und Nebenleistungen darauf, Hinterziehungszinsen; keine Betriebsausgaben (§ 4 Abs. 5b, Abs. 5 Satz 1 Nr. 8a EStG)
-              </th>
-              <td className="num muted">{formatEuro(euer.gewerbesteuerNichtAbziehbar)}</td>
-            </tr>
-          )}
+          {/* Wie in der CSV (euer.ts): Bewirtung, Geschenke, Gewerbesteuer; keine Betriebsausgaben, die Summen bleiben */}
+          <NachrichtlichZeile
+            label="Nachrichtlich: Nicht abziehbare Bewirtungsaufwendungen (30 %) (§ 4 Abs. 5 Satz 1 Nr. 2 EStG)"
+            betrag={euer.bewirtungNichtAbziehbar}
+          />
+          <NachrichtlichZeile
+            label="Nachrichtlich: Nicht abziehbare Geschenke (über 50 € je Empfänger und Jahr) (§ 4 Abs. 5 Satz 1 Nr. 1 EStG)"
+            betrag={euer.geschenkeNichtAbziehbar}
+          />
+          <NachrichtlichZeile
+            label="Nachrichtlich: Gewerbesteuer und Nebenleistungen darauf, Hinterziehungszinsen; keine Betriebsausgaben (§ 4 Abs. 5b, Abs. 5 Satz 1 Nr. 8a EStG)"
+            betrag={euer.gewerbesteuerNichtAbziehbar}
+          />
         </tbody>
       </ScrollTable>
     </section>
+  );
+}
+
+/** Zeile unter dem Ergebnis, die nur nachrichtlich nennt, was keine Betriebsausgabe ist; ohne Betrag keine Zeile */
+function NachrichtlichZeile({ label, betrag }: { label: string; betrag: number }) {
+  if (betrag === 0) return null;
+  return (
+    <tr>
+      <th scope="row" className="muted">
+        {label}
+      </th>
+      <td className="num muted">{formatEuro(betrag)}</td>
+    </tr>
   );
 }
 
@@ -82,7 +99,8 @@ export const M = { top: 12, right: 8, bottom: 28, left: 72 };
 
 export const GAP = 2;
 
-export function MonthlyChart({ year, einnahmen, ausgaben }: { year: number; einnahmen: number[]; ausgaben: number[] }) {
+/** `jahr`: das Jahr als Text („2025/26“); `einnahmen` und `ausgaben` je Kalendermonat, `monate` gibt die Reihenfolge vor */
+export function MonthlyChart({ jahr, monate, einnahmen, ausgaben }: { jahr: string; monate: Monat[]; einnahmen: number[]; ausgaben: number[] }) {
   const [active, setActive] = useState<number | null>(null);
   const [chartRef, W] = useChartWidth();
   const values = [...einnahmen, ...ausgaben];
@@ -101,7 +119,7 @@ export function MonthlyChart({ year, einnahmen, ausgaben }: { year: number; einn
 
   return (
     <div className="chart" ref={chartRef} onPointerLeave={() => setActive(null)}>
-      <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Säulendiagramm: Einnahmen und Ausgaben je Monat ${year}, netto in Euro`}>
+      <svg viewBox={`0 0 ${W} ${H}`} role="group" aria-label={`Säulendiagramm: Einnahmen und Ausgaben je Monat ${jahr}, netto in Euro`}>
         <g aria-hidden="true">
           {ticks.map((t) => (
             <g key={t}>
@@ -111,25 +129,25 @@ export function MonthlyChart({ year, einnahmen, ausgaben }: { year: number; einn
               </text>
             </g>
           ))}
-          {MONTHS_SHORT.map((m, i) =>
+          {monate.map((m, i) =>
             i % labelEvery === 0 ? (
-              <text key={m} x={M.left + slot * i + slot / 2} y={H - 8} style={{ textAnchor: "middle" }} className="tick">
-                {m}
+              <text key={m.index} x={M.left + slot * i + slot / 2} y={H - 8} style={{ textAnchor: "middle" }} className="tick">
+                {m.kurz}
               </text>
             ) : null,
           )}
         </g>
-        {MONTHS.map((m, i) => {
+        {monate.map((m, i) => {
           const cx = M.left + slot * i + slot / 2;
-          const inV = einnahmen[i]!;
-          const outV = ausgaben[i]!;
+          const inV = einnahmen[m.index]!;
+          const outV = ausgaben[m.index]!;
           return (
             <g
-              key={m}
+              key={m.index}
               className={active === i ? "month active" : "month"}
               tabIndex={0}
               role="img"
-              aria-label={`${m}: Einnahmen ${formatEuro(inV)}, Ausgaben ${formatEuro(outV)}`}
+              aria-label={`${m.name}: Einnahmen ${formatEuro(inV)}, Ausgaben ${formatEuro(outV)}`}
               onPointerEnter={() => setActive(i)}
               onFocus={() => setActive(i)}
               onBlur={() => setActive(null)}
@@ -141,7 +159,7 @@ export function MonthlyChart({ year, einnahmen, ausgaben }: { year: number; einn
           );
         })}
       </svg>
-      {empty && <p className="chart-empty small muted">Keine Zahlungen in {year}.</p>}
+      {empty && <p className="chart-empty small muted">Keine Zahlungen in {jahr}.</p>}
       {active !== null && (
         <div
           className="chart-tooltip"
@@ -152,17 +170,15 @@ export function MonthlyChart({ year, einnahmen, ausgaben }: { year: number; einn
             transform: active < 2 ? "translateX(-20%)" : active > 9 ? "translateX(-80%)" : "translateX(-50%)",
           }}
         >
-          <div className="tt-title">
-            {MONTHS[active]} {year}
-          </div>
+          <div className="tt-title">{monate[active]!.titel}</div>
           <div className="tt-row">
             <span className="tt-key tt-in" />
-            <strong>{formatEuro(einnahmen[active]!)}</strong>
+            <strong>{formatEuro(einnahmen[monate[active]!.index]!)}</strong>
             <span className="muted">Einnahmen</span>
           </div>
           <div className="tt-row">
             <span className="tt-key tt-out" />
-            <strong>{formatEuro(ausgaben[active]!)}</strong>
+            <strong>{formatEuro(ausgaben[monate[active]!.index]!)}</strong>
             <span className="muted">Ausgaben</span>
           </div>
         </div>
@@ -172,7 +188,7 @@ export function MonthlyChart({ year, einnahmen, ausgaben }: { year: number; einn
 }
 
 /** Die Werte des Monatsdiagramms als Tabelle, als Zeile zum Aufklappen unter dem Diagramm (#355) */
-export function MonatsTabelle({ year, monthly }: { year: number; monthly: Data["euer"]["monthly"] }) {
+export function MonatsTabelle({ jahr, monate, monthly }: { jahr: string; monate: Monat[]; monthly: Data["euer"]["monthly"] }) {
   const [offen, setOffen] = useState(false);
   const netIn = monthly.einnahmen.reduce((s, v) => s + v, 0);
   const netOut = monthly.ausgaben.reduce((s, v) => s + v, 0);
@@ -180,7 +196,7 @@ export function MonatsTabelle({ year, monthly }: { year: number; monthly: Data["
     <Accordion inKarte>
       <EinklappAbschnitt id="monate-tabelle" titel="Als Tabelle" kurz="Einnahmen, Ausgaben und Überschuss je Monat" offen={offen} onOffen={setOffen}>
         <ScrollTable className="report-table">
-          <caption className="visually-hidden">Einnahmen und Ausgaben je Monat {year}, netto</caption>
+          <caption className="visually-hidden">Einnahmen und Ausgaben je Monat {jahr}, netto</caption>
           <thead>
             <tr>
               <th scope="col">Monat</th>
@@ -196,9 +212,9 @@ export function MonatsTabelle({ year, monthly }: { year: number; monthly: Data["
             </tr>
           </thead>
           <tbody>
-            {MONTHS.map((m, i) => (
-              <tr key={m}>
-                <th scope="row">{m}</th>
+            {monate.map(({ index: i, name }) => (
+              <tr key={i}>
+                <th scope="row">{name}</th>
                 <td className="num">{formatEuro(monthly.einnahmen[i]!)}</td>
                 <td className="num">{formatEuro(monthly.ausgaben[i]!)}</td>
                 <td className="num">{formatEuro(monthly.einnahmen[i]! - monthly.ausgaben[i]!)}</td>
@@ -216,5 +232,35 @@ export function MonatsTabelle({ year, monthly }: { year: number; monthly: Data["
         </ScrollTable>
       </EinklappAbschnitt>
     </Accordion>
+  );
+}
+
+/** Einnahmen und Ausgaben je Monat als Diagramm und Tabelle, in der Reihenfolge des Wirtschaftsjahres (#2881) */
+export function MonatsKarte({ jahr, beginnMonat, monthly }: { jahr: number; beginnMonat: number; monthly: Data["euer"]["monthly"] }) {
+  const monate = monateImJahr(jahr, beginnMonat);
+  const text = jahrText(jahr, beginnMonat);
+  return (
+    <section className="card" aria-labelledby="monthly-heading">
+      <div className="chart-head">
+        <div>
+          <h2 id="monthly-heading">Einnahmen und Ausgaben je Monat</h2>
+          <p className="small muted" style={{ margin: "4px 0 0" }}>
+            Netto nach Zahlungsdatum, ohne Umsatzsteuer, Vorsteuer und Zahlungen an das Finanzamt
+          </p>
+        </div>
+        <ul className="chart-legend" aria-label="Legende">
+          <li>
+            <span className="swatch swatch-in" aria-hidden="true" />
+            Einnahmen
+          </li>
+          <li>
+            <span className="swatch swatch-out" aria-hidden="true" />
+            Ausgaben
+          </li>
+        </ul>
+      </div>
+      <MonthlyChart jahr={text} monate={monate} einnahmen={monthly.einnahmen} ausgaben={monthly.ausgaben} />
+      <MonatsTabelle jahr={text} monate={monate} monthly={monthly} />
+    </section>
   );
 }

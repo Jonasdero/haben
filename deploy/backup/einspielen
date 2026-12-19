@@ -5,7 +5,7 @@
 #   docker compose stop app
 #   docker compose run --rm restore              # verfügbare Stände anzeigen
 #   docker compose run --rm restore latest       # oder eine Snapshot-ID
-#   docker compose start app
+#   docker compose up -d                         # übernimmt einen geänderten STORAGE_ENCRYPTION_KEY
 #
 # Mit den Quadlets steht der Aufruf in docs/installation-backup.md (Backup und Wiederherstellen).
 # Die App muss mit demselben HABEN_ENCRYPTION_KEY laufen wie beim Backup, sonst lassen sich
@@ -32,11 +32,13 @@ app_running() {
   return 0
 }
 
-[ -w /belege ] || { echo "/belege ist nicht schreibbar eingehängt; nichts geändert." >&2; exit 1; }
-if app_running; then
-  echo "Mit der Datenbank $db sind noch Verbindungen offen. Erst die App stoppen; nichts geändert." >&2
+fail() {
+  echo "$*" >&2
   exit 1
-fi
+}
+# Verschlüsselte Belegdateien (STORAGE_ENCRYPTION_KEY): schluessel_zum_stand
+# shellcheck source=belegschluessel
+. "${BASH_SOURCE[0]%/*}/belegschluessel"
 
 # Snapshots dieses Images haben den Dump im Stand; ältere von haben-backup unter /var/lib/haben-backup/dump
 dump="$stand/haben.sql.gz"
@@ -47,26 +49,28 @@ if [ -d "$wurzel/belege" ]; then
 else
   source="$(find "$wurzel" -type d -path '*/haben-belege/_data' | head -n 1)"
 fi
-[ -n "$dump" ] && [ -f "$dump" ] || { echo "Im Snapshot fehlt haben.sql.gz; nichts geändert." >&2; exit 1; }
-[ -n "$source" ] || { echo "Im Snapshot fehlen die Belegdateien; nichts geändert." >&2; exit 1; }
+[ -f "$dump" ] || fail "Im Snapshot fehlt haben.sql.gz; nichts geändert."
+[ -n "$source" ] || fail "Im Snapshot fehlen die Belegdateien; nichts geändert."
+schluessel_zum_stand "$source"
+
+[ -w /belege ] || fail "/belege ist nicht schreibbar eingehängt; nichts geändert."
+app_running && fail "Mit der Datenbank $db sind noch Verbindungen offen. Erst die App stoppen; nichts geändert."
 # Erst prüfen, dann ersetzen: Archiv lesbar und Dump vollständig
 gunzip -c "$dump" | tail -n 20 | grep "PostgreSQL database dump complete" > /dev/null \
-  || { echo "Der Dump im Snapshot ist unvollständig oder beschädigt; nichts geändert." >&2; exit 1; }
+  || fail "Der Dump im Snapshot ist unvollständig oder beschädigt; nichts geändert."
 
 echo "Spiele die Datenbank in ${db}_restore ein …"
 dropdb --if-exists "${db}_restore"
 createdb "${db}_restore"
 if ! gunzip -c "$dump" | psql -X -d "${db}_restore" -v ON_ERROR_STOP=1 --quiet > /dev/null; then
   dropdb --if-exists "${db}_restore"
-  echo "Einspielen fehlgeschlagen; die bisherige Datenbank ist unverändert." >&2
-  exit 1
+  fail "Einspielen fehlgeschlagen; die bisherige Datenbank ist unverändert."
 fi
 
 # Die App könnte inzwischen gestartet worden sein
 if app_running; then
   dropdb --if-exists "${db}_restore"
-  echo "Die App hat sich inzwischen mit $db verbunden. Erst stoppen; nichts geändert." >&2
-  exit 1
+  fail "Die App hat sich inzwischen mit $db verbunden. Erst stoppen; nichts geändert."
 fi
 echo "Ersetze die Datenbank …"
 dropdb --if-exists "$db"

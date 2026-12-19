@@ -7,6 +7,7 @@ import {
   type PersonenkontoRolle,
   personenkontoProblem,
   sortSkonto,
+  type TaxTreatment,
   telefonText,
   vatTerritoriesFor,
 } from "@haben/core";
@@ -119,6 +120,9 @@ export async function getContact(id: string) {
   return { contact, versions };
 }
 
+/** Eine Vorschrift nach § 4 hat am Kontakt nur „steuerfrei“, wie die Auswahl am Entwurf (kontaktSteuerVorgabe) */
+const mitVorschrift = (treatment: TaxTreatment | null) => treatment === "steuerfrei";
+
 function clean(input: ContactInput, bisher: KommunikationEintrag[] = []) {
   const isCustomer = input.isCustomer ?? true;
   const isSupplier = input.isSupplier ?? false;
@@ -131,11 +135,14 @@ function clean(input: ContactInput, bisher: KommunikationEintrag[] = []) {
     const problem = nr == null ? null : personenkontoProblem(rolle, nr);
     if (problem) throw new ContactError(problem, { felder: [`${rolle}Nr`] });
   }
+  if (input.isSammelkontakt && !isCustomer) throw new ContactError("Ein Sammelkontakt gibt es nur für Kunden.", { felder: ["isSammelkontakt"] });
   const kommunikation = input.kommunikation ?? kommunikationAusText({ email: input.email, telefon: input.telefon }, bisher);
   return {
     ...input,
     isCustomer,
     isSupplier,
+    // Wer kein Kunde mehr ist, ist auch kein Sammelkontakt mehr
+    ...(isCustomer ? {} : { isSammelkontakt: false }),
     lieferantennummer: input.lieferantennummer?.trim() || null,
     kundennummer: input.kundennummer || null,
     kommunikation,
@@ -144,6 +151,8 @@ function clean(input: ContactInput, bisher: KommunikationEintrag[] = []) {
     ustId: input.ustId.replace(/\s/g, "").toUpperCase(),
     iban: input.iban.replace(/\s/g, "").toUpperCase(),
     ...(input.skonto === undefined ? {} : { skonto: input.skonto && sortSkonto(input.skonto) }),
+    // Die Vorschrift gehört nur zu „steuerfrei“ (#2512): nur zusammen mit der Behandlung; fehlt sie, bleiben beide, wie sie sind
+    taxExemption: input.taxTreatment === undefined ? undefined : mitVorschrift(input.taxTreatment) ? (input.taxExemption ?? null) : null,
   };
 }
 

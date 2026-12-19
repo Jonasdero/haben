@@ -1,20 +1,20 @@
-import { section4Note, TAX_TREATMENTS, VAT_TERRITORIES, vatTerritoriesFor, type OutgoingTaxDetails, type TaxTreatment, type VatTerritory } from "@haben/core";
+import {
+  section4Note,
+  section4ProvisionSchema,
+  TAX_TREATMENTS,
+  VAT_TERRITORIES,
+  vatTerritoriesFor,
+  type OutgoingTaxDetails,
+  type TaxTreatment,
+  type VatTerritory,
+} from "@haben/core";
 import { LAENDERCODES } from "@haben/dokumente";
 import { z } from "zod";
 
 /** Keine Auswertung des bisherigen Freitexts; null bleibt eine ungeklärte Zuordnung. */
 export const outgoingTaxDetailsSchema = z
   .object({
-    exemption: z
-      .object({
-        number: z.string().regex(/^(?:[1-9]|[12][0-9])(?:[abc])?$/),
-        letter: z
-          .string()
-          .regex(/^[a-i]$/)
-          .nullable()
-          .optional(),
-      })
-      .nullable(),
+    exemption: section4ProvisionSchema.nullable(),
     ancillary: z.boolean().nullable(),
     foreignPlace: z
       .object({

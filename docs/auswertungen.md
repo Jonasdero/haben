@@ -7,7 +7,7 @@ description: >-
 
 # Auswertungen
 
-Die Seite „Auswertungen“ zeigt die Einnahmen-Überschuss-Rechnung (EÜR) eines Jahres, Einnahmen und Ausgaben je Monat und die offenen Posten. Daneben stehen die [BWA](bwa.md), die [Kostenstellenauswertung](buchhaltung.md#kostenstellen), bei einer steuerbegünstigten GmbH oder UG Ertrag und Aufwand je [Sphäre](buchhaltung.md#sphären), bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) eines Einzelunternehmens das Ergebnis je Betrieb und gesamt, die [Kunden](#kunden) und die [Liquiditätsvorschau](liquiditaet.md). Als Anlage EÜR an das Finanzamt geht die EÜR unter [Jahreserklärungen](jahreserklaerung.md); DATEV-Export und Jahresarchiv stehen unter [Exporte](exporte.md).
+Die Seite „Auswertungen“ zeigt die Einnahmen-Überschuss-Rechnung (EÜR) eines Jahres, Einnahmen und Ausgaben je Monat und die offenen Posten. Daneben stehen die [BWA](bwa.md), die [Kostenstellenauswertung](buchhaltung.md#kostenstellen), bei einer steuerbegünstigten GmbH oder UG Ertrag und Aufwand je [Sphäre](buchhaltung.md#sphären), bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) eines Einzelunternehmens das Ergebnis je Betrieb und gesamt und, mit dem Schalter **Umsatzsteuer**, Umsatzsteuer, Vorsteuer und Zahllast je Betrieb, die [Kunden](#kunden) und die [Liquiditätsvorschau](liquiditaet.md). Als Anlage EÜR an das Finanzamt geht die EÜR unter [Jahreserklärungen](jahreserklaerung.md); DATEV-Export und Jahresarchiv stehen unter [Exporte](exporte.md).
 
 Eine GmbH oder UG bilanziert (§ 238 HGB, § 8 Abs. 1 KStG) und macht keine EÜR. Bei ihr zeigt die Seite Einnahmen und Ausgaben je Monat nach Zahlung, Überschuss bzw. Fehlbetrag (inkl. Abschreibungen) und die offenen Posten, aber keine EÜR-Tabelle; den Gewinn zeigt der [Jahresabschluss](gmbh-abschluss.md#jahresabschluss-gmbh-und-ug).
 
@@ -96,7 +96,7 @@ Eine Erstattung aus der Voranmeldung für Dezember, Zahlungen ohne Bezug auf ein
 
 Wie in der Anlage EÜR ist die vereinnahmte Umsatzsteuer eine Betriebseinnahme. Gezahlte Vorsteuer und die an das Finanzamt gezahlte Umsatzsteuer sind Betriebsausgaben, eine Erstattung vom Finanzamt ist wieder Einnahme. Ob du Ist- oder Soll-Versteuerung eingestellt hast, ändert an der EÜR nichts; das betrifft nur die [Umsatzsteuer-Voranmeldung](umsatzsteuer.md). Nicht abziehbare Steuer gehört zum Aufwand oder zu den Anschaffungskosten; nur der [abziehbare Anteil](belege.md#anteiliger-vorsteuerabzug) steht unter den Vorsteuerbeträgen.
 
-Die Tabelle „Einnahmen-Überschuss-Rechnung“ zeigt Betriebseinnahmen, Betriebsausgaben (je Belegkategorie und Pauschale eine Zeile, bei der Bewirtung nur der abziehbare Teil von 70 %, ohne nicht abziehbare Geschenke) und Gewinn bzw. Verlust, jeweils nur Zeilen mit Betrag. Darunter steht nachrichtlich die nicht abziehbare Gewerbesteuer samt Nebenleistungen. Belege ohne gültige Kategorie landen unter „Sonstiger Aufwand“; welche Kategorie auf welches Konto geht, steht in [Buchhaltung in Haben](buchhaltung.md#kontenrahmen).
+Die Tabelle „Einnahmen-Überschuss-Rechnung“ zeigt Betriebseinnahmen, Betriebsausgaben (je Belegkategorie und Pauschale eine Zeile, bei der Bewirtung nur der abziehbare Teil von 70 %, ohne nicht abziehbare Geschenke) und Gewinn bzw. Verlust, jeweils nur Zeilen mit Betrag. Darunter stehen nachrichtlich die nicht abziehbaren 30 % der Bewirtung, die nicht abziehbaren Geschenke über 50 € (mit Umsatzsteuer) und die nicht abziehbare Gewerbesteuer samt Nebenleistungen; Gewinn und Summen ändern sich dadurch nicht. Belege ohne gültige Kategorie landen unter „Sonstiger Aufwand“; welche Kategorie auf welches Konto geht, steht in [Buchhaltung in Haben](buchhaltung.md#kontenrahmen).
 
 Wohin Einnahmen ohne gesonderte Umsatzsteuer gehören ([Amtliche Anleitung EÜR 2024](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2024), [Amtliche Anleitung EÜR 2025](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025)):
 
@@ -144,7 +144,7 @@ Die drei Tabellen am Ende zeigen den Stand von heute oder, für ein vergangenes 
 
 Posten aus früheren Jahren stehen als Zeile über der Liste, die Spalte **Jahr** kennzeichnet sie. Eine Erstattung des Finanzamts ist nie überfällig; sie steht als „Erstattung erwartet“.
 
-Auf **31.12.** rechnen alle drei Tabellen zum Jahresende:
+Auf den letzten Tag des Jahres (etwa **31.12.2026**, bei Beginn des Wirtschaftsjahres im Oktober **30.09.2026**) rechnen alle drei Tabellen zum Jahresende:
 
 - **Zahlungen:** Offen ist, was bis einschließlich dieses Tages nicht gezahlt war.
 - **Belege und Rechnungen:** Eine Rechnung gilt ab ihrem Rechnungsdatum, ein Beleg ab seinem Belegdatum, ohne Datum ab dem Tag des Hochladens.

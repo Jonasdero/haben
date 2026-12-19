@@ -11,6 +11,8 @@ Den Ablauf eines Jahres zeigt [GmbH und UG](gmbh.md), die Buchungslogik für all
 
 ## Saldenvortrag und Eröffnung (GmbH und UG)
 
+Wo diese Seite 1. Januar und 31.12. nennt, gelten bei einem abweichenden [Wirtschaftsjahr](einrichtung.md#rechtsform-einzelunternehmen-gmbh-oder-ug) dessen erster und letzter Tag. Ausnahme: Verlustvorträge stehen immer zum 31.12., zum Schluss des Veranlagungszeitraums (§ 10d Abs. 4 EStG, § 10a GewStG).
+
 Eine GmbH oder UG bilanziert: Ihre Bestandskonten laufen über den Jahreswechsel weiter. Haben trägt deshalb in der Saldenliste, im Kontenblatt und in den Kacheln der Seite **Konten** zum 1. Januar vor:
 
 - **Bestandskonten** (Anlagen, Bank, Kasse, Forderungen, Verbindlichkeiten, Steuern, Eigenkapital, Gesellschafter) mit ihrem Saldo aus allen Vorjahren.
@@ -46,8 +48,7 @@ Sind alle Bestände übernommen, ist 9000 ausgeglichen.
 
 ## Jahresabschluss (GmbH und UG)
 
-> [!WARNING]
-> Haben rechnet jedes Geschäftsjahr als Kalenderjahr mit Stichtag 31.12. Für ein abweichendes Wirtschaftsjahr (§ 4a Abs. 1 Satz 2 Nr. 2 EStG, § 7 Abs. 4 KStG) sind Abschluss, Hinterlegung, E-Bilanz und Steuern falsch ([Nur das Kalenderjahr als Wirtschaftsjahr](einrichtung.md#rechtsform-einzelunternehmen-gmbh-oder-ug)).
+Stichtag ist der letzte Tag des Wirtschaftsjahres aus den Firmendaten, bei Beginn Januar der 31.12. ([Wirtschaftsjahr](einrichtung.md#rechtsform-einzelunternehmen-gmbh-oder-ug), auch zum Rumpfwirtschaftsjahr).
 
 Unter **Buchhaltung › Jahresabschluss** zeigt Haben für eine GmbH oder UG Bilanz und Gewinn- und Verlustrechnung eines Jahres in der Form einer Kleinstkapitalgesellschaft (§ 267a HGB):
 
@@ -155,7 +156,7 @@ Die GuV gehört nicht zur Hinterlegung. Die Angaben unter der Bilanz und ein ein
 - **Kosten:** 18,50 € Gebühr (Nr. 1420 des [Kostenverzeichnisses zum JVKostG](https://www.gesetze-im-internet.de/jvkostg/anlage.html)), für ein PDF dazu 1,75 Cent je sichtbarem Zeichen zuzüglich Umsatzsteuer ([Gebühren und Entgelte](https://www.publikations-plattform.de/order/D051Preisliste.pdf), Stand November 2026). Ein gescanntes Dokument kostet 2,50 Cent je Zeichen.
 
 > [!WARNING]
-> Prüfe das PDF vor dem Hochladen mit der Steuerberatung. Nicht abgebildet sind eine Gesellschaft in Liquidation (§ 264 Abs. 1a Satz 2 HGB) und Geschäftsjahre, die nicht am 31.12. enden.
+> Prüfe das PDF vor dem Hochladen mit der Steuerberatung. Nicht abgebildet ist eine Gesellschaft in Liquidation (§ 264 Abs. 1a Satz 2 HGB).
 >
 > Das Eigenkapital steht als ein Posten ohne gezeichnetes Kapital: Das genügt bei der Kleinstkapitalgesellschaft (§ 266 Abs. 1 Satz 4 HGB, nur die Posten mit Buchstaben).
 

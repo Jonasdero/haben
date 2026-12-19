@@ -37,7 +37,12 @@ export const foreignInvoiceAngabenSchema = z.strictObject({
     .describe("Belegart: Gutschrift, wenn der Kunde sie ausgestellt hat (Gutschriftverfahren, EN 16931 Typ 389)"),
   serviceFrom: z.iso.date().nullable().optional().describe("Leistung von, wenn die Leistung in einem anderen Monat liegt als das Rechnungsdatum"),
   serviceTo: z.iso.date().nullable().optional().describe("Leistung bis"),
-  contactId: z.uuid().optional().describe("Kunde in Haben (GET /kontakte)"),
+  contactId: z
+    .uuid()
+    .optional()
+    .describe(
+      "Kunde in Haben (GET /kontakte). Ein Sammelkontakt (isSammelkontakt) gilt bei „Alle eindeutigen übernehmen“ als Kunde, wenn der Käufer auf der E-Rechnung keine USt-IdNr. nennt; sonst muss der Kontakt zum Käufer passen",
+    ),
   buyerContact: fremderKundeSchema
     .optional()
     .describe("Anschrift des Kunden für „Neuen Kunden anlegen“, bei einer Gutschrift die des Ausstellers; unbekannte Felder ergänzt der Nutzer"),

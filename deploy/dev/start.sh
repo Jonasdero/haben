@@ -50,5 +50,7 @@ export MIGRATION_DATABASE_URL=
 cd apps/web
 # Prüfung beim Update auf das Journal als einzige Quelle (#1116), im Verzeichnis der App wie in deploy/entrypoint.sh
 bun run db:umstellung
+# Belegdateien und STORAGE_ENCRYPTION_KEY passen zueinander, wie in deploy/entrypoint.sh
+bun src/server/modules/betrieb/belegspeicher-start-cli.ts
 # --host: im Container auf allen Schnittstellen lauschen, sonst erreicht ihn die Portfreigabe nicht
 exec bun --bun vite dev --host 0.0.0.0 --port "$HABEN_DEV_PORT"

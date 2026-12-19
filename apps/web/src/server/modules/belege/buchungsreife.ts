@@ -1,5 +1,9 @@
 import {
   abziehbarerAnteil,
+  anteileDesSatzes,
+  firmaDesBetriebs,
+  vorgabenJePosition,
+  wirksameAnteile,
   ELEKTRO_NUR_EINZELUNTERNEHMEN,
   einfuhrumsatzsteuerIssues,
   einzigeKontierung,
@@ -10,14 +14,12 @@ import {
   VOLLER_ABZUG,
   assetIssues,
   maxDegressiveRate,
-  normalizeUstId,
   privatZulaessig,
   satzIssues,
   taxOf,
   teilleistungenProblem,
   usesUsefulLife,
-  ustIdAufbauProblem,
-  ustIdProblem,
+  positionenOhneVorsteuerabzug,
   saetzeOhneVorsteuerabzug,
   vorsteuerabzugProblem,
   type AssetKind,
@@ -31,7 +33,9 @@ import { periodReported } from "../buchhaltung/index.ts";
 import { documentOwnAccountProblems } from "../eigene-konten/index.ts";
 import type { Company } from "../stammdaten/index.ts";
 import { today } from "../../today.ts";
-import { belegBuchungstag, totalsOf } from "./belegbuchung.ts";
+import { belegBuchungstag, leistungNochNichtAusgefuehrt, totalsOf } from "./belegbuchung.ts";
+import { betriebeVorsteuerHinweise, type BetriebeJePosition } from "./beleg-betriebe.ts";
+import { igErwerbFirmaIssues, igErwerbIssues } from "./beleg-erwerb.ts";
 import { taxRateDate } from "./average-rate-confirmation.ts";
 import { kursHinweis } from "./kurs.ts";
 import type { DocumentInput } from "./beleg-schema.ts";
@@ -70,44 +74,6 @@ export function erstattetBezahltesProblem(
   return null;
 }
 
-/**
- * Innergemeinschaftlicher Erwerb (§ 1a UStG), unabhängig von der Kategorie, auch für Anlagegüter: Der Lieferant ist
- * Unternehmer in einem anderen Mitgliedstaat (seine USt-IdNr. steht auf der Rechnung, § 14a Abs. 3 UStG) und berechnet
- * keine deutsche Umsatzsteuer. Haben rechnet die Erwerbsteuer zu 19 oder 7 %; steuerfreie Erwerbe (§ 4b UStG, Kz 91)
- * und andere Sätze (Kz 95/98) unterstützt es nicht.
- */
-function igErwerbIssues(doc: Document, amounts: DocumentAmount[]): BookingIssue[] {
-  const issues: BookingIssue[] = [];
-  if (amounts.some((a) => a.taxRate === 0)) issues.push({ text: "Beim innergemeinschaftlichen Erwerb steht jede Zeile auf 19 % oder 7 %" });
-  // Geprüft wie die USt-IdNr. einer Lieferung in der Zusammenfassenden Meldung, dazu der Aufbau je Mitgliedstaat (#1413)
-  const ustId = normalizeUstId(doc.supplierUstId ?? "");
-  const feld = "supplierUstId";
-  if (!ustId) issues.push({ text: "Beim innergemeinschaftlichen Erwerb fehlt die USt-IdNr. des Lieferanten", feld });
-  else if (ustId.startsWith("DE"))
-    issues.push({ text: "Lieferant mit deutscher USt-IdNr.: kein innergemeinschaftlicher Erwerb, die Rechnung muss deutsche Umsatzsteuer ausweisen", feld });
-  else {
-    const problem = ustIdProblem(ustId, "L") ?? ustIdAufbauProblem(ustId);
-    if (problem) issues.push({ text: `Lieferant ${problem}`, feld });
-  }
-  return issues;
-}
-
-// Sperren beim innergemeinschaftlichen Erwerb, die Firma oder wirksamen Abzug kennen: Wer nur steuerfreie Umsätze
-// ohne Vorsteuerabzug ausführt (auch Kleinunternehmer, § 19 Abs. 1 UStG), erwirbt nur oberhalb der Erwerbsschwelle
-// oder mit Verzicht steuerpflichtig (§ 1a Abs. 3 Nr. 1 Buchst. a und Abs. 4 UStG). Die Erwerbsteuer in den
-// Anschaffungskosten einer Anlage wirkt nur über AfA, die Zahlung ans Finanzamt läge in der EÜR sonst zusätzlich
-// als Ausgabe — doppelt (§ 9b Abs. 1, § 4 Abs. 3 Satz 3 EStG); bis die EÜR das trennt: sperren
-export function igErwerbFirmaIssues(doc: Document, category: string | null, company: Company, vollerVorsteuerabzug: boolean): string[] {
-  if (doc.reverseCharge !== "ig_erwerb") return [];
-  if (company.kleinunternehmer || company.ohneVorsteuerabzug)
-    return [
-      "Innergemeinschaftlicher Erwerb als Kleinunternehmer oder mit nur steuerfreien Umsätzen (Erwerbsschwelle, § 1a Abs. 3 UStG) wird nicht unterstützt",
-    ];
-  if (category === "anlage" && !vollerVorsteuerabzug)
-    return ["Innergemeinschaftlicher Erwerb einer Anlage ohne Vorsteuerabzug oder mit Teilabzug wird nicht unterstützt"];
-  return [];
-}
-
 export { taxRateDate };
 
 /** Was vor dem Buchen fehlt, als Satz; `feld` nennt das Feld am Beleg, an dem es liegt, benannt wie in `documentInputSchema` */
@@ -122,7 +88,7 @@ export function bookingIssues(
   amounts: DocumentAmount[],
   todayDate: string,
   positionen: readonly Belegposition[],
-  company?: Pick<Company, "rechtsform" | "kleinunternehmer" | "ohneVorsteuerabzug"> & { tageskurs?: boolean },
+  company?: Pick<Company, "rechtsform" | "kleinunternehmer" | "ohneVorsteuerabzug"> & { tageskurs?: boolean; betriebe?: BetriebeJePosition },
 ): string[] {
   // Mit der Firma wie die Belegseite: Ein Kleinunternehmer braucht für 7,8 % keine Bestätigung § 24 (#696)
   const issues = company ? pageBookingIssues(doc, amounts, todayDate, positionen, company) : bookingIssueList(doc, amounts, todayDate, positionen);
@@ -195,22 +161,38 @@ export function pageBookingIssues(
   amounts: DocumentAmount[],
   todayDate: string,
   positionen: readonly Belegposition[],
-  company: Pick<Company, "rechtsform" | "kleinunternehmer" | "ohneVorsteuerabzug"> & { tageskurs?: boolean },
+  /** `betriebe`: die Betriebe der Positionen (betriebeDerPositionen), bei mehreren Betrieben mit eigenem Abzug (#484) */
+  company: Pick<Company, "rechtsform" | "kleinunternehmer" | "ohneVorsteuerabzug"> & { tageskurs?: boolean; betriebe?: BetriebeJePosition },
 ): BookingIssue[] {
   const customAmount = amounts.find((a) => isCustomRate(a.taxRate, taxRateDate(doc, todayDate), Boolean(doc.reverseCharge)));
-  const anteil = anteilNachFirma(company, doc, amounts);
-  const deductible = customAmount && !saetzeOhneVorsteuerabzug(positionen).has(customAmount.taxRate) ? anteil(customAmount.taxRate) > 0 : false;
-  return bookingIssueList(doc, amounts, todayDate, positionen, company.rechtsform, undefined, deductible, company.tageskurs, anteil);
+  const betriebe = company.betriebe ?? new Map();
+  const vorgaben = vorgabenJePosition(company, betriebe);
+  const anteil = anteilNachFirma(firmaDesBetriebs(company, betriebe), doc, amounts, vorgaben, positionenOhneVorsteuerabzug(positionen));
+  const ohneAbzug = saetzeOhneVorsteuerabzug(positionen);
+  const deductible = customAmount && !ohneAbzug.has(customAmount.taxRate) ? anteil(customAmount.taxRate) > 0 : false;
+  return [
+    ...bookingIssueList(doc, amounts, todayDate, positionen, company.rechtsform, undefined, deductible, company.tageskurs, anteil),
+    ...betriebeVorsteuerHinweise(doc, amounts, vorgaben && wirksameAnteile(vorgaben, ohneAbzug), leistungNochNichtAusgefuehrt(doc, positionen)),
+  ];
 }
 
-/** Anteil je Satz nach Firma und Angabe am Beleg, wie wirksameVorsteuer ihn ohne nicht abziehbare Geschenke setzt */
+/**
+ * Anteil je Satz nach Firma und Angabe am Beleg, wie wirksameVorsteuer ihn ohne nicht abziehbare Geschenke setzt; bei
+ * mehreren Betrieben (`vorgaben`) der größte Abzug der Positionen des Satzes, die selbst Vorsteuer tragen: ein Geschenk oder ein
+ * Gegenstand unter 10 % Nutzung (`ohneAbzug`) sperrt keine andere Position, die ohnehin nichts verliert (#484)
+ */
 function anteilNachFirma(
   company: Pick<Company, "kleinunternehmer" | "ohneVorsteuerabzug">,
   doc: Pick<Document, "vorsteuerAnteil">,
   amounts: readonly Pick<DocumentAmount, "taxRate" | "vorsteuerAnteil">[],
+  vorgaben: ReadonlyMap<Belegposition, BasisPoints> | null = null,
+  ohneAbzug: ReadonlySet<Belegposition> = new Set(),
 ): (taxRate: BasisPoints) => BasisPoints {
-  return (taxRate) =>
-    abziehbarerAnteil(company, amounts.find((a) => a.taxRate === taxRate)?.vorsteuerAnteil ?? abziehbarerAnteil(company, doc.vorsteuerAnteil));
+  return (taxRate) => {
+    const jeBetrieb = vorgaben ? anteileDesSatzes(new Map([...vorgaben].filter(([p]) => !ohneAbzug.has(p))), taxRate) : [];
+    if (jeBetrieb.length > 0) return Math.max(...jeBetrieb);
+    return abziehbarerAnteil(company, amounts.find((a) => a.taxRate === taxRate)?.vorsteuerAnteil ?? abziehbarerAnteil(company, doc.vorsteuerAnteil));
+  };
 }
 
 /**
@@ -341,25 +323,32 @@ export async function pruefeBuchungsreife(
   amounts: DocumentAmount[],
   positionen: readonly Belegposition[],
   company: Company,
-  wirksameBetraege: readonly { taxRate: BasisPoints; vorsteuerAnteil: number }[],
+  wirksameBetraege: readonly { taxRate: BasisPoints; vorsteuerAnteil: number | null }[],
   buchungstag: string | null,
   /** Der Beleg soll auf den noch nicht veröffentlichten Kurs warten: Hinweise zum Kurs halten nicht an */
   kursAbwarten = false,
+  /** Die Betriebe der Positionen (#484) */
+  betriebe: BetriebeJePosition = new Map(),
 ): Promise<void> {
   // Dieselbe Sperre wie im UI, am gespeicherten Stand statt an dem des Formulars (#3298)
   if (await vorlagegrundlageInTx(tx, doc.id)) throw new DocumentError(VORLAGE_BUCHEN_TEXT);
   const customAmount = wirksameBetraege.find((a) => isCustomRate(a.taxRate, taxRateDate(doc, today()), Boolean(doc.reverseCharge)));
-  const alle = bookingIssueList(
-    doc,
-    amounts,
-    today(),
-    positionen,
-    company.rechtsform,
-    buchungstag,
-    (customAmount?.vorsteuerAnteil ?? 0) > 0,
-    company.tageskurs,
-    anteilNachFirma(company, doc, amounts),
-  );
+  const vorgaben = vorgabenJePosition(company, betriebe);
+  const ohneAbzug = saetzeOhneVorsteuerabzug(positionen);
+  const alle = [
+    ...bookingIssueList(
+      doc,
+      amounts,
+      today(),
+      positionen,
+      company.rechtsform,
+      buchungstag,
+      customAmount !== undefined && (customAmount.vorsteuerAnteil ?? VOLLER_ABZUG) > 0,
+      company.tageskurs,
+      anteilNachFirma(firmaDesBetriebs(company, betriebe), doc, amounts, vorgaben, positionenOhneVorsteuerabzug(positionen)),
+    ),
+    ...betriebeVorsteuerHinweise(doc, amounts, vorgaben && wirksameAnteile(vorgaben, ohneAbzug), leistungNochNichtAusgefuehrt(doc, positionen)),
+  ];
   const vorab = kursAbwarten ? alle.filter((issue) => issue.feld !== "exchangeRate") : alle;
   const issues = vorab.map((issue) => issue.text);
   const eine = einzigePosition(positionen);

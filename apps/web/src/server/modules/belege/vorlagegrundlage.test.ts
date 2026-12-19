@@ -305,6 +305,25 @@ describe.skipIf(!testDatabaseUrl)("Vorlagegrundlagen (Postgres, #3298)", () => {
     allocation: null,
   });
 
+  /**
+   * Raten nach Fläche geteilt, wie sie aus der Auslesung mit Privatanteil entstehen: je Rate eine Wurzel `arbeitszimmer`
+   * und eine Entnahme mit Verweis, 25 von 100 Flächenteilen betrieblich (75 % privat)
+   */
+  function flaechenRaten(anzahl: number, business: number, privat: number): NonNullable<DocumentInput["positions"]> {
+    const wurzeln = Array.from({ length: anzahl }, () => ({ ...rate(business), category: "arbeitszimmer" as const }));
+    const entnahmen = Array.from({ length: anzahl }, (_, i) => ({
+      category: "privatentnahme" as const,
+      taxRate: 1900,
+      net: privat,
+      tax: null,
+      description: "",
+      parentId: i + 1,
+      ownAccountId: null,
+      allocation: { kind: "area" as const, business: 25_000, total: 100_000 },
+    }));
+    return [...wurzeln, ...entnahmen];
+  }
+
   it("die Abschlagzeilen kommen aus den gespeicherten Positionen: Handkorrektur auf zwölf gleiche Raten (#3386)", async () => {
     const sha = "abschlagsplan-korrektur";
     await vorlageAnlegen(sha, "Abschlag");
@@ -327,12 +346,97 @@ describe.skipIf(!testDatabaseUrl)("Vorlagegrundlagen (Postgres, #3298)", () => {
     expect(detail.zustand).toBe("in_vorlage");
     expect(detail.abschlag).toEqual(Array.from({ length: 12 }, () => ({ beschreibung: "", satz: 1900, netto: 10_000 })));
 
-    // Eine Unterzeile („davon privat“) ist keine Abschlagzeile und zählt nicht mit
+    // Eine Unterzeile („davon privat“) gehört zur Position und zählt mit: die erste Rate ist 100,00 € + 20,00 € netto
     const [erste] = await sql<{ id: string }[]>`select id from document_splits where document_id = ${id} order by position limit 1`;
     await sql`insert into document_splits (document_id, position, category, description, parent_id, tax_rate, net, tax)
       values (${id}, 13, 'privatentnahme', 'davon privat', ${erste!.id}, 1900, 2000, 380)`;
-    expect(await vorlage.abschlagZeilenAusSplits(id)).toHaveLength(12);
-    expect((await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction)).abschlag).toHaveLength(12);
+    const zeilen = await vorlage.abschlagZeilenAusSplits(id);
+    expect(zeilen).toHaveLength(12);
+    expect(zeilen[0]).toEqual({ beschreibung: "", satz: 1900, netto: 12_000 });
+    expect(zeilen.slice(1)).toEqual(Array.from({ length: 11 }, () => ({ beschreibung: "", satz: 1900, netto: 10_000 })));
+    expect((await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction)).abschlag).toEqual(zeilen);
+  });
+
+  it("Abschlag laut Schreiben: nach Fläche geteilte Raten zählen mit Wurzel und Privatanteil als eine Rate (#3479)", async () => {
+    const sha = "abschlagsplan-flaeche";
+    await vorlageAnlegen(sha, "Abschlag");
+    const auslesung = { ...HINWEIS, positionen: [{ beschreibung: "Abschlag monatlich", steuersatz: "19", netto: "100.00" }] };
+    const { id } = await beleg({ sha, extraction: auslesung, gross: 11_900 });
+    // Erfundene Beträge: zwölf Raten à 100,00 € netto (19 %), je Rate nach Fläche geteilt (25,00 € betrieblich, 75,00 € privat)
+    await documents.updateDocument(actor, id, korrektur(flaechenRaten(12, 2_500, 7_500), [{ taxRate: 1900, net: 120_000, tax: 22_800 }]));
+
+    const geladen = (await documents.getDocument(id))!;
+    const detail = await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction);
+    expect(geladen.document.gross).toBe(142_800);
+    expect(detail.abschlag).toEqual(Array.from({ length: 12 }, () => ({ beschreibung: "", satz: 1900, netto: 10_000 })));
+    const markup = renderToStaticMarkup(createElement(AbschlagLautSchreiben, { doc: geladen.document, zeilen: detail.abschlag }));
+    expect(markup).toMatch(/1\.428,00\s€/);
+    expect(markup).toMatch(/\(12 × 119,00\s€\)/);
+  });
+
+  it("Abschlag laut Schreiben: ein Privatanteil nach Prozentsatz zählt zur Position wie einer nach Fläche (#3479)", async () => {
+    const sha = "abschlagsplan-prozent";
+    await vorlageAnlegen(sha, "Abschlag");
+    const { id } = await beleg({ sha, extraction: HINWEIS, gross: 11_900 });
+    const wurzeln = Array.from({ length: 12 }, () => rate(2_500));
+    const entnahmen = Array.from({ length: 12 }, (_, i) => ({
+      category: "privatentnahme" as const,
+      taxRate: 1900,
+      net: 7_500,
+      tax: null,
+      description: "",
+      parentId: i + 1,
+      ownAccountId: null,
+      allocation: null,
+    }));
+    // Erfundene Beträge: zwölf Raten à 100,00 € netto (19 %), je Rate 25,00 € betrieblich und 75,00 € privat ohne Fläche
+    await documents.updateDocument(actor, id, korrektur([...wurzeln, ...entnahmen], [{ taxRate: 1900, net: 120_000, tax: 22_800 }]));
+
+    const geladen = (await documents.getDocument(id))!;
+    const detail = await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction);
+    expect(detail.abschlag).toEqual(Array.from({ length: 12 }, () => ({ beschreibung: "", satz: 1900, netto: 10_000 })));
+    const markup = renderToStaticMarkup(createElement(AbschlagLautSchreiben, { doc: geladen.document, zeilen: detail.abschlag }));
+    expect(markup).toMatch(/\(12 × 119,00\s€\)/);
+  });
+
+  it("Abschlag laut Schreiben: Entnahme ohne Verweis bleibt eigene Position, gemischte Raten ergeben keine Klammer (#3479)", async () => {
+    const sha = "abschlagsplan-gemischt";
+    await vorlageAnlegen(sha, "Abschlag");
+    const { id } = await beleg({ sha, extraction: HINWEIS, gross: 29_150 });
+    // Erfundene Beträge: zwei nach Fläche geteilte Raten à 100,00 € netto (19 %) und eine ganz private Entnahme ohne
+    // Verweis über 50,00 € netto (7 %) — sie bleibt eine eigene Zeile, die Raten sind gemischt
+    const flaechen = flaechenRaten(2, 2_500, 7_500).slice(0, 4);
+    const eigenstaendig = {
+      category: "privatentnahme" as const,
+      taxRate: 700,
+      net: 5_000,
+      tax: null,
+      description: "Privat",
+      parentId: null,
+      ownAccountId: null,
+      allocation: null,
+    };
+    await documents.updateDocument(
+      actor,
+      id,
+      korrektur(
+        [...flaechen, eigenstaendig],
+        [
+          { taxRate: 1900, net: 20_000, tax: 3_800 },
+          { taxRate: 700, net: 5_000, tax: 350 },
+        ],
+      ),
+    );
+
+    const geladen = (await documents.getDocument(id))!;
+    const detail = await vorlage.detailVorlage(id, geladen.document, geladen.document.extraction);
+    expect(detail.abschlag).toEqual([
+      { beschreibung: "", satz: 1900, netto: 10_000 },
+      { beschreibung: "", satz: 1900, netto: 10_000 },
+      { beschreibung: "Privat", satz: 700, netto: 5_000 },
+    ]);
+    const markup = renderToStaticMarkup(createElement(AbschlagLautSchreiben, { doc: geladen.document, zeilen: detail.abschlag }));
+    expect(markup).not.toContain("×");
   });
 
   it("Akzeptanz: Korrektur an der Vorlagegrundlage ändert den gerenderten Kasten samt Klammer, nicht das Journal (#3386)", async () => {

@@ -5,10 +5,12 @@ import { z } from "zod/mini";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { BillingStatus } from "../../../components/QuoteStatus.tsx";
+import { EntwurfLoeschenDialog, entwurfLoeschenPunkt, useEntwurfLoeschen, ZeilenAktionen } from "../../../components/ZeilenAktionen.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { useAction } from "../../../lib/use-action.ts";
-import { getDeliveryNoteList, newFreeDeliveryNote } from "../../../server/functions/delivery-notes.ts";
+import { getDeliveryNoteList, newFreeDeliveryNote, removeDeliveryNote } from "../../../server/functions/delivery-notes.ts";
+import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
 
 export const Route = createFileRoute("/_app/lieferscheine/")({
   validateSearch: z.object({
@@ -17,7 +19,7 @@ export const Route = createFileRoute("/_app/lieferscheine/")({
   }),
   loaderDeps: ({ search }) => ({ suche: search.suche?.trim().slice(0, 100) || undefined, seite: search.seite }),
   loader: ({ deps }) => getDeliveryNoteList({ data: { search: deps.suche, page: deps.seite } }),
-  head: () => ({ meta: [{ title: tabTitel("Lieferscheine") }] }),
+  head: () => ({ meta: [{ title: tabTitel("Lieferscheine") }], links: [{ rel: "stylesheet", href: aktionenStyles }] }),
   component: DeliveryNotesPage,
 });
 
@@ -31,12 +33,14 @@ function DeliveryNotesPage() {
   // Gesucht wird auf dem Server; die Adresse bekommt den Text nach einer kurzen Pause, eine neue Suche beginnt auf Seite 1
   const [query, setQuery] = useTextInAdresse(suche, (suche) => void navigate({ search: { suche }, replace: true, resetScroll: false }), "suche", 100);
   const neu = useServerFn(newFreeDeliveryNote);
+  const deleteNote = useServerFn(removeDeliveryNote);
   const { busy, notice, run } = useAction();
   const onNeu = () =>
     run(async () => {
       const draft = await neu();
       await navigate({ to: "/lieferscheine/$id", params: { id: draft.id } });
     });
+  const loeschen = useEntwurfLoeschen((id) => deleteNote({ data: id }), run);
   const neuKnopf = (
     <button type="button" className="btn btn-primary" onClick={() => void onNeu()} disabled={busy}>
       Neuer Lieferschein
@@ -88,22 +92,37 @@ function DeliveryNotesPage() {
               <div>Status</div>
             </div>
             {data.map((row) => (
-              <Link key={row.id} to="/lieferscheine/$id" params={{ id: row.id }} className="table-row invoice-cols">
-                <div className="mono small">{row.number ?? "–"}</div>
-                <div>
-                  {row.customer || <span className="muted">Ohne Empfänger</span>}
-                  {!row.number && row.replacesNumber && (
-                    <span className="small muted" style={{ display: "block" }}>
-                      Korrektur zu {row.replacesNumber}
-                    </span>
-                  )}
-                </div>
-                <div className="muted small">{formatDate(row.deliveryDate)}</div>
-                <div className="mono small muted">{row.confirmationNumber ?? row.invoiceNumber ?? "–"}</div>
-                <div>
-                  <BillingStatus cancelled={row.cancelled !== null} replaced={row.replacedBy !== null} final={row.status === "final"} />
-                </div>
-              </Link>
+              <div key={row.id} className="doc-wrap">
+                <Link to="/lieferscheine/$id" params={{ id: row.id }} className="table-row invoice-cols">
+                  <div className="mono small">{row.number ?? "–"}</div>
+                  <div>
+                    {row.customer || <span className="muted">Ohne Empfänger</span>}
+                    {!row.number && row.replacesNumber && (
+                      <span className="small muted" style={{ display: "block" }}>
+                        Korrektur zu {row.replacesNumber}
+                      </span>
+                    )}
+                  </div>
+                  <div className="muted small">{formatDate(row.deliveryDate)}</div>
+                  <div className="mono small muted">{row.confirmationNumber ?? row.invoiceNumber ?? "–"}</div>
+                  <div>
+                    <BillingStatus cancelled={row.cancelled !== null} replaced={row.replacedBy !== null} final={row.status === "final"} />
+                  </div>
+                </Link>
+                <ZeilenAktionen
+                  name={`${row.number ?? "Entwurf"}, ${row.customer || "Ohne Empfänger"}`}
+                  pdfUrl={row.status === "final" ? `/api/dokument/lieferschein/${row.id}` : undefined}
+                  items={[
+                    {
+                      key: "open",
+                      label: row.status === "final" ? "Öffnen" : "Entwurf öffnen",
+                      icon: "delivery-note",
+                      href: `/lieferscheine/${row.id}`,
+                    },
+                    ...(row.status === "draft" ? [entwurfLoeschenPunkt(() => loeschen.fragen({ id: row.id }))] : []),
+                  ]}
+                />
+              </div>
             ))}
           </div>
         )}
@@ -122,6 +141,7 @@ function DeliveryNotesPage() {
           </nav>
         )}
       </section>
+      <EntwurfLoeschenDialog loeschen={loeschen}>Der Entwurf verschwindet, eine Nummer ist noch nicht vergeben.</EntwurfLoeschenDialog>
     </>
   );
 }

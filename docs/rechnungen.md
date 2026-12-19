@@ -324,6 +324,8 @@ Bezug ist der Leistungszeitraum, sonst das Rechnungsdatum: „Wartung {monat} {j
 
 Die Liste unter **Rechnungen** zeigt Nummer, Kunde, Datum, Bruttobetrag und Status, neueste zuerst; ein Klick öffnet PDF, Angaben und Zahlungen. Das Suchfeld filtert nach Nummer, Kunde, Bestell- und Auftragsnummer und Betrag, ab drei Zeichen auch nach [Positionen und Texten](suche.md#was-sie-findet). Überfällige Rechnungen sind farbig hinterlegt, ✉ markiert per E-Mail versendete.
 
+Rechts in jeder Zeile lädt **PDF herunterladen** das PDF, **Drucken** öffnet es in einem neuen Tab. Das Menü `⋯` öffnet die Rechnung, legt mit **Kopieren** einen neuen Entwurf an (wie **Kopieren** an der [festgeschriebenen Rechnung](#festgeschriebene-rechnung)) und löscht einen Entwurf nach einer Rückfrage. Am Handy stehen alle diese Aktionen im Menü `⋯`.
+
 Wähle ein Jahr, Quartal, einen Monat oder einen eigenen **Zeitraum** nach Rechnungsdatum. Bei Entwürfen zählt das eingetragene Datum. **Offen** umfasst auch teilbezahlte und überfällige Rechnungen. Die Zahl bei **Überfällig** berücksichtigt Zeitraum und Suche. **Erledigt** zeigt bezahlte, ausgebuchte und stornierte Rechnungen. Stornorechnungen und Korrekturen siehst du nur unter **Alle**. Beim Neuladen, Zurückgehen und Teilen der Adresse bleiben die Filter erhalten. **Filter zurücksetzen** löscht auch die Suche.
 
 Den Status leitet Haben aus den Zuordnungen im Bankabgleich und den Bareinnahmen im Kassenbuch ab.
@@ -428,7 +430,7 @@ Es gelten dieselben Prüfungen wie beim Festschreiben, bei Kleinunternehmern auc
 **Alle eindeutigen übernehmen** unter **Zu übernehmen** übernimmt nach einer Rückfrage mit Nummer, Kunde, Steuerbehandlung und Betrag alle Rechnungen, bei denen das Formular nichts zu entscheiden hätte, gebucht wie mit **Übernehmen**. Eindeutig ist eine Rechnung, wenn
 
 - im PDF eine E-Rechnung steckt, die kein Storno und keine Rechnungskorrektur ist und zu der Haben keinen Hinweis zeigt,
-- der Kunde feststeht, als nicht archivierter Kontakt, der zum Käufer auf der E-Rechnung passt,
+- der Kunde feststeht, als nicht archivierter Kontakt, der zum Käufer auf der E-Rechnung passt, oder als [Sammelkontakt](#sammelkontakt-für-privatkunden), den die Angaben der REST-API nennen,
 - die E-Rechnung oder die Angaben der REST-API ein Fälligkeitsdatum und ein Leistungsdatum oder einen Leistungszeitraum nennen,
 - es die Nummer in Haben noch nicht gibt; tragen mehrere Rechnungen dieselbe Nummer, übernimmt Haben nur die erste, die sonst eindeutig ist,
 - die Steuer nur eine Behandlung zulässt: regulär zu 19 % oder 7 % (Steuerkategorie S), als Kleinunternehmer § 19 UStG (Kategorie E).
@@ -444,6 +446,20 @@ Die übrigen bleiben mit ihrem Grund stehen, auch eine Rechnung mit Rückfrage z
 | Zahlungsziel über 365 Tage oder Datei über 20 MB | Angaben bzw. Datei anpassen |
 
 Rechtsgrundlagen: Entstehung der Steuer nach [§ 13 UStG](https://www.gesetze-im-internet.de/ustg_1980/__13.html), Aufbewahrung der Rechnung in der ausgestellten Form nach [§ 14b UStG](https://www.gesetze-im-internet.de/ustg_1980/__14b.html) und § 147 AO.
+
+### Sammelkontakt für Privatkunden
+
+Ein Webshop mit vielen Einmalkäufern müsste für jede Person einen Kontakt anlegen, und Kontakte lassen sich nur archivieren, nicht löschen. Stattdessen kennzeichnest du im [Kontakt](kontakte.md) einen Kunden als **Sammelkontakt**, z. B. „Webshop-Kunden“, und gibst seine `contactId` in den [Angaben der REST-API](api.md#ausgangsrechnungen-aus-einem-fremdsystem) mit. Dann steht der Kunde auch fest, wenn der Name auf der E-Rechnung nicht zum Kontakt passt, sofern
+
+- der Käufer auf der E-Rechnung **keine USt-IdNr.** nennt: Unternehmen mit USt-IdNr. gehören an ihren eigenen Kontakt, bei ihnen bleibt es bei der Prüfung auf den Käufer samt Grund „passt nicht zum Käufer auf der E-Rechnung“,
+- alle übrigen Bedingungen von **Alle eindeutigen übernehmen** erfüllt sind (Fälligkeit, Leistungsdatum, freie Nummer, Steuer wie oben).
+
+Haben wählt einen Sammelkontakt nie von selbst: Ohne `contactId` bleibt die Rechnung unter **Zu übernehmen**, und im Formular wählst du ihn wie jeden Kunden. Gibt es zum Käufernamen eigene Kontakte, bleibt die Rechnung unter **Zu übernehmen**; bei genau einem schlägt Haben ihn vor und weist darauf hin, dass die REST-API einen anderen Kunden nennt. Gebucht wird wie nach dem Formular; Forderung und offener Posten gehören dem Sammelkontakt. Der tatsächliche Käufer steht im Original-PDF, das unverändert bleibt. Das Kennzeichen hat keine Betragsgrenze.
+
+> [!NOTE]
+> Die Rechnung muss den Leistungsempfänger mit Namen und Anschrift nennen ([§ 14 Abs. 4 Nr. 1 UStG](https://www.gesetze-im-internet.de/ustg_1980/__14.html)); bis 250 € Gesamtbetrag genügt eine Kleinbetragsrechnung ohne ihn ([§ 33 UStDV](https://www.gesetze-im-internet.de/ustdv_1980/__33.html)). Das gilt für das PDF aus dem Shop. Der Sammelkontakt ist nur die Zuordnung in deinen Büchern; ob sie dort genügt, klärt deine Steuerberatung.
+>
+> Storno, Korrektur und Mahnung aus Haben nennen den Sammelkontakt als Empfänger, nicht den Käufer. Storno und Korrektur erstellst du im Shop und [übernimmst](#storno-und-korrektur-aus-dem-fremdsystem) sie, Mahnungen schreibst du im Shop oder von Hand.
 
 ### Erhaltene Gutschrift
 

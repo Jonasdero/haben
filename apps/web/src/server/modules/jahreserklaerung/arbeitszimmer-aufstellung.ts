@@ -169,8 +169,8 @@ async function kostenzeilen(
     // Ein Storno ist eine eigene Buchung mit getauschten Seiten; Netto, Steuer und die Entnahme dazu tragen dasselbe Vorzeichen
     const vorzeichen = Math.sign(betrieblich);
     const zeile: AufstellungKostenzeile = {
-      bezeichnung: beleg?.beschreibung || beleg?.supplierName || "Aufwendungen für das häusliche Arbeitszimmer",
-      beleg: beleg?.invoiceNumber || null,
+      bezeichnung: beleg?.beschreibung || beleg?.dauerbelegName || beleg?.supplierName || "Aufwendungen für das häusliche Arbeitszimmer",
+      beleg: beleg ? beleg.invoiceNumber || beleg.dateiname : null,
       datum: r.date,
       netto: betraege ? vorzeichen * Math.abs(betraege.netto) : betrieblich,
       steuer: betraege ? vorzeichen * Math.abs(betraege.steuer) : 0,

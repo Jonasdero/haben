@@ -1,14 +1,5 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import {
-  currentYear,
-  ASSET_KINDS,
-  ASSET_METHODS,
-  formatEuro,
-  gewinnermittlungImJahr,
-  nutztHandelsplan,
-  isKapitalgesellschaft,
-  sichtbareAnlagen,
-} from "@haben/core";
+import { ASSET_KINDS, ASSET_METHODS, formatEuro, gewinnermittlungImJahr, nutztHandelsplan, isKapitalgesellschaft, sichtbareAnlagen } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { Icon } from "../../../components/Icon.tsx";
@@ -19,7 +10,7 @@ import { useAfaBuchen } from "../../../components/AfaBuchen.tsx";
 import { Status } from "../../../components/Status.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { JahrAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
-import { ERSTES_JAHR, LETZTES_JAHR, jahrSchritt } from "../../../lib/jahre.ts";
+import { ERSTES_JAHR, LETZTES_JAHR, jahrSchritt, jahrText, laufendesJahr, stichtagText } from "../../../lib/jahre.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import { MoreActionsMenu } from "../../../components/MoreActionsMenu.tsx";
 
@@ -29,9 +20,9 @@ import { offenGrund, privatnutzungText } from "./-liste.ts";
 
 export const Route = createFileRoute("/_app/anlagen/")({
   validateSearch: z.object({ jahr: z.optional(z.int().check(z.minimum(ERSTES_JAHR), z.maximum(LETZTES_JAHR))) }),
-  loaderDeps: ({ search }) => ({ year: search.jahr ?? currentYear() }),
-  loader: async ({ deps }) => {
-    const [anlagen, iab] = await Promise.all([getAssets({ data: deps.year }), getIabFn()]);
+  loaderDeps: ({ search }) => ({ year: search.jahr }),
+  loader: async ({ deps, context }) => {
+    const [anlagen, iab] = await Promise.all([getAssets({ data: deps.year ?? laufendesJahr(context.wirtschaftsjahrBeginn) }), getIabFn()]);
     return { ...anlagen, iab };
   },
   head: () => ({ meta: [{ title: tabTitel("Anlagen") }], links: [{ rel: "stylesheet", href: styles }] }),
@@ -45,7 +36,7 @@ function AssetsPage() {
   // Was das Buchen des Jahres bucht: Anlagen und gemietete oder geleaste Fahrzeuge (#3085)
   const offen = data.afa.anlagen + data.afa.fahrzeuge.length;
   // Privatnutzung und EÜR gibt es nur im Einzelunternehmen; in GmbH und UG ist die Privatnutzung Arbeitslohn
-  const { rechtsform, bilanzAbJahr, bilanzEinstieg } = Route.useRouteContext();
+  const { rechtsform, bilanzAbJahr, bilanzEinstieg, wirtschaftsjahrBeginn } = Route.useRouteContext();
   const person = !isKapitalgesellschaft(rechtsform);
   // Dieselbe Rückfrage wie am Fehler der Anlage EÜR (#2884); der Name sagt, was gebucht wird (DESIGN.md › Rückfragen)
   const afa = useAfaBuchen(data.afa, { person });
@@ -53,12 +44,11 @@ function AssetsPage() {
   const euer = gewinnermittlungImJahr({ rechtsform, bilanzAbJahr, bilanzEinstieg }, year) === "euer";
   const handelsplan = nutztHandelsplan(rechtsform);
 
-  const zurueck = jahrSchritt(year, -1);
-  const vor = jahrSchritt(year, 1);
+  const zurueck = jahrSchritt(year, -1, wirtschaftsjahrBeginn);
+  const vor = jahrSchritt(year, 1, wirtschaftsjahrBeginn);
   // Jahre, in denen es Anlagen gibt, und das aktuelle
-  const years = [...new Set([currentYear(), year, ...assets.flatMap((a) => a.schedule.map((r) => r.year)).filter((y) => y <= currentYear() + 1)])].sort(
-    (a, b) => b - a,
-  );
+  const heute = laufendesJahr(wirtschaftsjahrBeginn);
+  const years = [...new Set([heute, year, ...assets.flatMap((a) => a.schedule.map((r) => r.year)).filter((y) => y <= heute + 1)])].sort((a, b) => b - a);
   const shown = sichtbareAnlagen(assets, year);
   const total = (pick: (a: (typeof assets)[number]) => number) => shown.reduce((s, a) => s + pick(a), 0);
 
@@ -67,7 +57,7 @@ function AssetsPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{menueGruppe("/anlagen")}</div>
-          <h1>Anlagen {year}</h1>
+          <h1>Anlagen {jahrText(year, wirtschaftsjahrBeginn)}</h1>
         </div>
         <div className="actions">
           <Zeitraumwahl
@@ -75,7 +65,7 @@ function AssetsPage() {
             zurueck={zurueck ? { label: zurueck.label, link: { to: "/anlagen", search: { jahr: zurueck.jahr } } } : null}
             vor={vor ? { label: vor.label, link: { to: "/anlagen", search: { jahr: vor.jahr } } } : null}
           >
-            <JahrAuswahl jahr={year} jahre={years} onWahl={(jahr) => void navigate({ to: "/anlagen", search: { jahr } })} />
+            <JahrAuswahl jahr={year} jahre={years} beginnMonat={wirtschaftsjahrBeginn} onWahl={(jahr) => void navigate({ to: "/anlagen", search: { jahr } })} />
           </Zeitraumwahl>
           <Link to="/anlagen/neu" className="btn">
             Anlage übernehmen
@@ -105,13 +95,13 @@ function AssetsPage() {
       )}
       <NoticeBanner notice={afa.notice} />
 
-      <IabAnlagen daten={data.iab} anlagen={assets} jahr={year} kapitalgesellschaft={handelsplan} />
+      <IabAnlagen daten={data.iab} anlagen={assets} jahr={year} kapitalgesellschaft={handelsplan} beginnMonat={wirtschaftsjahrBeginn} />
 
       <section className="card" aria-label="Anlagen">
         {shown.length === 0 ? (
           <>
             <p className="muted" style={{ margin: 0 }}>
-              Keine Anlagen in {year}; neue entstehen beim Buchen eines Belegs mit der Kategorie „Anlagegut“.
+              Keine Anlagen in {jahrText(year, wirtschaftsjahrBeginn)}; neue entstehen beim Buchen eines Belegs mit der Kategorie „Anlagegut“.
             </p>
             <Link to="/anlagen/neu" className="btn" style={{ alignSelf: "flex-start" }}>
               Anlage übernehmen
@@ -126,7 +116,7 @@ function AssetsPage() {
               <div className="num">Zugang</div>
               <div className="num">{handelsplan ? "AfA" : "AfA inkl. Sonder-AfA"}</div>
               <div className="num">Abgang</div>
-              <div className="num">Buchwert 31.12.</div>
+              <div className="num">Buchwert {stichtagText(year, wirtschaftsjahrBeginn).slice(0, 6)}</div>
               <div>Status</div>
             </div>
             {shown.map((asset) => (

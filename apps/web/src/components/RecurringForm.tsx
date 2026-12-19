@@ -14,6 +14,7 @@ import {
   type ServicePeriodMode,
   section4Note,
   fixedRate,
+  type KontaktSteuer,
   TAX_TREATMENTS,
   type TaxTreatment,
   lineAmount,
@@ -39,6 +40,7 @@ import type { KostenstellenWahlwert } from "./KostenstelleWahl.tsx";
 import { SERIE_NAMEN, SERIE_PLATZHALTER } from "./beleg-platzhalter-werte.ts";
 import type { TextBlockOption } from "./TextBlockField.tsx";
 import { useAbschnitte } from "./use-abschnitte.ts";
+import { useVorlageSteuer } from "./use-vorlage-steuer.ts";
 
 export type RecurringValues = {
   name: string;
@@ -90,8 +92,8 @@ export function RecurringForm({
   onSubmit,
 }: {
   initial: RecurringValues;
-  /** Nur Kunden stehen zur Auswahl; der gewählte bleibt sichtbar */
-  contacts: ContactChoice[];
+  /** Nur Kunden stehen zur Auswahl; der gewählte bleibt sichtbar. Mit der Umsatzsteuer-Vorgabe des Kunden (#2512) */
+  contacts: (ContactChoice & Partial<KontaktSteuer>)[];
   /** Kopf- und Fußtexte zum Einfügen */
   textBlocks?: TextBlockOption[];
   /** Eigene Einheiten (#748) neben den festen */
@@ -113,6 +115,7 @@ export function RecurringForm({
   const [lines, setLines] = useState<LineState[]>(() => initial.lines.map(lineState));
   // § 35a EStG (#712), dieselbe Regel wie im Rechnungseditor
   const [arbeitskosten, setArbeitskosten] = useArbeitskostenSchalter(lines, setLines);
+  const { setAbschnitte, chooseContact } = useVorlageSteuer({ gespeichert: initial.contactId !== "", contacts, kleinunternehmer, v, set, setLines });
   const abschnitte = useAbschnitte({ ids: RECURRING_ABSCHNITT_ID, felder: RECURRING_FELDER, formId: RECURRING_FORM_ID, busy, runAction: run });
 
   const treatment = TAX_TREATMENTS[v.taxTreatment];
@@ -161,7 +164,7 @@ export function RecurringForm({
         {/* Gesperrt, solange gespeichert wird: Danach baut die Seite das Formular mit dem neuen `updatedAt` im `key` neu auf,
             und was man bis dahin tippt, ginge verloren (#1793) */}
         <fieldset className="stack fieldset-plain" disabled={busy}>
-          <RecurringDetails v={v} set={set} error={error} contacts={contacts} onCreateContact={setNewContactName} />
+          <RecurringDetails v={v} set={set} error={error} contacts={contacts} onChooseContact={chooseContact} onCreateContact={setNewContactName} />
           <RecurringSchedule v={v} set={set} error={error} intervalProblem={fehler.recurrence ?? null} />
           <RecurringLinesCard
             v={v}
@@ -177,7 +180,7 @@ export function RecurringForm({
           />
           <RecurringAbschnitte
             v={v}
-            set={set}
+            set={setAbschnitte}
             error={error}
             kleinunternehmer={kleinunternehmer}
             abschnitt={abschnitte.abschnitt}
@@ -205,8 +208,8 @@ export function RecurringForm({
       <NewContactDialog
         rolle="kunde"
         name={newContactName}
-        onSaved={(saved) => set({ contactId: saved.id })}
-        onPickExisting={(contactId) => set({ contactId })}
+        onSaved={(saved) => chooseContact(saved.id, saved)}
+        onPickExisting={(contactId) => chooseContact(contactId)}
         onClose={() => setNewContactName(null)}
       />
     </div>

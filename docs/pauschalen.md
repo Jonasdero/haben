@@ -56,6 +56,8 @@ Liegen auf der Kategorie Arbeitszimmer Belege und daneben eine Tagespauschale, a
 
 In der Jahreserklärung steht an der Anlage EÜR der Abruf **Jahresaufstellung des Arbeitszimmers (PDF)**. Das Blatt zeigt je Abschnitt die gebuchten Aufwendungen der Kategorie mit Datum, Beleg, einer Fläche je Beleg (hat ein Beleg zwei Räume, bleibt sie leer) und dem betrieblichen und privaten Anteil, darunter die gebuchte Jahrespauschale mit ihren Monaten. Es rechnet nichts nach und addiert die beiden Wege nicht: In E6003101 gehört nur eines von beidem.
 
+Die Bezeichnung einer Zeile kommt aus der Beschreibung der Position; fehlt sie, aus dem Namen des Dauerbelegs, sonst aus dem Lieferanten. In der Beleg-Spalte steht die Rechnungsnummer, und wenn keine hinterlegt ist (etwa bei Termin-Belegen aus einem Dauerbeleg), der Dateiname.
+
 Die Abschnitte kommen aus den Belegen selbst: je Fläche ein Abschnitt, von der ersten bis zur letzten Buchung, etwa beim Umzug. Ohne Fläche steht alles in einem Abschnitt „Jahr“. Welche Monate das Zimmer Mittelpunkt der betrieblichen Tätigkeit war, führt das Blatt bei tatsächlichen Kosten nicht; die Monate der Pauschale machen keinen Abschnitt, und Haben sperrt die Übermittlung, solange beides im selben Jahr gebucht ist. Ein Anteil, der als Miete gebucht ist, steht in der Zeile der Miete und deshalb nicht auf dem Blatt. Der Abruf erscheint, sobald das Jahr Aufwendungen oder eine Pauschale auf dem Arbeitszimmer hat ([#2934](https://github.com/Speicherstadt/haben/issues/2934)).
 
 Ein Abschnitt behauptet die Spanne von der ersten bis zur letzten Buchung, keine durchgehende Nutzung: Eine Lücke zwischen zwei Buchungen bleibt eine Lücke, und eine Stornozeile verlängert den Abschnitt bis zu ihrem Buchungsdatum — die Summe geht dann auf null.

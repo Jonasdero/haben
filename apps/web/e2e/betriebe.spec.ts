@@ -1,15 +1,19 @@
+import { ACCOUNTS, periodKey } from "@haben/core";
 import { expect, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
-import { currentYear } from "./daten.ts";
+import { receiptJpeg } from "./belegbild.ts";
+import { gesamtLautBeleg, nettoEintragen, positionHinzufuegen, positionsKarte } from "./beleg-positionen.ts";
+import { currentDay, currentYear } from "./daten.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
-import { axeVerstoesse, durchlaufSeite, einrichten } from "./einrichtung.ts";
+import { axeVerstoesse, durchlaufSeite, einrichten, kontrasteInThemes, weitereAngabenOeffnen } from "./einrichtung.ts";
+import { waehleKategorie } from "./kategorie.ts";
 import { pickOption } from "./pick-option.ts";
-import { gehe } from "./warten.ts";
+import { gehe, warteAufSeite } from "./warten.ts";
 
 /*
  * Mehrere Betriebe eines Einzelunternehmers (#484, Stufe 1) in eigener Firma und Datenbank (Durchlauf „betriebe“): einschalten,
  * zweiten Betrieb und KOST1 mit Betrieb anlegen, den Bericht je Betrieb mit Buchungen aus der Datenbank (KOST1 an Rechnungen
- * und Bankbuchungen gibt es noch nicht), ausschalten.
+ * und Bankbuchungen gibt es noch nicht), die Umsatzsteuer je Betrieb (#484, 2a-3) mit Buchungen mit Steuer aus der Datenbank, ausschalten.
  */
 test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder ausschalten (#484)", async ({ browser }) => {
   const { page, pageErrors } = await durchlaufSeite(browser);
@@ -130,6 +134,55 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
   await expect(betriebFeld).toHaveCount(0);
   expect(await axeVerstoesse(page)).toEqual([]);
 
+  // Vorsteuer je Betrieb (#484, Stufe 2a-4): Die Lehrtätigkeit zieht keine Vorsteuer, ein Telefonbeleg in beiden
+  // Betrieben bucht deshalb nur die Hälfte der Steuer als Vorsteuer; der Rest bleibt Aufwand der Lehrtätigkeit.
+  await betriebe.getByRole("button", { name: "Betrieb Lehrtätigkeit bearbeiten", exact: true }).click();
+  await pickOption(betriebe.getByRole("combobox", { name: "Vorsteuerabzug von Lehrtätigkeit", exact: true }), "Ohne");
+  await betriebe.getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(betriebe).toContainText("Ohne Vorsteuerabzug");
+
+  await gehe(page, "/belege");
+  await page
+    .locator("input[type=file][multiple]")
+    .setInputFiles([{ name: "telefon-betriebe.jpg", mimeType: "image/jpeg", buffer: await receiptJpeg(browser, "Funknetz Mobil GmbH") }]);
+  await expect(page.getByText("telefon-betriebe.jpg: abgelegt.")).toBeVisible();
+  await page
+    .getByRole("link", { name: /telefon-betriebe\.jpg/ })
+    .first()
+    .click();
+  await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await page.getByLabel("Lieferant", { exact: true }).fill("Funknetz Mobil GmbH");
+  await page.getByLabel("Belegdatum").fill(currentDay());
+  const karte = positionsKarte(page);
+  await waehleKategorie(karte.getByLabel("Kategorie Position 1", { exact: true }), "telefon");
+  const kost = (n: number) => page.getByRole("combobox", { name: `Kostenstelle Position ${n}`, exact: true });
+  await pickOption(kost(1), "PV1 PV-Anlage 1");
+  await nettoEintragen(page, "40,00");
+  await positionHinzufuegen(page);
+  await pickOption(kost(2), "LEHRE Dozentur");
+  await nettoEintragen(page, "40,00", 2);
+  await gesamtLautBeleg(page).fill("95,20");
+  const buchung = page.getByRole("region", { name: "So wird gebucht" });
+  await buchung.locator("summary").click();
+  await expect(buchung).toContainText("7,60 €");
+  await expect(buchung).toContainText("47,60 €");
+  // Die Vorsteuervorschau unter „Steuer und Währung“ rechnet im Entwurf wie das Buchen: je Betrieb, nicht nach den Firmendaten
+  await weitereAngabenOeffnen(page);
+  await expect(page.getByRole("status", { name: "Vorsteuervorschau" })).toContainText("Abziehbare Vorsteuer 7,60");
+  await page.locator(".page-head").getByRole("button", { name: "Speichern", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Funknetz Mobil GmbH", level: 1 })).toBeVisible();
+
+  // Ein abweichender Anteil am Beleg würde die Teilung je Betrieb überlagern: Der Beleg bleibt mit Hinweis Entwurf.
+  await weitereAngabenOeffnen(page);
+  const anteil = page.getByLabel("Abziehbare Vorsteuer in %", { exact: true });
+  await anteil.fill("50");
+  await page.locator(".page-head").getByRole("button", { name: "Speichern", exact: true }).click();
+  // Der Hinweis steht sichtbar unter „So wird gebucht“ und zusätzlich in dessen unsichtbarer Ansage (role=status)
+  await expect(
+    buchung.getByRole("paragraph").filter({ hasText: "Einen abweichenden Vorsteueranteil gibt es nur, wenn alle Positionen zum selben Betrieb gehören" }),
+  ).toBeVisible();
+
   // Buchungen mit KOST1 gibt es in Stufe 1 nur aus Belegpositionen; der Test legt sie in der Datenbank an
   const sql = testClient(databaseUrlFuer("betriebe"), { max: 1 });
   try {
@@ -168,6 +221,112 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
   expect(await axeVerstoesse(page)).toEqual([]);
   const adresse = page.url();
 
+  // Umsatzsteuer je Betrieb: Buchungen mit Steuer, je Gruppe Umsatzsteuer, Vorsteuer und Zahllast (Einnahmen Februar: 100 € und 40 € netto, Material 50 €)
+  const sqlSteuer = testClient(databaseUrlFuer("betriebe"), { max: 1 });
+  const februar = periodKey({ year: currentYear(), month: 2 });
+  try {
+    const [firma] = await sqlSteuer<{ kontenrahmen: "SKR03" | "SKR04" }[]>`select kontenrahmen from company`;
+    const kr = firma!.kontenrahmen;
+    const konten = kr === "SKR03" ? { erloes: "8400", aufwand: "4930", bank: "1200" } : { erloes: "4400", aufwand: "6815", bank: "1800" };
+    const buchenSteuer = (text: string, zeilen: { konto: string; soll: number; haben: number; code: string | null; kost: string | null }[]) =>
+      sqlSteuer.begin(async (tx) => {
+        const [e] = await tx<{ id: string }[]>`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
+          values (${`${currentYear()}-02-12`}, ${text}, 'manuell', gen_random_uuid(), ${kr}) returning id`;
+        for (const z of zeilen)
+          await tx`insert into journal_lines (entry_id, account, debit, credit, tax_code, kost1) values (${e!.id}, ${z.konto}, ${z.soll}, ${z.haben}, ${z.code}, ${z.kost})`;
+        await tx`update journal_entries set locked_at = now() where id = ${e!.id}`;
+      });
+    const erloes = (text: string, netto: number, kost: string) =>
+      buchenSteuer(text, [
+        { konto: konten.bank, soll: Math.round(netto * 1.19), haben: 0, code: null, kost: null },
+        { konto: konten.erloes, soll: 0, haben: netto, code: "USt19", kost },
+        { konto: ACCOUNTS[kr].ust[1900], soll: 0, haben: Math.round(netto * 0.19), code: "USt19", kost },
+      ]);
+    await erloes("Einspeisung mit Steuer", 10_000, "PV1");
+    await erloes("Honorar mit Steuer", 4_000, "LEHRE");
+    await buchenSteuer("Material", [
+      { konto: konten.aufwand, soll: 5_000, haben: 0, code: "VSt19", kost: null },
+      { konto: ACCOUNTS[kr].vorsteuer[1900], soll: 950, haben: 0, code: "VSt19", kost: null },
+      { konto: konten.bank, soll: 0, haben: 5_950, code: null, kost: null },
+    ]);
+  } finally {
+    await sqlSteuer.end();
+  }
+
+  await gehe(page, "/auswertungen");
+  await page.getByRole("link", { name: "Betriebe", exact: true }).click();
+  const schalter = page.getByRole("group", { name: "Ansicht der Betriebe" });
+  await expect(schalter.getByRole("link", { name: "Ergebnis" })).toHaveAttribute("aria-current", "page");
+  await expect(schalter.getByRole("link", { name: "Umsatzsteuer" })).not.toHaveAttribute("aria-current", "page");
+  await schalter.getByRole("link", { name: "Umsatzsteuer" }).click();
+  await expect(schalter.getByRole("link", { name: "Umsatzsteuer" })).toHaveAttribute("aria-current", "page");
+  await expect(schalter.getByRole("link", { name: "Ergebnis" })).not.toHaveAttribute("aria-current", "page");
+  // Der Fokus bleibt über den Wechsel auf dem gewählten Link, mit Klick und mit der Tastatur, in beide Richtungen
+  await expect(page.getByRole("region", { name: /^Umsatzsteuer je Betrieb/ })).toBeVisible();
+  await expect(schalter.getByRole("link", { name: "Umsatzsteuer" })).toBeFocused();
+  await schalter.getByRole("link", { name: "Ergebnis" }).focus();
+  await page.keyboard.press("Enter");
+  await expect(schalter.getByRole("link", { name: "Ergebnis" })).toHaveAttribute("aria-current", "page");
+  await expect(schalter.getByRole("link", { name: "Ergebnis" })).toBeFocused();
+  await schalter.getByRole("link", { name: "Umsatzsteuer" }).click();
+  await expect(page.getByRole("region", { name: /^Umsatzsteuer je Betrieb/ })).toBeVisible();
+  await expect(schalter.getByRole("link", { name: "Umsatzsteuer" })).toBeFocused();
+  await page.getByLabel("Zeitraum", { exact: true }).selectOption("2");
+  const ust = page.getByRole("region", { name: /^Umsatzsteuer je Betrieb · Februar/ });
+  await expect(ust.getByRole("row", { name: /Hauptbetrieb.*19,00 €.*0,00 €.*19,00 €/ })).toBeVisible();
+  await expect(ust.getByRole("row", { name: /Lehrtätigkeit.*7,60 €.*0,00 €.*7,60 €/ })).toBeVisible();
+  await expect(ust.getByRole("row", { name: /Ohne KOST1.*Gehört zu.*0,00 €.*9,50 €.*-9,50 €/ })).toBeVisible();
+  await expect(ust.getByRole("row", { name: /Gesamt.*26,60 €.*9,50 €.*17,10 €/ })).toBeVisible();
+  await expect(ust.getByRole("row", { name: /Zahllast laut Voranmeldung \(Kz 83\).*17,10 €/ })).toBeVisible();
+  // Die Erklärung steht an der Kartenüberschrift
+  await ust.getByRole("button", { name: "Wie die Umsatzsteuer je Betrieb entsteht" }).focus();
+  await expect(ust.getByRole("tooltip")).toContainText(/Umsatzsteuer nach (Zahlungseingang \(Ist\)|Leistungstag, ohne Angabe nach Rechnungsdatum \(Soll\))/);
+  // Die Kennzahlen einer Gruppe stehen in einem Dialog: mit der Tastatur öffnen, Escape schließt und gibt den Fokus zurück
+  const kennzahlen = ust.getByRole("button", { name: /Kennzahl von Hauptbetrieb/ });
+  await expect(kennzahlen).toHaveAttribute("aria-haspopup", "dialog");
+  await kennzahlen.focus();
+  await page.keyboard.press("Enter");
+  const dialog = page.getByRole("dialog", { name: /^Kennzahlen von Hauptbetrieb · Februar/ });
+  await expect(dialog).toBeVisible();
+  const kz = dialog.getByRole("table", { name: /^Kennzahlen von Hauptbetrieb/ });
+  await expect(kz.getByRole("rowheader", { name: "Steuerpflichtige Umsätze 19 %" })).toBeVisible();
+  await expect(kz.getByRole("row", { name: /Steuerpflichtige Umsätze 19 %.*100,00 €.*19,00 €/ })).toBeVisible();
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+  await expect(kennzahlen).toBeFocused();
+  // Der Name einer Gruppe führt zu ihren Buchungen im Februar
+  await ust.getByRole("link", { name: "Lehrtätigkeit", exact: true }).click();
+  await expect(page.getByRole("heading", { name: "Buchungen · Lehrtätigkeit" })).toBeVisible();
+  await page.goBack();
+  await expect(ust).toBeVisible();
+  expect(await axeVerstoesse(page)).toEqual([]);
+  for (const breite of [375, 320]) {
+    await page.setViewportSize({ width: breite, height: 812 });
+    await expect(ust.getByRole("row", { name: /Lehrtätigkeit.*7,60 €/ })).toBeVisible();
+    expect(
+      await page.evaluate(() => document.documentElement.scrollWidth <= document.documentElement.clientWidth),
+      `${breite} px: kein seitliches Scrollen`,
+    ).toBe(true);
+    await ust.getByRole("button", { name: /Kennzahl von Hauptbetrieb/ }).click();
+    await expect(page.getByRole("dialog", { name: /^Kennzahlen von Hauptbetrieb/ })).toBeVisible();
+    expect(await axeVerstoesse(page)).toEqual([]);
+    await page.keyboard.press("Escape");
+  }
+  await page.setViewportSize({ width: 1280, height: 720 });
+  // Das Quartal rechnet wie die Voranmeldung: der Februar liegt im 1. Quartal
+  await page.getByLabel("Zeitraum", { exact: true }).selectOption("41");
+  await expect(page.getByRole("region", { name: /^Umsatzsteuer je Betrieb · 1\. Quartal/ }).getByRole("row", { name: /Gesamt.*17,10 €/ })).toBeVisible();
+  // Die Pfeile blättern um ein Quartal
+  await page.getByRole("link", { name: /^Folgequartal/ }).click();
+  await expect(page.getByRole("region", { name: /^Umsatzsteuer je Betrieb · 2\. Quartal/ })).toBeVisible();
+  await kontrasteInThemes(page, [page.url().replace(/^https?:\/\/[^/]+/, "")]);
+  // Von der Voranmeldung führt ein Link in dieselbe Ansicht; ohne Betriebe gibt es ihn nicht (unten)
+  await gehe(page, `/umsatzsteuer/${februar}`);
+  await page.getByRole("link", { name: "Je Betrieb aufschlüsseln" }).click();
+  await expect(page.getByRole("region", { name: /^Umsatzsteuer je Betrieb · Februar/ }).getByRole("row", { name: /Gesamt.*17,10 €/ })).toBeVisible();
+  const adresseUst = page.url();
+
   // Ausschalten blendet nur aus: Zuordnungen bleiben, ein gespeicherter Berichtslink führt zur Übersicht
   await gehe(page, "/einstellungen?bereich=konten");
   await betriebe.getByRole("checkbox", { name: "Mehrere Betriebe erfassen" }).uncheck();
@@ -176,6 +335,11 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
   await gehe(page, adresse);
   await expect(page.getByRole("heading", { name: /^Auswertungen / })).toBeVisible();
   await expect(page.getByRole("link", { name: "Betriebe", exact: true })).toHaveCount(0);
+  await gehe(page, adresseUst);
+  await expect(page.getByRole("heading", { name: /^Auswertungen / })).toBeVisible();
+  await gehe(page, `/umsatzsteuer/${februar}`);
+  await expect(page.getByRole("heading", { level: 1, name: /^Februar/ })).toBeVisible();
+  await expect(page.getByRole("link", { name: "Je Betrieb aufschlüsseln" })).toHaveCount(0);
   expect(pageErrors).toEqual([]);
   await page.close();
 });

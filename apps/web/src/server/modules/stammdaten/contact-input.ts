@@ -4,9 +4,11 @@ import {
   MAX_EMAIL_RECIPIENTS,
   normalizeTelefon,
   personenkontoProblem,
+  section4ProvisionSchema,
   skontoProblem,
   skontoStufenSchema,
   splitEmails,
+  TAX_TREATMENT_KEYS,
   telefonProblem,
   VAT_TERRITORIES,
   type PersonenkontoRolle,
@@ -97,6 +99,12 @@ export const contactSchema = z.object({
   isCustomer: z.boolean().default(true),
   isSupplier: z.boolean().default(false),
   lieferantennummer: z.string().trim().max(40).default(""),
+  /** Sammelkontakt (#3442), nur für Kunden; fehlt = unverändert */
+  isSammelkontakt: z
+    .optional(z.boolean())
+    .describe(
+      "Sammelkontakt nur für Kunden: Rechnungen an Privatkunden ohne USt-IdNr., die ein Fremdsystem mit dieser contactId einliefert, gelten bei „Alle eindeutigen übernehmen“ als eindeutig; fehlt: unverändert",
+    ),
   /** DATEV-Personenkonten (#327); null = keins, fehlt = unverändert */
   debitorNr: personenkonto("debitor"),
   kreditorNr: personenkonto("kreditor"),
@@ -104,6 +112,13 @@ export const contactSchema = z.object({
   hourlyRateCents: z.optional(
     z.nullable(inCents(z.number().int("Stundensatz in ganzen Cent").min(0, "Stundensatz nicht negativ").max(100_000_00, "Stundensatz: höchstens 100.000 €"))),
   ),
+  /**
+   * Umsatzsteuer-Behandlung für neue Rechnungen, Angebote und Vorlagen (#2512); null = wie in den Einstellungen, fehlt =
+   * unverändert. Zur Kleinunternehmerregelung muss sie erst beim Entwurf passen (kontaktSteuerVorgabe).
+   */
+  taxTreatment: z.optional(z.nullable(z.enum(TAX_TREATMENT_KEYS))),
+  /** Vorschrift nach § 4 UStG zu „steuerfrei“ (#2512); bei anderen Behandlungen gespeichert als null */
+  taxExemption: z.optional(z.nullable(section4ProvisionSchema)),
   /** Bankverbindung für neue Rechnungen und Angebote (#1887); null = Standard, fehlt = unverändert */
   bankverbindungId: z.optional(z.nullable(z.uuid())),
   /** Alle Kontaktwege mit Zweck (#912); fehlt = aus email und telefon, sonst gilt die Liste */

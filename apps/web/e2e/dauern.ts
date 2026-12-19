@@ -10,7 +10,6 @@ export const DAUER_GRENZE = 240;
 export const DAUER_AUSNAHMEN: Readonly<Record<string, number>> = {
   "mit-daten-2": 420,
   "mit-daten-3": 410,
-  ablauf: 380,
   "rechnungen-kontakte": 360,
   "rechnungen-angebote": 350,
   "belege-steuern-erklaerungen": 340,

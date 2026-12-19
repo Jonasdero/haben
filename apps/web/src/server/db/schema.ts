@@ -1429,6 +1429,8 @@ export const contacts = pgTable(
     /** Rollen: ein Kontakt kann Kunde, Lieferant oder beides sein; bestehende Kontakte sind Kunden */
     isCustomer: boolean("is_customer").notNull().default(true),
     isSupplier: boolean("is_supplier").notNull().default(false),
+    /** Sammelkontakt (#3442): ein Kunde, dem Fremdrechnungen an Privatkunden ohne USt-IdNr. zugeordnet werden; nur für Kunden */
+    isSammelkontakt: boolean("is_sammelkontakt").notNull().default(false),
     /** Nummer beim Lieferanten bzw. eigene Lieferantennummer, frei */
     lieferantennummer: text("lieferantennummer"),
     name: text("name").notNull(),
@@ -1455,6 +1457,13 @@ export const contacts = pgTable(
     defaultFormat: invoiceFormatEnum("default_format"),
     /** Skonto für Rechnungen an diesen Kunden; null = Vorgabe aus den Firmendaten, leer = kein Skonto */
     skonto: jsonb("skonto").$type<SkontoStufe[]>(),
+    /**
+     * Umsatzsteuer-Behandlung für neue Rechnungen, Angebote und Vorlagen an diesen Kunden (#2512); null = wie in den
+     * Firmendaten. Nur eine Vorgabe: Der Entwurf speichert seine eigene Behandlung, das Festschreiben prüft sie.
+     */
+    taxTreatment: text("tax_treatment", { enum: TAX_TREATMENT_KEYS }),
+    /** Vorschrift nach § 4 UStG zur Vorgabe „steuerfrei“ (#2512), sonst null */
+    taxExemption: jsonb("tax_exemption").$type<Section4Provision>(),
     /**
      * Gespeicherte Lieferanschriften (#913), höchstens eine als Vorgabe für neue Rechnungen und Angebote. Der Beleg
      * speichert eine Kopie (`delivery_address`), spätere Änderungen hier berühren ihn nicht.
@@ -1552,6 +1561,8 @@ export const betriebe = pgTable(
     /** null nur, weil company.einkunftsart es auch sein kann; neue Betriebe tragen sie immer */
     einkunftsart: text("einkunftsart", { enum: EINKUNFTSART_KEYS }),
     isFallback: boolean("is_fallback").notNull().default(false),
+    /** Vorsteuerabzug des Betriebs (§ 15 Abs. 2 und 4 UStG): null wie die Firmendaten, true ohne, false mit Abzug */
+    ohneVorsteuerabzug: boolean("ohne_vorsteuerabzug"),
     createdBy: text("created_by").notNull(),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -3405,6 +3416,12 @@ export const documentSplits = pgTable(
      * allocationSchema (core); der CHECK kennt die Arten. Ohne Standardwert, damit ältere Siegel gültig bleiben.
      */
     allocation: jsonb("allocation").$type<Allocation>(),
+    /**
+     * § 15 Abs. 4 UStG, bei mehreren Betrieben (#484): beim Buchen an jeder betrieblichen Position festgehalten. Hat ein Satz
+     * Positionen mit und ohne Abzug, steht der Abzug nur hier; `document_amounts.vorsteuer_anteil` bleibt dann leer. Ohne
+     * Standardwert, damit ältere Siegel gültig bleiben.
+     */
+    vorsteuerAnteil: smallint("vorsteuer_anteil").$type<BasisPoints>(),
   },
   (t) => [
     uniqueIndex("document_splits_position").on(t.documentId, t.position),
@@ -3414,6 +3431,7 @@ export const documentSplits = pgTable(
       "document_splits_parent_id_entnahme",
       sql`${t.parentId} is null or (${t.category} is not distinct from 'privatentnahme' and ${t.parentId} <> ${t.id})`,
     ),
+    check("document_splits_vorsteuer_anteil_range", sql`${t.vorsteuerAnteil} between 0 and 10000`),
     check(
       "document_splits_allocation_entnahme",
       sql`${t.allocation} is null or coalesce(${t.category} = 'privatentnahme' and ${t.allocation} ->> 'kind' = 'area' and jsonb_typeof(${t.allocation} -> 'business') = 'number' and jsonb_typeof(${t.allocation} -> 'total') = 'number', false)`,

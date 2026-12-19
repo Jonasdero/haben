@@ -29,6 +29,10 @@ export interface Gruppe extends Betraege {
 export interface Beleg {
   supplierName: string;
   invoiceNumber: string;
+  /** Dateiname des Belegs; steht in der Beleg-Spalte, wenn keine Rechnungsnummer hinterlegt ist (#3485) */
+  dateiname: string;
+  /** Name des Dauerbelegs, aus dem der Beleg stammt; null bei einem gewöhnlichen Beleg (#3485) */
+  dauerbelegName: string | null;
   /** Bezeichnung aus der ersten Position mit Text */
   beschreibung: string;
   flaeche: AufstellungKostenzeile["flaeche"];
@@ -138,6 +142,19 @@ async function abrechnungsBetraege(ids: readonly string[], q: Db | Tx): Promise<
   return result;
 }
 
+/** Namen der Dauerbelege zu den Beleg-IDs; ein Beleg ohne Dauerbeleg fehlt in der Map */
+async function dauerbelegNamen(ids: readonly string[], q: Db | Tx): Promise<Map<string, string>> {
+  const r = schema.recurringDocuments;
+  const result = new Map<string, string>();
+  if (ids.length === 0) return result;
+  const rows = await q
+    .select({ id: r.id, name: r.name })
+    .from(r)
+    .where(inArray(r.id, [...ids]));
+  for (const row of rows) result.set(row.id, row.name);
+  return result;
+}
+
 /** Bezeichnung, Beträge und Fläche der Belege dieses Jahres; ein Eintrag je Beleg, die Beträge je Aufwandszeile */
 export async function belege(ids: readonly string[], q: Db | Tx): Promise<Map<string, Beleg>> {
   const result = new Map<string, Beleg>();
@@ -145,9 +162,21 @@ export async function belege(ids: readonly string[], q: Db | Tx): Promise<Map<st
   const d = schema.documents;
   const s = schema.documentSplits;
   const docs = await q
-    .select({ id: d.id, supplierName: d.supplierName, invoiceNumber: d.invoiceNumber, abrechnung: d.abrechnung })
+    .select({
+      id: d.id,
+      supplierName: d.supplierName,
+      invoiceNumber: d.invoiceNumber,
+      filename: d.filename,
+      recurringDocumentId: d.recurringDocumentId,
+      abrechnung: d.abrechnung,
+    })
     .from(d)
     .where(inArray(d.id, [...ids]));
+  // Der Name des Dauerbelegs steht nur an der Vorlage; der Beleg trägt den Verweis (#3485)
+  const vorlagen = await dauerbelegNamen(
+    docs.flatMap((doc) => (doc.recurringDocumentId === null ? [] : [doc.recurringDocumentId])),
+    q,
+  );
   const zeilen = await q
     .select({
       id: s.id,
@@ -199,6 +228,8 @@ export async function belege(ids: readonly string[], q: Db | Tx): Promise<Map<st
     result.set(doc.id, {
       supplierName: doc.supplierName,
       invoiceNumber: doc.invoiceNumber,
+      dateiname: doc.filename,
+      dauerbelegName: doc.recurringDocumentId === null ? null : (vorlagen.get(doc.recurringDocumentId) ?? null),
       beschreibung: positionen.map((z) => z.description).find((text) => text.trim() !== "") ?? "",
       flaeche: flaechen.length === 1 ? flaecheAus(mitFlaeche[0]!.allocation) : null,
       gruppen,

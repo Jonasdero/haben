@@ -2,7 +2,7 @@ import { createFileRoute } from "@tanstack/react-router";
 import { DocumentError, MAX_DOCUMENT_SIZE, uploadDocument } from "../../../server/modules/belege/index.ts";
 import { env } from "../../../server/env.ts";
 import { darf, sessionUser } from "../../../server/rollen.ts";
-import { uploadsEntfernen, verweiseAufloesen } from "../../../server/teil-upload.ts";
+import { type FormDatei, formDateien, uploadsEntfernen, verweiseAufloesen } from "../../../server/teil-upload.ts";
 
 /** Nur die eigene Seite oder das Teilen-Menü des Systems (Sec-Fetch-Site: none), keine Formulare fremder Seiten */
 function trustedSource(request: Request): boolean {
@@ -16,7 +16,7 @@ function trustedSource(request: Request): boolean {
 const seeOther = (path: string) => new Response(null, { status: 303, headers: { location: path } });
 
 /** Legt die Datei als Beleg an und gibt seine ID zurück; ohne ID, wenn die Datei kein Beleg sein kann */
-async function belegAnlegen(userId: string, file: File): Promise<string | undefined> {
+async function belegAnlegen(userId: string, file: FormDatei): Promise<string | undefined> {
   // Zu große Dateien gar nicht erst einlesen
   if (file.size > MAX_DOCUMENT_SIZE) return undefined;
   try {
@@ -42,19 +42,17 @@ export const Route = createFileRoute("/api/belege/teilen")({
         if (!user) return seeOther("/login");
         if (!darf(user.role, "inhaber")) return new Response("Nur für den Inhaber", { status: 403 });
         const form = await request.formData();
-        const ids = await verweiseAufloesen(user.id, form);
+        const uploads = await verweiseAufloesen(user.id, form);
         try {
-          const files = form
-            .getAll("files")
-            .filter((f): f is File => f instanceof File)
-            .slice(0, 20);
+          // Mehrere liest erst belegAnlegen, eine nach der anderen (formDateien)
+          const files = formDateien(form, "files").slice(0, 20);
           const ids: (string | undefined)[] = [];
           for (const file of files) ids.push(await belegAnlegen(user.id, file));
           const last = ids.findLast(Boolean);
           const target = files.length === 1 && last ? `/belege/${last}` : "/belege";
           return seeOther(target);
         } finally {
-          await uploadsEntfernen(ids);
+          await uploadsEntfernen(uploads);
         }
       },
     },

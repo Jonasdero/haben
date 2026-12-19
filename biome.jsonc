@@ -26,7 +26,8 @@
     "./scripts/einheiten/kein-as-einheit.grit",
     "./scripts/warten/keine-feste-wartezeit.grit",
     "./scripts/karten/keine-eigene-breite.grit",
-    "./scripts/links/neuer-tab-nur-ueber-baustein.grit"
+    "./scripts/links/neuer-tab-nur-ueber-baustein.grit",
+    "./scripts/uploads/dateien-ueber-formdateien.grit"
   ],
   "linter": {
     "enabled": true,

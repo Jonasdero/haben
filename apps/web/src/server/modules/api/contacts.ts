@@ -26,8 +26,11 @@ export function contactOut(contact: Contact, baseUrl: string): ContactOut {
     leitwegId: contact.leitwegId,
     unsereLieferantennummer: contact.unsereLieferantennummer,
     hourlyRateCents: contact.hourlyRateCents,
+    isSammelkontakt: contact.isSammelkontakt,
     defaultFormat: contact.defaultFormat,
     language: contact.language,
+    taxTreatment: contact.taxTreatment,
+    taxExemption: contact.taxExemption,
     lieferanschriften: contact.lieferanschriften.map((address) => ({ adresszusatz: "", ...address })),
     version: contact.version,
     archived: contact.archivedAt !== null,
@@ -62,6 +65,9 @@ function inputOf(contact: Contact) {
     isSupplier,
     lieferantennummer: contact.lieferantennummer ?? "",
     unsereLieferantennummer: contact.unsereLieferantennummer,
+    // Die Vorschrift nur mit ihrer Behandlung (#2512): So ändert ein PATCH die eine, ohne die andere zu verlieren
+    taxTreatment: contact.taxTreatment,
+    taxExemption: contact.taxExemption,
   };
 }
 

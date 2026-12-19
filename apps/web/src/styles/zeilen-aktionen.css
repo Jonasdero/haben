@@ -1,0 +1,93 @@
+/* Kompakte Schnellaktionen rechts in den Beleglisten (#3468) */
+:root {
+  --zeilen-aktionen-breite: 112px;
+}
+.doc-wrap:has(> .zeilen-aktionen) {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  border-top: 1px solid var(--line-soft);
+}
+.doc-wrap:has(> .zeilen-aktionen) > .table-row {
+  grid-column: 1;
+  grid-row: 1;
+  border-top: 0;
+}
+.doc-wrap:has(> .vorschau-knopf):has(> .zeilen-aktionen) {
+  grid-template-columns: 52px minmax(0, 1fr) auto;
+}
+.doc-wrap:has(> .vorschau-knopf):has(> .zeilen-aktionen) > .table-row {
+  grid-column: 2;
+  grid-row: 1;
+}
+.doc-wrap:has(> .vorschau-knopf):has(> .zeilen-aktionen) > .zeilen-aktionen {
+  grid-column: 3;
+}
+.doc-wrap > .zeilen-aktionen {
+  grid-column: 2;
+  grid-row: 1;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 4px;
+  padding-left: 8px;
+}
+.zeilen-aktionen .btn-icon {
+  width: 32px;
+  height: 32px;
+  min-width: 32px;
+  min-height: 32px;
+  padding: 0;
+  color: var(--muted);
+}
+.doc-wrap:hover .zeilen-aktionen .btn-icon,
+.doc-wrap:focus-within .zeilen-aktionen .btn-icon {
+  color: var(--ink);
+}
+.zeilen-aktionen-menue-mobil {
+  display: none;
+}
+/* Feste Breite und rechts eingerückte Kopf-/Importzeilen, damit die Status-Spalte auch bei gemischten Zeilen fluchtet */
+@media (min-width: 761px) {
+  .doc-wrap > .zeilen-aktionen {
+    min-width: var(--zeilen-aktionen-breite);
+  }
+  .card:has(.zeilen-aktionen) .table-row.head.invoice-cols,
+  .card:has(.zeilen-aktionen) > .table > a.table-row.invoice-cols {
+    padding-right: calc(var(--zeilen-aktionen-breite) + 12px);
+  }
+}
+/* Neben den Schnellaktionen reichen die festen Spalten am schmalen Desktop/Tablet nicht: zusammenrücken wie in dokument-vorschau.css */
+@media (min-width: 761px) and (max-width: 1180px) {
+  .card:has(.zeilen-aktionen) .invoice-cols {
+    grid-template-columns: 84px minmax(0, 1fr) 76px 84px 108px;
+    column-gap: 8px;
+  }
+  .card:has(.zeilen-aktionen) .invoice-cols > * {
+    min-width: 0;
+    overflow-wrap: anywhere;
+  }
+}
+/* Auf schmalen Bildschirmen bündelt das ⋯-Menü alle Aktionen, damit nichts übersteht */
+@media (max-width: 760px) {
+  .zeilen-aktionen-direkt,
+  .zeilen-aktionen-menue-desktop {
+    display: none;
+  }
+  .zeilen-aktionen-menue-mobil {
+    display: inline-flex;
+  }
+  .card:has(.zeilen-aktionen) .table-row.head.invoice-cols {
+    padding-right: 60px;
+  }
+  .doc-wrap > .zeilen-aktionen {
+    align-self: start;
+    padding-top: 4px;
+    padding-left: 4px;
+  }
+  .zeilen-aktionen .btn-icon {
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}

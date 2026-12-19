@@ -3,9 +3,11 @@ import { formatCurrency } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { ZeilenAktionen } from "../../../components/ZeilenAktionen.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { getOrderConfirmations } from "../../../server/functions/order-confirmations.ts";
+import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
 
 export const Route = createFileRoute("/_app/auftragsbestaetigungen/")({
   validateSearch: z.object({
@@ -14,7 +16,7 @@ export const Route = createFileRoute("/_app/auftragsbestaetigungen/")({
   }),
   loaderDeps: ({ search }) => ({ suche: search.suche?.trim().slice(0, 100) || undefined, seite: search.seite }),
   loader: ({ deps }) => getOrderConfirmations({ data: { search: deps.suche, page: deps.seite } }),
-  head: () => ({ meta: [{ title: tabTitel("Auftragsbestätigungen") }] }),
+  head: () => ({ meta: [{ title: tabTitel("Auftragsbestätigungen") }], links: [{ rel: "stylesheet", href: aktionenStyles }] }),
   component: OrderConfirmationsPage,
 });
 
@@ -85,13 +87,20 @@ function OrderConfirmationsPage() {
               <div>Externe Referenz</div>
             </div>
             {data.map((row) => (
-              <Link key={row.id} to="/auftragsbestaetigungen/$id" params={{ id: row.id }} className="table-row invoice-cols">
-                <div className="mono small">{row.number}</div>
-                <div>{row.customer}</div>
-                <div className="muted small">{formatDate(row.issueDate)}</div>
-                <div className="num">{formatCurrency(row.gross, row.currency)}</div>
-                <div className="muted small">{row.externalSource && `${row.externalSource} · ${row.externalId}`}</div>
-              </Link>
+              <div key={row.id} className="doc-wrap">
+                <Link to="/auftragsbestaetigungen/$id" params={{ id: row.id }} className="table-row invoice-cols">
+                  <div className="mono small">{row.number}</div>
+                  <div>{row.customer}</div>
+                  <div className="muted small">{formatDate(row.issueDate)}</div>
+                  <div className="num">{formatCurrency(row.gross, row.currency)}</div>
+                  <div className="muted small">{row.externalSource && `${row.externalSource} · ${row.externalId}`}</div>
+                </Link>
+                <ZeilenAktionen
+                  name={`${row.number}, ${row.customer}`}
+                  pdfUrl={`/api/auftragsbestaetigung/${row.id}`}
+                  items={[{ key: "open", label: "Öffnen", icon: "order-confirmation", href: `/auftragsbestaetigungen/${row.id}` }]}
+                />
+              </div>
             ))}
           </div>
         )}

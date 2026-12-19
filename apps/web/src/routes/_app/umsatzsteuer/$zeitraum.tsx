@@ -24,7 +24,7 @@ import type { Notice } from "../../../lib/use-action.ts";
 import { usePruefungBeimSpeichern } from "./-zeitraum-pruefung.ts";
 import type { Aufklappen } from "../../../components/firma/EinklappAbschnitt.tsx";
 import type { PageData } from "./-zeitraum-quellen.tsx";
-import { type FieldKey, KennzahlenTabelle } from "./-zeitraum-kennzahlen.tsx";
+import { type FieldKey, KennzahlenLinks, KennzahlenTabelle } from "./-zeitraum-kennzahlen.tsx";
 import { AbgabeSpalte, anmeldbar, useVoranmeldungAktionen, ZeitraumAblauf } from "./-zeitraum-abgabe.tsx";
 import { ZeitraumHinweise } from "./-zeitraum-hinweise.tsx";
 import { Field } from "../../../components/Field.tsx";
@@ -295,13 +295,7 @@ function VatReturnEditor({
               computed={computed}
               eingabe={{ locked, editable, values, fehler: (f) => pruefung.error(f), update, openSources, toggleSources }}
             />
-            {!locked && (
-              <p className="small" style={{ margin: 0 }}>
-                <button type="button" className="link-button" onClick={() => switchMode(editable ? "berechnet" : "manuell")}>
-                  {editable ? "Zurück zu den berechneten Werten" : "Werte von Hand ändern (nur in Ausnahmen)"}
-                </button>
-              </p>
-            )}
+            <KennzahlenLinks data={data} locked={locked} editable={editable} switchMode={switchMode} />
             {editable && (
               <Field
                 label="Begründung der Abweichung (Pflicht)"
@@ -333,7 +327,7 @@ function VatReturnEditor({
             Bemessungsgrundlagen meldet ELSTER in vollen Euro; Cent werden abgeschnitten.{" "}
             {data.figures.versteuerung === "ist"
               ? "Versteuerung nach vereinnahmten Entgelten (Ist): Umsatzsteuer nach Zahlungseingang, Vorsteuer nach Belegdatum."
-              : "Versteuerung nach vereinbarten Entgelten (Soll): Umsatzsteuer nach Rechnungsdatum, Vorsteuer nach Belegdatum."}{" "}
+              : "Versteuerung nach vereinbarten Entgelten (Soll): Umsatzsteuer nach Leistungstag, ohne Angabe nach Rechnungsdatum, Vorsteuer nach Belegdatum."}{" "}
             Fällig am {formatLongDate(data.dueDate)}.
           </p>
           {!locked && (

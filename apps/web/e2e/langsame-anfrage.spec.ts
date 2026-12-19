@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 import { createConnection, createServer, type Server, type Socket } from "node:net";
-import { appDatabaseUrlFuer } from "./durchlaeufe.ts";
+import { appDatabaseUrlFuer, LANGSAME_ANFRAGE_PORT } from "./durchlaeufe.ts";
 import { type EigenerServer, starteEigenenServer, warteAufServer } from "./eigener-server.ts";
 
 /*
@@ -13,7 +13,7 @@ import { type EigenerServer, starteEigenenServer, warteAufServer } from "./eigen
 
 const command = process.env.E2E_SERVER_COMMAND;
 const databaseUrl = new URL(appDatabaseUrlFuer(undefined, "langsame-anfrage") || "postgres://localhost/haben_e2e");
-const port = Number(process.env.E2E_PORT ?? 3100) + 7;
+const port = LANGSAME_ANFRAGE_PORT;
 const DELAY_MS = 12_000;
 
 test.skip(!command, "nur gegen den gebauten Server (E2E_SERVER_COMMAND)");

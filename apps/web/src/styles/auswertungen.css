@@ -110,6 +110,20 @@
 .kost1-tabelle tr[aria-current] > td:first-child > a { font-weight: 600; }
 @media (forced-colors: active) { .kost1-tabelle tr[aria-current] > td:first-child { outline: 2px solid Highlight; outline-offset: -2px; } }
 
+/* Umsatzsteuer je Betrieb (#484): Rundung und Kz 83 unter dem Gesamt leiser (500 statt 600, dünnere Linie in --line) */
+.kost1-tabelle tfoot tr + tr > * { border-top: 1px solid var(--line); }
+.kost1-tabelle tfoot th[colspan] { font-weight: 500; }
+.kost1-tabelle tfoot th[colspan] .small { font-weight: 400; }
+.kost1-tabelle td .link-button { white-space: nowrap; text-align: left; }
+/* Der Umschalter „Ergebnis | Umsatzsteuer“ füllt am Handy die Zeile, jede Hälfte gleich breit */
+.betriebe-schalter .btn { justify-content: center; }
+@media (max-width: 720px) {
+  .betriebe-schalter { display: flex; width: 100%; }
+  .betriebe-schalter .btn { flex: 1; }
+}
+/* Satz unter dem Titel der Karte: wie der Fließtext der Seite höchstens 760 px breit */
+.intro-absatz { max-width: 760px; }
+
 /* Vorschau des CSV-Imports: Status in der letzten Spalte, 12px mehr Abstand zur Spalte davor (DESIGN.md, Status) */
 .csv-preview .csv-status { padding-left: 20px; white-space: nowrap; }
 

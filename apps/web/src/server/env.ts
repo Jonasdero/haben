@@ -5,6 +5,7 @@ import type { Betreiber } from "../lib/betreiber.ts";
 import { parseFirmen } from "../lib/firmen.ts";
 import { LOG_FORMATS, LOG_LEVELS } from "../lib/log-werte.ts";
 import { SECRET_DATEI_VARIABLEN, secretsAusDateien } from "./secret-dateien.ts";
+import { speicherSchluessel } from "./storage-verschluesselung.ts";
 
 function gueltigesNetz(netz: string): boolean {
   try {
@@ -97,6 +98,15 @@ export const envSchema = z
       .string(pflicht("HABEN_ENCRYPTION_KEY", "ENCRYPTION_KEY"))
       .refine((value) => Buffer.from(value, "base64").length === 32, "muss 32 Byte (base64) sein")
       .meta({ ebene: "auto", geheim: true, description: "32 Byte, base64-kodiert, zur Verschlüsselung von Zertifikaten und Zugangsdaten." }),
+    STORAGE_ENCRYPTION_KEY: z
+      .string()
+      .refine((value) => speicherSchluessel(value) !== undefined, "muss 32 Byte (base64) sein")
+      .optional()
+      .meta({
+        ebene: "instanz",
+        geheim: true,
+        description: "32 Byte, base64-kodiert: Belegdateien verschlüsselt ablegen. Ohne Angabe unverschlüsselt; ohne den Schlüssel sind die Belege verloren.",
+      }),
     ERIC_HOME: z.string().optional().meta({ ebene: "betreiber", description: "Entpacktes ERiC-Paket mit Vorrang vor dem Download." }),
     HABEN_COMMIT: z.string().optional().meta({ intern: true }),
     HABEN_CSP: z

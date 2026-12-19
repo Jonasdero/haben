@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { UserError } from "../errors.ts";
+import { formDateien } from "../teil-upload.ts";
 import { authMiddleware } from "../middleware.ts";
 import { yearSchema } from "./schemas.ts";
 import {
@@ -23,7 +24,7 @@ export const uploadSevdeskExport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((data: unknown) => {
     if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
-    const files = data.getAll("files").filter((f): f is File => f instanceof File);
+    const files = formDateien(data, "files");
     if (files.length !== 1) throw new UserError("Bitte genau eine ZIP-Datei auswählen.");
     if (files[0]!.size > MAX_SEVDESK_EXPORT_SIZE) throw new UserError("Die Datei ist größer als 100 MB. Exportiere kürzere Zeiträume.");
     return { file: files[0]! };

@@ -13,7 +13,8 @@ export const Route = createFileRoute("/api/auftragsbestaetigung/$id")({
         const id = z.uuid().safeParse(params.id);
         const row = id.success ? await loadOrderConfirmationPdf(id.data) : null;
         if (!row) return new Response("Nicht gefunden", { status: 404 });
-        return fileResponse(row.pdf, { mimeType: "application/pdf", filename: row.filename }, true);
+        const download = new URL(request.url).searchParams.has("download");
+        return fileResponse(row.pdf, { mimeType: "application/pdf", filename: row.filename }, download);
       },
     },
   },

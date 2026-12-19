@@ -1,17 +1,18 @@
-import { MONTHS, formatEuro, kalenderjahr, saldoAnzeige, saldoSeite, type Kontenrahmen } from "@haben/core";
+import { formatEuro, kalenderjahr, saldoAnzeige, saldoSeite, type Kontenrahmen } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode } from "react";
 import { formatDate } from "../lib/format.ts";
 import { siehtSeite } from "../lib/rollen.ts";
+import { monateImJahr } from "../lib/jahre.ts";
 
-export const ZEITRAEUME: [string, string][] = [
-  ["jahr", "Ganzes Jahr"],
-  ["q1", "1. Quartal"],
-  ["q2", "2. Quartal"],
-  ["q3", "3. Quartal"],
-  ["q4", "4. Quartal"],
-  ...MONTHS.map((m, i): [string, string] => [`m${i + 1}`, m]),
-];
+/** Auswahl des Zeitraums: Jahr, Quartale, Monate in der Reihenfolge des Wirtschaftsjahres mit Kalenderjahr (#2881) */
+export function zeitraeume(jahr: number, beginnMonat: number): { value: string; label: string }[] {
+  return [
+    { value: "jahr", label: "Ganzes Jahr" },
+    ...[1, 2, 3, 4].map((q) => ({ value: `q${q}`, label: `${q}. Quartal` })),
+    ...monateImJahr(jahr, beginnMonat).map((m) => ({ value: `m${m.index + 1}`, label: m.name })),
+  ];
+}
 
 /**
  * Saldo eines Kontos in Alltagssprache: Erlöse und Aufwand als positiver Betrag, Bestandskonten

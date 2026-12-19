@@ -6,6 +6,7 @@ import {
   type Anteilszeile,
   type BelegPrivat,
   gespeicherterAnteil,
+  keinGemischterAbzug,
   leistungsdatum,
   vorsteuerWartetAufAusfuehrung,
   paidTaxShares,
@@ -17,6 +18,7 @@ import {
 } from "@haben/core";
 import { and, eq, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
+import { abzugZeilen } from "./abzug-zeilen.ts";
 import { nebenbuecherLaden, type Nebenbuecher } from "./vorsteuer-nebenbuecher.ts";
 import { ZWISCHENKONTEN } from "./vorsteuer-anteile.ts";
 import { belegKategorieSql } from "../../db/beleg-kategorie.ts";
@@ -310,6 +312,8 @@ export async function vorsteuerNachLeistungsdatum(period: VatPeriod, q: Db | Tx 
   const skontoOhneMinderung = new Set<string>();
   if (vorzeitig.length === 0) return { belege, zeilen: [], skontoOhneMinderung };
 
+  // Gemischte Abzüge je Betrieb gibt es bei geparkter Vorsteuer nicht (#484, D3); ein Altbestand wirft statt „voll“.
+  for (const zeilen of (await abzugZeilen([...belege], q)).values()) keinGemischterAbzug(zeilen);
   const nb = await nebenbuecherLaden(q, [...belege]);
   const zeilen: VorsteuerZeile[] = [];
   for (const k of vorzeitig) {

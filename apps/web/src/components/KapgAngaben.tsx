@@ -3,6 +3,7 @@ import { useRouteContext, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useState } from "react";
 import { anteilText, parseAnteil } from "../lib/anteil.ts";
+import { stichtagText } from "../lib/jahre.ts";
 import { useAction } from "../lib/use-action.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { type getAnnualReturns, saveKapgErklaerung } from "../server/functions/annual.ts";
@@ -224,7 +225,8 @@ export function KapgAngaben({ data }: { data: Data }) {
               <DatumFeld {...control} min={gruendungsZeitraum(formular).von} max={gruendungsZeitraum(formular).bis} value={gruendung} onChange={setGruendung} />
             )}
           </Field>
-          <Field label={<>Steuerliches Einlagekonto zum 31.12.{data.year - 1}</>} error={pruefung.error("einlagekonto")}>
+          {/* Das Einlagekonto steht zum Schluss des Wirtschaftsjahres (§ 27 Abs. 1 Satz 2, Abs. 2 KStG) */}
+          <Field label={<>Steuerliches Einlagekonto zum {stichtagText(data.year - 1, beginnMonat)}</>} error={pruefung.error("einlagekonto")}>
             {(control) => <input {...control} inputMode="decimal" value={einlagekonto} onChange={(e) => setEinlagekonto(e.target.value)} />}
           </Field>
           <Field label="Lizenzen an beschränkt Steuerpflichtige (§ 50a EStG)" error={pruefung.error("rechte")}>

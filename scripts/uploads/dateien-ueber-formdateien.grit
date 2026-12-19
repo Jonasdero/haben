@@ -1,0 +1,10 @@
+language js(typescript, jsx);
+
+// Dateien aus dem Formular einer Server Function liest die Funktion über `formDateien` (apps/web/src/server/teil-upload.ts),
+// nicht über `getAll` mit einem Filter auf File: Hat das Formular mehrere Uploads in Teilen, stellt die Middleware die
+// Dateien zurück, und im Formular stehen Platzhalter (docs/architektur.md, Dateiablage, #3452). Der Filter fände dann
+// keine, und die Funktion meldete „Keine Datei ausgewählt“; Unit-Tests mit echten Dateien im Formular blieben grün.
+`$form.getAll($feld).filter($filter)` as $aufruf where {
+    $filter <: contains `$_ instanceof File`,
+    register_diagnostic(span=$aufruf, message="Dateien aus dem Formular über formDateien (server/teil-upload.ts) lesen, nicht über getAll mit Filter auf File: Mehrere Uploads in Teilen stehen dort als Platzhalter (docs/architektur.md, Dateiablage).", severity="error")
+}

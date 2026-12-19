@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type DragEvent, type Ref } from "react";
 import { errorMessage } from "../lib/format.ts";
-import { uploadDocuments } from "../server/functions/documents.ts";
+import { uploadDocuments } from "../server/functions/documents-upload.ts";
 import { Icon } from "./Icon.tsx";
 import { UploadButton } from "./UploadButton.tsx";
 

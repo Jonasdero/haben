@@ -7,11 +7,13 @@ import { parseArgs } from "node:util";
  *   haben status --json         dasselbe als JSON mit dem Zeichen der Firma, für deploy/instanzen/haben-instanzen.ts
  *   haben kennzeichen           das Logo der Firma als Bytes nach stdout (#1036)
  *   haben dateien-aufraeumen    verwaiste Dateien anzeigen oder löschen (#2834)
+ *   haben dateien-umstellen     Belegdateien nach STORAGE_ENCRYPTION_KEY ver- oder entschlüsseln, Schlüssel wechseln (#3434)
  *   haben eric pruefen          ERiC ohne Zertifikat, Sendung und Datenbank prüfen (#3204); --json für Skripte
  */
 const HILFE = `Aufruf: haben status [--json]
         haben kennzeichen > logo.png
         haben dateien-aufraeumen [--loeschen]
+        haben dateien-umstellen       Belegdateien nach STORAGE_ENCRYPTION_KEY umstellen, bei angehaltener App
         haben eric pruefen [--json]   ERiC, Plugin und Hersteller-ID prüfen, ohne Zertifikat und ohne Sendung`;
 
 /** Befehle aus einem oder mehr Wörtern; ob sie --json kennen */
@@ -19,6 +21,7 @@ const BEFEHLE: Record<string, { json: boolean }> = {
   status: { json: true },
   kennzeichen: { json: false },
   "dateien-aufraeumen": { json: false },
+  "dateien-umstellen": { json: false },
   "eric pruefen": { json: true },
 };
 
@@ -82,6 +85,16 @@ if (args?.hilfe) {
     process.exitCode = await dateienAufraeumen(args.loeschen);
   } catch (error) {
     datenbankFehler("Aufräumen abgebrochen. Prüfe den Zugriff auf den Dokumentenspeicher", error);
+  } finally {
+    await closeDatabase();
+  }
+} else if (args?.befehl === "dateien-umstellen") {
+  const { closeDatabase } = await import("../../db/index.ts");
+  const { dateienUmstellen } = await import("./dateien-umstellen.ts");
+  try {
+    process.exitCode = await dateienUmstellen();
+  } catch (error) {
+    datenbankFehler("Umstellen abgebrochen; ein neuer Lauf macht weiter. Prüfe den Zugriff auf den Dokumentenspeicher", error);
   } finally {
     await closeDatabase();
   }

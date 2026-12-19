@@ -183,7 +183,7 @@ Ein Storno oder eine Gutschrift in einem späteren Quartal ist keine Berichtigun
 
 ## Wie die Kennzahlen entstehen
 
-Haben rechnet die Kennzahlen wie DATEV aus Konto und Steuerschlüssel der Buchungen im Zeitraum ([Steuerschlüssel und Kennzahlen](buchhaltung.md#steuerschlüssel-und-kennzahlen)), nicht aus einer eigenen Eingabe. Die Abschnitte unten sagen, welcher Vorgang in welchem Zeitraum zählt. Ob das Journal in sich und zu den gespeicherten Daten passt, prüft der [Abgleich](buchhaltung.md#abgleich-im-journal). Gesendete Voranmeldungen ändern sich durch Updates nicht.
+Haben rechnet die Kennzahlen wie DATEV aus Konto und Steuerschlüssel der Buchungen im Zeitraum ([Steuerschlüssel und Kennzahlen](buchhaltung.md#steuerschlüssel-und-kennzahlen)), nicht aus einer eigenen Eingabe. Die Abschnitte unten sagen, welcher Vorgang in welchem Zeitraum zählt. Ob das Journal in sich und zu den gespeicherten Daten passt, prüft der [Abgleich](buchhaltung.md#abgleich-im-journal). Gesendete Voranmeldungen ändern sich durch Updates nicht. Bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) führt **Je Betrieb aufschlüsseln** unter den Kennzahlen zu Umsatzsteuer, Vorsteuer und Zahllast je Betrieb in **Auswertungen › Betriebe**.
 
 <a id="umsatzsteuer-kz-81-und-86"></a>
 ### Umsatzsteuer (Kz 81, 86 und 87)

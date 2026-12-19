@@ -1,7 +1,9 @@
-import { currentYear, MONTHS, personenkontenBetroffen } from "@haben/core";
+import { personenkontenBetroffen } from "@haben/core";
+import { useRouteContext } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent, type MouseEvent } from "react";
 import { downloadFrom } from "../lib/download.ts";
+import { jahrText, monateImJahr } from "../lib/jahre.ts";
 import { useAction } from "../lib/use-action.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
@@ -19,7 +21,9 @@ const QUARTALE = [
 /** DATEV-Buchungsstapel für die Steuerberatung (Einstellungen); Jahre und Nummern kommen aus dem Loader */
 export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaited<ReturnType<typeof datevNumbers>> }) {
   const save = useServerFn(saveDatevNumbersFn);
-  const [year, setYear] = useState(() => currentYear());
+  const { wirtschaftsjahrBeginn } = useRouteContext({ from: "/_app" });
+  // Voreingestellt das laufende Wirtschaftsjahr, Monate in seiner Reihenfolge (#2881)
+  const [year, setYear] = useState(() => numbers.aktuellesJahr);
   const [zeitraumKey, setZeitraumKey] = useState("");
   const [beraterNr, setBeraterNr] = useState(numbers.beraterNr);
   const [mandantNr, setMandantNr] = useState(numbers.mandantNr);
@@ -117,7 +121,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
             <select {...control} value={year} onChange={(e) => setYear(Number(e.target.value))}>
               {years.map((y) => (
                 <option key={y} value={y}>
-                  {y}
+                  {jahrText(y, wirtschaftsjahrBeginn)}
                 </option>
               ))}
             </select>
@@ -135,11 +139,11 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
                 ))}
               </optgroup>
               <optgroup label="Monat">
-                {MONTHS.map((label, i) => {
-                  const key = String(i + 1).padStart(2, "0");
+                {monateImJahr(year, wirtschaftsjahrBeginn).map((monat) => {
+                  const key = String(monat.index + 1).padStart(2, "0");
                   return (
                     <option key={key} value={key}>
-                      {label}
+                      {monat.name}
                     </option>
                   );
                 })}

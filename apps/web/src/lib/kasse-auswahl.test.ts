@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { kasseDateiAdresse, kasseWahl, kasseWahlAusAbfrage } from "./kasse-auswahl.ts";
 
 describe("Zeitraum des Kassenbuchs in der Adresse (#3363)", () => {
@@ -22,6 +22,24 @@ describe("Zeitraum des Kassenbuchs in der Adresse (#3363)", () => {
     const wahl = kasseWahl({ jahr: 2026, zeitraum: art }, 10);
     expect(wahl.zeitraum).toEqual({ von, bis });
     expect(kasseWahlAusAbfrage(new URL(kasseDateiAdresse("csv", wahl), "http://haben.test").searchParams, 10)).toEqual(wahl);
+  });
+
+  describe("ohne Jahr in der Adresse: das laufende Jahr der Bücher", () => {
+    afterEach(() => vi.useRealTimers());
+
+    it("Kalenderjahr: im Oktober 2026 das Jahr 2026", () => {
+      vi.useFakeTimers({ now: new Date("2026-10-15T10:00:00Z") });
+      const wahl = kasseWahl({}, 1);
+      expect(wahl.jahr).toBe(2026);
+      expect(wahl.zeitraum).toEqual({ von: "2026-01-01", bis: "2026-12-31" });
+    });
+
+    it("Wirtschaftsjahr ab Oktober: im Oktober 2026 das Jahr 2027, im September 2026 das Jahr 2026", () => {
+      vi.useFakeTimers({ now: new Date("2026-10-15T10:00:00Z") });
+      expect(kasseWahl({}, 10)).toMatchObject({ jahr: 2027, zeitraum: { von: "2026-10-01", bis: "2027-09-30" } });
+      vi.setSystemTime(new Date("2026-09-15T10:00:00Z"));
+      expect(kasseWahl({}, 10)).toMatchObject({ jahr: 2026, zeitraum: { von: "2025-10-01", bis: "2026-09-30" } });
+    });
   });
 
   it("lehnt unbekannte Zeiträume und Jahre ab", () => {

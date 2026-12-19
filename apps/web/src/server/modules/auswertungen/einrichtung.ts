@@ -10,7 +10,7 @@ import { hasEmployees } from "../lohn/index.ts";
 import { type Company, loadCompany, loadEinrichtung, setEinrichtung } from "../stammdaten/index.ts";
 import { loadFrequencies, saveFrequencyIn } from "../umsatzsteuer/index.ts";
 import { regelbesteuerungAbProblem } from "./regelbesteuerung-ab.ts";
-import { lockedChange, settingsLocks, type SettingsLocks } from "./settings-guard.ts";
+import { lockedChange, settingsLocks, type SettingsLocks, wirtschaftsjahrBeginnNach } from "./settings-guard.ts";
 
 /*
  * Fragen zur Einrichtung (#266). Die Antworten gehen in die vorhandenen Felder der Firmendaten und den
@@ -76,7 +76,9 @@ export async function einrichtungSpeichern(actor: string, antworten: Antworten, 
     if (!privatZulaessig(nachher.rechtsform) && Object.values(current.privateShares).some(Boolean)) {
       throw new UserError("Privatanteile gibt es nur im Einzelunternehmen. Erst in den Firmendaten entfernen, dann die Rechtsform ändern.");
     }
-    const { voranmeldung, ...firma } = nachher;
+    const { voranmeldung, ...angaben } = nachher;
+    // Wechsel zu einer Rechtsform ohne abweichendes Wirtschaftsjahr setzt den Beginn auf Januar (#2881)
+    const firma = { ...angaben, wirtschaftsjahrBeginn: wirtschaftsjahrBeginnNach(current, nachher) };
     const geaendert = (Object.keys(firma) as (keyof typeof firma)[]).some((key) => firma[key] !== current[key]);
     // Wie bewusst gespeicherte Firmendaten erst, wenn Kleinunternehmer beantwortet ist: Die Vorgabe „nein“ bestätigt sonst
     // eine Regelbesteuerung, die niemand gewählt hat (stammdaten/kleinunternehmer-verlauf.ts, kleinunternehmerStand)

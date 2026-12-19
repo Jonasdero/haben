@@ -163,17 +163,36 @@ export async function abschlagZeilen(id: string, extraction: Record<string, unkn
 }
 
 /**
- * Die Hauptzeilen der gespeicherten Positionen (`parent_id is null`) für „Abschlag laut Schreiben“ (#3386). Eine leere
- * Beschreibung bleibt stehen: `document_splits.description` hat `""` als Vorgabe und die Anzeige braucht nur Netto und
- * Satz. Unterzeilen (Privatanteil, „davon privat“) sind keine Abschlagzeilen und zählen nicht mit.
+ * Die Hauptzeilen der gespeicherten Positionen (`parent_id is null`) für „Abschlag laut Schreiben“ (#3386, #3479). Eine
+ * leere Beschreibung bleibt stehen: `document_splits.description` hat `""` als Vorgabe und die Anzeige braucht nur Netto
+ * und Satz. Unterzeilen (Privatanteil als „davon privat“, nach Fläche oder Prozentsatz) gehören zur Position und zählen
+ * mit: jede Wurzel trägt das Netto ihrer Kindzeilen, Satz und Beschreibung bleiben die der Wurzel. Eine Entnahme ohne
+ * Verweis ist eine eigene Position und bleibt eine Zeile für sich.
  */
 export async function abschlagZeilenAusSplits(id: string, q: Db | Tx = db): Promise<AbschlagZeile[]> {
   const zeilen = await q
-    .select({ beschreibung: schema.documentSplits.description, satz: schema.documentSplits.taxRate, netto: schema.documentSplits.net })
+    .select({
+      id: schema.documentSplits.id,
+      parentId: schema.documentSplits.parentId,
+      beschreibung: schema.documentSplits.description,
+      satz: schema.documentSplits.taxRate,
+      netto: schema.documentSplits.net,
+    })
     .from(schema.documentSplits)
-    .where(and(eq(schema.documentSplits.documentId, id), isNull(schema.documentSplits.parentId)))
+    .where(eq(schema.documentSplits.documentId, id))
     .orderBy(asc(schema.documentSplits.position));
-  return zeilen.map((zeile) => ({ beschreibung: zeile.beschreibung.trim().slice(0, 200), satz: zeile.satz, netto: zeile.netto }));
+  const kinder = new Map<string, number>();
+  for (const zeile of zeilen) {
+    if (zeile.parentId === null) continue;
+    kinder.set(zeile.parentId, (kinder.get(zeile.parentId) ?? 0) + zeile.netto);
+  }
+  return zeilen
+    .filter((zeile) => zeile.parentId === null)
+    .map((zeile) => ({
+      beschreibung: zeile.beschreibung.trim().slice(0, 200),
+      satz: zeile.satz,
+      netto: zeile.netto + (kinder.get(zeile.id) ?? 0),
+    }));
 }
 
 /**

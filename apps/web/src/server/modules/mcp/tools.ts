@@ -91,8 +91,10 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Ein Eingangsbeleg mit Positionen (Kategorie, eigenes Konto, Steuersatz, Netto, Steuer), Beträgen je Steuersatz, Privatanteil, " +
       "Zahlweg, Fälligkeit, Notiz und den offenen Punkten vor dem Buchen. Was am Beleg nicht steht, ist null. vorsteueranteil ist der " +
-      "Anteil in Prozent, mit dem Haben die Vorsteuer bucht (offen) oder gebucht hat, nach Firmendaten und Angabe am Beleg; als " +
-      "Kleinunternehmer 0. Unter steuersaetze kann er je Satz abweichen, etwa 0 für Geschenke; dort gilt der Wert am Satz. Privatanteil: {prozent} bei älteren Belegen, sonst {steuersaetze} der Entnahmen, die schon in den Beträgen " +
+      "Anteil in Prozent, mit dem Haben die Vorsteuer bucht (offen) oder gebucht hat, nach Firmendaten, Betrieb und Angabe am Beleg; als " +
+      "Kleinunternehmer 0. Unter steuersaetze kann er je Satz abweichen, etwa 0 für Geschenke; dort gilt der Wert am Satz. Gehören " +
+      "Positionen zu Betrieben mit und ohne Vorsteuerabzug, ist vorsteueranteil am Beleg null, ebenso unter steuersaetze bei einem " +
+      "Satz mit Positionen mit und ohne Abzug: Dann gilt je Position positionen[].vorsteueranteil (0 oder 100). Privatanteil: {prozent} bei älteren Belegen, sonst {steuersaetze} der Entnahmen, die schon in den Beträgen " +
       "des Belegs enthalten sind. kategorie ist die eine betriebliche Kategorie des Belegs; null, wenn keine zugeordnet ist oder die " +
       "Positionen verschiedene Kategorien oder eigene Konten tragen. In fremder Währung ohne Kurs sind die Euro-Beträge null; die " +
       "Beträge laut Beleg stehen unter nettoWaehrung und steuerWaehrung. offenePunkte nennt, was sichtbar fehlt; beim Buchen prüft " +

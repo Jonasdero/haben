@@ -1,4 +1,4 @@
-import { invoiceDueDate } from "@haben/core";
+import { invoiceDueDate, mitFestemSatz } from "@haben/core";
 import type { z } from "zod";
 import {
   createDraftForReference,
@@ -17,6 +17,7 @@ import {
 } from "../rechnungen/index.ts";
 import { getContact, listMandates, loadCompany, type Contact } from "../stammdaten/index.ts";
 import { fail, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
+import { kundenSteuer } from "./kontakt-steuer.ts";
 import { deliveryAddressOf, draftCreateSchema, draftPatchSchema, invoiceQuerySchema, type invoiceSchema, type invoiceSummarySchema } from "./schemas.ts";
 
 /*
@@ -197,7 +198,7 @@ export async function getInvoiceHandler(request: ApiRequest): Promise<ApiResult>
 }
 
 /**
- * Neuer Entwurf mit den Vorgaben der Oberfläche (Zahlungsziel, Skonto, Format, Steuer aus den Firmendaten). Mit externer
+ * Neuer Entwurf mit den Vorgaben der Oberfläche (Zahlungsziel, Skonto, Format, Steuer des Kunden oder aus den Firmendaten). Mit externer
  * Referenz idempotent: gibt es sie schon, kommt diese Rechnung unverändert mit 200 zurück statt eines Duplikats.
  */
 export async function createInvoiceHandler(request: ApiRequest): Promise<ApiResult> {
@@ -207,13 +208,15 @@ export async function createInvoiceHandler(request: ApiRequest): Promise<ApiResu
   if (problem) return problem;
   const contact = shape.data.contactId ? (await getContact(shape.data.contactId))?.contact : undefined;
   const { externalSource, externalId, ...fields } = request.body as Record<string, unknown>;
-  const merged = { ...(await newDraftDefaults(request.today)), ...contactDefaults(contact), ...fields };
+  const steuer = await kundenSteuer(contact, fields);
+  const merged = { ...(await newDraftDefaults(request.today)), ...contactDefaults(contact), ...steuer, ...fields };
   // Skonto ohne Angabe wie im Editor: vom Kunden, sonst aus den Firmendaten, passend zum Zahlungsziel; in Fremdwährung und bei Lastschrift keins
   if (!("skonto" in fields))
     merged.skonto =
       isEuro(fields.currency) && fields.paymentMethod !== "lastschrift" ? defaultSkonto(await loadCompany(), contact, merged.paymentTermDays) : [];
   const input = validate(draftSchema, merged);
   if ("failure" in input) return input.failure;
+  if (steuer) input.data.lines = mitFestemSatz(input.data.lines, input.data.taxTreatment);
   const reference =
     shape.data.externalSource && shape.data.externalId ? { externalSource: shape.data.externalSource, externalId: shape.data.externalId } : null;
   if (reference) {

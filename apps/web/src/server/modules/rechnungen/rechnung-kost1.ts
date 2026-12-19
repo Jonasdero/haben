@@ -53,10 +53,19 @@ async function buchungsErloese(q: Db | Tx, invoiceId: string): Promise<Map<Basis
  * je Satz und KOST1 gehen anteilig zum verrechneten Betrag ab (Betrag durch Brutto der Gegenrechnung), eine Aufhebung gibt
  * es zurück. Ohne diesen Schritt teilte die Zahlung den Rest einer Rechnung nach Erlösen, die die Korrektur schon
  * zurückgenommen hat. Trägt keine Zeile eine KOST1, ist das Ergebnis leer, und alle Folgebuchungen buchen wie bisher (D8).
+ * Mit `ohneVerrechnung` sind es die Erlöse der Rechnung selbst: für ihren Umsatz im Monat der Leistung, den eine spätere
+ * Verrechnung nicht ändert. Mit `auchOhneKost1` bleiben auch Erlöse ganz ohne KOST1 als Gewicht bei `null`, statt eine leere Map
+ * zu ergeben: für Belege, die neben anderen mit KOST1 gewogen werden.
  */
-export async function rechnungKost1Gewichte(q: Db | Tx, invoiceId: string): Promise<Map<BasisPoints, Kost1Betrag[]>> {
+export async function rechnungKost1Gewichte(
+  q: Db | Tx,
+  invoiceId: string,
+  { ohneVerrechnung = false, auchOhneKost1 = false }: { ohneVerrechnung?: boolean; auchOhneKost1?: boolean } = {},
+): Promise<Map<BasisPoints, Kost1Betrag[]>> {
   const gewichte = await buchungsErloese(q, invoiceId);
-  const verrechnet = verrechnetJeGegenrechnung(await verrechnungsZeilen(await invoicePaymentGroup(invoiceId, q), q));
+  const verrechnet = ohneVerrechnung
+    ? new Map<string, number>()
+    : verrechnetJeGegenrechnung(await verrechnungsZeilen(await invoicePaymentGroup(invoiceId, q), q));
   const gegen = await invoiceTotalsById([...verrechnet.keys()], q);
   for (const [id, betrag] of verrechnet) {
     const brutto = gegen.get(id)?.gross;
@@ -65,7 +74,7 @@ export async function rechnungKost1Gewichte(q: Db | Tx, invoiceId: string): Prom
       if (gewichte.has(rate)) gewichte.get(rate)!.push(...teile.map((t) => ({ kost1: t.kost1, betrag: -Math.round((t.betrag * betrag) / brutto) })));
     }
   }
-  return [...gewichte.values()].some((g) => g.some(({ kost1 }) => kost1)) ? gewichte : new Map();
+  return auchOhneKost1 || [...gewichte.values()].some((g) => g.some(({ kost1 }) => kost1)) ? gewichte : new Map();
 }
 
 /**

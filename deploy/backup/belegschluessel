@@ -1,0 +1,165 @@
+# shellcheck shell=bash
+# Belegdateien mit STORAGE_ENCRYPTION_KEY (#3434) im Test-Restore und beim Einspielen; pruefen und einspielen lesen
+# diese Datei ein. Der Backup-Dienst bekommt denselben Schlüssel wie die App, als Wert oder als Datei
+# (STORAGE_ENCRYPTION_KEY_FILE). Haben legt eine Datei dann unter enc/<Kennung>/<ab>/<Name> ab, im Format von
+# @speicherstadt/secrets (Speicherstadt/bausteine, packages/secrets/src/bytes.ts und derive.ts), den Namen bildet
+# apps/web/src/server/storage-verschluesselung.ts.
+# Nachgebaut mit openssl aus dem Image; pruefen-verschluesselt.test.ts legt die Dateien mit Haben selbst ab:
+#
+#  - Kennung: die ersten 8 Hex-Zeichen des SHA-256 der 32 Byte des Schlüssels.
+#  - Name: HMAC-SHA256 über den SHA-256 der Datei (als Hex-Text) mit dem Unterschlüssel „belege-namen“: HKDF-SHA256
+#    (RFC 5869) ohne Salz, info = "speicherstadt/secrets/v1/subkey\n" | Länge 32 als 2 Byte | "belege-namen".
+#  - Datei: "SPSC" | 0x01 | Kennung (4) | Salz (32) | Nonce (12) | Tag (16) | Chiffrat. Schlüssel der Datei: HKDF-SHA256
+#    mit dem Salz, info = "speicherstadt/secrets/v1/bytes". AES-256-GCM verschlüsselt im Zählermodus ab Nonce | 00000002
+#    (NIST SP 800-38D, Abschnitt 7.1); openssl enc kennt GCM nicht, aber CTR. Der Zähler liefe erst nach 64 GiB anders
+#    als bei GCM über.
+#  - Tag: GCM über die authentifizierten Daten A (die ersten 41 Byte, dann der Name der Datei unter belege/ als Zweck)
+#    und das Chiffrat C. openssl mac GMAC rechnet GCM ohne Klartext, alles als A. Über A, mit Null-Byte auf volle 16
+#    Byte aufgefüllt, und C gerechnet, weicht sein Tag nur im letzten Block von GHASH ab, dem mit den Längen. GHASH ist
+#    linear: Der Tag von GCM ist der von GMAC XOR (Längenblock GCM XOR Längenblock GMAC) · H, mit H = AES(0^128)
+#    (Abschnitte 6.3, 6.4 und 7.1). Ohne den Tag käme eine Datei durch, deren Klartext stimmt, die die App aber nicht
+#    öffnet.
+#
+# Der Schlüssel geht nur durch Pipes, nie in die Argumente eines Programms, die jeder Prozess im Container lesen kann:
+# HKDF beginnt mit HMAC(Salz, Schlüssel), der Schlüssel ist dort die Nachricht auf stdin. In Argumenten stehen nur die
+# abgeleiteten Schlüssel, der für die Namen und der einer Datei.
+
+belegschluessel=""
+belegschluessel_id=""
+namenschluessel=""
+if [ -n "${STORAGE_ENCRYPTION_KEY_FILE:-}" ]; then
+  [ -z "${STORAGE_ENCRYPTION_KEY:-}" ] \
+    || fail "STORAGE_ENCRYPTION_KEY und STORAGE_ENCRYPTION_KEY_FILE sind beide gesetzt; nur eines davon angeben."
+  belegschluessel="$(cat -- "$STORAGE_ENCRYPTION_KEY_FILE" 2> /dev/null)" \
+    || fail "STORAGE_ENCRYPTION_KEY_FILE lässt sich nicht lesen: $STORAGE_ENCRYPTION_KEY_FILE"
+  # $(…) schneidet nur „\n“ ab; die App nimmt auch eine Datei mit „\r\n“ am Ende (dateiLesen in secret-dateien.ts)
+  belegschluessel="${belegschluessel%$'\r'}"
+else
+  belegschluessel="${STORAGE_ENCRYPTION_KEY:-}"
+fi
+
+# Die 32 Byte des Schlüssels auf stdout. Die App nimmt ihn auch als base64url und ohne „=“ am Ende (parseKey in
+# packages/secrets/src/key.ts), base64 -d kennt nur das Standardalphabet.
+schluessel_bytes() { printf '%s=' "${belegschluessel%=}" | tr -- '-_' '+/' | base64 -d 2> /dev/null; }
+
+# stdin in Hex, ohne Zeilenende
+hex() { od -An -v -tx1 | tr -d ' \n'; }
+
+# HMAC-SHA256 über stdin mit dem Schlüssel $1 in Hex, Ergebnis in Hex
+hmac() { openssl mac -digest SHA256 -macopt "hexkey:$1" -binary HMAC | hex; }
+
+# HKDF-SHA256 für 32 Byte, also ein Block (RFC 5869, Abschnitte 2.2 und 2.3): Salz $1 in Hex, info auf stdin
+hkdf() {
+  local prk
+  prk="$(schluessel_bytes | hmac "$1")" || return 1
+  { cat; printf '\001'; } | hmac "$prk"
+}
+
+if [ -n "$belegschluessel" ]; then
+  laenge="$(schluessel_bytes | wc -c)" && [ "$laenge" -eq 32 ] || fail "STORAGE_ENCRYPTION_KEY muss 32 Byte (base64) sein."
+  belegschluessel_id="$(schluessel_bytes | sha256sum | cut -c1-8)"
+  # Ohne Salz rechnet HKDF mit 32 Null-Byte; „\000\040“ ist die Länge 32 in 2 Byte
+  namenschluessel="$(printf 'speicherstadt/secrets/v1/subkey\n\000\040belege-namen' | hkdf "$(printf '%064d' 0)")"
+fi
+
+# Pfad der verschlüsselten Datei zum SHA-256 $1 im Snapshot
+verschluesselter_pfad() {
+  local name
+  name="$(printf '%s' "$1" | hmac "$namenschluessel")"
+  echo "/belege/enc/$belegschluessel_id/${name:0:2}/$name"
+}
+
+# Hex $1, mit Null-Byte auf volle Blöcke von 16 Byte aufgefüllt
+aufgefuellt() { printf '%s%s' "$1" "$(printf '%*s' $(((32 - ${#1} % 32) % 32)) '' | tr ' ' 0)"; }
+
+# Blöcke von 16 Byte in Hex. Bash rechnet mit 64 Bit mit Vorzeichen: 16# nimmt auch Hälften mit dem obersten Bit, printf
+# gibt sie wieder ohne Vorzeichen aus.
+block() { printf '%016x%016x' "$1" "$2"; }
+xor() { block $((16#${1:0:16} ^ 16#${2:0:16})) $((16#${1:16:16} ^ 16#${2:16:16})); }
+
+# Produkt der Blöcke $1 und $2 in GF(2^128) wie in GCM (NIST SP 800-38D, Abschnitt 6.3, Algorithmus 1): Bit 0 ist das
+# oberste des ersten Bytes, V wandert nach rechts. >> schiebt das Vorzeichen nach, daher die Maske.
+gf_mal() {
+  local -i xh=16#${1:0:16} xl=16#${1:16:16} vh=16#${2:0:16} vl=16#${2:16:16} zh=0 zl=0 i bit unten
+  for ((i = 0; i < 128; i++)); do
+    if ((i < 64)); then bit=$(((xh >> (63 - i)) & 1)); else bit=$(((xl >> (127 - i)) & 1)); fi
+    if ((bit)); then zh=$((zh ^ vh)) zl=$((zl ^ vl)); fi
+    unten=$((vl & 1))
+    vl=$((((vl >> 1) & 0x7fffffffffffffff) | ((vh & 1) << 63)))
+    vh=$(((vh >> 1) & 0x7fffffffffffffff))
+    if ((unten)); then vh=$((vh ^ (0xe1 << 56))); fi
+  done
+  block "$zh" "$zl"
+}
+
+# Tag von GCM aus dem Tag $1 von GMAC über A aufgefüllt und C, mit dem Schlüssel der Datei $2 und den Längen von A ($3)
+# und C ($4) in Byte. Den Längenblock bildet GCM aus A und C, GMAC aus seiner ganzen Eingabe und 0, beide in Bit.
+gcm_tag() {
+  local h aufgefuellt=$((($3 + 15) / 16 * 16))
+  h="$(head -c 16 /dev/zero | openssl enc -aes-256-ecb -K "$2" -nopad | hex)" || return 1
+  xor "$1" "$(gf_mal "$(block $((($3 * 8) ^ ((aufgefuellt + $4) * 8))) $(($4 * 8)))" "$h")"
+}
+
+# stdin als Zeile „$1 <Wert>“, ohne Leerzeichen im Wert
+zeile() { printf '%s %s\n' "$1" "$(tr -d ' ')"; }
+
+# stdin: eine verschlüsselte Datei, $1: ihr Name unter belege/; stdout: der SHA-256 ihres Klartexts. Status 1, wenn sie
+# nicht im Format oder unter einem anderen Schlüssel vorliegt, 2, wenn ihr Tag nicht passt. dd liest genau den Kopf. Den
+# Rest liest tee einmal für drei Zweige: openssl enc für die Prüfsumme, wc für die Länge von C, openssl mac für den Tag.
+# Jeder schreibt eine Zeile, die beiden in >(…) über fd 3, denn ihre Ausgabe ginge sonst mit in die Pipe hinter tee;
+# $(…) wartet auf alle drei.
+entschluesselt_pruefsumme() {
+  local kopf wert nonce aad zeilen summe laenge gmac
+  kopf="$(dd bs=69 count=1 iflag=fullblock status=none | hex)"
+  [ "${#kopf}" -eq 138 ] && [ "${kopf:0:18}" = "5350534301$belegschluessel_id" ] || return 1
+  wert="$(printf 'speicherstadt/secrets/v1/bytes' | hkdf "${kopf:18:64}")" || return 1
+  nonce="${kopf:82:24}"
+  aad="${kopf:0:82}$(printf '%s' "$1" | hex)"
+  zeilen="$(
+    {
+      tee >(openssl enc -d -aes-256-ctr -K "$wert" -iv "${nonce}00000002" | sha256sum | cut -c1-64 | zeile summe >&3) \
+        >(wc -c | zeile laenge >&3) \
+        | { printf '%b' "$(aufgefuellt "$aad" | sed 's/../\\x&/g')" && cat; } \
+        | openssl mac -cipher AES-256-GCM -macopt "hexkey:$wert" -macopt "hexiv:$nonce" -binary GMAC | hex | zeile gmac
+    } 3>&1
+  )"
+  summe="$(sed -n 's/^summe //p' <<< "$zeilen")"
+  laenge="$(sed -n 's/^laenge //p' <<< "$zeilen")"
+  gmac="$(sed -n 's/^gmac //p' <<< "$zeilen")"
+  [[ "$summe" =~ ^[0-9a-f]{64}$ && "$laenge" =~ ^[0-9]+$ && "$gmac" =~ ^[0-9a-f]{32}$ ]] || return 1
+  [ "$(gcm_tag "$gmac" "$wert" $((${#aad} / 2)) "$laenge")" = "${kopf:106:32}" ] || return 2
+  echo "$summe"
+}
+
+# SHA-256 der Datei zum SHA-256 $1 im Snapshot. Mit Schlüssel liegt sie verschlüsselt, in einem Snapshot von vor dem
+# Umstellen (haben dateien-umstellen) noch unverschlüsselt. Status 2: Sie liegt verschlüsselt, ihr Tag passt aber nicht.
+pruefsumme_im_snapshot() {
+  local pfad summe status=0
+  if [ -n "$belegschluessel" ]; then
+    pfad="$(verschluesselter_pfad "$1")"
+    summe="$(backup-datei "$pfad" 2> /dev/null | entschluesselt_pruefsumme "${pfad#/belege/}")" || status=$?
+    [ "$status" = 0 ] && echo "$summe" && return 0
+    [ "$status" = 2 ] && return 2
+  fi
+  backup-datei "/belege/${1:0:2}/$1" | sha256sum | cut -d' ' -f1
+}
+
+# Bricht ab, wenn die Belege im Ordner $1 verschlüsselt liegen, aber keine Datei unter dem eingetragenen Schlüssel:
+# Haben startet damit nicht (belegspeicher-start.ts). Liegt eine auch unter dem eingetragenen, etwa mitten aus einem
+# Wechsel, oder liegen sie unverschlüsselt, stellt haben dateien-umstellen (beim Wechsel mit STORAGE_ENCRYPTION_KEY_OLD)
+# den Rest danach um. Wie inhalt() im GoBD-Kern zählt ein leerer Ordner enc/<Kennung> nicht, etwa nach dem Ausschalten.
+schluessel_zum_stand() {
+  local ordner kennung andere=""
+  for ordner in "$1"/enc/*/; do
+    kennung="$(basename "$ordner")"
+    [[ "$kennung" =~ ^[0-9a-f]{8}$ ]] && [ -n "$(find "$ordner" -type f | head -n 1)" ] || continue
+    [ "$kennung" = "$belegschluessel_id" ] && return 0
+    andere="${andere:+$andere, }$kennung"
+  done
+  [ -z "$andere" ] && return 0
+  # Wie die Startprüfung (belegspeicher-start.ts), nur mit dem Weg über das Einspielen
+  local kopf="Die Belegdateien im Stand passen nicht zu STORAGE_ENCRYPTION_KEY. Dateien liegen verschlüsselt unter dem Schlüssel $andere"
+  local weiter="Zum Einspielen diesen Schlüssel als STORAGE_ENCRYPTION_KEY eintragen; wechseln lässt er sich danach mit „haben dateien-umstellen“ (Doku: Belegdateien verschlüsseln); nichts geändert."
+  [ -z "$belegschluessel" ] || fail "$kopf, eingetragen ist $belegschluessel_id. $weiter"
+  fail "$kopf, STORAGE_ENCRYPTION_KEY ist aber nicht gesetzt. $weiter"
+}

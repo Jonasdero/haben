@@ -1,4 +1,5 @@
 import type { computeUstva, ReverseChargeIn } from "@haben/core";
+import { KZ_TEXT } from "./-kennzahl-texte.ts";
 import type { PageData } from "./-zeitraum-quellen.tsx";
 
 export type Ustva = ReturnType<typeof computeUstva>;
@@ -10,13 +11,13 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
   const treated = (treatment: string) => data.figures.revenue.filter((r) => r.treatment === treatment);
   const kz48 = [...treated("steuerfrei"), ...data.figures.kleinunternehmerUmsaetze]; // samt Umsätzen als Kleinunternehmer (#1268)
   const rows = [
-    { kz: "81", field: "kz81" as const, label: "Steuerpflichtige Umsätze 19 %", base: shown.kz81, tax: shown.tax81 as number | null, sources: revenue(1900) },
-    { kz: "86", field: "kz86" as const, label: "Steuerpflichtige Umsätze 7 %", base: shown.kz86, tax: shown.tax86 as number | null, sources: revenue(700) },
+    { kz: "81", field: "kz81" as const, label: KZ_TEXT["81"], base: shown.kz81, tax: shown.tax81 as number | null, sources: revenue(1900) },
+    { kz: "86", field: "kz86" as const, label: KZ_TEXT["86"], base: shown.kz86, tax: shown.tax86 as number | null, sources: revenue(700) },
     // 0 % nach § 12 Abs. 3 UStG (Photovoltaik, #3407); ohne die Quellen, die das Journal ohne Kennzahl trägt
     {
       kz: "87",
       field: "kz87" as const,
-      label: "Steuerpflichtige Umsätze 0 % (Photovoltaik, § 12 Abs. 3 UStG)",
+      label: KZ_TEXT["87"],
       base: shown.kz87,
       tax: null,
       sources: revenue(0).filter((r) => !r.ohneKennzahl),
@@ -24,7 +25,7 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
     {
       kz: "21",
       field: "kz21" as const,
-      label: "Nicht steuerbare sonstige Leistungen im EU-Ausland (Reverse Charge)",
+      label: KZ_TEXT["21"],
       base: shown.kz21,
       tax: null,
       sources: treated("reverse_charge"),
@@ -32,7 +33,7 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
     {
       kz: "60",
       field: "kz60" as const,
-      label: "Bauleistungen, für die der Kunde die Steuer schuldet (§ 13b UStG)",
+      label: KZ_TEXT["60"],
       base: shown.kz60,
       tax: null,
       sources: treated("bauleistung_13b"),
@@ -40,7 +41,7 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
     {
       kz: "45",
       field: "kz45" as const,
-      label: "Übrige nicht steuerbare Umsätze (Leistungsort nicht im Inland)",
+      label: KZ_TEXT["45"],
       base: shown.kz45,
       tax: null,
       sources: treated("drittland"),
@@ -48,17 +49,17 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
     {
       kz: "50",
       field: "kz50" as const,
-      label: "Minderung der Bemessungsgrundlage bei Forderungsausfall (in Kz 81, 86 und 87 enthalten)",
+      label: KZ_TEXT["50"],
       base: shown.kz50,
       tax: null,
       // Wie Kz 87 ohne 0 %, die das Journal ohne Kennzahl trägt: Sie zählen auch nicht in Kz 50
       sources: data.figures.revenue.filter((r) => r.writeOffKind === "forderungsausfall" && r.treatment === "regulaer" && !r.ohneKennzahl),
     },
-    { kz: "48", field: "kz48" as const, label: "Steuerfreie Umsätze ohne Vorsteuerabzug", base: shown.kz48, tax: null, sources: kz48 },
+    { kz: "48", field: "kz48" as const, label: KZ_TEXT["48"], base: shown.kz48, tax: null, sources: kz48 },
     {
       kz: "41",
       field: "kz41" as const,
-      label: "Steuerfreie innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr.",
+      label: KZ_TEXT["41"],
       base: shown.kz41,
       tax: null,
       sources: treated("ig_lieferung"),
@@ -66,7 +67,7 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
     {
       kz: "43",
       field: "kz43" as const,
-      label: "Weitere steuerfreie Umsätze mit Vorsteuerabzug (Ausfuhr, § 4 Nr. 2 bis 7)",
+      label: KZ_TEXT["43"],
       base: shown.kz43,
       tax: null,
       sources: [...treated("ausfuhr"), ...treated("steuerfrei_vorsteuer")],
@@ -81,7 +82,7 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
       taxKz: "47",
       base: "kz46" as const,
       tax: "kz47" as const,
-      label: "Sonstige Leistungen eines Unternehmers aus dem EU-Ausland (§ 13b Abs. 1 UStG)",
+      label: KZ_TEXT["46"],
       sources: rcSources("eu"),
     },
     {
@@ -89,7 +90,7 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
       taxKz: "85",
       base: "kz84" as const,
       tax: "kz85" as const,
-      label: "Andere Leistungen, für die du die Steuer schuldest (§ 13b Abs. 2 UStG)",
+      label: KZ_TEXT["84"],
       // Zeile 32: Drittland (Abs. 2 Nr. 1) und Bauleistungen im Inland (Abs. 2 Nr. 4, #1934)
       sources: rcSources("drittland", "bau"),
     },
@@ -97,8 +98,8 @@ export function kennzahlZeilen(data: PageData, shown: Ustva, computed: Ustva, ed
   // Innergemeinschaftlicher Erwerb: Bemessungsgrundlage 89/93, die Steuer rechnet das Formular daraus; Vorsteuer in Kz 61
   const igeSources = (rate: number) => data.figures.igErwerb.filter((r) => r.rate === rate);
   const igeRows = [
-    { kz: "89", field: "kz89" as const, label: "Steuerpflichtige innergemeinschaftliche Erwerbe 19 %", tax: shown.tax89, sources: igeSources(1900) },
-    { kz: "93", field: "kz93" as const, label: "Steuerpflichtige innergemeinschaftliche Erwerbe 7 %", tax: shown.tax93, sources: igeSources(700) },
+    { kz: "89", field: "kz89" as const, label: KZ_TEXT["89"], tax: shown.tax89, sources: igeSources(1900) },
+    { kz: "93", field: "kz93" as const, label: KZ_TEXT["93"], tax: shown.tax93, sources: igeSources(700) },
   ].filter((row) => editable || shown[row.field] !== 0 || computed[row.field] !== 0);
   return { rows, rcRows, igeRows };
 }

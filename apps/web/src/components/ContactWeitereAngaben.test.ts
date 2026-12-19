@@ -2,6 +2,7 @@ import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it } from "vitest";
 import type { ContactInput } from "../server/modules/stammdaten/index.ts";
+import { steuerVorgabeGruppen, steuerVorgabeKurz } from "./ContactSteuerVorgabe.tsx";
 import { ContactWeitereAngaben, feldFehler, type KontaktWeitereWerte, kontaktWeitereKurz, weitereAngabenFeld } from "./ContactWeitereAngaben.tsx";
 
 const leer: KontaktWeitereWerte = {
@@ -22,10 +23,11 @@ const initial = {
   defaultFormat: "xrechnung-cii",
 } as ContactInput;
 
-function render(offen: boolean) {
+function render(offen: boolean, mehr: { initial?: ContactInput; kleinunternehmer?: boolean } = {}) {
   return renderToStaticMarkup(
     createElement(ContactWeitereAngaben, {
-      initial,
+      initial: mehr.initial ?? initial,
+      kleinunternehmer: mehr.kleinunternehmer,
       ownSkonto: false,
       onOwnSkonto: () => {},
       skontoRows: [],
@@ -38,7 +40,7 @@ function render(offen: boolean) {
 
 describe("Weitere Angaben am Kontakt", () => {
   it("nennt in der Überschrift, was gesetzt ist, sonst was im Bereich steht", () => {
-    expect(kontaktWeitereKurz(leer)).toBe("optional: DATEV-Konten, Skonto, Stundensatz, Leitweg-ID, Unsere Lieferantennummer, Rechnungsformat");
+    expect(kontaktWeitereKurz(leer)).toBe("optional: DATEV-Konten, Skonto, Stundensatz, Leitweg-ID, Unsere Lieferantennummer, Umsatzsteuer, Rechnungsformat");
     expect(kontaktWeitereKurz({ ...leer, leitwegId: "991-01234-44", ownSkonto: true, skonto: [{ days: 10, percent: 200 }] })).toBe(
       "Leitweg-ID gesetzt · Skonto 2 % in 10 Tagen",
     );
@@ -81,6 +83,56 @@ describe("Weitere Angaben am Kontakt", () => {
     expect(zu).toContain('value="70815"');
     expect(zu).toContain("Unsere Lieferantennummer 70815");
     expect(render(true)).toMatch(/<details[^>]* open/);
+  });
+
+  it("zeigt die Umsatzsteuer-Vorgabe nur mit Kleinunternehmer-Stand der Firma, samt versteckten Werten (#2512)", () => {
+    // Ohne Stand (Dialog) fehlt das Feld; dann schickt das Formular nichts, und die Vorgabe bleibt
+    expect(render(true)).not.toContain('name="taxTreatment"');
+    const frei = render(true, { initial: { ...initial, taxTreatment: "steuerfrei", taxExemption: { number: "21" } }, kleinunternehmer: false });
+    expect(frei).toContain('<input type="hidden" name="taxTreatment" value="steuerfrei"/>');
+    expect(frei).toContain('name="taxExemption" value="{&quot;number&quot;:&quot;21&quot;}"');
+    expect(frei).toContain("Umsatzsteuer Inland: Steuerfreie Leistung");
+    const ohne = render(true, { kleinunternehmer: true });
+    expect(ohne).toContain('<input type="hidden" name="taxTreatment" value=""/>');
+    expect(ohne).toContain("wie in den Einstellungen");
+  });
+
+  it("nennt die Vorgabe in der Überschrift", () => {
+    expect(kontaktWeitereKurz({ ...leer, steuer: steuerVorgabeKurz("bauleistung_13b") })).toBe(
+      "Umsatzsteuer Inland: Bauleistung, Kunde schuldet die Steuer (Reverse Charge)",
+    );
+    expect(kontaktWeitereKurz({ ...leer, steuer: steuerVorgabeKurz("") })).toContain("optional:");
+  });
+
+  it("sperrt für Kleinunternehmer, was § 19 ausschließt; „wie in den Einstellungen“ steht vorn", () => {
+    const gesperrt = (kleinunternehmer: boolean) =>
+      steuerVorgabeGruppen(kleinunternehmer)
+        .flatMap((g) => g.options)
+        .filter((o) => o.disabledReason)
+        .map((o) => o.value);
+    expect(steuerVorgabeGruppen(true)[0]!.options[0]).toMatchObject({ value: "", label: "wie in den Einstellungen" });
+    expect(gesperrt(true)).toContain("bauleistung_13b");
+    expect(gesperrt(true)).not.toContain("kleinunternehmer");
+    expect(gesperrt(false).sort()).toEqual(["kleinunternehmer", "nicht_steuerbar"]);
+  });
+
+  it("sperrt Schadensersatz als Vorgabe und verspricht keinen Grund, den es am Kontakt nicht gibt", () => {
+    const optionen = steuerVorgabeGruppen(false).flatMap((g) => g.options);
+    const eintrag = (value: string) => optionen.find((o) => o.value === value);
+    // Ein einzelner Vorgang ohne Leistungsaustausch, keine Vorgabe je Kunde; im Beleg bleibt er wählbar
+    expect(eintrag("nicht_steuerbar")?.disabledReason).toMatch(/im Beleg/);
+    // Den Grund bei „mit Vorsteuerabzug“ wählt man im Beleg; nur „steuerfrei“ hat am Kontakt eine Vorschrift darunter
+    expect(eintrag("steuerfrei_vorsteuer")?.description).not.toMatch(/darunter/);
+    expect(eintrag("steuerfrei_vorsteuer")?.description).toMatch(/im Beleg/);
+    expect(eintrag("steuerfrei")?.description).toMatch(/darunter/);
+  });
+
+  it("stellt Umsatzsteuer und Befreiungsvorschrift über die volle Breite untereinander", () => {
+    const frei = render(true, { initial: { ...initial, taxTreatment: "steuerfrei", taxExemption: { number: "21" } }, kleinunternehmer: false });
+    // Im zweispaltigen Raster stünde die Vorschrift sonst links unter dem Feld davor statt unter „Umsatzsteuer“
+    for (const label of ["Umsatzsteuer", "Befreiungsvorschrift"]) {
+      expect(frei).toMatch(new RegExp(`<div class="field" style="grid-column:1 / -1;?"><label [^>]*>${label}</label>`));
+    }
   });
 
   it("schreibt „1 Tag“ im Singular", () => {

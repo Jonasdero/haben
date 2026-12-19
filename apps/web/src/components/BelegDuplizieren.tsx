@@ -3,7 +3,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { useRef, useState } from "react";
 import { useAction } from "../lib/use-action.ts";
 import type { getDocumentDetail } from "../server/functions/documents.ts";
-import { duplicateDocumentFn } from "../server/functions/documents.ts";
+import { duplicateDocumentFn } from "../server/functions/documents-upload.ts";
 import { BELEG_DATEITYPEN } from "./DocumentUpload.tsx";
 import { Icon } from "./Icon.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";

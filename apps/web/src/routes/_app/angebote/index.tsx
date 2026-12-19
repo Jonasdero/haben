@@ -1,32 +1,56 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
 import { formatCurrency, inCentRange, parseEuroSearchRange } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
+import { useServerFn } from "@tanstack/react-start";
 
 import { z } from "zod/mini";
 import { FilterLeiste, FilterSuche, textInAdresse, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
+import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { QuoteStatus } from "../../../components/QuoteStatus.tsx";
 import { Status } from "../../../components/Status.tsx";
+import type { ActionMenuItem } from "../../../components/MoreActionsMenu.tsx";
+import { EntwurfLoeschenDialog, entwurfLoeschenPunkt, useEntwurfLoeschen, ZeilenAktionen } from "../../../components/ZeilenAktionen.tsx";
 import { ORDER_STATUSES } from "../../../lib/auftraege.ts";
 import { formatDate } from "../../../lib/format.ts";
+import { useAction } from "../../../lib/use-action.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
-import { getQuoteTextHits, getQuotes } from "../../../server/functions/quotes.ts";
+import { copyQuoteFn, getQuoteTextHits, getQuotes, removeQuoteDraft } from "../../../server/functions/quotes.ts";
+import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
 import { Icon } from "../../../components/Icon.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 
 export const Route = createFileRoute("/_app/angebote/")({
   validateSearch: z.object({ suche: z.optional(textInAdresse(z.string())) }),
   loader: () => getQuotes(),
-  head: () => ({ meta: [{ title: tabTitel("Angebote") }] }),
+  head: () => ({ meta: [{ title: tabTitel("Angebote") }], links: [{ rel: "stylesheet", href: aktionenStyles }] }),
   component: QuotesPage,
 });
 
 const ladeTextTreffer = (suche: string) => getQuoteTextHits({ data: { suche } });
+
+/** Menü ⋯ eines eigenen Angebots: Öffnen, Kopieren und beim Entwurf „Entwurf löschen“ */
+function angebotMenue(quote: { id: string; number: string | null }, duplizieren: () => void, loeschen: () => void): ActionMenuItem[] {
+  return [
+    { key: "open", label: quote.number ? "Öffnen" : "Entwurf öffnen", icon: "quote", href: `/angebote/${quote.id}` },
+    { key: "duplicate", label: "Kopieren", icon: "plus", onSelect: duplizieren },
+    ...(quote.number ? [] : [entwurfLoeschenPunkt(loeschen)]),
+  ];
+}
 
 function QuotesPage() {
   const quotes = Route.useLoaderData();
   const { suche } = Route.useSearch();
   const navigate = Route.useNavigate();
   const [query, setQuery] = useTextInAdresse(suche, (suche) => void navigate({ search: { suche }, replace: true, resetScroll: false }));
+  const copyQuote = useServerFn(copyQuoteFn);
+  const deleteQuote = useServerFn(removeQuoteDraft);
+  const { busy, notice, run } = useAction();
+  const onDuplicate = (id: string) =>
+    void run(async () => {
+      const draft = await copyQuote({ data: id });
+      await navigate({ to: "/angebote/$id", params: { id: draft.id } });
+    });
+  const loeschen = useEntwurfLoeschen((id) => deleteQuote({ data: id }), run);
   const needle = query.trim().toLowerCase();
   const range = parseEuroSearchRange(query);
   // Positionen, Einleitung und Hinweis durchsucht der Server (#2075)
@@ -73,6 +97,7 @@ function QuotesPage() {
           <FilterSuche label="Angebote durchsuchen" placeholder="Suchen: Nummer, Kunde oder Text" value={query} onChange={setQuery} />
         </FilterLeiste>
       )}
+      <NoticeBanner notice={notice} />
       <section className="card" aria-label="Angebotsliste">
         {quotes.length === 0 && !query ? (
           <>
@@ -119,26 +144,41 @@ function QuotesPage() {
                   </div>
                 </Link>
               ) : (
-                <Link key={quote.id} to="/angebote/$id" params={{ id: quote.id }} className="table-row invoice-cols">
-                  <div className="mono small">{quote.number ?? "–"}</div>
-                  <div>{quote.customer}</div>
-                  <div className="muted small">{formatDate(quote.validUntil)}</div>
-                  <div className="num">{formatCurrency(quote.gross, quote.currency)}</div>
-                  <div>
-                    <QuoteStatus quote={quote} />
-                    {quote.mailed && (
-                      <span className="small muted mail-mark" title="per E-Mail versendet">
-                        <Icon name="mail" size={14} />
-                        <span className="visually-hidden"> per E-Mail versendet</span>
-                      </span>
+                <div key={quote.id} className="doc-wrap">
+                  <Link to="/angebote/$id" params={{ id: quote.id }} className="table-row invoice-cols">
+                    <div className="mono small">{quote.number ?? "–"}</div>
+                    <div>{quote.customer}</div>
+                    <div className="muted small">{formatDate(quote.validUntil)}</div>
+                    <div className="num">{formatCurrency(quote.gross, quote.currency)}</div>
+                    <div>
+                      <QuoteStatus quote={quote} />
+                      {quote.mailed && (
+                        <span className="small muted mail-mark" title="per E-Mail versendet">
+                          <Icon name="mail" size={14} />
+                          <span className="visually-hidden"> per E-Mail versendet</span>
+                        </span>
+                      )}
+                    </div>
+                  </Link>
+                  <ZeilenAktionen
+                    name={`${quote.number ?? "Entwurf"}, ${quote.customer}`}
+                    pdfUrl={quote.number ? `/api/angebot/${quote.id}` : `/api/entwurf/angebot/${quote.id}`}
+                    busy={busy}
+                    items={angebotMenue(
+                      quote,
+                      () => onDuplicate(quote.id),
+                      () => loeschen.fragen({ id: quote.id, kunde: quote.customer }),
                     )}
-                  </div>
-                </Link>
+                  />
+                </div>
               ),
             )}
           </div>
         )}
       </section>
+      <EntwurfLoeschenDialog loeschen={loeschen}>
+        Der Entwurf{loeschen.entwurf?.kunde ? ` für ${loeschen.entwurf.kunde}` : ""} wird endgültig entfernt. Das lässt sich nicht rückgängig machen.
+      </EntwurfLoeschenDialog>
     </>
   );
 }

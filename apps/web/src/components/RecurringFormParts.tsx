@@ -65,8 +65,9 @@ export function RecurringDetails({
   set,
   error,
   contacts,
+  onChooseContact,
   onCreateContact,
-}: TeilProps & { contacts: ContactChoice[]; onCreateContact: (name: string) => void }) {
+}: TeilProps & { contacts: ContactChoice[]; onChooseContact: (contactId: string) => void; onCreateContact: (name: string) => void }) {
   return (
     <section className="card card-editor" aria-labelledby="recurring-basics">
       <h2 id="recurring-basics">Vorlagedaten</h2>
@@ -92,7 +93,7 @@ export function RecurringDetails({
               contacts={contacts}
               contactId={v.contactId}
               required
-              onChoose={(contactId) => set({ contactId })}
+              onChoose={onChooseContact}
               onCreate={onCreateContact}
             />
           )}

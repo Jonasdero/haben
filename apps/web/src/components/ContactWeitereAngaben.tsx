@@ -4,6 +4,7 @@ import { fehlerFelder } from "../lib/format.ts";
 import { FORMAT_LABEL, FORMATS, type InvoiceFormat } from "../lib/invoice.ts";
 import type { ContactInput } from "../server/modules/stammdaten/index.ts";
 import { type BankverbindungOption, BankverbindungField } from "./BankverbindungField.tsx";
+import { ContactSteuerVorgabe, steuerVorgabeKurz, type SteuerVorgabe } from "./ContactSteuerVorgabe.tsx";
 import { Field } from "./Field.tsx";
 import { parseSkontoRows, SkontoFields, type SkontoRow } from "./SkontoFields.tsx";
 import { WeitereAngaben } from "./WeitereAngaben.tsx";
@@ -20,6 +21,8 @@ export interface KontaktWeitereWerte {
   skonto: readonly SkontoStufe[];
   /** Bezeichnung des bevorzugten Zahlungskontos (#1887); leer = Standard */
   bankverbindung?: string;
+  /** Umsatzsteuer-Vorgabe (#2512), wie steuerVorgabeKurz sie nennt; leer = wie in den Einstellungen */
+  steuer?: string;
 }
 
 /** Was in „Weitere Angaben“ gesetzt ist, für die Überschrift des zugeklappten Bereichs: „Leitweg-ID gesetzt · Skonto 2 % in 10 Tagen“ */
@@ -35,13 +38,14 @@ export function kontaktWeitereKurz(werte: KontaktWeitereWerte): string {
     werte.hourlyRate.trim() && `Stundensatz ${werte.hourlyRate.trim()} €`,
     werte.leitwegId.trim() && "Leitweg-ID gesetzt",
     werte.unsereLieferantennummer.trim() && `Unsere Lieferantennummer ${werte.unsereLieferantennummer.trim()}`,
+    werte.steuer,
     werte.defaultFormat && `Format ${FORMAT_LABEL[werte.defaultFormat].split(" · ")[0]}`,
     skonto,
     werte.bankverbindung && `Zahlungskonto ${werte.bankverbindung}`,
   ]
     .filter(Boolean)
     .join(" · ");
-  return gesetzt || "optional: DATEV-Konten, Skonto, Stundensatz, Leitweg-ID, Unsere Lieferantennummer, Rechnungsformat";
+  return gesetzt || "optional: DATEV-Konten, Skonto, Stundensatz, Leitweg-ID, Unsere Lieferantennummer, Umsatzsteuer, Rechnungsformat";
 }
 
 /** Die Felder im Bereich, benannt wie im Formular und in `contactSchema`; ein Fehler nennt sie in `felder` (UserError, Pfad der Zod-Prüfung) */
@@ -54,6 +58,8 @@ const WEITERE_FELDER = [
   "defaultFormat",
   "skonto",
   "bankverbindungId",
+  "taxTreatment",
+  "taxExemption",
 ] as const;
 
 /** Das erste Feld im Bereich, an dem ein Fehler liegt; die Seite klappt ihn dann auf und setzt den Fokus dorthin */
@@ -63,10 +69,18 @@ export const weitereAngabenFeld = (error: unknown) => fehlerFelder(error).find((
 export const feldFehler = (feld: (typeof WEITERE_FELDER)[number], message: string) => Object.assign(new Error(message), { felder: [feld] });
 
 /**
- * Das Seltene am Kontakt eingeklappt (#1253): DATEV-Konten, Stundensatz, Leitweg-ID, Lieferantennummer beim Kunden, Rechnungsformat und Skonto. Die Felder
+ * Das Seltene am Kontakt eingeklappt (#1253): DATEV-Konten, Stundensatz, Leitweg-ID, Lieferantennummer beim Kunden, Umsatzsteuer, Rechnungsformat und Skonto. Die Felder
  * bleiben im Formular, auch zugeklappt, und gehen wie zuvor mit dem Speichern an den Server. Den Skonto-Zustand hält die
  * Seite, weil sie ihn beim Speichern prüft; `offen` auch, damit sie den Bereich bei einem Fehler darin aufklappen kann.
  */
+/** Setter, der eine Änderung zusätzlich meldet: Die Auswahl ist ein Knopf und löst am Formular kein `input` aus (#2550) */
+function gemeldet<T>(setzen: (wert: T) => void, melden: (() => void) | undefined) {
+  return (wert: T) => {
+    setzen(wert);
+    melden?.();
+  };
+}
+
 export function ContactWeitereAngaben({
   initial,
   ownSkonto,
@@ -76,6 +90,8 @@ export function ContactWeitereAngaben({
   offen,
   onOffen,
   bankverbindungen = { liste: [], standardIban: "" },
+  kleinunternehmer,
+  onGeaendert: melden,
 }: {
   initial: ContactInput;
   ownSkonto: boolean;
@@ -86,6 +102,10 @@ export function ContactWeitereAngaben({
   onOffen: (offen: boolean) => void;
   /** Weitere Zahlungskonten (#1887); ohne keine Auswahl */
   bankverbindungen?: { liste: readonly BankverbindungOption[]; standardIban: string };
+  /** Kleinunternehmerregelung der Firma für die Auswahl „Umsatzsteuer“ (#2512); ohne steht sie nicht da, die Vorgabe bleibt */
+  kleinunternehmer?: boolean | undefined;
+  /** Eine Änderung ohne `input`-Ereignis, etwa an der Auswahl „Umsatzsteuer“: zählt für „Ohne Speichern verlassen?“ (#2550) */
+  onGeaendert?: (() => void) | undefined;
 }) {
   const [debitorNr, setDebitorNr] = useState(String(initial.debitorNr ?? ""));
   const [kreditorNr, setKreditorNr] = useState(String(initial.kreditorNr ?? ""));
@@ -95,6 +115,7 @@ export function ContactWeitereAngaben({
   const [defaultFormat, setDefaultFormat] = useState<InvoiceFormat | "">(initial.defaultFormat ?? "");
   const [bankverbindungId, setBankverbindungId] = useState(initial.bankverbindungId ?? "");
   const bankverbindung = bankverbindungen.liste.find((b) => b.id === bankverbindungId)?.bezeichnung ?? "";
+  const [steuer, setSteuer] = useState<SteuerVorgabe>({ taxTreatment: initial.taxTreatment ?? "", taxExemption: initial.taxExemption ?? null });
   const kurz = kontaktWeitereKurz({
     debitorNr,
     kreditorNr,
@@ -105,6 +126,7 @@ export function ContactWeitereAngaben({
     ownSkonto,
     skonto: parseSkontoRows(skontoRows).stufen,
     bankverbindung,
+    steuer: steuerVorgabeKurz(steuer.taxTreatment),
   });
   return (
     <div className="form-section">
@@ -151,21 +173,8 @@ export function ContactWeitereAngaben({
           )}
         </Field>
         <LeitwegIdFeld value={leitwegId} onChange={setLeitwegId} />
-        {/* Die Nummer, unter der uns der Kunde führt (#711); nicht die Lieferantennummer unter „Allgemein“, die meint die Gegenrichtung */}
-        <Field
-          label="Unsere Lieferantennummer bei diesem Kunden"
-          hint="Vom Kunden vergeben. Steht im Kopf der Rechnung und in der E-Rechnung als Verkäuferkennung (BT-29)."
-        >
-          {(control) => (
-            <input
-              {...control}
-              name="unsereLieferantennummer"
-              value={unsereLieferantennummer}
-              onChange={(e) => setUnsereLieferantennummer(e.target.value)}
-              placeholder="optional"
-            />
-          )}
-        </Field>
+        <UnsereLieferantennummerFeld value={unsereLieferantennummer} onChange={setUnsereLieferantennummer} />
+        {kleinunternehmer !== undefined && <ContactSteuerVorgabe value={steuer} onChange={gemeldet(setSteuer, melden)} kleinunternehmer={kleinunternehmer} />}
         <Field label="Standardformat für Rechnungen">
           {(control) => (
             <select {...control} name="defaultFormat" value={defaultFormat} onChange={(e) => setDefaultFormat(e.target.value as InvoiceFormat | "")}>
@@ -224,6 +233,18 @@ function LeitwegIdFeld({ value, onChange }: { value: string; onChange: (value: s
           autoCapitalize="off"
         />
       )}
+    </Field>
+  );
+}
+
+/** Die Nummer, unter der uns der Kunde führt (#711); nicht die Lieferantennummer unter „Allgemein“, die meint die Gegenrichtung */
+function UnsereLieferantennummerFeld({ value, onChange }: { value: string; onChange: (value: string) => void }) {
+  return (
+    <Field
+      label="Unsere Lieferantennummer bei diesem Kunden"
+      hint="Vom Kunden vergeben. Steht im Kopf der Rechnung und in der E-Rechnung als Verkäuferkennung (BT-29)."
+    >
+      {(control) => <input {...control} name="unsereLieferantennummer" value={value} onChange={(e) => onChange(e.target.value)} placeholder="optional" />}
     </Field>
   );
 }

@@ -1,4 +1,4 @@
-import { type BillingPreview, billingPreview, type OffeneLeistung, SERVICE_UNIT } from "@haben/core";
+import { type BillingPreview, billingPreview, kontaktSteuerFelder, mitFestemSatz, type OffeneLeistung, SERVICE_UNIT } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { einzigerAnsprechpartner, lieferVorgabe } from "../../../lib/invoice.ts";
@@ -71,7 +71,7 @@ export async function previewBilling(input: BillingInput): Promise<BillingPrevie
 /** Vorgaben des Kunden für den Entwurf und sein einziger aktiver Ansprechpartner */
 async function customerDefaults(tx: Tx, contactId: string) {
   // Vorgaben des Kunden wie im Rechnungseditor (chooseContact), bei Angebot und API: Format (mit Leitweg-ID XRechnung), Sprache, Skonto,
-  // die Lieferanschrift aus der Vorgabe (#913)
+  // die Lieferanschrift aus der Vorgabe (#913), die Umsatzsteuer (#2512)
   const [contact] = await tx
     .select({
       defaultFormat: schema.contacts.defaultFormat,
@@ -79,6 +79,8 @@ async function customerDefaults(tx: Tx, contactId: string) {
       language: schema.contacts.language,
       skonto: schema.contacts.skonto,
       lieferanschriften: schema.contacts.lieferanschriften,
+      taxTreatment: schema.contacts.taxTreatment,
+      taxExemption: schema.contacts.taxExemption,
     })
     .from(schema.contacts)
     .where(eq(schema.contacts.id, contactId));
@@ -140,6 +142,7 @@ export async function billServiceEntries(actor: string, input: BillingInput, tod
     const defaults = await newDraftDefaults(today);
     const { contact, contactPersonId } = await customerDefaults(tx, data.contactId);
     const language = contact?.language ?? defaults.language;
+    const steuer = kontaktSteuerFelder(contact, defaults.taxTreatment === "kleinunternehmer");
     const draft: DraftInput = {
       ...defaults,
       contactId: data.contactId,
@@ -151,7 +154,8 @@ export async function billServiceEntries(actor: string, input: BillingInput, tod
       issueDate: today,
       serviceFrom: preview.from,
       serviceTo: preview.to,
-      lines: billingLines(preview, language, defaults.lines[0]!.taxRate),
+      ...steuer,
+      lines: mitFestemSatz(billingLines(preview, language, defaults.lines[0]!.taxRate), steuer?.taxTreatment ?? defaults.taxTreatment),
     };
     const invoice = await insertDraft(tx, draft);
     await tx

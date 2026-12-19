@@ -56,7 +56,10 @@ export function Unternehmen({
       >
         {(control) => <input {...control} name="weeeNummer" defaultValue={company.weeeNummer} placeholder="DE 12345678" maxLength={40} />}
       </Field>
-      <Field label="Gründungsdatum" hint="Datum, an dem du deine unternehmerische Tätigkeit aufgenommen hast.">
+      <Field
+        label="Gründungsdatum"
+        hint="Datum, an dem du deine unternehmerische Tätigkeit aufgenommen hast. War eine GmbH oder UG als Vorgesellschaft schon ab der Beurkundung nach außen tätig, der Tag der Beurkundung."
+      >
         {(control) => <DatumFeld {...control} name="foundedOn" min="0001-01-01" defaultValue={company.foundedOn ?? ""} />}
       </Field>
     </section>

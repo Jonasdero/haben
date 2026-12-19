@@ -19,10 +19,12 @@ export interface Betrieb {
   einkunftsart: Einkunftsart | null;
   /** Betrieb für Buchungszeilen ohne KOST1; höchstens einer */
   isFallback: boolean;
+  /** Vorsteuerabzug des Betriebs (§ 15 Abs. 2 und 4 UStG): null wie die Firmendaten, true ohne, false mit Abzug */
+  ohneVorsteuerabzug: boolean | null;
 }
 
 const t = schema.betriebe;
-const columns = { id: t.id, name: t.name, einkunftsart: t.einkunftsart, isFallback: t.isFallback };
+const columns = { id: t.id, name: t.name, einkunftsart: t.einkunftsart, isFallback: t.isFallback, ohneVorsteuerabzug: t.ohneVorsteuerabzug };
 
 /** Fallback zuerst, dann in der Reihenfolge der Anlage; stabil, damit ein umbenannter Betrieb nicht in der Liste wandert */
 export function listBetriebe(q: Db | Tx = db): Promise<Betrieb[]> {
@@ -65,13 +67,16 @@ function nameBelegt(error: unknown): boolean {
   return typeof error === "object" && error !== null && JSON.stringify(error).includes("betriebe_name_key");
 }
 
-export async function createBetrieb(actor: string, { name: requestedName, einkunftsart }: { name: string; einkunftsart: Einkunftsart }): Promise<string> {
+export async function createBetrieb(
+  actor: string,
+  { name: requestedName, einkunftsart, ohneVorsteuerabzug = null }: { name: string; einkunftsart: Einkunftsart; ohneVorsteuerabzug?: boolean | null },
+): Promise<string> {
   const name = betriebName(requestedName);
   return withActor(actor, async (tx) => {
     await pruefeAktiv(tx);
     const [vorhanden] = await tx.select({ id: t.id }).from(t).where(sql`lower(btrim(${t.name})) = lower(${name})`);
     if (vorhanden) throw new BetriebError(`Einen Betrieb „${name}“ gibt es schon.`, { felder: ["name"] });
-    const [created] = await tx.insert(t).values({ name, einkunftsart, createdBy: actor }).returning({ id: t.id });
+    const [created] = await tx.insert(t).values({ name, einkunftsart, ohneVorsteuerabzug, createdBy: actor }).returning({ id: t.id });
     return created!.id;
   }).catch((error: unknown) => {
     // Zwei gleichzeitige Anlagen desselben Namens: der Index entscheidet
@@ -80,21 +85,25 @@ export async function createBetrieb(actor: string, { name: requestedName, einkun
   });
 }
 
-/** Name und Einkunftsart ändern; ohne Steuerwirkung in Stufe 1, das Audit-Log hält die Änderung fest */
+/**
+ * Name, Einkunftsart und Vorsteuerabzug ändern (ohne Angabe bleibt der Abzug); das Audit-Log hält die Änderung fest. Der
+ * Abzug gilt für Belege, die danach gebucht werden: Gebuchte Positionen halten ihren Anteil fest (document_splits).
+ */
 export async function updateBetrieb(
   actor: string,
   id: string,
-  { name: requestedName, einkunftsart }: { name: string; einkunftsart: Einkunftsart },
+  { name: requestedName, einkunftsart, ohneVorsteuerabzug }: { name: string; einkunftsart: Einkunftsart; ohneVorsteuerabzug?: boolean | null },
 ): Promise<void> {
   const name = betriebName(requestedName);
   await withActor(actor, async (tx) => {
     await pruefeAktiv(tx);
     const [current] = await tx.select(columns).from(t).where(eq(t.id, id)).for("update");
     if (!current) throw new BetriebError("Betrieb nicht gefunden.");
-    if (current.name === name && current.einkunftsart === einkunftsart) return;
+    const abzug = ohneVorsteuerabzug === undefined ? current.ohneVorsteuerabzug : ohneVorsteuerabzug;
+    if (current.name === name && current.einkunftsart === einkunftsart && current.ohneVorsteuerabzug === abzug) return;
     const [doppelt] = await tx.select({ id: t.id }).from(t).where(sql`lower(btrim(${t.name})) = lower(${name}) and ${t.id} <> ${id}`);
     if (doppelt) throw new BetriebError(`Einen Betrieb „${name}“ gibt es schon.`, { felder: ["name"] });
-    await tx.update(t).set({ name, einkunftsart, updatedAt: sql`now()` }).where(eq(t.id, id));
+    await tx.update(t).set({ name, einkunftsart, ohneVorsteuerabzug: abzug, updatedAt: sql`now()` }).where(eq(t.id, id));
   }).catch((error: unknown) => {
     // Zwei gleichzeitige Änderungen auf denselben Namen: der Index entscheidet
     if (nameBelegt(error)) throw new BetriebError(`Einen Betrieb „${name}“ gibt es schon.`, { felder: ["name"] });

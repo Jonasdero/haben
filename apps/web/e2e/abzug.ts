@@ -6,18 +6,19 @@ import type { BrowserContext } from "@playwright/test";
 import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay } from "./daten.ts";
-import { appDatabaseUrlFuer, type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
+import { appDatabaseUrlFuer, type Durchlauf, databaseUrlFuer, specDatei } from "./durchlaeufe.ts";
 
 /**
  * Abzug einer Einrichtung (#1742): die Datenbank als Vorlage daneben (CREATE DATABASE … TEMPLATE), dazu die Belegdateien
  * und die Sitzung. Der Stand eines Durchlaufs nach dessen Einrichtung, den jeder seiner Abschnitte (ABZUG_AUS in
  * e2e/durchlaeufe.ts) in die eigene Datenbank einspielt. Eine Vorlagendatenbank braucht kein pg_dump in der Version des Servers, Sichern und Einspielen
- * dauern Sekunden.
+ * dauern Sekunden. Ein Durchlauf kann mehrere Stände sichern, etwa gmbh nach der Einrichtung für gmbh-lohn und nach der
+ * Buchhaltung („buchhaltung“) für gmbh-abschluss; ohne Namen ist es der Stand nach der Einrichtung.
  * https://www.postgresql.org/docs/18/manage-ag-templatedbs.html
  */
 
 const WURZEL = fileURLToPath(new URL("../.e2e-abzug/", import.meta.url));
-const ordner = (durchlauf: Durchlauf) => `${WURZEL}${durchlauf}/`;
+const ordner = (durchlauf: Durchlauf, stand: string) => `${WURZEL}${durchlauf}${stand ? `-${stand}` : ""}/`;
 // Muss zu DOCUMENTS_DIR der Server in playwright.config.ts passen
 const belege = (durchlauf: Durchlauf) => `${process.env.E2E_DOCUMENTS_DIR ?? "test-results/e2e-belege"}-${durchlauf}`;
 
@@ -29,7 +30,7 @@ function fingerabdruck(durchlauf: Durchlauf): string {
     .filter((name) => name.endsWith(".sql"))
     .sort())
     hash.update(readFileSync(drizzle + datei));
-  for (const datei of [`${durchlauf}.spec.ts`, "einrichtung.ts", "daten.ts", "abzug.ts"]) hash.update(readFileSync(new URL(datei, import.meta.url)));
+  for (const datei of [specDatei(durchlauf), "einrichtung.ts", "daten.ts", "abzug.ts"]) hash.update(readFileSync(new URL(datei, import.meta.url)));
   hash.update(currentDay());
   return hash.digest("hex");
 }
@@ -42,8 +43,8 @@ function datenbank(durchlauf: Durchlauf) {
   return { url, name };
 }
 
-/** Die Vorlage liegt neben der Datenbank: haben_belege_steuern_e2e → haben_belege_steuern_abzug_e2e */
-const vorlageFuer = (durchlauf: Durchlauf) => datenbank(durchlauf).name.replace(/e2e$/i, "abzug_e2e");
+/** Die Vorlage liegt neben der Datenbank: haben_belege_steuern_e2e → haben_belege_steuern_abzug_e2e, mit Stand haben_gmbh_abzug_buchhaltung_e2e */
+const vorlageFuer = (durchlauf: Durchlauf, stand: string) => datenbank(durchlauf).name.replace(/e2e$/i, stand ? `abzug_${stand}_e2e` : "abzug_e2e");
 
 const bezeichner = (name: string) => `"${name.replace(/"/g, '""')}"`;
 
@@ -66,17 +67,17 @@ async function kopieren(admin: postgres.Sql, quelle: string, kopie: string) {
 
 const verwaltung = (url: URL) => testClient(Object.assign(new URL(url), { pathname: "/postgres" }).toString(), { max: 1, onnotice: () => {} });
 
-/** Datenbank, Belege und die Sitzung aus `context` sichern, nach der Einrichtung des Durchlaufs */
-export async function abzugSichern(durchlauf: Durchlauf, context: BrowserContext): Promise<void> {
+/** Datenbank, Belege und die Sitzung aus `context` sichern, nach der Einrichtung des Durchlaufs oder als benannter `stand` */
+export async function abzugSichern(durchlauf: Durchlauf, context: BrowserContext, stand = ""): Promise<void> {
   const { url, name } = datenbank(durchlauf);
-  const vorlage = vorlageFuer(durchlauf);
+  const vorlage = vorlageFuer(durchlauf, stand);
   const admin = verwaltung(url);
   try {
     await kopieren(admin, name, vorlage);
   } finally {
     await admin.end();
   }
-  const ziel = ordner(durchlauf);
+  const ziel = ordner(durchlauf, stand);
   rmSync(ziel, { recursive: true, force: true });
   mkdirSync(ziel, { recursive: true });
   if (existsSync(belege(durchlauf))) cpSync(belege(durchlauf), `${ziel}belege`, { recursive: true });
@@ -85,8 +86,8 @@ export async function abzugSichern(durchlauf: Durchlauf, context: BrowserContext
 }
 
 /** Warum es keinen passenden Abzug gibt, oder null */
-function abzugFehlt(durchlauf: Durchlauf): string | null {
-  const info = `${ordner(durchlauf)}info.json`;
+function abzugFehlt(durchlauf: Durchlauf, stand: string): string | null {
+  const info = `${ordner(durchlauf, stand)}info.json`;
   if (!existsSync(info)) return "Es gibt noch keinen Abzug.";
   const { fingerabdruck: gesichert } = JSON.parse(readFileSync(info, "utf8")) as { fingerabdruck: string };
   return gesichert === fingerabdruck(durchlauf) ? null : "Der Abzug passt nicht mehr zu Migrationen, Einrichtung oder Datum.";
@@ -97,12 +98,12 @@ function abzugFehlt(durchlauf: Durchlauf): string | null {
  * der Sitzung für browser.newContext({ storageState }) zurück. Ein Cookie für localhost gilt an jedem Port, die Sitzung
  * steht in der Kopie.
  */
-export async function abzugEinspielen(quelle: Durchlauf, ziel: Durchlauf = quelle): Promise<string> {
-  const grund = abzugFehlt(quelle);
+export async function abzugEinspielen(quelle: Durchlauf, ziel: Durchlauf = quelle, stand = ""): Promise<string> {
+  const grund = abzugFehlt(quelle, stand);
   if (grund) throw new Error(`${grund} Playwright legt ihn mit dem Durchlauf „${quelle}“ an, von dem dieser Abschnitt abhängt.`);
   const { url, name } = datenbank(ziel);
-  const vorlage = vorlageFuer(quelle);
-  const von = ordner(quelle);
+  const vorlage = vorlageFuer(quelle, stand);
+  const von = ordner(quelle, stand);
   const admin = verwaltung(url);
   try {
     await kopieren(admin, vorlage, name);

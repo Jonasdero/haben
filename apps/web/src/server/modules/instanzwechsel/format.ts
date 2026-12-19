@@ -49,4 +49,9 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // 26: Schalter „Zahlungsverhalten einrechnen“ in der Liquiditätsvorschau (#2759). Eine ältere Datei hat keinen; die Firma
 // bekommt die Vorgabe „an“ (firmaErgaenzen in stammdaten/uebernahme.ts).
 // 27: Briefpapier kann als geprüftes PDF vorliegen; ältere Instanzen kennen nur PNG und JPEG.
-export const SETTINGS_EXPORT_VERSION = 27;
+// 28: Umsatzsteuer-Vorgabe am Kontakt (#2512). Eine ältere Datei hat keine; ihre Kontakte bekommen keine (contactSchema in
+// stammdaten/contact-input.ts), neue Entwürfe nehmen dann die Vorgabe aus den Firmendaten.
+// 29: Kennzeichen Sammelkontakt am Kontakt (isSammelkontakt, #3442). Eine ältere Datei hat keines; ihre Kontakte sind keine.
+// 30: Beginn des Wirtschaftsjahres in den Firmendaten (#2881). Eine ältere Datei hat keinen; die Firma behält ihren, in einer
+// neuen Instanz also Januar (companySchema in stammdaten/company.ts, wirtschaftsjahrBeginnNach in auswertungen/settings-guard.ts).
+export const SETTINGS_EXPORT_VERSION = 30;

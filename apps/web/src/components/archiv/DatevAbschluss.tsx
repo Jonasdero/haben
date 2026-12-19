@@ -1,7 +1,8 @@
 import { formatEuro, type KapgSteuern } from "@haben/core";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { useId } from "react";
 import type { getDatevBookings } from "../../server/functions/archive.ts";
+import { jahrText, stichtagText } from "../../lib/jahre.ts";
 import { BilanzGuv } from "../BilanzGuv.tsx";
 import { Icon } from "../Icon.tsx";
 import { ScrollTable } from "../ScrollTable.tsx";
@@ -59,6 +60,8 @@ function Steuern({ year, steuern }: { year: number; steuern: KapgSteuern }) {
 
 /** Bilanz, GuV und Steuern eines Jahres aus dem DATEV-Stapel, zum Vergleich mit dem Abschluss der Steuerberatung */
 export function DatevAbschluss({ data }: { data: Data }) {
+  // Stapel im Archiv stehen unter dem Jahr, in dem ihr Wirtschaftsjahr endet (archiv/archive.ts)
+  const { wirtschaftsjahrBeginn } = useRouteContext({ from: "/_app" });
   const id = useId();
   return (
     <div className="stack" style={{ gap: 24 }}>
@@ -81,7 +84,14 @@ export function DatevAbschluss({ data }: { data: Data }) {
           </ul>
         )}
       </section>
-      <BilanzGuv year={data.year} report={data.report} names={data.names} kontoLinks={false} />
+      <BilanzGuv
+        year={data.year}
+        report={data.report}
+        names={data.names}
+        kontoLinks={false}
+        stichtag={stichtagText(data.year, wirtschaftsjahrBeginn)}
+        jahrName={jahrText(data.year, wirtschaftsjahrBeginn)}
+      />
       {data.steuern && <Steuern year={data.year} steuern={data.steuern} />}
     </div>
   );

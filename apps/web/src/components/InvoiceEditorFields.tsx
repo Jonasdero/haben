@@ -181,17 +181,16 @@ function InvoiceBankverbindungField({ editor }: { editor: InvoiceEditorModel }) 
 /** Umsatzsteuerliche Behandlung; Netto oder Brutto wählt man im Kopf der Positionen */
 export function InvoiceTaxFields({ editor, territoryDescription }: { editor: InvoiceEditorModel; territoryDescription: string | undefined }) {
   const {
+    chooseExemptionReason,
+    chooseTaxDetails,
     chooseTreatment,
     editable,
     error,
     exemptionReason,
     kleinunternehmer,
     kleinunternehmerAmLeistungstag,
-    setExemptionReason,
-    setTaxDetails,
     taxDetails,
     taxTreatment,
-    touch,
   } = editor;
   return (
     <OutgoingTaxFields
@@ -205,8 +204,8 @@ export function InvoiceTaxFields({ editor, territoryDescription }: { editor: Inv
       error={error("tax")}
       reasonError={error("exemption")}
       onTreatmentChange={chooseTreatment}
-      onDetailsChange={touch(setTaxDetails)}
-      onReasonChange={touch(setExemptionReason)}
+      onDetailsChange={chooseTaxDetails}
+      onReasonChange={chooseExemptionReason}
     />
   );
 }

@@ -2,6 +2,7 @@ import { currentYear } from "@haben/core";
 import { Link, useRouteContext, useRouterState } from "@tanstack/react-router";
 import type { KeyboardEvent, ReactNode } from "react";
 import { EINKLAPP_KUERZEL } from "../lib/tastenkuerzel.ts";
+import { jahrText, laufendesJahr } from "../lib/jahre.ts";
 import { ariaKuerzel } from "../lib/tastatur.ts";
 import {
   NAV_GROUPS,
@@ -161,13 +162,17 @@ function NavAccountActions({ onSignOut }: { onSignOut: () => void }) {
 }
 
 function NavUser({ flyout = false }: { flyout?: boolean }) {
-  const { user } = useRouteContext({ from: "/_app" });
+  const { user, wirtschaftsjahrBeginn } = useRouteContext({ from: "/_app" });
   return (
     <div className={flyout ? "nav-user nav-flyout-user" : "nav-user"}>
       <Avatar />
       <span className="nav-user-text">
         <span className="nav-user-name">{user.name}</span>
-        <span className="nav-user-meta">{user.role === "inhaber" ? `Geschäftsjahr ${currentYear()}` : `${ROLLEN_LABEL[user.role]} · nur lesen`}</span>
+        <span className="nav-user-meta">
+          {user.role === "inhaber"
+            ? `Geschäftsjahr ${jahrText(laufendesJahr(wirtschaftsjahrBeginn), wirtschaftsjahrBeginn)}`
+            : `${ROLLEN_LABEL[user.role]} · nur lesen`}
+        </span>
       </span>
     </div>
   );

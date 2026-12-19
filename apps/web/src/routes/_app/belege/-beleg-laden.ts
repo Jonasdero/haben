@@ -27,6 +27,8 @@ export interface GespeichertePosition {
   tax: Cents;
   originalNet: Cents | null;
   parentId?: number | null;
+  /** Beim Buchen festgehaltener abziehbarer Anteil der betrieblichen Position (#484) */
+  vorsteuerAnteil?: BasisPoints | null;
   /** Nur an einer Entnahme (#2721): wie ihr Betrag entstand, heute die Fläche */
   allocation?: Allocation | null;
 }

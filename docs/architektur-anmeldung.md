@@ -191,7 +191,7 @@ Bestehende Konten ordnet nur der Betreiber zu: `src/server/db/sso-uebernahme.ts`
 
 ### Sperre der laufenden App
 
-SSO-Übernahme und Wiederherstellung des lokalen Inhabers benötigen einen exklusiven Advisory Lock. Die App hält denselben Lock geteilt auf einer eigenen reservierten Verbindung (`server/sso-mode.ts`). Ein [Sitzungslock endet mit der Verbindung](https://www.postgresql.org/docs/18/explicit-locking.html#ADVISORY-LOCKS). Jeder Versuch, die Sperre zu nehmen, wartet bis zu 5 Sekunden auf die Verbindung:
+SSO-Übernahme, Wiederherstellung des lokalen Inhabers und `haben dateien-umstellen` benötigen einen exklusiven Advisory Lock. Die App hält denselben Lock geteilt auf einer eigenen reservierten Verbindung (`server/sso-mode.ts`). Ein [Sitzungslock endet mit der Verbindung](https://www.postgresql.org/docs/18/explicit-locking.html#ADVISORY-LOCKS). Jeder Versuch, die Sperre zu nehmen, wartet bis zu 5 Sekunden auf die Verbindung:
 
 - **Start:** Der erste Versuch gehört zur Startprüfung (Plugin `setup-code.ts`); scheitert er, beendet sich der Server. Bis er gelingt, wartet jede Anfrage außer den Dateien aus `public/` und `/assets/**`, auch `/api/health` (Middleware `server/app-lock-middleware.ts`); hält ein Befehl die Sperre gerade exklusiv, bis zum Ende seiner Transaktion. Nitro nimmt Anfragen schon an, bevor seine Plugins fertig sind.
 - **Abbruch:** Haben reserviert eine neue Verbindung und nimmt die Sperre erneut; ohne Datenbankverbindung folgen weitere Versuche mit Loghinweis. Anfragen warten dabei nicht.

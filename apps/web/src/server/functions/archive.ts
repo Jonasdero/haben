@@ -60,6 +60,7 @@ import { latestWisoImport, MAX_WISO_CSV_SIZE, previewWisoCsv, startWisoImport, w
 import { authMiddleware } from "../middleware.ts";
 import { archivQuoteWork } from "../modules/archiv/index.ts";
 import { UserError } from "../errors.ts";
+import { type FormDatei, formDateien } from "../teil-upload.ts";
 import { detailId, yearSchema } from "./schemas.ts";
 
 /** Stichtag der Übernahme offener Posten; geprüft wird er im Modul (takeoverCutoffIssue) */
@@ -173,16 +174,13 @@ export const uploadLexwareBackup = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((data: unknown) => {
     if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
-    const files = data.getAll("files").filter((f): f is File => f instanceof File);
+    const files = formDateien(data, "files");
     if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
     if (files.length > 20) throw new UserError("Höchstens 20 Teile auf einmal.");
     if (files.some((f) => f.size > MAX_ARCHIVE_SIZE)) throw new UserError("Ein Teil ist größer als 100 MB.");
     return { files };
   })
-  .handler(async ({ data, context }) => {
-    const parts = await Promise.all(data.files.map(async (f) => ({ name: f.name, bytes: new Uint8Array(await f.arrayBuffer()) })));
-    return { id: await startWebImport(context.user.id, parts) };
-  });
+  .handler(async ({ data, context }) => ({ id: await startWebImport(context.user.id, await readOneByOne(data.files)) }));
 
 export const cancelLexofficeImport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
@@ -210,28 +208,34 @@ export const cancelSevdeskImport = createServerFn({ method: "POST" })
   .validator(z.object({ id: z.uuid() }))
   .handler(async ({ data }) => ({ cancelled: cancelSevdesk(data.id) }));
 
-function bbFiles(input: unknown): { files: File[] } {
+function bbFiles(input: unknown): { files: FormDatei[] } {
   if (!(input instanceof FormData)) throw new UserError("FormData erwartet");
-  const files = input.getAll("files").filter((f): f is File => f instanceof File);
+  const files = formDateien(input, "files");
   if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
   if (files.length > 3) throw new UserError("Höchstens datenexport.zip, BB_Buchungsstapel.csv und EXTF_Buchungsstapel.csv auswählen.");
   if (files.some((f) => f.size > MAX_BB_EXPORT_SIZE)) throw new UserError("Eine Datei ist größer als 500 MB.");
   return { files };
 }
 
-async function bbParts(files: File[]) {
-  return Promise.all(files.map(async (file) => ({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) })));
+/**
+ * Die Bytes aller Dateien, eine nach der anderen gelesen: Das Format braucht sie zusammen, aber mit STORAGE_ENCRYPTION_KEY
+ * läge sonst jede zusätzlich entschlüsselt im Speicher, bis alle gelesen sind (formDateien).
+ */
+async function readOneByOne(files: FormDatei[]): Promise<{ name: string; bytes: Uint8Array }[]> {
+  const parts: { name: string; bytes: Uint8Array }[] = [];
+  for (const file of files) parts.push({ name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) });
+  return parts;
 }
 
 export const previewBuchhaltungsbutlerImport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(bbFiles)
-  .handler(async ({ data }) => bbSummary(await previewBbExport(await bbParts(data.files))));
+  .handler(async ({ data }) => bbSummary(await previewBbExport(await readOneByOne(data.files))));
 
 export const importBuchhaltungsbutler = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(bbFiles)
-  .handler(async ({ data, context }) => startBuchhaltungsbutlerImport(context.user.id, await bbParts(data.files)));
+  .handler(async ({ data, context }) => startBuchhaltungsbutlerImport(context.user.id, await readOneByOne(data.files)));
 
 function wisoFile(input: unknown): { file: File } {
   if (!(input instanceof FormData)) throw new UserError("FormData erwartet");
@@ -261,7 +265,7 @@ export const importAccountableExport = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((data: unknown) => {
     if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
-    const files = data.getAll("files").filter((f): f is File => f instanceof File);
+    const files = formDateien(data, "files");
     if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
     if (files.length > 1) throw new UserError("Bitte je Aufruf einen Export (ein Geschäftsjahr) hochladen.");
     if (files[0]!.size > MAX_ACCOUNTABLE) throw new UserError("Der Export ist größer als 100 MB.");
@@ -294,7 +298,7 @@ export const uploadArchiveFiles = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator((data: unknown) => {
     if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
-    const files = data.getAll("files").filter((f): f is File => f instanceof File);
+    const files = formDateien(data, "files");
     if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
     if (files.length > 50) throw new UserError("Höchstens 50 Dateien auf einmal.");
     if (files.some((f) => f.size > MAX_ARCHIVE_SIZE)) throw new UserError("Eine Datei ist größer als 100 MB.");

@@ -44,6 +44,14 @@ describe("E2E-Teile", () => {
     expect(new Set(ports).size).toBe(ports.length);
   });
 
+  it("gibt jedem Durchlauf und jedem eigenen Server einen eigenen Port", () => {
+    // langsame-anfrage und beenden lagen auf den Ports von moco-import und gbr; im selben Teil fragten sie den falschen Server
+    const eigene = Object.entries(durchlaeufe).flatMap(([name, port]) => (name.endsWith("_PORT") && typeof port === "number" ? [port - durchlaeufe.PORT] : []));
+    const abstaende = [...Object.values(DURCHLAEUFE), ...eigene];
+    expect(abstaende.filter((abstand, i) => abstaende.indexOf(abstand) !== i)).toEqual([]);
+    expect(eigene).toEqual(expect.arrayContaining([durchlaeufe.LANGSAME_ANFRAGE_PORT - durchlaeufe.PORT, durchlaeufe.BEENDEN_PORT - durchlaeufe.PORT]));
+  });
+
   it("belegt über E2E_PORT nicht mehr Ports, als Skill checks parallelen Agenten zuteilt", () => {
     // Agenten nehmen je ein Hundert ab 4100 und verlassen sich auf die Zahl im Skill: Ein Port darüber trifft den nächsten
     const skill = readFileSync(new URL("../../../../.agents/skills/checks/SKILL.md", import.meta.url), "utf8");
@@ -73,8 +81,8 @@ describe("E2E-Teile", () => {
     for (const teil of teile) if (teil.includes("ohne-daten")) expect(teil).not.toContain("grundbestand");
   });
 
-  it("legt Abschnitte von rechnungen und belege-steuern nur zu denen ihrer Familie, die von gmbh zu Durchläufen ohne Abschnitte", () => {
-    // Familie: der Durchlauf, aus dessen Abzug ein Abschnitt beginnt; gmbh zählt wie auf main zu den übrigen Durchläufen
+  it("legt Abschnitte von rechnungen und belege-steuern nur zu denen ihrer Familie, die von gmbh und ablauf zu Durchläufen ohne Abschnitte", () => {
+    // Familie: der Durchlauf, aus dessen Abzug ein Abschnitt beginnt; gmbh und ablauf zählen zu den übrigen Durchläufen
     const familie = (projekt: string) => {
       const quelle = ABZUG_AUS[projekt as keyof typeof ABZUG_AUS] ?? projekt;
       return quelle === "rechnungen" || quelle === "belege-steuern" ? quelle : "";
@@ -82,6 +90,24 @@ describe("E2E-Teile", () => {
     for (const teil of teile)
       if (teil.some((projekt) => familie(projekt) !== "")) expect(new Set(teil.map(familie)), teil.join(", ")).toHaveProperty("size", 1);
   });
+
+  it("lässt gmbh und ablauf nur einmal laufen, im Teil mit ihren Abschnitten, bei jeder Zahl der Teile und anderen Messungen", () => {
+    // Ihre Abschnitte laufen bei den übrigen Durchläufen; die Einrichtung liefe sonst ein zweites Mal in einem anderen Teil.
+    // Lange Abschnitte verteilte der Zuschnitt sonst auf mehrere Teile.
+    const lang = { arbeit: 100, spanne: 100 };
+    const gestreckt = { ...laufzeiten, projekte: { ...laufzeiten.projekte, "ablauf-kette": lang, "ablauf-umzug": lang, "gmbh-lohn": lang } };
+    const faelle = [
+      { n: anzahl, teile },
+      ...[9, 12, 14].map((n) => ({ n, teile: zuschneiden(n, laufzeiten).teile })),
+      { n: anzahl, teile: zuschneiden(anzahl, gestreckt).teile },
+    ];
+    for (const fall of faelle)
+      for (const quelle of ["gmbh", "ablauf"] as const) {
+        const mit = fall.teile.filter((teil) => teil.includes(quelle));
+        expect(mit, `${quelle}, ${fall.n} Teile`).toHaveLength(1);
+        for (const [abschnitt, von] of Object.entries(ABZUG_AUS)) if (von === quelle) expect(mit[0], abschnitt).toContain(abschnitt);
+      }
+  }, 30_000);
 
   it("legt jeden Abschnitt in einen Teil mit dem Durchlauf, aus dessen Abzug er beginnt", () => {
     for (const teil of teile)

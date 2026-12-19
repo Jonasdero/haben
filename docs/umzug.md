@@ -190,7 +190,7 @@ Was die API nicht liefert, lädst du als Datei hoch: Art, Geschäftsjahr (beim D
 | Kontoauszug | von der Bank, als PDF | Ablegen |
 | Sonstiges | alles andere, was du aufheben willst | Ablegen |
 
-Jede Datei bleibt byte-genau erhalten und liegt unter ihrem SHA-256. Dieselbe Datei zweimal lehnt Haben ab.
+Jede Datei bleibt byte-genau erhalten, Haben erkennt sie an ihrem SHA-256. Dieselbe Datei zweimal lehnt Haben ab.
 
 > [!IMPORTANT]
 > Bei IDEA-Export, ELSTER-Protokollen und Kontoauszügen ist das **Geschäftsjahr** Pflicht; danach richten sich Abgleich und Jahresexport.

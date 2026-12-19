@@ -60,7 +60,7 @@ export const saveBetriebe = createServerFn({ method: "POST" })
     return { ok: true };
   });
 
-const betriebEingabe = { name: z.string(), einkunftsart: z.enum(EINKUNFTSART_KEYS) };
+const betriebEingabe = { name: z.string(), einkunftsart: z.enum(EINKUNFTSART_KEYS), ohneVorsteuerabzug: z.boolean().nullable() };
 
 export const createBetriebFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

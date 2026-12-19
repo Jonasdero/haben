@@ -53,6 +53,8 @@ test("Bank: Zeitraum nach Buchungsdatum in der Filterleiste", async ({ page }) =
 });
 
 test("Belege: Zeitraum nach Belegdatum in der Filterleiste", async ({ page }) => {
-  await gehe(page, "/belege");
+  // „Alle“ ausdrücklich wie bei der Bank: Ohne Filter öffnet die Liste mit „Zu prüfen“, sobald eine Spec daneben gerade einen
+  // Beleg hochgeladen hat (belegvorschau.spec.ts), und der Leertext nennt dann den Filter
+  await gehe(page, "/belege?status=alle");
   await eigenerZeitraumOhneTreffer(page, "Belege filtern", "Kein Beleg in diesem Zeitraum.");
 });

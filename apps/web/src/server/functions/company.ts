@@ -43,6 +43,11 @@ export const getCompany = createServerFn({ method: "GET" })
     };
   });
 
+/** Nur die Kleinunternehmerregelung, für die Auswahl „Umsatzsteuer“ am Kontakt (#2512) */
+export const getKleinunternehmer = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(async () => (await loadCompany()).kleinunternehmer);
+
 export const saveCompany = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .validator(companySchema)

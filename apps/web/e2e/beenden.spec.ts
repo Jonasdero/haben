@@ -2,7 +2,7 @@ import { expect, test } from "@playwright/test";
 import type { ChildProcess } from "node:child_process";
 import type { Socket } from "node:net";
 import { lockQueryDroppingProxy, viaProxy } from "../src/server/test-app-lock.ts";
-import { appDatabaseUrlFuer } from "./durchlaeufe.ts";
+import { appDatabaseUrlFuer, BEENDEN_PORT } from "./durchlaeufe.ts";
 import { beendet, type EigenerServer, freierPort, starteEigenenServer, warteAufServer } from "./eigener-server.ts";
 
 /*
@@ -13,7 +13,7 @@ import { beendet, type EigenerServer, freierPort, starteEigenenServer, warteAufS
  */
 
 const command = process.env.E2E_SERVER_COMMAND;
-const port = Number(process.env.E2E_PORT ?? 3100) + 8;
+const port = BEENDEN_PORT;
 /** Unter der Frist von podman stop (10 s); Nitro wartet bis zu 5 s auf laufende Anfragen */
 const MAX_EXIT_MS = 8_000;
 

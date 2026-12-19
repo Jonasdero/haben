@@ -7,7 +7,7 @@ import { roundHalfAwayFromZero, type BasisPoints, type Cents } from "./money.ts"
 import { euerAusZeilen, leereEuerAusJournal, type EuerAusJournal, type EuerHerkunft } from "./journal-euer.ts";
 import { zahlungsAnteil, type EuerJournalZeile } from "./journal-euer-zahlung.ts";
 import { inputTaxCode, paidTaxShares, type ExpenseCategory, type Kontenrahmen, type TaxShare } from "./posting.ts";
-import { abziehbareSteuer, gespeicherterAnteil, verteileVorsteuer } from "./vorsteuerabzug.ts";
+import { abziehbareSteuer, abziehbareSteuerDesSatzes, gemischterAbzug, gespeicherterAnteil, verteileVorsteuer } from "./vorsteuerabzug.ts";
 
 type DocumentPayment = Extract<EuerPayment, { kind: "document" }>;
 /**
@@ -117,30 +117,51 @@ function documentShares(p: DocumentPayment, paid: Cents): Share[] {
   // dürfen zusammen keinen zusätzlichen Cent Vorsteuer bekommen. Die größte Zeile trägt den Rundungsrest. Abziehbar ist
   // nur die Steuer der betrieblichen Zeilen; die Entnahme (#1975) trägt keine Vorsteuer, wie in documentSplitPosting.
   const betrieb = lines.flatMap((line, i) => (line.category === PRIVATENTNAHME ? [] : [i]));
-  const amounts = p.totals.taxes.map((t) => ({
-    taxRate: t.rate,
-    net: betrieb.filter((i) => lines[i]!.taxRate === t.rate).reduce((sum, i) => sum + lines[i]!.net, 0),
-    tax: abziehbareSteuer(
-      betrieb.filter((i) => shares[i]!.rate === t.rate).reduce((sum, i) => sum + shares[i]!.tax, 0),
-      anteil(t.rate),
-    ),
-  }));
-  const betriebAbzug = verteileVorsteuer(
-    betrieb.map((i) => ({ ...lines[i]!, tax: shares[i]!.tax })),
-    amounts,
+  const gemischteSaetze = new Set(p.totals.taxes.flatMap((t) => (gemischterAbzug(lines, t.rate) ? [t.rate] : [])));
+  const amounts = p.totals.taxes.map((t) => {
+    const steuer = betrieb.filter((i) => shares[i]!.rate === t.rate).reduce((sum, i) => sum + shares[i]!.tax, 0);
+    return {
+      taxRate: t.rate,
+      net: betrieb.filter((i) => lines[i]!.taxRate === t.rate).reduce((sum, i) => sum + lines[i]!.net, 0),
+      tax: gemischteSaetze.has(t.rate) ? abziehbareSteuerDesSatzes(steuer, anteil(t.rate), lines, t.rate) : abziehbareSteuer(steuer, anteil(t.rate)),
+    };
+  });
+  // Bei einem gemischten Satz verteilt sich der abziehbare Teil nur auf die Positionen mit vollem Abzug. Die übrigen
+  // Sätze behalten die bisherige Verteilung über alle betrieblichen Zeilen.
+  const stelle = new Map(betrieb.map((i, k) => [i, k]));
+  const betriebAbzug = betrieb.map(() => 0);
+  const einheitlich = betrieb.filter((i) => !gemischteSaetze.has(lines[i]!.taxRate));
+  const einheitlicheAnteile = verteileVorsteuer(
+    einheitlich.map((i) => ({ ...lines[i]!, tax: shares[i]!.tax })),
+    amounts.filter((a) => !gemischteSaetze.has(a.taxRate)),
   );
+  einheitlich.forEach((i, k) => {
+    betriebAbzug[stelle.get(i)!] = einheitlicheAnteile[k]!;
+  });
+  for (const rate of gemischteSaetze) {
+    const voll = betrieb.filter((i) => lines[i]!.taxRate === rate && lines[i]!.vorsteuerAnteil === 10_000);
+    const anteile = verteileVorsteuer(
+      voll.map((i) => ({ ...lines[i]!, tax: shares[i]!.tax })),
+      amounts.filter((a) => a.taxRate === rate),
+    );
+    voll.forEach((i, k) => {
+      betriebAbzug[stelle.get(i)!] = anteile[k]!;
+    });
+  }
   const deductible = new Map(betrieb.map((i, k) => [i, betriebAbzug[k]!]));
   return shares.map((share, i) => {
-    const abzug = anteil(share.rate) === 10_000 ? share.tax : (deductible.get(i) ?? 0);
+    const gemischt = gemischteSaetze.has(share.rate);
+    const abzug = !gemischt && anteil(share.rate) === 10_000 ? share.tax : (deductible.get(i) ?? 0);
     if (!mitEntnahme) return { category: lines[i]!.category, share, deductible: abzug };
     // Wie documentSplitPosting: mit Abzug Netto mit Steuerschlüssel und der nicht abziehbare Teil eigens, ohne Abzug
     // bei § 13b Netto und Steuer getrennt, sonst brutto mit keineVSt
     const konto = lines[i]!.account ?? lines[i]!.category;
     const code = selbstGeschuldet ? "rc" : inputTaxCode(share.rate);
+    const zeilenAnteil = gemischt ? (lines[i]!.vorsteuerAnteil ?? anteil(share.rate)) : anteil(share.rate);
     // Eine gebuchte Zeile ohne Steuer hat keine Zeile für den nicht abziehbaren Teil; ein Rundungscent der Teilzahlung
     // bleibt dann bei ihrem Aufwand
     const journal =
-      anteil(share.rate) > 0
+      zeilenAnteil > 0
         ? lines[i]!.tax === 0
           ? [{ key: `${konto}|${code}|false`, amount: share.base + share.tax - abzug }]
           : [

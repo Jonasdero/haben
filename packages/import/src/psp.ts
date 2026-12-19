@@ -69,6 +69,15 @@ function isBankFunding(type: string, impact: string): boolean {
   return gutschrift || rueckueberweisung;
 }
 
+/**
+ * Sofortabbuchung vom PayPal-Guthaben aufs Bankkonto (Wirkung „Soll“): Sie bleibt dauerhaft auf „Wird bearbeitet“ (in der
+ * API Status R) und senkt das Guthaben, gehört also ins Konto (#3489). Der englische Text dieser Art ist noch nicht aus einem
+ * Export belegt und fehlt deshalb.
+ */
+function isInstantWithdrawal(type: string, impact: string): boolean {
+  return /^soll$/i.test(impact) && /^von nutzer eingeleitete abbuchung$/i.test(type);
+}
+
 /** Warum eine Zeile des Aktivitätenexports kein Umsatz ist; `undefined` heißt übernehmen */
 function payPalSkip(type: string, impact: string, status: string, currency: string): PayPalSkip | undefined {
   // „Auswirkung auf Guthaben“ bzw. „Balance Impact“ = Memo: eine Vormerkung, die das Guthaben nicht ändert, etwa die
@@ -77,7 +86,8 @@ function payPalSkip(type: string, impact: string, status: string, currency: stri
   // Ohne die Spalte bleibt auch die abgeschlossene Autorisierung als Abgang stehen; die Rückbuchung gleicht sie dann aus,
   // deshalb fällt das Paar nur mit Angabe der Wirkung weg (sonst wie vor #2025)
   if (impact && PAYPAL_HOLD.test(type)) return "hold";
-  const pendingFunding = /^(ausstehend|pending)$/i.test(status) && isBankFunding(type, impact);
+  const pendingFunding =
+    (/^(ausstehend|pending)$/i.test(status) && isBankFunding(type, impact)) || (/^wird bearbeitet$/i.test(status) && isInstantWithdrawal(type, impact));
   if (!/^(abgeschlossen|completed)$/i.test(status) && !pendingFunding) return "pending";
   if (currency.toUpperCase() !== "EUR") return "foreign";
   return undefined;

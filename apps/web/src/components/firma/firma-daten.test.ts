@@ -48,6 +48,8 @@ function frueher({ form, company, rechtsform, skonto, fees, privatanteile }: Ein
     defaultFormat: text("defaultFormat") || "zugferd",
     kleinunternehmer: form.get("kleinunternehmer") === "on",
     foundedOn: text("foundedOn") || null,
+    // Nach der Teilung dazugekommen: Beginn des Wirtschaftsjahres (#2881), Test unten
+    wirtschaftsjahrBeginn: gesellschaft ? Number(text("wirtschaftsjahrBeginn") || company.wirtschaftsjahrBeginn) : 1,
     ohneVorsteuerabzug: form.get("ohneVorsteuerabzug") === "on",
     einkunftsart: text("einkunftsart") === "gewerbe" ? "gewerbe" : text("einkunftsart") === "selbstaendig" ? "selbstaendig" : null,
     taetigkeit: text("taetigkeit"),
@@ -67,6 +69,7 @@ const gespeichert = {
   registernummer: "HRB 1",
   geschaeftsfuehrer: "Erika Mustermann",
   aufsichtsratVorsitz: "",
+  wirtschaftsjahrBeginn: 4,
 } as unknown as Eingabe["company"];
 
 const felder = {
@@ -127,6 +130,12 @@ describe("Angaben der Firmendaten zum Speichern (#1253)", () => {
 
   it("schickt keinen Tageskurs: Er steht unter Einstellungen › Fremdwährung und bleibt beim Speichern, wie er war (#2459)", () => {
     expect(firmaDaten(eingabe("einzelunternehmen", { ...felder, tageskurs: "on" }))).not.toHaveProperty("tageskurs");
+  });
+
+  it("Beginn des Wirtschaftsjahres nur bei GmbH und UG; sonst Kalenderjahr (#2881)", () => {
+    expect(firmaDaten(eingabe("gmbh", { ...felder, wirtschaftsjahrBeginn: "10" }))).toMatchObject({ wirtschaftsjahrBeginn: 10 });
+    expect(firmaDaten(eingabe("ug", {}))).toMatchObject({ wirtschaftsjahrBeginn: 4 });
+    expect(firmaDaten(eingabe("einzelunternehmen", { ...felder, wirtschaftsjahrBeginn: "10" }))).toMatchObject({ wirtschaftsjahrBeginn: 1 });
   });
 
   it("behält im Einzelunternehmen die gespeicherten Angaben der Gesellschaft und nimmt dort keine Privatanteile weg", () => {

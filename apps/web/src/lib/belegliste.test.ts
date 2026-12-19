@@ -349,10 +349,10 @@ describe("betragText der Betragsspalte (#3398)", () => {
     expect(betragText({ ...vorlage, gross: 0, angekuendigterAbschlag: true })).toBe("Abschlag");
   });
 
-  it("zeigt an einem Vertrag („Kein Beleg“) in Vorlage „Kein Beleg“ statt „Abschlag“", () => {
-    expect(betragText({ ...vorlage, gross: 0, angekuendigterAbschlag: false })).toBe("Kein Beleg");
+  it("zeigt an einem Vertrag („Kein Beleg“) in Vorlage „Vertrag“ statt „Abschlag“", () => {
+    expect(betragText({ ...vorlage, gross: 0, angekuendigterAbschlag: false })).toBe("Vertrag");
     // Ein alter Stand ohne das Feld gilt ebenfalls als kein angekündigter Abschlag
-    expect(betragText({ ...vorlage, gross: 145200 })).toBe("Kein Beleg");
+    expect(betragText({ ...vorlage, gross: 145200 })).toBe("Vertrag");
   });
 
   it("lässt „Abgelegt“ bei „–“, auch wenn der Beleg einen Betrag trägt und in Vorlage wäre", () => {

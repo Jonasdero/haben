@@ -57,7 +57,8 @@ export function mimeTypeOf(bytes: Uint8Array, filename: string): string {
 
 /** Eine gelesene Datei, bereit zum Ablegen; `meta` nur beim Buchungsstapel */
 export interface ArchiveItem {
-  bytes: Uint8Array | File;
+  /** Die Bytes, oder woher sie beim Ablegen kommen: eine Datei aus dem Formular (formDateien), die das Ablegen erneut liest */
+  bytes: Uint8Array | Pick<Blob, "arrayBuffer">;
   size: number;
   mimeType: string;
   filename: string;
@@ -303,7 +304,7 @@ async function insertArchiveFile(tx: Tx, item: ArchiveItem): Promise<string> {
 export async function addArchiveFiles(actor: string, items: readonly ArchiveItem[]): Promise<string[]> {
   return withActor(actor, async (tx) => {
     for (const item of items) {
-      const bytes = item.bytes instanceof File ? new Uint8Array(await item.bytes.arrayBuffer()) : item.bytes;
+      const bytes = item.bytes instanceof Uint8Array ? item.bytes : new Uint8Array(await item.bytes.arrayBuffer());
       if ((await storeFile(bytes, tx)) !== item.sha256)
         throw new ArchiveError(`${item.filename}: Die Datei hat sich nach dem Prüfen verändert. Bitte erneut hochladen.`);
     }

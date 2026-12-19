@@ -29,6 +29,7 @@ function system(s: InstanzStand): ReturnType<typeof kernAbschnitt> {
     // Siegel über Dokumente mit Formatversion (0480, #2780)
     dokumente: true,
     dateien: true,
+    verschluesselt: s.belegeVerschluesselt,
     zugriff: { anmeldung: s.datenbank.loginRole, eingeschraenkt: s.datenbank.restricted, probleme: s.datenbank.problems },
   });
   const mail = s.pruefwertMail

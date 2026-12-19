@@ -1,6 +1,7 @@
 import {
   compactIban,
   ibanProblem,
+  isKapitalgesellschaft,
   gewinnermittlungImJahr,
   rechtsformBuchungsgleich,
   regelbesteuerungAbNach,
@@ -26,6 +27,8 @@ export interface SettingsLocks {
   kleinunternehmer: string | null;
   /** Fest ab der ersten Buchung oder einer festgeschriebenen neuen Anzahlungsanforderung, unabhängig vom Jahr */
   rechtsform: string | null;
+  /** Beginn des Wirtschaftsjahres: fest ab der ersten Buchung oder einem Jahresabschluss (wie drizzle/0491) */
+  wirtschaftsjahr: string | null;
 }
 
 /** Offene Rechnungen wie in der Rechnungsliste und im Bankabgleich (listInvoices, @haben/core lebenszyklus.ts), nur gezählt */
@@ -59,7 +62,7 @@ async function previousYearOpen(year: number, q: Db | Tx): Promise<string[]> {
 
 /**
  * Kontenrahmen, Versteuerungsart und Kleinunternehmerstatus gelten für ein ganzes Kalenderjahr (Umsatzsteuer; bei einer
- * GmbH oder UG mit abweichendem Wirtschaftsjahr ist der Kontenrahmen bei Bilanzierung ohnehin ab der ersten Buchung fest).
+ * GmbH oder UG ist der Kontenrahmen bei Bilanzierung ab der ersten Buchung fest, bei abweichendem Wirtschaftsjahr schon davor).
  * Gibt es im laufenden Jahr schon Buchungen, passen alte und neue Buchungen nicht mehr zusammen.
  * Dasselbe gilt, solange im Vorjahr noch etwas zu buchen ist (AfA zum 31.12., Dezember-Belege).
  * Beim Wechsel der Versteuerung würden offene Rechnungen zusätzlich doppelt oder gar nicht
@@ -67,7 +70,7 @@ async function previousYearOpen(year: number, q: Db | Tx): Promise<string[]> {
  * Umbuchung in dieses Jahr oder ein späteres wartet (#2201): Sie wird erst dann abziehbar, als Kleinunternehmer entfiele
  * der Abzug.
  */
-export async function settingsLocks(today: string, q: Db | Tx = db): Promise<SettingsLocks> {
+export async function settingsLocks(today: string, q: Db | Tx = db, { uebernahme = false }: { uebernahme?: boolean } = {}): Promise<SettingsLocks> {
   // Kalenderjahr, siehe oben
   const year = kalenderjahr(today);
   const [entries] = await q
@@ -76,13 +79,19 @@ export async function settingsLocks(today: string, q: Db | Tx = db): Promise<Set
     .where(gte(schema.journalEntries.date, kalenderjahrZeitraum(year).von));
   const booked = (entries?.n ?? 0) > 0;
   const [anyEntry] = await q.select({ id: schema.journalEntries.id }).from(schema.journalEntries).limit(1);
+  const [anyClosing] = await q.select({ year: schema.yearClosings.year }).from(schema.yearClosings).limit(1);
   const [advance] = await q
     .select({ id: schema.invoices.id })
     .from(schema.invoices)
     .where(and(eq(schema.invoices.status, "final"), eq(schema.invoices.advanceAccounting, "deferred")))
     .limit(1);
   const [firma] = await q
-    .select({ rechtsform: schema.company.rechtsform, bilanzAbJahr: schema.company.bilanzAbJahr, bilanzEinstieg: schema.company.bilanzEinstieg })
+    .select({
+      rechtsform: schema.company.rechtsform,
+      bilanzAbJahr: schema.company.bilanzAbJahr,
+      bilanzEinstieg: schema.company.bilanzEinstieg,
+      wirtschaftsjahrBeginn: schema.company.wirtschaftsjahrBeginn,
+    })
     .from(schema.company)
     .where(eq(schema.company.id, 1));
   const previousOpen = booked ? [] : await previousYearOpen(year, q);
@@ -98,7 +107,7 @@ export async function settingsLocks(today: string, q: Db | Tx = db): Promise<Set
       ? "Bei Bilanzierung ist der Kontenrahmen ab der ersten Buchung fest: Die Vorträge der Bestandskonten stehen im bisherigen Kontenrahmen. Einen Wechsel stellt die Steuerberatung mit neuer Eröffnungsbilanz um."
       : null;
   return {
-    kontenrahmen: kapgLock ?? yearLock,
+    kontenrahmen: kapgLock ?? (!uebernahme && firma && firma.wirtschaftsjahrBeginn !== 1 ? KONTENRAHMEN_IM_WIRTSCHAFTSJAHR : null) ?? yearLock,
     versteuerung:
       yearLock ??
       (openInvoices > 0
@@ -110,6 +119,10 @@ export async function settingsLocks(today: string, q: Db | Tx = db): Promise<Set
       ? "Es gibt schon Buchungen. Die Rechtsform lässt sich nur vor der ersten Buchung festlegen."
       : advance
         ? "Es gibt eine festgeschriebene Anzahlungsanforderung. Die Rechtsform ist damit festgelegt."
+        : null,
+    wirtschaftsjahr:
+      anyEntry || anyClosing
+        ? "Es gibt schon Buchungen oder einen Jahresabschluss. Der Beginn des Wirtschaftsjahres lässt sich nur vor der ersten Buchung festlegen; eine spätere Umstellung kann Haben noch nicht."
         : null,
   };
 }
@@ -126,16 +139,34 @@ async function vorsteuerWartetLock(year: number, q: Db | Tx): Promise<string | n
   return `Vorsteuer aus ${belege.length === 1 ? "dem Beleg" : `${belege.length} Belegen`} ${belege.join(", ")} wird erst im Jahr ${year} oder später abziehbar, mit der Leistung. Als Kleinunternehmer entfiele der Abzug (§ 15 Abs. 2 Satz 1 Nr. 1 mit § 19 Abs. 1 UStG, UStAE 15.1 Abs. 6); einschalten lässt es sich erst für ein Jahr, in das keine Vorsteuer mehr wartet. Wirst du zum 1. Januar Kleinunternehmer, storniere diese Belege und erfasse sie neu mit „Abziehbare Vorsteuer“ 0 %, solange der Zeitraum ihrer Buchung nicht gemeldet ist; sonst stünde der Storno im neuen Jahr.`;
 }
 
+/**
+ * Beginn des Wirtschaftsjahres nach dem Speichern (#2881): abweichend nur bei GmbH und UG, sonst Januar; fehlt das Feld
+ * (Einrichtung, ältere Formulare), bleibt der gespeicherte Beginn
+ */
+export function wirtschaftsjahrBeginnNach(current: Company, next: Pick<CompanyInput, "rechtsform" | "wirtschaftsjahrBeginn">): number {
+  return isKapitalgesellschaft(next.rechtsform) ? (next.wirtschaftsjahrBeginn ?? current.wirtschaftsjahrBeginn) : 1;
+}
+
+/**
+ * Ist ein abweichendes Wirtschaftsjahr gespeichert, bleibt der Kontenrahmen, auch vor der ersten Buchung (#2881, wie in
+ * #2880 besprochen). Zusammen mit dem Beginn in den Firmendaten festlegen geht. Die Übernahme einer Einstellungsdatei
+ * (`uebernahme`) überschreibt die Firmendaten einer Instanz ohne Buchung ganz (#488) und bekommt die Sperre nicht.
+ */
+const KONTENRAHMEN_IM_WIRTSCHAFTSJAHR =
+  "Bei abweichendem Wirtschaftsjahr lässt sich der Kontenrahmen nicht wechseln: Ein Wechsel ginge nur zum Beginn eines Wirtschaftsjahres, und den kann Haben noch nicht. Vor der ersten Buchung erst den Beginn des Wirtschaftsjahres auf Januar stellen.";
+
 /** Fehlermeldung, wenn die Eingabe eine gesperrte Einstellung ändert */
 export function lockedChange(
   current: Company,
-  next: Pick<CompanyInput, "kontenrahmen" | "versteuerung" | "kleinunternehmer" | "rechtsform">,
+  next: Pick<CompanyInput, "kontenrahmen" | "versteuerung" | "kleinunternehmer" | "rechtsform" | "wirtschaftsjahrBeginn">,
   locks: SettingsLocks,
 ): string | null {
   if (next.kontenrahmen !== current.kontenrahmen && locks.kontenrahmen) return `Kontenrahmen: ${locks.kontenrahmen}`;
   if (next.versteuerung !== current.versteuerung && locks.versteuerung) return `Versteuerung: ${locks.versteuerung}`;
   if (next.kleinunternehmer && !current.kleinunternehmer && locks.kleinunternehmer) return `Kleinunternehmer: ${locks.kleinunternehmer}`;
   if (!rechtsformBuchungsgleich(current.rechtsform, next.rechtsform) && locks.rechtsform) return `Rechtsform: ${locks.rechtsform}`;
+  if (wirtschaftsjahrBeginnNach(current, next) !== current.wirtschaftsjahrBeginn && locks.wirtschaftsjahr)
+    return `Beginn des Wirtschaftsjahres: ${locks.wirtschaftsjahr}`;
   return null;
 }
 
@@ -169,7 +200,7 @@ export async function saveCompanyIn(
   tx: Tx,
   input: CompanyInput,
   today: string,
-  { bewusst = true, altbestand = false }: { bewusst?: boolean; altbestand?: boolean } = {},
+  { bewusst = true, altbestand = false, uebernahme = false }: { bewusst?: boolean; altbestand?: boolean; uebernahme?: boolean } = {},
 ): Promise<void> {
   if (input.foundedOn && input.foundedOn > today) {
     throw new UserError("Das Gründungsdatum darf nicht in der Zukunft liegen.");
@@ -189,7 +220,7 @@ export async function saveCompanyIn(
     const problem = ibanProblem(input.iban);
     if (problem) throw new UserError(problem, { felder: ["iban"] });
   }
-  const locked = lockedChange(current!, input, await settingsLocks(today, tx));
+  const locked = lockedChange(current!, input, await settingsLocks(today, tx, { uebernahme }));
   if (locked) throw new UserError(locked);
   const regelbesteuerungAb = regelbesteuerungAbNach(current!, input);
   const problem = await regelbesteuerungAbProblem(tx, current!, regelbesteuerungAb, today);
@@ -198,6 +229,7 @@ export async function saveCompanyIn(
     .update(schema.company)
     .set({
       ...input,
+      wirtschaftsjahrBeginn: wirtschaftsjahrBeginnNach(current!, input),
       regelbesteuerungAb,
       dunning: keptBaseRateState(current!, input),
       ...(bewusst ? { companySavedAt: sql`clock_timestamp()` } : {}),

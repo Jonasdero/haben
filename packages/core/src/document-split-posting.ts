@@ -19,7 +19,7 @@ import { gegenkonto } from "./document-posting.ts";
 import type { AllocatedSplitLine } from "./document-split.ts";
 import { privatZulaessig, type Rechtsform } from "./rechtsform.ts";
 import { steuerzeilen, summeJeKost1 } from "./steuer-kost1.ts";
-import { abziehbareSteuer, buchungsAnteil, verteileVorsteuer } from "./vorsteuerabzug.ts";
+import { abziehbareSteuer, buchungsAnteil, gemischterAbzug, verteileVorsteuer } from "./vorsteuerabzug.ts";
 
 const sum = (values: Cents[]) => values.reduce((s, v) => s + v, 0);
 
@@ -111,19 +111,33 @@ export function documentSplitPosting(
   // abziehbare Steuer.
   const entnahme = (rate: BasisPoints, feld: "net" | "tax") =>
     sum(lines.filter((line) => line.category === PRIVATENTNAHME && line.taxRate === rate).map((line) => line[feld]));
+  // Mehrere Betriebe (#484): Hat ein Satz Zeilen mit und ohne Abzug, zieht jede Zeile ihre eigene Steuer ganz oder gar nicht ab
+  const gemischt = new Map<BasisPoints, NonNullable<ReturnType<typeof gemischterAbzug>>>();
+  for (const t of totals.taxes) {
+    const g = gemischterAbzug(lines, t.rate);
+    if (g) gemischt.set(t.rate, g);
+  }
+  if (gemischt.size > 0 && (parken || rcCode))
+    throw new RangeError("Verschiedene Vorsteueranteile gibt es nicht bei § 13b, geparkter oder erstatteter Vorsteuer; teile den Beleg auf");
   const abziehbar = new Map(
-    totals.taxes.map((t) => [t.rate, abziehbareSteuer(t.tax - entnahme(t.rate, "tax"), buchungsAnteil(vorsteuerAbzug, t.vorsteuerAnteil))] as const),
+    totals.taxes.map(
+      (t) =>
+        [
+          t.rate,
+          gemischt.get(t.rate)?.abziehbar ?? abziehbareSteuer(t.tax - entnahme(t.rate, "tax"), buchungsAnteil(vorsteuerAbzug, t.vorsteuerAnteil)),
+        ] as const,
+    ),
   );
   const betrieb = lines.flatMap((line, i) => (line.category === PRIVATENTNAHME ? [] : [i]));
   const betriebAbzug = verteileVorsteuer(
     betrieb.map((i) => lines[i]!),
-    totals.taxes.map((t) => ({ taxRate: t.rate, net: t.base - entnahme(t.rate, "net"), tax: abziehbar.get(t.rate)! })),
+    totals.taxes.filter((t) => !gemischt.has(t.rate)).map((t) => ({ taxRate: t.rate, net: t.base - entnahme(t.rate, "net"), tax: abziehbar.get(t.rate)! })),
   );
-  const deductible = new Map(betrieb.map((i, k) => [i, betriebAbzug[k]!]));
+  const deductible = new Map(betrieb.map((i, k) => [i, gemischt.has(lines[i]!.taxRate) ? (lines[i]!.vorsteuerAnteil ? lines[i]!.tax : 0) : betriebAbzug[k]!]));
   // § 13b geparkt bis zur Ausführung (#2181): die Zeilen ohne Steuerschlüssel wie in documentPosting, die Bemessungsgrundlage
   // trägt erst die Umbuchung
   const zeilenCode = parken ? null : rcCode;
-  const result = aufwandszeilen({ totals, lines, kontenrahmen, vorsteuerAbzug, rcCode, zeilenCode, deductible, jeSatz });
+  const result = aufwandszeilen({ totals, lines, kontenrahmen, vorsteuerAbzug, rcCode, zeilenCode, deductible, jeSatz, gemischt });
   // Entnahme und keine Betriebsausgabe (§ 4 Abs. 1 Satz 2, § 12 Nr. 1 EStG): brutto auf das Entnahmekonto, ohne
   // Vorsteuer, denn abziehbar ist nur die betriebliche Verwendung (§ 15 Abs. 1 Satz 1 Nr. 1 UStG). Bei § 13b trägt
   // das Netto den Steuerschlüssel, damit die Bemessungsgrundlage (Kz 46/84) bleibt (#542); die Steuer darauf steht
@@ -148,12 +162,15 @@ function aufwandszeilen(o: {
   zeilenCode: TaxCode | null;
   deductible: ReadonlyMap<number, Cents>;
   jeSatz: boolean;
+  gemischt: ReadonlyMap<BasisPoints, unknown>;
 }): PostingLine[] {
-  const { totals, lines, kontenrahmen, vorsteuerAbzug, rcCode, zeilenCode, deductible, jeSatz } = o;
+  const { totals, lines, kontenrahmen, vorsteuerAbzug, rcCode, zeilenCode, deductible, jeSatz, gemischt } = o;
   const { add, zeilen } = sammleAufwandszeilen(jeSatz);
   for (const [i, line] of lines.entries()) {
     const account = line.account ?? EXPENSE_CATEGORIES[line.category][kontenrahmen];
-    const anteil = buchungsAnteil(vorsteuerAbzug, totals.taxes.find((t) => t.rate === line.taxRate)?.vorsteuerAnteil);
+    const anteil = gemischt.has(line.taxRate)
+      ? (line.vorsteuerAnteil ?? 0)
+      : buchungsAnteil(vorsteuerAbzug, totals.taxes.find((t) => t.rate === line.taxRate)?.vorsteuerAnteil);
     const tax = deductible.get(i) ?? 0;
     if (line.category === PRIVATENTNAHME) {
       // Bei § 13b trägt das Netto der Entnahme den Steuerschlüssel

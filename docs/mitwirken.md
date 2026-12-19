@@ -197,6 +197,7 @@ Was sich sicher entscheiden lässt, prüft ein Skript; was nicht, erscheint als 
 - **Vor dem Push** prüft die [Werkbank](https://github.com/Speicherstadt/werkbank#entwicklung) auf dem Stand aus `.github/workflows/pr-regeln.yml` mit `bun ../werkbank/werkzeug/pr-regeln/pruefen.ts --titel "…" --beschreibung <datei>` die PR-Regeln lokal in unter einer Sekunde. Der Workflow prüft zusätzlich die Skills mit `werkzeug/skills/pruefen.ts`. Die PR-Regeln vergleichen den Branch mit `origin/main` (`--basis` für einen anderen Stand). Den Hinweis auf Selbstprüfung und Review gibt es nur im Workflow.
 - **Im Pull Request** steht, was „PR-Regeln“ meldet, als ein Kommentar, bei jedem Push aktualisiert (Workflow „PR-Regeln Kommentar“; er startet aus der Fassung auf `main`, eine Änderung an ihm wirkt also erst nach dem Merge).
 - **`checks`** ist das gemeinsame Paket [`@firsttris/checks`](https://github.com/firsttris/workflows#checks), eingestellt in `checks.json`. Nennt `bun run lint` einen Befehl mit `--clean` (`.checks/large-files.txt`, `.checks/let.txt`) oder `--aufraeumen` (`altstellen.json`), läuft er im selben Pull Request, und die geänderte Liste wird mitcommittet.
+- Nach dem Aufteilen von Komponenten aktualisiert `bunx checks props --clean` die Liste in `.checks/props.txt`.
 
 ??? info "Alle Regeln, die ein Skript prüft"
 
@@ -221,7 +222,9 @@ Was sich sicher entscheiden lässt, prüft ein Skript; was nicht, erscheint als 
     | Jede Spalte vom Typ `Cents` ist `bigint` mit `mode: "number"` ([Einheit im Typ](entwicklung.md#konventionen)) | `scripts/einheiten/pruefen.ts` in `bun run lint` | Fehler |
     | Kein natives Aufklappen: `<details>` nur in `EinklappAbschnitt`, kein Dreieck (`▶`, `▸`, `▾` …) in TSX-Dateien ([DESIGN.md](https://github.com/Speicherstadt/haben/blob/main/DESIGN.md#aufklappen)), außer den alten Stellen in `scripts/aufklappen/altstellen.json` | `scripts/aufklappen/` in `bun run lint` | Fehler |
     | Kein `waitForTimeout` in Playwright-Tests ([Ende-zu-Ende-Tests](entwicklung.md#ende-zu-ende-tests-mit-playwright)) | `scripts/warten/keine-feste-wartezeit.grit` (Biome-Regel) in `bun run lint` | Fehler |
+    | Dateien aus dem Formular einer Server Function über `formDateien`, nicht über `getAll` mit Filter auf `File` ([Dateiablage](architektur.md#dateiablage)) | `scripts/uploads/dateien-ueber-formdateien.grit` (Biome-Regel) in `bun run lint` | Fehler |
     | Alte große Datei wächst um 20 Zeilen oder mehr (außer `schema.ts`) | PR-Regeln der Werkbank | Hinweis |
+    | Eine Komponente überschreitet die [Richtgröße für Props](entwicklung.md#oberfläche-und-belegvorlagen) neu oder wächst darüber hinaus | `checks pr` in der CI | Hinweis |
     | Funktion über 80 Zeilen neu oder gewachsen, außer in Tests | PR-Regeln der Werkbank, gezählt wie die Biome-Regel | Hinweis |
     | Seite unter `docs/` wächst über 8.000 Wörter oder darüber um 300 und mehr ([Seiten der Doku](entwicklung.md#befehle)) | PR-Regeln der Werkbank | Hinweis |
     | Absatz oder Listenpunkt unter `docs/` (ohne ADRs) mit mehr als 100 Wörtern, neu oder geändert ([Befehle](entwicklung.md#befehle), „Kurz halten“) | PR-Regeln der Werkbank | Hinweis |

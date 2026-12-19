@@ -1,0 +1,8 @@
+# Existing components above the props limit (file, component, count). Refresh with checks props --clean.
+apps/web/src/components/AssetMethodOptions.tsx AssetMethodOptions 13
+apps/web/src/components/ContactCombobox.tsx ContactCombobox 15
+apps/web/src/components/DocumentStatus.tsx DocumentStatus 13
+apps/web/src/components/OptionList.tsx OptionList 17
+apps/web/src/components/PaymentMethodFields.tsx PaymentMethodFields 13
+apps/web/src/routes/_app/-bank-aufteilen.tsx SplitForm 16
+apps/web/src/routes/_app/lieferscheine/-entwurf-rahmen.tsx DraftFrame 16

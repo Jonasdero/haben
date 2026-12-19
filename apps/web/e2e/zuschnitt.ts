@@ -68,10 +68,10 @@ const zweitePhase = (projekt: string) => istGruppe(projekt) || projekt in ABZUG_
 const mitServer = (projekt: string) => projekt in DURCHLAEUFE;
 const QUELLEN: ReadonlySet<string> = new Set(Object.values(ABZUG_AUS));
 /**
- * Die Abschnitte von gmbh sind zu wenige für einen eigenen Teil; sie laufen bei den Durchläufen ohne Abschnitte wie in
- * den Teilen, an denen sie gemessen sind (neben denen von belege-steuern 249 statt 99 s, Lauf 50460620687)
+ * Die Abschnitte von gmbh und ablauf sind zu wenige für einen eigenen Teil; sie laufen bei den Durchläufen ohne
+ * Abschnitte wie in den Teilen, an denen sie gemessen sind (neben denen von belege-steuern 249 statt 99 s, Lauf 50460620687)
  */
-const GEMEINSAM: Readonly<Record<string, string>> = { gmbh: "" };
+const GEMEINSAM: Readonly<Record<string, string>> = { gmbh: "", ablauf: "" };
 /** Familie eines Projekts: der Durchlauf, aus dessen Abzug es als Abschnitt beginnt, oder es selbst; sonst leer */
 const familie = (projekt: string): string => {
   const quelle = ABZUG_AUS[projekt as Durchlauf] ?? (QUELLEN.has(projekt) ? projekt : "");
@@ -193,6 +193,16 @@ function verbessere(teile: Projekt[][], fest: ReadonlySet<Projekt>, dauer: Dauer
 
 export const FAMILIEN = [...new Set([...QUELLEN].map(familie))].filter(Boolean).sort();
 
+/**
+ * Ein Abschnitt eines Durchlaufs aus GEMEINSAM nur in den Teil, in dem schon die anderen Abschnitte liegen: Jeder Teil mit
+ * einem von ihnen führt den Durchlauf aus (mitQuellen), verteilt liefe dessen Einrichtung mehrmals
+ */
+function beiGeschwistern(teile: readonly Projekt[][], einheit: Projekt, index: number): boolean {
+  const quelle = ABZUG_AUS[einheit as Durchlauf];
+  if (!quelle || !Object.hasOwn(GEMEINSAM, quelle)) return true;
+  return teile.every((teil, andere) => andere === index || !teil.some((projekt) => projekt !== einheit && ABZUG_AUS[projekt as Durchlauf] === quelle));
+}
+
 /** Jede Aufteilung von `frei` Teilen auf die Familien (je mindestens einer) und Teile ohne Abschnitte */
 function artenDerTeile(frei: number): string[][] {
   const ergebnis: string[][] = [];
@@ -223,7 +233,8 @@ export function zuschneiden(anzahl: number, laufzeiten: Laufzeiten = ladeLaufzei
   const gruppen = gruppiere(laufzeiten);
   const dauer: Dauer = (einheiten) => schaetzeTeil(laufzeiten, gruppen, mitQuellen(einheiten));
   const fest = new Set<Projekt>(["grundbestand", ...MIT_DATEN]);
-  const offen: Projekt[] = [...(Object.keys(DURCHLAEUFE) as Durchlauf[]), "ohne-daten"];
+  // Ein Durchlauf aus GEMEINSAM kommt nur mit seinen Abschnitten (mitQuellen, beiGeschwistern), nicht als eigene Einheit
+  const offen: Projekt[] = [...(Object.keys(DURCHLAEUFE) as Durchlauf[]).filter((durchlauf) => !Object.hasOwn(GEMEINSAM, durchlauf)), "ohne-daten"];
   offen.sort((a, b) => messung(laufzeiten, b).arbeit - messung(laufzeiten, a).arbeit || a.localeCompare(b));
 
   let beste: { teile: Projekt[][]; max: number } | undefined;
@@ -231,8 +242,9 @@ export function zuschneiden(anzahl: number, laufzeiten: Laufzeiten = ladeLaufzei
     // Je Teil nach denen für „mit-daten“ eine Familie (Abschnitte eines Durchlaufs) oder keine; „ohne-daten“ nie zu
     // „grundbestand“, das auf dem gemeinsamen Hauptserver das Konto anlegt
     const art = (index: number) => (index < MIT_DATEN.length ? "" : arten[index - MIT_DATEN.length]!);
-    const erlaubt: Erlaubt = (einheit, index) => art(index) === familie(einheit) && !(einheit === "ohne-daten" && index < MIT_DATEN.length);
     const teile: Projekt[][] = Array.from({ length: anzahl }, (_, index) => (index < MIT_DATEN.length ? ["grundbestand", MIT_DATEN[index]!] : []));
+    const erlaubt: Erlaubt = (einheit, index) =>
+      art(index) === familie(einheit) && !(einheit === "ohne-daten" && index < MIT_DATEN.length) && beiGeschwistern(teile, einheit, index);
     if (!ersteVerteilung(teile, offen, dauer, erlaubt)) continue;
     verbessere(teile, fest, dauer, erlaubt);
     const max = Math.max(...teile.map(dauer));

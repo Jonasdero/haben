@@ -34,7 +34,7 @@
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.9",
-    "@firsttris/checks": "github:firsttris/workflows#v1",
+    "@firsttris/checks": "github:firsttris/workflows#41ed4eab8a0a625f35f1e126e4dbf39dc799ca77",
     "@tanstack/redact": "0.3.1",
     "@types/node": "^26.0.0",
     "oxc-parser": "^0.160.0",

@@ -17,7 +17,7 @@ export async function kontoAnlegen(request: APIRequestContext): Promise<string> 
   return ((await antwort.json()) as { user: { id: string } }).user.id;
 }
 
-/** Firmendaten aus einrichten() in e2e/einrichtung.ts, dazu Gläubiger-ID und DATEV-Nummern aus app.spec.ts; Logo der Beleggestaltung */
+/** Firmendaten aus einrichten() in e2e/einrichtung.ts, dazu Gläubiger-ID aus app.spec.ts und DATEV-Nummern aus ablauf-umzug.spec.ts; Logo der Beleggestaltung */
 export async function firmaEinrichten(actor: string): Promise<void> {
   const { saveCompany, saveDatevNumbers } = await import("../../src/server/modules/auswertungen/index.ts");
   const { companySchema, saveAccentColor, saveBereiche, saveLogo } = await import("../../src/server/modules/stammdaten/index.ts");

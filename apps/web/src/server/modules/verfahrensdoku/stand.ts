@@ -7,6 +7,7 @@ import { chainHead } from "../auswertungen/index.ts";
 import { backupOverview, listAppVersions, type AppVersionEntry, type BackupOverview } from "../betrieb/index.ts";
 import { loadMailSettings } from "../mail/index.ts";
 import { listAccounts, listSsoAccounts } from "../zugang/index.ts";
+import { storageKeyId } from "../../storage.ts";
 
 /**
  * Was Haben über die eigene Instanz weiß, für die Verfahrensdokumentation (#860). Nur Namen, Rollen, Zeitpunkte und
@@ -68,6 +69,8 @@ export interface InstanzStand {
   fintsabruf: { bankName: string; status: string; lastSyncAt: Date | null }[];
   /** Kontoabruf über die Vivid Business API (#1393) */
   vividabruf: { status: string; lastSyncAt: Date | null }[];
+  /** Belegdateien mit STORAGE_ENCRYPTION_KEY verschlüsselt im Dateisystem (#3434) */
+  belegeVerschluesselt: boolean;
 }
 
 async function company(): Promise<InstanzStand["company"]> {
@@ -251,5 +254,6 @@ export async function readInstanzStand(now = new Date()): Promise<InstanzStand> 
     fintsabruf: fints,
     vividabruf: vivid,
     kasse: kassenbuch,
+    belegeVerschluesselt: storageKeyId() !== undefined,
   };
 }

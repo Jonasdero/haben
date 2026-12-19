@@ -2,6 +2,7 @@ import {
   computeEuer,
   documentPosting,
   EXPENSE_CATEGORIES,
+  gemischterAbzug,
   gespeicherterAnteil,
   hatPrivatanteil,
   invoicePosting,
@@ -71,8 +72,9 @@ export async function belegNebenbuecher(q: Db | Tx, ids: string[]): Promise<Map<
     // Teilabzug braucht die ursprüngliche Steuer je Satz: Der Betrag der Aufwandszeile enthält auch den nicht
     // abziehbaren Teil. Ein neuer Satzoverride darf deshalb nicht vom Boolean am Beleg übergangen werden. Eine
     // Entnahmezeile rundet Teilzahlungen wie der Privatanteil am Beleg kumuliert, auch bei vollem Abzug (#1975).
+    const positionenJeAlle = await positionenJeBeleg(block, q);
     const abrechnungIds = docs.filter((doc) => doc.abrechnung !== null).map((doc) => doc.id);
-    const abrechnungPositionen = await positionenJeBeleg(abrechnungIds, q);
+    const abrechnungPositionen = new Map(abrechnungIds.map((id) => [id, positionenJeAlle.get(id) ?? []]));
     const entnahmeJe = new Map<string, TaxShare[]>();
     for (const id of abrechnungIds) {
       const positionen = abrechnungPositionen.get(id);
@@ -86,13 +88,15 @@ export async function belegNebenbuecher(q: Db | Tx, ids: string[]): Promise<Map<
         hatPrivatanteil(doc.privateShare) ||
         mitEntnahme.has(doc.id) ||
         entnahmeJe.has(doc.id) ||
-        (amounts.get(doc.id) ?? []).some((a) => gespeicherterAnteil(doc, a.vorsteuerAnteil) !== 10_000),
+        (amounts.get(doc.id) ?? []).some(
+          (a) => gespeicherterAnteil(doc, a.vorsteuerAnteil) !== 10_000 || gemischterAbzug(positionenJeAlle.get(doc.id) ?? [], a.taxRate) !== null,
+        ),
     );
     if (noetig.length === 0) continue;
     const noetigIds = noetig.map((doc) => doc.id);
     // Mit Kontonummer der eigenen Sachkonten: Die EÜR rundet Bewirtung je Journalzeile wie die Buchung (#1975)
     const eigene = await loadOwnAccountNumbers(q);
-    const positionenJe = await positionenJeBeleg(noetigIds, q);
+    const positionenJe = new Map(noetigIds.map((id) => [id, positionenJeAlle.get(id) ?? []]));
     const effects = await belegZahlungsWirkungen(q, noetigIds);
     for (const doc of noetig) {
       // § 13b und Erwerb: gezahlt ist nur netto (wie reports.ts); die Zeilen der Aufteilung behalten ihre Steuer, die

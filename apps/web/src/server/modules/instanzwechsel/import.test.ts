@@ -124,9 +124,10 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     // Weitere Zahlungskonten (#1887): eins als bevorzugtes des Kunden, eins ohne Kontakt
     await sql`insert into bankverbindungen(id, bezeichnung, iban, bank) values (${NORD}, 'Objekt Nord', 'DE02120300000000202051', 'Deutsche Kreditbank')`;
     await sql`insert into bankverbindungen(bezeichnung, iban) values ('Rücklage', 'DE75512108001245126199')`;
-    await sql`insert into contacts(id, kundennummer, name, adresszusatz, ort, email, kommunikation, debitor_nr, lexoffice_id, bankverbindung_id, lieferanschriften, vat_territory)
+    await sql`insert into contacts(id, kundennummer, name, adresszusatz, ort, email, kommunikation, debitor_nr, lexoffice_id, bankverbindung_id, lieferanschriften, vat_territory, tax_treatment, tax_exemption, is_sammelkontakt)
       values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Abteilung Einkauf', 'Helgoland', 'einkauf@nordwerk.example',
-        '[{"art":"email","zweck":"allgemein","wert":"einkauf@nordwerk.example"}]'::jsonb, 10041, 'lx-41', ${NORD}, ${JSON.stringify([LAGER])}::jsonb, 'helgoland')`;
+        '[{"art":"email","zweck":"allgemein","wert":"einkauf@nordwerk.example"}]'::jsonb, 10041, 'lx-41', ${NORD}, ${JSON.stringify([LAGER])}::jsonb, 'helgoland',
+        'steuerfrei', '{"number":"21"}'::jsonb, true)`;
     await sql`insert into contacts(id, is_customer, is_supplier, name, archived_at) values (${LIEFERANT}, false, true, 'Altlieferant KG', now())`;
     await sql`insert into contact_persons(contact_id, name, funktion, anrede, created_by) values (${KUNDE}, 'Jana Peters', 'Einkauf', 'Sehr geehrte Frau Peters', 'test-user')`;
     await sql`insert into text_blocks(name, kind, text, contact_id) values ('Rahmenvertrag', 'kopf', 'Gemäß Rahmenvertrag RV-17 berechnen wir:', ${KUNDE})`;
@@ -207,12 +208,21 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       [LIEFERANT, null, "Altlieferant KG", null, null, true],
       [KUNDE, "K-0041", "Nordwerk GmbH", 10041, "lx-41", false],
     ]);
-    expect((await sql`select bankverbindung_id, adresszusatz, lieferanschriften, vat_territory from contacts where id = ${KUNDE}`)[0]).toEqual({
+    expect(
+      (
+        await sql`select bankverbindung_id, adresszusatz, lieferanschriften, vat_territory, tax_treatment, tax_exemption, is_sammelkontakt from contacts where id = ${KUNDE}`
+      )[0],
+    ).toEqual({
       bankverbindung_id: NORD,
+      // Sammelkontakt (#3442)
+      is_sammelkontakt: true,
       adresszusatz: "Abteilung Einkauf",
       // Gespeicherte Lieferanschriften (#913) gehen mit, samt Vorgabe
       lieferanschriften: [LAGER],
       vat_territory: "helgoland",
+      // Umsatzsteuer-Vorgabe samt Vorschrift (#2512)
+      tax_treatment: "steuerfrei",
+      tax_exemption: { number: "21" },
     });
     const bankverbindungen = await sql`select id, bezeichnung, iban, bank from bankverbindungen order by bezeichnung`;
     expect(bankverbindungen.map((b) => [b.bezeichnung, b.iban, b.bank])).toEqual([
@@ -273,7 +283,8 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
       await testinstanz();
       const gmbh = rechtsform === "gmbh";
       await sql`update company set kontenrahmen = ${kontenrahmen}, versteuerung = ${versteuerung}, kleinunternehmer = ${kleinunternehmer}, rechtsform = ${rechtsform},
-      regelbesteuerung_ab = ${regelbesteuerungAb}, registergericht = ${gmbh ? "Amtsgericht Leipzig" : ""}, registernummer = ${gmbh ? "HRB 12345" : ""}, geschaeftsfuehrer = ${gmbh ? "Erika Mustermann" : ""}`;
+      regelbesteuerung_ab = ${regelbesteuerungAb}, registergericht = ${gmbh ? "Amtsgericht Leipzig" : ""}, registernummer = ${gmbh ? "HRB 12345" : ""}, geschaeftsfuehrer = ${gmbh ? "Erika Mustermann" : ""},
+      wirtschaftsjahr_beginn = ${gmbh ? 10 : 1}`;
       // Nummer und Kontenrahmen eines eigenen Kontos ändern sich nie (Trigger 0211): neu anlegen
       await sql`delete from own_accounts`;
       await sql`insert into own_accounts(kontenrahmen, account, name, parent_category, created_by) values (${kontenrahmen}, ${konto}, 'Software-Abos', 'software', 'test-user')`;
@@ -284,10 +295,33 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
 
       const nachher = einstellungen(await instanzwechsel.exportSettingsZip(new Date("2026-12-20T10:00:00Z")));
       expect(vergleichbar(nachher)).toEqual(vergleichbar(einstellungen(zip)));
-      expect(nachher.company).toMatchObject({ kontenrahmen, versteuerung, kleinunternehmer, regelbesteuerungAb, rechtsform });
+      expect(nachher.company).toMatchObject({
+        kontenrahmen,
+        versteuerung,
+        kleinunternehmer,
+        regelbesteuerungAb,
+        rechtsform,
+        wirtschaftsjahrBeginn: gmbh ? 10 : 1,
+      });
       expect(nachher.ownAccounts).toEqual([expect.objectContaining({ kontenrahmen, account: konto })]);
     },
   );
+
+  it("übernimmt Kontenrahmen und Beginn auch, wenn die neue Instanz schon ein abweichendes Wirtschaftsjahr gespeichert hat (#2881)", async () => {
+    await testinstanz();
+    await sql`update company set kontenrahmen = 'SKR04', rechtsform = 'gmbh', registergericht = 'Amtsgericht Leipzig', registernummer = 'HRB 12345',
+      geschaeftsfuehrer = 'Erika Mustermann', wirtschaftsjahr_beginn = 10`;
+    await sql`delete from own_accounts`;
+    const zip = await exportierenUndNeu();
+    await mailEinrichten();
+    // Die Firmendaten der neuen Instanz dürfen schon eingerichtet sein; die Datei überschreibt sie (#488)
+    await sql`insert into company(id, name, kontenrahmen, rechtsform, wirtschaftsjahr_beginn) values (1, 'Neu', 'SKR03', 'gmbh', 10)`;
+
+    await instanzwechsel.importSettings(actor, zip, HEUTE);
+
+    const nachher = einstellungen(await instanzwechsel.exportSettingsZip(new Date("2026-12-20T10:00:00Z")));
+    expect(nachher.company).toMatchObject({ kontenrahmen: "SKR04", rechtsform: "gmbh", wirtschaftsjahrBeginn: 10 });
+  });
 
   it("übersetzt die Fragen einer Datei älterer Versionen in ihre Menüpunkte, feste und unbekannte fallen weg", async () => {
     const { einrichtungUebernehmen } = await import("../stammdaten/uebernahme.ts");
@@ -662,6 +696,17 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     expect(await sql`select regelbesteuerung_ab::text as tag from company`).toEqual([{ tag: "2025-03-01" }]);
   });
 
+  it("liest eine Datei der Version 27: Kontakte ohne Umsatzsteuer-Vorgabe bekommen keine (#2512)", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    expect(inhalt.contacts).toContainEqual(expect.objectContaining({ taxTreatment: "steuerfrei", taxExemption: { number: "21" } }));
+    const kontakte = inhalt.contacts.map(({ taxTreatment: _b, taxExemption: _v, ...rest }: Record<string, unknown>) => rest);
+    const alt = withChecksum({ ...inhalt, version: 27, contacts: kontakte });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    expect(await sql`select tax_treatment, tax_exemption from contacts where id = ${KUNDE}`).toEqual([{ tax_treatment: null, tax_exemption: null }]);
+  });
+
   it("übernimmt eigene Seiten der Version 21 hinter der Navigation und behält das Öffnen bei (#3242)", async () => {
     await testinstanz();
     const zip = await exportierenUndNeu();
@@ -871,7 +916,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
   it("übernimmt einen Textbaustein, dessen Kontakt inzwischen kein Kunde mehr ist", async () => {
     await testinstanz();
     // Erlaubt in der alten Instanz: updateTextBlock lässt den Kontakt am Baustein, auch wenn er nur noch Lieferant ist
-    await sql`update contacts set is_customer = false, is_supplier = true where id = ${KUNDE}`;
+    await sql`update contacts set is_customer = false, is_supplier = true, is_sammelkontakt = false where id = ${KUNDE}`;
 
     await instanzwechsel.importSettings(actor, await exportierenUndNeu(), HEUTE);
 

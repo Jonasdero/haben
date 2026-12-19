@@ -44,6 +44,8 @@ const STEUERBERATUNG_LIEST = [
   "reports.ts:getKostenstellenBericht",
   "reports.ts:getSphaerenBericht",
   "reports.ts:getBetriebeBericht",
+  "reports.ts:getBetriebeUmsatzsteuer",
+  "reports.ts:getBetriebeUstStandardzeitraum",
   "reports.ts:getKundenBericht",
   "search.ts:searchCommandPalette",
   "search.ts:getRecentPaletteItems",

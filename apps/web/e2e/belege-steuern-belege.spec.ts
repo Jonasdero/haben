@@ -1,9 +1,9 @@
 import { betragFeld, kopfAktion, nachweisWaehlen, satzFeld as dauerSatz, satzWaehlen } from "./dauerbeleg.ts";
 import { kategorieName, waehleKategorie } from "./kategorie.ts";
 import AxeBuilder from "@axe-core/playwright";
-import { type Browser, expect, type Page, type Route, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, type Route, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
-import { day } from "./daten.ts";
+import { day, YEAR } from "./daten.ts";
 import { type Durchlauf, databaseUrlFuer } from "./durchlaeufe.ts";
 import {
   bestaetigen,
@@ -24,6 +24,7 @@ import { eingabeNachAktion, fokusNachFehlschlag, gesperrtBisNeuGeladen, kurzNach
 import { pickTaxRate } from "./pick-tax-rate.ts";
 import {
   aufBrutto,
+  bezahlungWaehlen,
   blattFertig,
   bruttoFeld,
   kategorieFeld,
@@ -1556,6 +1557,67 @@ test("Beleg prüfen: Nach dem Buchen werden die Felder bis zum Neuaufbau nicht f
     feld: page.getByLabel("Rechnungsnummer"),
     neuGeladen: page.getByText(/Gebucht .*festgeschrieben/),
   });
+});
+
+test("EÜR: nicht abziehbare Bewirtung und Geschenke stehen nachrichtlich unter dem Ergebnis, Gewinn und Summen bleiben (#3114)", async ({ browser }) => {
+  const euer = () => page.getByRole("table", { name: `Einnahmen-Überschuss-Rechnung ${YEAR}` });
+  const nachrichtlichBewirtung = () => euer().getByRole("row", { name: /Nachrichtlich: Nicht abziehbare Bewirtungsaufwendungen \(30 %\)/ });
+  const nachrichtlichGeschenke = () => euer().getByRole("row", { name: /Nachrichtlich: Nicht abziehbare Geschenke \(über 50 € je Empfänger und Jahr\)/ });
+  const cents = async (zeile: Locator) => {
+    const text = (await zeile.getByRole("cell").textContent()) ?? "";
+    return Math.round(Number(text.replace(/[^\d,-]/g, "").replace(",", ".")) * 100);
+  };
+  const gewinn = () => euer().getByRole("row", { name: /^(Gewinn|Verlust) / });
+  const summeAusgaben = () => euer().getByRole("row", { name: /^Summe Betriebsausgaben / });
+
+  // Ohne solche Belege keine der Zeilen
+  await go(`/auswertungen?jahr=${YEAR}`);
+  await expect(euer()).toBeVisible();
+  await expect(nachrichtlichBewirtung()).toHaveCount(0);
+  await expect(nachrichtlichGeschenke()).toHaveCount(0);
+  const gewinnVorher = await cents(gewinn());
+  const ausgabenVorher = await cents(summeAusgaben());
+
+  const buchen = async (datei: string, lieferant: string, nummer: string, kategorie: "bewirtung" | "geschenkeNichtAbziehbar", betrag: () => Promise<void>) => {
+    await go("/belege");
+    await page.locator("input[type=file][multiple]").setInputFiles([{ name: datei, mimeType: "image/jpeg", buffer: await receiptJpeg(browser, lieferant) }]);
+    await expect(page.getByText(`${datei}: abgelegt.`)).toBeVisible();
+    await page.getByRole("link", { name: datei }).first().click();
+    await page.waitForURL(/belege\/[0-9a-f-]{36}$/);
+    await page.locator("#beleg-form").waitFor();
+    await page.getByLabel("Lieferant", { exact: true }).fill(lieferant);
+    await page.getByLabel("Rechnungsnummer").fill(nummer);
+    await page.getByLabel("Belegdatum").fill(day(-4));
+    await waehleKategorie(page.getByLabel("Kategorie"), kategorie);
+    await betrag();
+    await bezahlungWaehlen(page, "privat");
+    await page.locator(".page-head").getByRole("button", { name: "Buchen", exact: true }).click();
+    await bestaetigen(page, "Buchen");
+    await expect(page.getByText(/Gebucht .*festgeschrieben/)).toBeVisible();
+  };
+  // Bewirtung 200,00 € netto: 140,00 € sind abziehbar, 60,00 € erscheinen nachrichtlich
+  await buchen("eur-bewirtung.jpg", "Restaurant Seeblick", "RS-3114", "bewirtung", () => nettoEintragen(page, "200,00"));
+  // Präsentkorb 119,00 € brutto über der Freigrenze: nicht abziehbar, mit der Vorsteuer (§ 4 Abs. 5 Satz 1 Nr. 1 EStG)
+  await buchen("eur-geschenk.jpg", "Feinkost Hafenstraße", "FH-3114", "geschenkeNichtAbziehbar", async () => {
+    await aufBrutto(page);
+    await bruttoFeld(page).fill("119,00");
+  });
+
+  await go(`/auswertungen?jahr=${YEAR}`);
+  await expect(nachrichtlichBewirtung()).toContainText("60,00");
+  await expect(nachrichtlichGeschenke()).toContainText("119,00");
+  // Unter dem Ergebnis, in der Reihenfolge der CSV: Bewirtung, Geschenke (vor einer Gewerbesteuer)
+  const zeilen = euer().locator("tbody").last().getByRole("row");
+  await expect(zeilen.nth(0)).toHaveClass(/euer-result/);
+  await expect(zeilen.nth(1)).toContainText("Bewirtungsaufwendungen");
+  await expect(zeilen.nth(2)).toContainText("Geschenke");
+  // Betriebsausgaben: 140,00 € abziehbare Bewirtung und 38,00 € Vorsteuer.
+  expect(await cents(summeAusgaben())).toBe(ausgabenVorher + 17_800);
+  expect(await cents(gewinn())).toBe(gewinnVorher - 17_800);
+  // Ein Jahr ohne solche Belege zeigt sie nicht
+  await go(`/auswertungen?jahr=${YEAR - 1}`);
+  await expect(page.getByRole("table", { name: `Einnahmen-Überschuss-Rechnung ${YEAR - 1}` })).toBeVisible();
+  await expect(page.getByRole("row", { name: /Nachrichtlich: Nicht abziehbare/ })).toHaveCount(0);
 });
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {

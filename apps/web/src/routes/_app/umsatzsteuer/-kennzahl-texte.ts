@@ -1,0 +1,21 @@
+/** Bezeichnungen der Kennzahlen der Voranmeldung, je Kz; gemeinsam für die Voranmeldung und die Umsatzsteuer je Betrieb (#484) */
+export const KZ_TEXT = {
+  "81": "Steuerpflichtige Umsätze 19 %",
+  "86": "Steuerpflichtige Umsätze 7 %",
+  "87": "Steuerpflichtige Umsätze 0 % (Photovoltaik, § 12 Abs. 3 UStG)",
+  "21": "Nicht steuerbare sonstige Leistungen im EU-Ausland (Reverse Charge)",
+  "60": "Bauleistungen, für die der Kunde die Steuer schuldet (§ 13b UStG)",
+  "45": "Übrige nicht steuerbare Umsätze (Leistungsort nicht im Inland)",
+  "50": "Minderung der Bemessungsgrundlage bei Forderungsausfall (in Kz 81, 86 und 87 enthalten)",
+  "48": "Steuerfreie Umsätze ohne Vorsteuerabzug",
+  "41": "Steuerfreie innergemeinschaftliche Lieferungen an Abnehmer mit USt-IdNr.",
+  "43": "Weitere steuerfreie Umsätze mit Vorsteuerabzug (Ausfuhr, § 4 Nr. 2 bis 7)",
+  "46": "Sonstige Leistungen eines Unternehmers aus dem EU-Ausland (§ 13b Abs. 1 UStG)",
+  "84": "Andere Leistungen, für die du die Steuer schuldest (§ 13b Abs. 2 UStG)",
+  "89": "Steuerpflichtige innergemeinschaftliche Erwerbe 19 %",
+  "93": "Steuerpflichtige innergemeinschaftliche Erwerbe 7 %",
+  "66": "Vorsteuer aus Rechnungen anderer Unternehmer",
+  "67": "Vorsteuer aus Leistungen nach § 13b UStG",
+  "61": "Vorsteuer aus dem innergemeinschaftlichen Erwerb von Gegenständen",
+  "62": "Entstandene Einfuhrumsatzsteuer (§ 15 Abs. 1 Satz 1 Nr. 2 UStG)",
+} as const;

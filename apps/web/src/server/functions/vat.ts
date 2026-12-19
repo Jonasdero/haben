@@ -1,4 +1,5 @@
 import {
+  betriebeAktiv,
   currentFilingPeriod,
   currentMonth,
   dueDate,
@@ -112,6 +113,8 @@ export const getVatPeriod = createServerFn({ method: "GET" })
       /** Passt der Zeitraum nicht zur Einstellung, die Meldung dazu; gesendete Anmeldungen bleiben trotzdem sichtbar */
       periodProblem: periodProblem(settings, period),
       kleinunternehmer,
+      /** Mehrere Betriebe eingeschaltet: Die Seite verweist auf die Umsatzsteuer je Betrieb (#484) */
+      betriebe: betriebeAktiv(company),
       /** Zählt der Zeitraum wie bei den Fristen (ab dem ersten Buchungsmonat, #2103)? Nur dann wird er ohne Anmeldung überfällig */
       pflichtig: zeitraumZaehlt(settings, await ersterBuchungszeitraum(today()), period, kleinunternehmer),
       current,

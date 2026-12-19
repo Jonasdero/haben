@@ -6,7 +6,7 @@
       "name": "haben",
       "devDependencies": {
         "@biomejs/biome": "2.6.9",
-        "@firsttris/checks": "github:firsttris/workflows#v1",
+        "@firsttris/checks": "github:firsttris/workflows#41ed4eab8a0a625f35f1e126e4dbf39dc799ca77",
         "@tanstack/redact": "0.3.1",
         "@types/node": "^26.0.0",
         "oxc-parser": "^0.160.0",
@@ -54,10 +54,11 @@
         "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
         "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.12/auth-baseline.tgz",
         "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
-        "@speicherstadt/gobd-kern": "https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.5.32/gobd-kern.tgz",
+        "@speicherstadt/gobd-kern": "https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.6.46/gobd-kern.tgz",
         "@speicherstadt/mail": "https://github.com/Speicherstadt/bausteine/releases/download/mail-v0.2.13/mail.tgz",
         "@speicherstadt/mcp": "https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.30/mcp.tgz",
         "@speicherstadt/pdf": "https://github.com/Speicherstadt/bausteine/releases/download/pdf-v0.1.41/pdf.tgz",
+        "@speicherstadt/secrets": "https://github.com/Speicherstadt/bausteine/releases/download/secrets-v0.1.42/secrets.tgz",
         "@tanstack/react-router": "^1.170.41",
         "@tanstack/react-start": "^1.168.60",
         "@tanstack/redact": "0.3.1",
@@ -104,7 +105,7 @@
       "dependencies": {
         "@haben/core": "workspace:*",
         "@myriaddreamin/typst-ts-node-compiler": "^0.7.0",
-        "@speicherstadt/einvoice": "https://github.com/Speicherstadt/bausteine/releases/download/einvoice-v0.3.19/einvoice.tgz",
+        "@speicherstadt/einvoice": "https://github.com/Speicherstadt/bausteine/releases/download/einvoice-v0.3.49/einvoice.tgz",
         "pdf-lib": "^1.17.1",
         "uqr": "0.1.3",
         "zod": "^4.6.5",
@@ -306,7 +307,7 @@
 
     "@esbuild/win32-x64": ["@esbuild/win32-x64@0.25.12", "", { "os": "win32", "cpu": "x64" }, "sha512-alJC0uCZpTFrSL0CCDjcgleBXPnCrEAhTBILpeAp7M/OFgoqtAetfBzX0xM00MUsVVPpVjlPuMbREqnZCXaTnA=="],
 
-    "@firsttris/checks": ["@firsttris/checks@github:firsttris/workflows#4d00e48", { "dependencies": { "oxc-parser": "^0.156.0" }, "bin": { "checks": "checks/cli.ts" } }, "firsttris-workflows-4d00e48", "sha512-OYUIYsO45Axs/XiEwxT9DzpYZxz/8fOixQrAeew1KgBgyo5TBw/rI2MH8lADHWrhREnGH1KD8ySLUBhb1ftukg=="],
+    "@firsttris/checks": ["@firsttris/checks@github:firsttris/workflows#41ed4ea", { "dependencies": { "oxc-parser": "^0.156.0" }, "bin": { "checks": "checks/cli.ts" } }, "firsttris-workflows-41ed4ea", "sha512-LMidHFw7vWar2JaCWCWkvmTBbVRn87H1oquY/bLHaBUue6hNiQett7L3VieGrIfQQltBBNMtaRyFl8pPghu57A=="],
 
     "@fontsource/ibm-plex-mono": ["@fontsource/ibm-plex-mono@5.3.0", "", {}, "sha512-eTgnZjZEGk1QtD3ZstF+Vclo2HLAni8YMy34/DxllwZvyz1lR/1RF/xTiAquOBO7MvqBx8D2Ig2WCPMVfdZu7Q=="],
 
@@ -548,15 +549,17 @@
 
     "@speicherstadt/auth-security": ["@speicherstadt/auth-security@https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz", {}, "sha512-pYKTZXe7YTIa8HgPcf07d2qc4PTIfbpFoQ6l209CED8QbAlXNP/ufBceNHksz5ZsWdcS/WZl50lpHbFytYko/Q=="],
 
-    "@speicherstadt/einvoice": ["@speicherstadt/einvoice@https://github.com/Speicherstadt/bausteine/releases/download/einvoice-v0.3.19/einvoice.tgz", { "dependencies": { "fast-xml-parser": "^5.11.2", "pdf-lib": "^1.17.1" } }, "sha512-vHDsFh6TOGuNXm6waoGVUeNOl28lOVsI+xmS7seEG582dM6QsP4AA8wBhYPdjXPnptt/7PYMekumzN8BIYoNXA=="],
+    "@speicherstadt/einvoice": ["@speicherstadt/einvoice@https://github.com/Speicherstadt/bausteine/releases/download/einvoice-v0.3.49/einvoice.tgz", { "dependencies": { "fast-xml-parser": "^5.12.1", "pdf-lib": "^1.17.1" } }, "sha512-PjSgeFcShbtB2a+K0JriTQADiRKhhk9AFt5nDHa55ibJLu/aOC1SRhnmrt/JBXfKpdEwOpboSXopGqD9oU0Dlw=="],
 
-    "@speicherstadt/gobd-kern": ["@speicherstadt/gobd-kern@https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.5.32/gobd-kern.tgz", { "dependencies": { "zod": "^4.6.5" } }, "sha512-3mIuFpJkxgLRqGdPcPChXDyszGfIJXPy8/VcinCxpLt7Xt03487QSM1PXdt12bKZJAO8QkVe/RitLGBa84cesg=="],
+    "@speicherstadt/gobd-kern": ["@speicherstadt/gobd-kern@https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.6.46/gobd-kern.tgz", { "dependencies": { "zod": "^4.6.5" } }, "sha512-RzHBM/bYFsYsxMR/DTtHe8vKqGIvQramTuwUU+xqq/htATCHPjTAex4gtZsWO2ZwM0Ethi68+R6OREeq1OHcxw=="],
 
     "@speicherstadt/mail": ["@speicherstadt/mail@https://github.com/Speicherstadt/bausteine/releases/download/mail-v0.2.13/mail.tgz", {}, "sha512-YSK34l9iJqvjO+z8bg3YcyDxQPcE6W1M7NbeW0x01CUrvsUDoCHTwFPf+wPAqwyn9hffsm3peTcfT6Q4WKt9hg=="],
 
     "@speicherstadt/mcp": ["@speicherstadt/mcp@https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.30/mcp.tgz", { "dependencies": { "@modelcontextprotocol/server": "2.4.0" } }, "sha512-YiuOWxURaSyOnIE/zXIC2R/pAvzLoDMtmG9U4ke5XgQYE+wPfjWqQmtMdUMSRwTSDrxDNp0Q2zC/4pH2USIVkA=="],
 
     "@speicherstadt/pdf": ["@speicherstadt/pdf@https://github.com/Speicherstadt/bausteine/releases/download/pdf-v0.1.41/pdf.tgz", { "dependencies": { "mupdf": "1.28.6" } }, "sha512-/Ndn/iMzrDhBMq7OuNCNjkUv+adJm9mgVVijwBayHzA6VBWDPSDE85mRo7L7EZRAXxNGIL0v8kOnCtwaJNBWfg=="],
+
+    "@speicherstadt/secrets": ["@speicherstadt/secrets@https://github.com/Speicherstadt/bausteine/releases/download/secrets-v0.1.42/secrets.tgz", {}, "sha512-Ya5uFP89uybXcBZZZYOz9XtQ24BUPuB92uToEDroRImf/W/QfIWD6ZWpfNoNGywHFvqCDbQkb/R/CDj5oZhaBg=="],
 
     "@stablelib/base64": ["@stablelib/base64@1.0.1", "", {}, "sha512-1bnPQqSxSuc3Ii6MhBysoWCg58j97aUjuCSZrGSmDxNqtytIi0k8utUenAwTZN4V5mXXYGsVUI9zeBqy+jBOSQ=="],
 

@@ -9,6 +9,7 @@ import { ABRECHNUNG_NUR_EURO, abrechnungAmounts, betraegeDerEingabe, positionenD
 import { euroAmounts } from "./belegbetraege.ts";
 import { belegbuchungPlanen, belegBuchungstagIn, leistungNochNichtAusgefuehrt, totalsOf, wirksameVorsteuer } from "./belegbuchung.ts";
 import { zahlungGetrennt } from "./belegzahlung.ts";
+import { betriebeDerPositionen } from "./beleg-betriebe.ts";
 import { pruefeBuchungsreife } from "./buchungsreife.ts";
 import { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
 import { resolveRate } from "./kurs.ts";
@@ -97,9 +98,11 @@ export async function buchungsvorschau(id: string, input: DocumentInput): Promis
         const tag = await belegBuchungstagIn(tx, doc, firma);
         // Was das Buchen ablehnt, nennt die Vorschau als Grund; in derselben Reihenfolge wie bookDocumentIn
         const satzzeilen = amounts.map((a) => ({ ...a, id: "", documentId: id, vorsteuerAnteil: a.vorsteuerAnteil ?? null }));
-        await pruefeBuchungsreife(tx, doc, satzzeilen, positionen, firma, wirksameVorsteuer(firma, doc, satzzeilen, positionen).wirksameBetraege, tag);
+        const betriebe = await betriebeDerPositionen(tx, positionen, firma);
+        const { wirksameBetraege } = wirksameVorsteuer(firma, doc, satzzeilen, positionen, betriebe);
+        await pruefeBuchungsreife(tx, doc, satzzeilen, positionen, firma, wirksameBetraege, tag, false, betriebe);
         const buchungstag = tag!;
-        const { lines, wieBank } = await belegbuchungPlanen(tx, doc, amounts, positionen, firma, buchungstag, { sperren: false });
+        const { lines, wieBank } = await belegbuchungPlanen(tx, doc, amounts, positionen, firma, buchungstag, { sperren: false, betriebe });
         const problem = (await datumGesperrt(tx, firma, buchungstag)) ?? datevKostenstellenProblem(firma, { date: buchungstag, description: "", lines });
         if (problem) return { problem };
         const buchungen: VorschauBuchung[] = [{ datum: buchungstag, art: "beleg", zeilen: vorschauZeilen(firma, buchungstag, "document", lines) }];

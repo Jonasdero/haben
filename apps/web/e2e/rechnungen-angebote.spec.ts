@@ -109,10 +109,13 @@ test("Angebot festschreiben, annehmen und abrechnen", async () => {
   await expect(angebotsfilter.getByRole("searchbox")).toHaveValue("Kein Angebot mit diesem Text");
   await ruecksetzen.click();
 
-  await expect(page.getByRole("link", { name: /AN-\d{4}-001/ })).toContainText("Angenommen");
+  await expect(page.locator("a.table-row").filter({ hasText: /AN-\d{4}-001/ })).toContainText("Angenommen");
 
   // Zum angenommenen Angebot: Auftragsbestätigung als PDF; Lieferscheine entstehen an der festgeschriebenen Bestätigung (#2479)
-  await page.getByRole("link", { name: /AN-\d{4}-001/ }).click();
+  await page
+    .locator("a.table-row")
+    .filter({ hasText: /AN-\d{4}-001/ })
+    .click();
   await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
   const response = await page.request.get((await page.getByRole("link", { name: "Auftragsbestätigung (PDF)" }).getAttribute("href"))!);
   expect(response.status()).toBe(200);
@@ -329,7 +332,7 @@ test("Alle Lieferscheine unter Verkauf: Menüpunkt, Status, Suche in der Adresse
   await expect(nav.getByRole("link", { name: "Lieferscheine", exact: true })).toHaveAttribute("aria-current", "page");
   // Jede Zeile ist ein Link auf den Lieferschein, wie bei Rechnungen und Angeboten
   const liste = page.getByRole("region", { name: "Liste der Lieferscheine" });
-  const zeilen = liste.getByRole("link");
+  const zeilen = liste.locator("a.table-row");
   // Der Entwurf zuerst, dann absteigend nach Nummer
   await expect(zeilen).toHaveText([/^–.*AB-\d{4}-001.*Entwurf/, /^LS-\d{4}-002.*Storniert/, /^LS-\d{4}-001.*AB-\d{4}-001.*Ersetzt/]);
 

@@ -98,6 +98,12 @@
         "geheim": true,
         "description": "32 Byte, base64-kodiert, zur Verschlüsselung von Zertifikaten und Zugangsdaten."
       },
+      "STORAGE_ENCRYPTION_KEY": {
+        "ebene": "instanz",
+        "geheim": true,
+        "description": "32 Byte, base64-kodiert: Belegdateien verschlüsselt ablegen. Ohne Angabe unverschlüsselt; ohne den Schlüssel sind die Belege verloren.",
+        "type": "string"
+      },
       "ERIC_HOME": { "ebene": "betreiber", "description": "Entpacktes ERiC-Paket mit Vorrang vor dem Download.", "type": "string" },
       "HABEN_CSP": {
         "default": "report-only",

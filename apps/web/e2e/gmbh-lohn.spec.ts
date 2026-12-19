@@ -12,7 +12,7 @@ import type { Durchlauf } from "./durchlaeufe.ts";
 import { durchlaufSeite } from "./einrichtung.ts";
 
 /**
- * Abschnitt von gmbh (#1742) mit eigenem Server und eigener Datenbank, parallel zu gmbh-buchhaltung: Sphären, Lohn des
+ * Abschnitt von gmbh (#1742) mit eigenem Server und eigener Datenbank, parallel zu gmbh-geschaeftsbrief und gmbh-abschluss: Sphären, Lohn des
  * Gesellschafter-Geschäftsführers, Lohnsteuerbescheinigung, Minijob mit SV-Meldeportal, Stammdaten der Mitarbeiter und
  * die Anzahlungsbilanz. Beginnt mit dem Abzug nach der Einrichtung als GmbH mit SKR04 in gmbh.spec.ts (e2e/abzug.ts).
  */

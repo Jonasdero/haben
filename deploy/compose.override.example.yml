@@ -67,6 +67,8 @@ networks:
 # Secrets als Dateien statt in .env (Docker-Secrets, ein Secret-Store auf dem Host): Die Werte stehen dann weder in .env
 # noch in `docker inspect`. In .env bleiben DB_PASSWORD, DATABASE_URL, MIGRATION_DATABASE_URL, AUTH_SECRET,
 # ENCRYPTION_KEY und RESTIC_PASSWORD leer oder fehlen (docs/installation-konfiguration.md, „Secrets als Dateien“).
+# Mit verschlüsselten Belegdateien ebenso STORAGE_ENCRYPTION_KEY: ein Secret storage-key, bei app und backup
+# STORAGE_ENCRYPTION_KEY_FILE: /run/secrets/storage-key.
 # - database-url: App-Zugang, postgres://haben_app:<Passwort>@db:5432/haben
 # - migration-database-url: Eigentümer, postgres://haben:<db-password>@db:5432/haben. Nur der Dienst migrate bekommt
 #   sie; er migriert vor der App und beendet sich, die App startet danach mit HABEN_MIGRATION=extern.

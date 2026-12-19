@@ -30,7 +30,7 @@ function OrderConfirmationPage() {
           <h1>Auftragsbestätigung {confirmation.number}</h1>
         </div>
         <div className="actions">
-          <a className="btn" href={`/api/auftragsbestaetigung/${confirmation.id}`}>
+          <a className="btn" href={`/api/auftragsbestaetigung/${confirmation.id}?download`}>
             PDF herunterladen
           </a>
         </div>

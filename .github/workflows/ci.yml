@@ -118,11 +118,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+        with:
+          # checks pr vergleicht den Stand mit der gemeinsamen Basis des Pull Requests.
+          fetch-depth: ${{ github.event_name == 'pull_request' && '0' || '1' }}
       - uses: oven-sh/setup-bun@v2
         with:
           bun-version-file: package.json
       - run: bun install --frozen-lockfile
       - run: bun run lint
+      - if: github.event_name == 'pull_request'
+        run: bunx checks pr
       - run: bun run typecheck
       # Ausgabe von /api/metrics mit dem Parser von Prometheus selbst (#1858)
       - run: bun scripts/metriken/beispiel.ts | docker run --rm -i --entrypoint promtool prom/prometheus:v3.5.0 check metrics

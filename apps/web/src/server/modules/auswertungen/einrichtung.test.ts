@@ -75,6 +75,15 @@ describe.skipIf(!testDatabaseUrl)("Fragen zur Einrichtung (Postgres, #266)", () 
     expect(await sql`select * from haben_integrity_problems(100)`).toEqual([]);
   });
 
+  it("setzt den Beginn des Wirtschaftsjahres beim Wechsel von der GmbH zum Einzelunternehmen auf Januar (#2881)", async () => {
+    await company.loadCompany();
+    await sql`update company set rechtsform = 'gmbh', wirtschaftsjahr_beginn = 10`;
+    await einrichtung.einrichtungSpeichern(actor, { ...nichts, selbstaendig: "gmbh" }, today);
+    expect((await company.loadCompany()).wirtschaftsjahrBeginn).toBe(10);
+    await einrichtung.einrichtungSpeichern(actor, { ...nichts, selbstaendig: "freiberufler" }, today);
+    expect(await company.loadCompany()).toMatchObject({ rechtsform: "einzelunternehmen", wirtschaftsjahrBeginn: 1 });
+  });
+
   it("„weiß ich nicht“ lässt die Vorgaben stehen, bestätigt keinen Steuerstatus und merkt sich die offenen Fragen (Gewerbe, Ist, SKR03)", async () => {
     await einrichtung.einrichtungSpeichern(actor, nichts, today);
     const firma = await company.loadCompany();

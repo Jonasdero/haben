@@ -41,6 +41,8 @@ export type DocumentSplit = typeof schema.documentSplits.$inferSelect;
 export type Belegposition = Pick<DocumentSplit, "position" | "category" | "ownAccountId" | "taxRate" | "net" | "tax" | "description" | "originalNet"> & {
   kost1Id?: string | null;
   kost2Id?: string | null;
+  /** Beim Buchen festgehaltener abziehbarer Anteil der betrieblichen Position (#484); vorher und beim Altbestand leer */
+  vorsteuerAnteil?: BasisPoints | null;
   parentId?: number | null;
   /** Nur an einem Privatanteil (#2721): wie sein Betrag entstand, heute die Fläche */
   allocation?: DocumentSplit["allocation"];
@@ -220,10 +222,11 @@ export async function schreibePositionen(tx: Tx, documentId: string, positionen:
   if (positionenZuGross(positionen)) {
     throw new UserError("Ein Betrag der Positionen ist zu groß. Stimmen die Nettobeträge?");
   }
-  // Kennungen vorab, damit ein Anteil in derselben Anweisung auf seine Ausgangsposition verweisen kann
+  // Kennungen vorab, damit ein Anteil in derselben Anweisung auf seine Ausgangsposition verweisen kann;
+  // vorsteuerAnteil hält erst das Buchen fest (beleg-buchen.ts), ein offener Entwurf trägt ihn nie
   const ids = positionen.map(() => crypto.randomUUID());
   await tx.insert(schema.documentSplits).values(
-    positionen.map(({ parentId, ...p }, i) => ({
+    positionen.map(({ parentId, vorsteuerAnteil: _vorsteuerAnteil, ...p }, i) => ({
       ...p,
       id: ids[i]!,
       documentId,

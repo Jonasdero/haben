@@ -200,6 +200,18 @@ describe.skipIf(!testDatabaseUrl)("Review #3122: Vorsteuer übernommener Belege 
     await ohneAbweichung();
   });
 
+  it("bei eingeschalteten Betrieben gilt der Rückfall-Betrieb: ein übernommener Beleg ohne KOST1 zieht keine Vorsteuer", async () => {
+    await sql`update company set mehrere_betriebe = true`;
+    await sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', 'test-user', true)`;
+      await tx`insert into betriebe (name, einkunftsart, is_fallback, ohne_vorsteuerabzug, created_by)
+        values ('Lehrtätigkeit', 'selbstaendig', true, true, 'test-user')`;
+    });
+    const id = await beleg({ number: "B-1", taxes: [{ rate: 1900, net: 10_000, tax: 1_900 }] });
+    expect(await sql`select vorsteuer_abzug, vorsteuer_anteil from documents where id = ${id}`).toEqual([{ vorsteuer_abzug: false, vorsteuer_anteil: 0 }]);
+    expect(await sql`select vorsteuer_anteil from document_amounts where document_id = ${id}`).toEqual([{ vorsteuer_anteil: 0 }]);
+  });
+
   it("Gegenprobe voller Abzug: Skonto mindert die Vorsteuer um 0,38 € wie bisher", async () => {
     const id = await beleg({ number: "S-V", taxes: [{ rate: 1900, net: 10_000, tax: 1_900 }] });
     const a = await zahlung("30.09.26", "-116,62");

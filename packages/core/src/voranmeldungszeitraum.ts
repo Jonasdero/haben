@@ -75,6 +75,19 @@ export function latestEndedPeriod(settings: readonly VatFrequencySetting[], toda
   return null;
 }
 
+/**
+ * Der Zeitraum, den eine Auswertung ohne Angabe eines Zeitraums für ein Jahr zeigt: im Jahr der Voranmeldung, die ansteht,
+ * der zuletzt abgelaufene Zeitraum nach der Einstellung (bei vierteljährlicher Abgabe das Quartal, nicht der Monat); in einem
+ * früheren Jahr der letzte, in einem späteren der erste Zeitraum des Jahres. Ohne Voranmeldung (befreit) der Monat.
+ */
+export function standardPeriodImJahr(settings: readonly VatFrequencySetting[], year: number, heute: VatPeriod): VatPeriod {
+  const abgelaufen = latestEndedPeriod(settings, heute);
+  if (abgelaufen?.year === year) return abgelaufen;
+  const faellig = previousPeriod(heute);
+  const monat = { year, month: year === faellig.year ? faellig.month : year < faellig.year ? 12 : 1 };
+  return filingPeriodOfMonth(monat, frequencyAt(settings, monat)) ?? monat;
+}
+
 /** Zeiträume als Zahl JJJJMM, damit sie sich vergleichen und in einer Menge führen lassen */
 const periodNumber = (period: VatPeriod) => period.year * 100 + period.month;
 

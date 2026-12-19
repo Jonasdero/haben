@@ -60,7 +60,7 @@ Was in den Entwurf kommt:
 - Der einzige aktive [Ansprechpartner](kontakte.md#ansprechpartner) des Kunden, bei mehreren keiner, und seine [Lieferanschrift](kontakte.md#lieferanschriften) aus der Vorgabe.
 - Kopf- und Fußtext aus dem [Standard-Textbaustein für Rechnungen](rechnungen-texte.md#standard-je-belegart), wenn es einen gibt.
 - **Eine Position je Stundensatz**, „Leistungen“ in Std., mit den Projekten und dem Verweis auf den [Stundennachweis](#stundennachweis) als Anlage; den Text kannst du ändern. In die E-Rechnung kommt der Stundennachweis nur mit **Anhänge in die E-Rechnung** ([Anhänge in der E-Rechnung](rechnungen.md#anhänge-in-der-e-rechnung)).
-- **Leistungszeitraum** vom ersten bis zum letzten Arbeitstag der Einträge, Rechnungsdatum heute, Steuersatz und Zahlungsziel wie bei einem neuen Entwurf. Format (bei einer Leitweg-ID XRechnung), Sprache und Skonto übernimmt Haben vom Kunden, wie im Rechnungseditor.
+- **Leistungszeitraum** vom ersten bis zum letzten Arbeitstag der Einträge, Rechnungsdatum heute, Steuersatz und Zahlungsziel wie bei einem neuen Entwurf. Format (bei einer Leitweg-ID XRechnung), Sprache, Skonto und die [Umsatzsteuer](rechnungen-umsatzsteuer.md#umsatzsteuer-vom-kunden) übernimmt Haben vom Kunden, wie im Rechnungseditor; bei § 13b stehen die Positionen dann auf 0 %.
 - Fehlt bei einem Eintrag der Stundensatz, legt Haben nichts an: Trage ihn am Eintrag oder im Kontakt ein.
 
 In Haben zeigen der Entwurf und die festgeschriebene Rechnung unter **Enthaltene Leistungen**, aus welchen Einträgen sie entstanden ist.

@@ -130,6 +130,11 @@ export const companySchema = z
       .refine((date) => date >= "0001-01-01", "Das Gründungsdatum ist ungültig.")
       .nullable()
       .optional(),
+    /**
+     * Erster Monat des Wirtschaftsjahres (#2881), nur GmbH und UG (§ 4a Abs. 1 Satz 2 Nr. 2 EStG, § 7 Abs. 4 KStG); fehlt =
+     * unverändert. Nach der ersten Buchung fest (settings-guard.ts, drizzle/0491).
+     */
+    wirtschaftsjahrBeginn: z.number().int().min(1).max(12).optional(),
     /** Nur steuerfreie Umsätze ohne Vorsteuerabzug (§ 15 Abs. 2 UStG), etwa nach § 4 Nr. 14 oder 21 UStG: Vorgabe für Belege */
     ohneVorsteuerabzug: z.boolean().default(false),
     /** Anlage EÜR: Gewerbebetrieb oder selbständige (freiberufliche) Arbeit und Art des Betriebs */
@@ -145,6 +150,10 @@ export const companySchema = z
   .refine((c) => privatZulaessig(c.rechtsform) || Object.values(c.privateShares).every((share) => !share), {
     message: "Privatanteile gibt es nur im Einzelunternehmen",
     path: ["privateShares"],
+  })
+  .refine((c) => (c.wirtschaftsjahrBeginn ?? 1) === 1 || isKapitalgesellschaft(c.rechtsform), {
+    message: "Ein abweichendes Wirtschaftsjahr gibt es in Haben nur für GmbH und UG",
+    path: ["wirtschaftsjahrBeginn"],
   })
   // Eine halbe Postanschrift stünde auf jeder Rechnung falsch: ganz oder gar nicht (CHECK company_postanschrift_ganz)
   .refine((c) => new Set([c.postanschriftStrasse, c.postanschriftPlz, c.postanschriftOrt].map(Boolean)).size === 1, {

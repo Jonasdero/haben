@@ -5,24 +5,25 @@
  * neben „31.12.“ als aktiv markiert. Der Stand ist ein Zustand in der Adresse; so setzt ihn die Seite, und der
  * Schalter funktioniert ohne JavaScript.
  */
-export function StandSchalter({ year, stichtag }: { year: number; stichtag: string | null }) {
+/** `ende`: letzter Tag des Jahres als TT.MM.JJJJ (Wirtschaftsjahr, #2881); „31.12.“ in der Adresse bleibt der Schlüssel */
+export function StandSchalter({ year, stichtag, ende }: { year: number; stichtag: string | null; ende: string }) {
   return (
     <div className="segmented" role="group" aria-label="Stand der offenen Posten">
       <a href={`/auswertungen?jahr=${year}`} className="btn" aria-current={stichtag ? undefined : "page"}>
         Heute
       </a>
       <a href={`/auswertungen?jahr=${year}&stichtag=31.12.`} className="btn" aria-current={stichtag ? "page" : undefined}>
-        31.12.{year}
+        {ende}
       </a>
     </div>
   );
 }
 
 /** Hinweis unter der Kopfzeile, solange der Abschlussstand gilt */
-export function StandHinweis({ year }: { year: number }) {
+export function StandHinweis({ ende }: { ende: string }) {
   return (
     <p className="small muted stand-hinweis">
-      Stand 31.12.{year}: Die offenen Posten aller drei Tabellen rechnen zum Jahresende; Zahlungen und Belege danach zählen nicht.
+      Stand {ende}: Die offenen Posten aller drei Tabellen rechnen zum Jahresende; Zahlungen und Belege danach zählen nicht.
     </p>
   );
 }

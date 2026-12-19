@@ -1,9 +1,9 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { currentYear, formatEuro, kontenkennzahlen, kontenklasse } from "@haben/core";
+import { formatEuro, kontenkennzahlen, kontenklasse } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useMemo, useState } from "react";
 import { z } from "zod/mini";
-import { SaldoBetrag, ZEITRAEUME, lastDayBefore } from "../../../components/Ledger.tsx";
+import { SaldoBetrag, zeitraeume, lastDayBefore } from "../../../components/Ledger.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { kontenrahmenDerZeilen, postenKacheln } from "../../../lib/konten-kacheln.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
@@ -11,7 +11,7 @@ import { getSaldenliste } from "../../../server/functions/ledger.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import { Field } from "../../../components/Field.tsx";
 import { JahrAuswahl, ZeitraumAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
-import { artZuCode, codeZuArt, zeitraumSchritt } from "../../../lib/jahre.ts";
+import { artZuCode, codeZuArt, jahrText, laufendesJahr, zeitraumSchritt } from "../../../lib/jahre.ts";
 
 const search = z.object({
   jahr: z.optional(z.int()),
@@ -21,7 +21,7 @@ const search = z.object({
 export const Route = createFileRoute("/_app/konten/")({
   validateSearch: search,
   loaderDeps: ({ search }) => search,
-  loader: ({ deps }) => getSaldenliste({ data: { year: deps.jahr ?? currentYear(), period: deps.zeitraum ?? "jahr" } }),
+  loader: ({ deps, context }) => getSaldenliste({ data: { year: deps.jahr ?? laufendesJahr(context.wirtschaftsjahrBeginn), period: deps.zeitraum ?? "jahr" } }),
   head: () => ({ meta: [{ title: tabTitel("Konten") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: KontenPage,
 });
@@ -41,17 +41,15 @@ function Kpi({ label, value, hint, children }: { label: string; value: number; h
   );
 }
 
-const ZEITRAUM_OPTIONEN = ZEITRAEUME.map(([value, label]) => ({ value, label }));
-
 /**
  * Zeitraum und Jahr im Seitenkopf; die Pfeile blättern um den gewählten Zeitraum, ein Jahr, ein Quartal oder einen Monat,
  * auch über den Jahreswechsel
  */
-function ZeitraumImKopf({ jahr, zeitraum, jahre }: { jahr: number; zeitraum: string; jahre: number[] }) {
+function ZeitraumImKopf({ jahr, zeitraum, jahre, beginnMonat }: { jahr: number; zeitraum: string; jahre: number[]; beginnMonat: number }) {
   const navigate = useNavigate();
   const jetzt = { jahr, code: artZuCode(zeitraum) };
-  const zurueck = zeitraumSchritt(jetzt, -1);
-  const vor = zeitraumSchritt(jetzt, 1);
+  const zurueck = zeitraumSchritt(jetzt, -1, beginnMonat);
+  const vor = zeitraumSchritt(jetzt, 1, beginnMonat);
   return (
     <Zeitraumwahl
       label="Zeitraum wählen"
@@ -61,17 +59,18 @@ function ZeitraumImKopf({ jahr, zeitraum, jahre }: { jahr: number; zeitraum: str
       <ZeitraumAuswahl
         label="Zeitraum"
         wert={zeitraum}
-        optionen={ZEITRAUM_OPTIONEN}
+        optionen={zeitraeume(jahr, beginnMonat)}
         onWahl={(z) => void navigate({ to: "/konten", search: { jahr, zeitraum: z } })}
       />
-      <JahrAuswahl jahr={jahr} jahre={jahre} onWahl={(j) => void navigate({ to: "/konten", search: { jahr: j, zeitraum } })} />
+      <JahrAuswahl jahr={jahr} jahre={jahre} beginnMonat={beginnMonat} onWahl={(j) => void navigate({ to: "/konten", search: { jahr: j, zeitraum } })} />
     </Zeitraumwahl>
   );
 }
 
 function KontenPage() {
   const data = Route.useLoaderData();
-  const inhaber = Route.useRouteContext().user.role === "inhaber";
+  const { user, wirtschaftsjahrBeginn } = Route.useRouteContext();
+  const inhaber = user.role === "inhaber";
   const deps = Route.useSearch();
   const year = data.year;
   const zeitraum = deps.zeitraum ?? "jahr";
@@ -101,10 +100,10 @@ function KontenPage() {
       <div className="page-head">
         <div>
           <div className="eyebrow">{menueGruppe("/konten", inhaber)}</div>
-          <h1>Konten {year}</h1>
+          <h1>Konten {jahrText(year, wirtschaftsjahrBeginn)}</h1>
         </div>
         <div className="actions">
-          <ZeitraumImKopf jahr={year} zeitraum={zeitraum} jahre={years} />
+          <ZeitraumImKopf jahr={year} zeitraum={zeitraum} jahre={years} beginnMonat={wirtschaftsjahrBeginn} />
           <a className="btn" href={`/api/konten/${year}?zeitraum=${zeitraum}`}>
             CSV
           </a>
@@ -114,7 +113,7 @@ function KontenPage() {
         Die Saldenliste zeigt zu jedem Konto Soll, Haben und Saldo im gewählten Zeitraum, mit Eröffnung, wenn es davor schon Buchungen gab.
       </p>
 
-      <Kennzahlen data={data} until={until} />
+      <Kennzahlen data={data} until={until} beginnMonat={wirtschaftsjahrBeginn} />
 
       <section className="card" aria-label="Saldenliste">
         <div style={{ display: "flex", justifyContent: "space-between", gap: 12, flexWrap: "wrap", alignItems: "end" }}>
@@ -138,12 +137,12 @@ function KontenPage() {
 type Data = Awaited<ReturnType<typeof getSaldenliste>>;
 type Group = { klasse: string; rows: Row[]; soll: number; haben: number };
 
-function Kennzahlen({ data, until }: { data: Data; until: string }) {
+function Kennzahlen({ data, until, beginnMonat }: { data: Data; until: string; beginnMonat: number }) {
   const k = useMemo(() => kontenkennzahlen(data.rows), [data.rows]);
   const posten = postenKacheln({
     kontenrahmen: kontenrahmenDerZeilen(data.rows, data.kontenrahmen),
     vortrag: data.vortrag,
-    laufendesJahr: data.year === currentYear(),
+    laufendesJahr: data.year === laufendesJahr(beginnMonat),
     saldo: k,
     offen: data.offen,
   });

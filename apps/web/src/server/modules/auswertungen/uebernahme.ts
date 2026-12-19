@@ -22,8 +22,13 @@ const datevSchema = z.object({
 
 export async function firmendatenUebernehmen(tx: Tx, company: unknown, today: string): Promise<void> {
   const { companySavedAt } = geprueft(gespeichertSchema, company, "Firmendaten");
-  // altbestand: Die IBAN kommt aus einer alten Instanz, die die Prüfziffer nie geprüft hat — eine solche Übernahme darf nicht daran scheitern
-  await saveCompanyIn(tx, geprueft(companySchema, company, "Firmendaten"), today, { bewusst: companySavedAt !== null, altbestand: true });
+  // altbestand: Die IBAN kommt aus einer alten Instanz, die die Prüfziffer nie geprüft hat — eine solche Übernahme darf nicht daran scheitern.
+  // uebernahme: Die Datei überschreibt die Firmendaten ganz, auch einen schon gespeicherten Beginn des Wirtschaftsjahres (#2881)
+  await saveCompanyIn(tx, geprueft(companySchema, company, "Firmendaten"), today, {
+    bewusst: companySavedAt !== null,
+    altbestand: true,
+    uebernahme: true,
+  });
   const datev = geprueft(datevSchema, company, "DATEV-Nummern");
   // Leer heißt nicht eingetragen; das Formular verlangt beide Nummern erst, wenn man sie einträgt
   if (datev.datevBeraterNr || datev.datevMandantNr) {

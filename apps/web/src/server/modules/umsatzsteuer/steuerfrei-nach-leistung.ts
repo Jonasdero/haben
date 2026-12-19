@@ -1,7 +1,13 @@
-import { periodRange, STEUERFREI_NACH_LEISTUNG, type Cents, type TaxTreatment, type VatPeriod, type Versteuerung } from "@haben/core";
+import { nachKost1, periodRange, STEUERFREI_NACH_LEISTUNG, type Cents, type TaxTreatment, type VatPeriod, type Versteuerung } from "@haben/core";
 import { and, eq, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { anzahlungenBisZurRueckzahlung, anzahlungsAbzuege, invoiceTaxReader, nachLeistungBisZurRueckzahlung } from "../rechnungen/index.ts";
+import {
+  anzahlungenBisZurRueckzahlung,
+  anzahlungsAbzuege,
+  invoiceTaxReader,
+  nachLeistungBisZurRueckzahlung,
+  rechnungKost1Gewichte,
+} from "../rechnungen/index.ts";
 import { ausbuchungenNachLeistung, gehalteneMinderungen, rechnungenNachLeistung, summe, type Taxes, type Zaehlt } from "./leistung-belege.ts";
 import type { RevenueSource } from "./vat-figures.ts";
 
@@ -50,15 +56,20 @@ const beiIstZaehlt: Zaehlt = async (r, taxes) => {
   return anfang !== null && (await taxes.companyMode(anfang)) === "ist" && (await taxes.invoicePostingAllowed(r));
 };
 
-/** Gehaltene Minderungen: bei Ist alle, bei Soll nur die der abgezogenen Anzahlungen, den Rest bucht das Journal */
-async function gehalten(period: VatPeriod, q: Db | Tx): Promise<RevenueSource[]> {
+/**
+ * Gehaltene Minderungen: bei Ist alle. Bei Soll die Voranmeldung nur die der abgezogenen Anzahlungen, den Rest bucht das
+ * Journal; der Bericht je KOST1 auch dort alle aus dem Bestand und zieht dafür die Journalzeilen je Gruppe ab (#484)
+ */
+async function gehalten(period: VatPeriod, q: Db | Tx, jeKost1: boolean): Promise<RevenueSource[]> {
   const zaehlt: Zaehlt = async (r, taxes) => (await neueLeistung(r, taxes)) !== null;
   return gehalteneMinderungen(
     period,
     STEUERFREI_NACH_LEISTUNG,
     zaehlt,
-    async (r, taxes) => ((await taxes.companyMode(r)) === "ist" ? nachLeistungBisZurRueckzahlung(r, q, taxes) : anzahlungenBisZurRueckzahlung(r, q, taxes)),
+    async (r, taxes) =>
+      jeKost1 || (await taxes.companyMode(r)) === "ist" ? nachLeistungBisZurRueckzahlung(r, q, taxes) : anzahlungenBisZurRueckzahlung(r, q, taxes),
     q,
+    jeKost1,
   );
 }
 
@@ -127,6 +138,62 @@ async function kettenNachLeistung(revenue: readonly RevenueSource[], q: Db | Tx)
 }
 
 /**
+ * Die Quellen, die Kz 43 und 48 im Zeitraum der Leistung zum Journal dazurechnen; beiIstZaehlt nimmt nur Belege, deren Kette in einem Jahr nach Ist beginnt.
+ * Nur der Bericht je Betrieb (`jeKost1`) lässt die gehaltenen Minderungen je KOST1 teilen.
+ */
+async function neueQuellen(period: VatPeriod, ist: boolean, q: Db | Tx, jeKost1 = false): Promise<RevenueSource[]> {
+  return [
+    ...(await rechnungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
+    ...(await ausbuchungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
+    ...(await gehalten(period, q, jeKost1)),
+    ...(ist ? [] : await anzahlungenDerSchlussrechnungBeiSoll(period, q)),
+  ];
+}
+
+/** Alle Sätze zusammen: Steuerfreie Umsätze stehen bei 0 % */
+const alleSaetze = async (q: Db | Tx, invoiceId: string, ohneVerrechnung: boolean) =>
+  invoiceId === "" ? [] : [...(await rechnungKost1Gewichte(q, invoiceId, { ohneVerrechnung })).values()].flat();
+
+/**
+ * Der Teil von Kz 43 und 48, den die Voranmeldung zum Journal dazurechnet (`dazu`), je KOST1 (#484): beim Betrieb der KOST1
+ * ihrer Rechnung, geteilt nach deren Erlösen je KOST1 (nachKost1, rechnungKost1Gewichte). Der Umsatz einer Rechnung (und
+ * einer Korrektur, mit ihren eigenen Zeilen) teilt nach ihren Erlösen ohne spätere Verrechnungen, denn er zählt im Monat der
+ * Leistung und ändert sich nicht mehr; Ausbuchungen betreffen den Rest und teilen nach den Erlösen abzüglich der Verrechnungen.
+ * Gehaltene Minderungen tragen ihre Teile selbst (`kost1Teile`, gehalteneMinderungen).
+ * Ohne KOST1 an den Erlösen der Rechnung steht der Teil bei `null`.
+ */
+export async function steuerfreiNachLeistungJeKost1(period: VatPeriod, versteuerung: Versteuerung, q: Db | Tx): Promise<Map<string | null, Teil>> {
+  const jeRechnung = new Map<string, { quelle: RevenueSource; kz43: Cents; kz48: Cents }>();
+  const ergebnis = new Map<string | null, Teil>();
+  const addiere = (kost1: string | null, kz43: Cents, kz48: Cents) => {
+    const t = ergebnis.get(kost1) ?? ergebnis.set(kost1, { kz43: 0, kz48: 0 }).get(kost1)!;
+    t.kz43 += kz43;
+    t.kz48 += kz48;
+  };
+  for (const r of await neueQuellen(period, versteuerung === "ist", q, true)) {
+    if (r.kost1Teile) {
+      for (const { kost1, betrag } of r.kost1Teile) {
+        const t = teil([{ ...r, base: betrag }]);
+        addiere(kost1, t.kz43, t.kz48);
+      }
+      continue;
+    }
+    const schluessel = `${r.type === "invoice" ? "1" : "0"}${r.invoiceId}`;
+    const betraege = jeRechnung.get(schluessel) ?? jeRechnung.set(schluessel, { quelle: r, kz43: 0, kz48: 0 }).get(schluessel)!;
+    const t = teil([r]);
+    betraege.kz43 += t.kz43;
+    betraege.kz48 += t.kz48;
+  }
+  for (const { quelle, kz43, kz48 } of jeRechnung.values()) {
+    // Ausbuchungen teilen nach den Erlösen abzüglich der Verrechnungen, der Umsatz einer Rechnung nach ihren Erlösen allein
+    const gewichte = await alleSaetze(q, quelle.invoiceId, quelle.type === "invoice");
+    for (const { kost1, betrag } of nachKost1(kz43, gewichte)) addiere(kost1, betrag, 0);
+    for (const { kost1, betrag } of nachKost1(kz48, gewichte)) addiere(kost1, 0, betrag);
+  }
+  return ergebnis;
+}
+
+/**
  * Kz 43 und 48 im Zeitraum der Leistung: was zum Journal dazukommt (`dazu`), was aus ihm herausfällt (`heraus`, aus
  * kennzahlenAusDemJournal, nur Ketten mit Kennzeichen) und die Quellen unter den Kennzahlen. Bei Soll fallen die Buchungen
  * steuerfreier Anzahlungen heraus, bei Ist die Zahlungen; ihre Quellen ebenso. Belege eines Jahres nach Ist zählen auch in
@@ -146,13 +213,7 @@ export async function steuerfreiNachLeistung(
   const zahlung = (r: RevenueSource) => r.type === "payment" && steuerfrei(r.treatment) && ketten.has(r.invoiceId);
   // Steuerplan einer Anzahlung (bei Soll und Ist) und die Zahlungen auf Rechnungen
   const weg = (r: RevenueSource) => zahlung(r) || (steuerfrei(r.treatment) && r.type === "invoice" && ketten.get(r.invoiceId)?.anzahlung === true);
-  // beiIstZaehlt nimmt nur Belege, deren Kette in einem Jahr nach Ist beginnt
-  const neu = [
-    ...(await rechnungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
-    ...(await ausbuchungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
-    ...(await gehalten(period, q)),
-    ...(ist ? [] : await anzahlungenDerSchlussrechnungBeiSoll(period, q)),
-  ];
+  const neu = await neueQuellen(period, ist, q);
   // Bei Soll trägt das Journal die Zahlungen eines Ist-Jahres mit ihrer Bemessungsgrundlage wie die Quellen
   const zahlungen = teil(revenue.filter(zahlung));
   const heraus = ist ? journal.zahlungsanteil : { kz43: journal.anzahlungsanteil.kz43 + zahlungen.kz43, kz48: journal.anzahlungsanteil.kz48 + zahlungen.kz48 };

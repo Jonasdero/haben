@@ -1,6 +1,8 @@
-import { formatEuro } from "@haben/core";
+import { formatEuro, type VatPeriod } from "@haben/core";
+import { Link } from "@tanstack/react-router";
 import { KzFehler, kzFeld, kzOffen } from "./-zeitraum-feldfehler.tsx";
 import { type PageData, SourcesTable, SourcesToggle } from "./-zeitraum-quellen.tsx";
+import { KZ_TEXT } from "./-kennzahl-texte.ts";
 import { kennzahlZeilen, type Ustva } from "./-zeitraum-zeilen.ts";
 
 export type FieldKey =
@@ -146,7 +148,7 @@ function BezugsZeilen({ data, zeilen, shown, eingabe }: TeilProps) {
       <div className="kz-row">
         <div className="kz-num">66</div>
         <div className="kz-label">
-          <label htmlFor="kz-66">Vorsteuer aus Rechnungen anderer Unternehmer</label>
+          <label htmlFor="kz-66">{KZ_TEXT["66"]}</label>
           {!locked && (
             <SourcesToggle
               kind="inputTax"
@@ -238,7 +240,7 @@ function WeitereZeilen({ zeilen, shown, computed, eingabe }: TeilProps) {
         <div className="kz-row">
           <div className="kz-num">67</div>
           <div className="kz-label">
-            <label htmlFor="kz-67">Vorsteuer aus Leistungen nach § 13b UStG</label>
+            <label htmlFor="kz-67">{KZ_TEXT["67"]}</label>
           </div>
           <div />
           {editable ? (
@@ -261,7 +263,7 @@ function WeitereZeilen({ zeilen, shown, computed, eingabe }: TeilProps) {
         <div className="kz-row">
           <div className="kz-num">61</div>
           <div className="kz-label">
-            <label htmlFor="kz-61">Vorsteuer aus dem innergemeinschaftlichen Erwerb von Gegenständen</label>
+            <label htmlFor="kz-61">{KZ_TEXT["61"]}</label>
           </div>
           <div />
           {editable ? (
@@ -284,7 +286,7 @@ function WeitereZeilen({ zeilen, shown, computed, eingabe }: TeilProps) {
         <div className="kz-row">
           <div className="kz-num">62</div>
           <div className="kz-label">
-            <label htmlFor="kz-62">Entstandene Einfuhrumsatzsteuer (§ 15 Abs. 1 Satz 1 Nr. 2 UStG)</label>
+            <label htmlFor="kz-62">{KZ_TEXT["62"]}</label>
           </div>
           <div />
           {editable ? (
@@ -358,5 +360,39 @@ function WeitereZeilen({ zeilen, shown, computed, eingabe }: TeilProps) {
         </div>
       )}
     </>
+  );
+}
+
+/** Bei mehreren Betrieben der Weg zu Umsatzsteuer, Vorsteuer und Zahllast je Betrieb (#484) */
+function JeBetriebLink({ period }: { period: VatPeriod }) {
+  return (
+    <Link to="/auswertungen" search={{ jahr: period.year, betriebe: "ja", betriebeAnsicht: "umsatzsteuer", ustZeitraum: period.month }}>
+      Je Betrieb aufschlüsseln
+    </Link>
+  );
+}
+
+/** Unter den Kennzahlen: Wechsel zwischen berechneten und eigenen Werten, bei mehreren Betrieben der Weg je Betrieb */
+export function KennzahlenLinks({
+  data,
+  locked,
+  editable,
+  switchMode,
+}: {
+  data: PageData;
+  locked: boolean;
+  editable: boolean;
+  switchMode: (next: "berechnet" | "manuell") => void;
+}) {
+  if (locked && !data.betriebe) return null;
+  return (
+    <p className="small kz-links">
+      {!locked && (
+        <button type="button" className="link-button" onClick={() => switchMode(editable ? "berechnet" : "manuell")}>
+          {editable ? "Zurück zu den berechneten Werten" : "Werte von Hand ändern (nur in Ausnahmen)"}
+        </button>
+      )}
+      {data.betriebe && <JeBetriebLink period={data.period} />}
+    </p>
   );
 }

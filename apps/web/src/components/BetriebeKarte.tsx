@@ -15,6 +15,20 @@ type Betrieb = Awaited<ReturnType<typeof getBetriebe>>[number];
 type Action = Pick<ReturnType<typeof useAction>, "busy" | "run" | "setNotice">;
 const nameError = (name: string) => (!name.trim() ? "Gib einen Namen ein." : null);
 const einkunftsartLesen = (value: string): Einkunftsart | null => EINKUNFTSART_KEYS.find((key) => key === value) ?? null;
+
+/** Vorsteuerabzug des Betriebs (§ 15 Abs. 2 und 4 UStG, #484): wie die Firmendaten (null), mit oder ohne */
+type Abzug = "firma" | "mit" | "ohne";
+const abzugLesen = (wert: boolean | null): Abzug => (wert === null ? "firma" : wert ? "ohne" : "mit");
+const abzugSpeichern = (wert: Abzug): boolean | null => (wert === "firma" ? null : wert === "ohne");
+const abzugOptionen = (firmaOhne: boolean) => [
+  { value: "firma", label: `Wie Firmendaten (${firmaOhne ? "ohne" : "mit"})` },
+  { value: "mit", label: "Mit" },
+  { value: "ohne", label: "Ohne" },
+];
+const abzugLesenAuswahl = (value: string): Abzug => (value === "mit" || value === "ohne" ? value : "firma");
+const ABZUG_HINWEIS =
+  "Ohne Vorsteuerabzug, wenn der Betrieb nur steuerfreie Umsätze ausführt, die den Abzug ausschließen, etwa Heilbehandlung oder Unterricht nach § 4 UStG (§ 15 Abs. 2 und 3). Gilt für Belege, die du danach buchst; gehören Positionen eines Belegs zu Betrieben mit und ohne Abzug, teilt Haben die Vorsteuer je Position.";
+
 const einkunftsartOptionen = EINKUNFTSART_KEYS.map((key) => ({ value: key, label: EINKUNFTSARTEN[key] }));
 
 /**
@@ -22,7 +36,7 @@ const einkunftsartOptionen = EINKUNFTSART_KEYS.map((key) => ({ value: key, label
  * einer KOST1-Kostenstelle wird beim Anlegen der Kostenstelle gewählt (CostCentersCard). Der Haken speichert sofort wie
  * SphaerenSchalter; das erste Einschalten legt den ersten Betrieb aus den Firmendaten an.
  */
-export function BetriebeKarte({ betriebe, aktiv }: { betriebe: Betrieb[]; aktiv: boolean }) {
+export function BetriebeKarte({ betriebe, aktiv, firmaOhneVorsteuerabzug }: { betriebe: Betrieb[]; aktiv: boolean; firmaOhneVorsteuerabzug: boolean }) {
   const router = useRouter();
   const save = useServerFn(saveBetriebe);
   const { busy, notice, run, setNotice } = useAction();
@@ -54,23 +68,24 @@ export function BetriebeKarte({ betriebe, aktiv }: { betriebe: Betrieb[]; aktiv:
           <span>Mehrere Betriebe erfassen</span>
         </label>
         <span id="betriebe-hint" className="field-hint">
-          Ordnet KOST1-Kostenstellen einem Betrieb zu, etwa Photovoltaik und Lehrtätigkeit. Die Auswertung „Betriebe“ zeigt Ertrag und Aufwand je Betrieb. Die
-          Umsatzsteuer bleibt gemeinsam. Je Betrieb ist eine eigene Anlage EÜR abzugeben; Haben erstellt Anlage EÜR und Anlagenverzeichnis noch gemeinsam.
+          Ordnet KOST1-Kostenstellen einem Betrieb zu, etwa Photovoltaik und Lehrtätigkeit. Die Auswertung „Betriebe“ zeigt Ertrag und Aufwand je Betrieb.
+          Voranmeldung und Umsatzsteuererklärung bleiben gemeinsam, der Vorsteuerabzug richtet sich nach dem Betrieb. Je Betrieb ist eine eigene Anlage EÜR
+          abzugeben; Haben erstellt Anlage EÜR und Anlagenverzeichnis noch gemeinsam.
         </span>
       </div>
       <NoticeBanner notice={notice} />
-      {aktiv && <BetriebeListe betriebe={betriebe} busy={busy} run={run} setNotice={setNotice} />}
+      {aktiv && <BetriebeListe betriebe={betriebe} firmaOhne={firmaOhneVorsteuerabzug} busy={busy} run={run} setNotice={setNotice} />}
     </section>
   );
 }
 
-function BetriebeListe({ betriebe, busy, run, setNotice }: { betriebe: Betrieb[] } & Action) {
+function BetriebeListe({ betriebe, firmaOhne, busy, run, setNotice }: { betriebe: Betrieb[]; firmaOhne: boolean } & Action) {
   return (
     <>
-      <NeuerBetrieb busy={busy} run={run} setNotice={setNotice} />
+      <NeuerBetrieb firmaOhne={firmaOhne} busy={busy} run={run} setNotice={setNotice} />
       <div role="group" aria-label="Betriebe der Firma">
         {betriebe.map((betrieb) => (
-          <BetriebZeile key={betrieb.id} betrieb={betrieb} busy={busy} run={run} setNotice={setNotice} />
+          <BetriebZeile key={betrieb.id} betrieb={betrieb} firmaOhne={firmaOhne} busy={busy} run={run} setNotice={setNotice} />
         ))}
       </div>
     </>
@@ -106,11 +121,12 @@ function useNameFehler(busy: boolean) {
   return { feld, fehler, versuche, zuruecksetzen: () => setFehler(undefined) };
 }
 
-function NeuerBetrieb({ busy, run, setNotice }: Action) {
+function NeuerBetrieb({ firmaOhne, busy, run, setNotice }: { firmaOhne: boolean } & Action) {
   const create = useServerFn(createBetriebFn);
   const router = useRouter();
   const [name, setName] = useState("");
   const [einkunftsart, setEinkunftsart] = useState<Einkunftsart | null>(null);
+  const [abzug, setAbzug] = useState<Abzug>("firma");
   const { form, check, error } = useSubmitCheck({ name: nameError(name), einkunftsart: einkunftsart ? null : "Wähle die Einkunftsart." });
   useFokusNachSperre(busy);
   const doppelt = useNameFehler(busy);
@@ -119,10 +135,11 @@ function NeuerBetrieb({ busy, run, setNotice }: Action) {
     event.preventDefault();
     if (!check() || !einkunftsart) return;
     void run(async () => {
-      if (!(await doppelt.versuche(() => create({ data: { name, einkunftsart } })))) return;
+      if (!(await doppelt.versuche(() => create({ data: { name, einkunftsart, ohneVorsteuerabzug: abzugSpeichern(abzug) } })))) return;
       setNotice({ tone: "ok", text: `Betrieb „${name.trim()}“ angelegt.` });
       setName("");
       setEinkunftsart(null);
+      setAbzug("firma");
       await router.invalidate();
     });
   }
@@ -157,6 +174,11 @@ function NeuerBetrieb({ busy, run, setNotice }: Action) {
           )}
         </Field>
       </div>
+      <Field label="Vorsteuerabzug" hint={ABZUG_HINWEIS}>
+        {(control) => (
+          <Select {...control} value={abzug} onChange={(value) => setAbzug(abzugLesenAuswahl(value))} options={abzugOptionen(firmaOhne)} disabled={busy} />
+        )}
+      </Field>
       <p className="muted small" style={{ margin: 0 }}>
         {BETRIEBE_HINWEIS}
       </p>
@@ -169,7 +191,7 @@ function NeuerBetrieb({ busy, run, setNotice }: Action) {
   );
 }
 
-function BetriebZeile({ betrieb, busy, run, setNotice }: { betrieb: Betrieb } & Action) {
+function BetriebZeile({ betrieb, firmaOhne, busy, run, setNotice }: { betrieb: Betrieb; firmaOhne: boolean } & Action) {
   const [editing, setEditing] = useState(false);
   // Nach dem Schließen des Formulars kehrt der Fokus zu „Bearbeiten“ zurück; der Knopf entsteht erst dann neu
   const bearbeiten = useRef<HTMLButtonElement | null>(null);
@@ -190,9 +212,10 @@ function BetriebZeile({ betrieb, busy, run, setNotice }: { betrieb: Betrieb } & 
         <div>{betrieb.name}</div>
         <div className="small muted">{betrieb.einkunftsart ? EINKUNFTSARTEN[betrieb.einkunftsart] : "Einkunftsart nicht angegeben"}</div>
         {betrieb.isFallback && <div className="small muted">Für Buchungen ohne KOST1</div>}
+        {(betrieb.ohneVorsteuerabzug ?? firmaOhne) && <div className="small muted">Ohne Vorsteuerabzug</div>}
       </div>
       {editing ? (
-        <BetriebBearbeiten betrieb={betrieb} busy={busy} run={run} setNotice={setNotice} onClose={schliessen} />
+        <BetriebBearbeiten betrieb={betrieb} firmaOhne={firmaOhne} busy={busy} run={run} setNotice={setNotice} onClose={schliessen} />
       ) : (
         <div className="actions">
           <button ref={bearbeiten} type="button" className="btn btn-sm" aria-label={`Betrieb ${betrieb.name} bearbeiten`} onClick={() => setEditing(true)}>
@@ -205,11 +228,19 @@ function BetriebZeile({ betrieb, busy, run, setNotice }: { betrieb: Betrieb } & 
 }
 
 /** Fehlt die Einkunftsart, beginnt die Auswahl bei „Bitte wählen“ und verlangt eine Wahl, statt eine vorzuwählen */
-export function BetriebBearbeiten({ betrieb, busy, run, setNotice, onClose }: { betrieb: Betrieb; onClose: () => void } & Action) {
+export function BetriebBearbeiten({
+  betrieb,
+  firmaOhne,
+  busy,
+  run,
+  setNotice,
+  onClose,
+}: { betrieb: Betrieb; firmaOhne: boolean; onClose: () => void } & Action) {
   const router = useRouter();
   const update = useServerFn(updateBetriebFn);
   const [name, setName] = useState(betrieb.name);
   const [einkunftsart, setEinkunftsart] = useState<Einkunftsart | null>(betrieb.einkunftsart);
+  const [abzug, setAbzug] = useState<Abzug>(abzugLesen(betrieb.ohneVorsteuerabzug));
   const { form, check, error } = useSubmitCheck({ name: nameError(name), einkunftsart: einkunftsart ? null : "Wähle die Einkunftsart." });
   useFokusNachSperre(busy);
   const doppelt = useNameFehler(busy);
@@ -218,7 +249,7 @@ export function BetriebBearbeiten({ betrieb, busy, run, setNotice, onClose }: { 
     event.preventDefault();
     if (!check() || !einkunftsart) return;
     void run(async () => {
-      if (!(await doppelt.versuche(() => update({ data: { id: betrieb.id, name, einkunftsart } })))) return;
+      if (!(await doppelt.versuche(() => update({ data: { id: betrieb.id, name, einkunftsart, ohneVorsteuerabzug: abzugSpeichern(abzug) } })))) return;
       setNotice({ tone: "ok", text: "Betrieb geändert." });
       await router.invalidate();
       onClose();
@@ -252,6 +283,11 @@ export function BetriebBearbeiten({ betrieb, busy, run, setNotice, onClose }: { 
             options={[{ value: "", label: "Bitte wählen" }, ...einkunftsartOptionen]}
             disabled={busy}
           />
+        )}
+      </Field>
+      <Field label={`Vorsteuerabzug von ${betrieb.name}`} hint={ABZUG_HINWEIS}>
+        {(control) => (
+          <Select {...control} value={abzug} onChange={(value) => setAbzug(abzugLesenAuswahl(value))} options={abzugOptionen(firmaOhne)} disabled={busy} />
         )}
       </Field>
       <div className="actions">

@@ -436,6 +436,44 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/belege (Postgres)", () => {
       expect(gelesen.json!.issues).toContain("Einen Privatanteil gibt es nur im Einzelunternehmen");
     });
 
+    it("nennt den Vorsteuerabzug je Position, wenn ein gebuchter Satz Positionen mit und ohne Abzug trägt (#484)", async () => {
+      // Photovoltaik mit, Lehrtätigkeit (§ 4 UStG) ohne Vorsteuerabzug; Telefon je 40,00 € netto: 7,60 € von 15,20 € Vorsteuer
+      await leeren(sql)`truncate document_splits, cost_centers, betriebe, year_closings, company cascade`;
+      await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen, taetigkeit, einkunftsart, journal_ab)
+        values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'ist', 'SKR03', 'Photovoltaik', 'gewerbe', 2026)`;
+      const kostenstellen = await import("../kostenstellen/index.ts");
+      await kostenstellen.setBetriebe(actor, true);
+      const [pv] = await kostenstellen.listBetriebe();
+      const lehre = await kostenstellen.createBetrieb(actor, { name: "Lehrtätigkeit", einkunftsart: "selbstaendig", ohneVorsteuerabzug: true });
+      const pvKost = await kostenstellen.createCostCenter(actor, { dimension: "kost1", code: "PV1", name: "Photovoltaik", betriebId: pv!.id });
+      const lehreKost = await kostenstellen.createCostCenter(actor, { dimension: "kost1", code: "LEHRE", name: "Lehrtätigkeit", betriebId: lehre });
+      const t = await token(["belege:anlegen"]);
+      const id = (await upload(t, jpeg(45))).json!.id as string;
+      const position = (kost1Id: string) => ({ category: "telefon" as const, kost1Id, taxRate: 1900 as const, net: 4_000 });
+      await belege.updateDocument(
+        actor,
+        id,
+        mitKontierung({
+          supplierName: "Beispiel Telekom GmbH",
+          supplierUstId: "",
+          invoiceNumber: "T-VB",
+          documentDate: "2026-09-15",
+          dueDate: null,
+          payment: "bank",
+          note: "",
+          amounts: [{ taxRate: 1900, net: 8_000, tax: 1_520 }],
+          positions: [position(pvKost), position(lehreKost)],
+        } as never),
+      );
+      await belege.bookDocument(actor, id);
+
+      const gelesen = schemas.documentSchema.parse((await send(t, "GET", `/belege/${id}`)).json);
+      // null am Beleg und am Satz heißt hier „je Position“; ein Client darf daraus keine 100 % lesen
+      expect(gelesen).toMatchObject({ vorsteuerAnteil: null, vorsteuerAbzug: true });
+      expect(gelesen.amounts.map((a) => a.vorsteuerAnteil)).toEqual([null]);
+      expect(gelesen.lines.map((l) => l.vorsteuerAnteil)).toEqual([10_000, 0]);
+    });
+
     it("listet mit Filter nach Status und Referenz; ein gebuchter Beleg zeigt gebucht und bleibt gesperrt", async () => {
       const t = await token(["belege:anlegen"]);
       const a = (await upload(t, jpeg(40), { externalSource: "archiv", externalId: "100" })).json!;

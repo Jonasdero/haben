@@ -8,20 +8,23 @@
 FROM ghcr.io/speicherstadt/backup:0.2
 ARG UPGRADE_FROM=16
 ARG PG_MAJOR=19
-# PostgreSQL-Programme aus apt.postgresql.org, dem offiziellen Repository für Ubuntu
+# PostgreSQL-Programme aus apt.postgresql.org, dem offiziellen Repository für Ubuntu. openssl entschlüsselt im
+# Test-Restore die Stichprobe verschlüsselter Belegdateien (belegschluessel); es kommt schon mit ca-certificates
 RUN set -eux; \
     apt-get update; \
-    apt-get install -y --no-install-recommends postgresql-common; \
+    apt-get install -y --no-install-recommends postgresql-common openssl; \
     /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y; \
     pkgs=""; \
     for v in $(seq "$UPGRADE_FROM" "$PG_MAJOR"); do pkgs="$pkgs postgresql-client-$v"; done; \
     apt-get install -y --no-install-recommends $pkgs; \
     rm -rf /var/lib/apt/lists/*; \
-    for v in $(seq "$UPGRADE_FROM" "$PG_MAJOR"); do test -x "/usr/lib/postgresql/$v/bin/pg_dump"; done
-COPY ablegen einspielen pruefen melden /opt/haben-backup/
+    for v in $(seq "$UPGRADE_FROM" "$PG_MAJOR"); do test -x "/usr/lib/postgresql/$v/bin/pg_dump"; done; \
+    for p in openssl dd od base64; do command -v "$p"; done
+COPY ablegen einspielen pruefen melden belegschluessel /opt/haben-backup/
 # Datenbank wie in compose.yml (Dienst db); die Quadlets setzen PGHOST=haben-db. Das Passwort kommt als
 # PGPASSWORD oder über PGPASSFILE, das restic-Passwort als RESTIC_PASSWORD oder RESTIC_PASSWORD_FILE. Ohne eigenes
-# RESTIC_REPOSITORY liegt das Backup im Volume unter /backups. Host, Tag und Zustandsverzeichnis wie vor dem gemeinsamen Image, damit
+# RESTIC_REPOSITORY liegt das Backup im Volume unter /backups. Liegen die Belege verschlüsselt, brauchen Test-Restore
+# und Einspielen denselben STORAGE_ENCRYPTION_KEY (oder _FILE) wie die App. Host, Tag und Zustandsverzeichnis wie vor dem gemeinsamen Image, damit
 # ältere Snapshots in derselben Aufbewahrung bleiben und rclone.conf am selben Ort liegt.
 # 11 Jahresstände decken die längste Aufbewahrungsfrist ab, 10 Jahre für Bücher und Aufzeichnungen (§ 147 Abs. 3 AO).
 ENV PGHOST=db \

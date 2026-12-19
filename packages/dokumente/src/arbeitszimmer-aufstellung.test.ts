@@ -22,6 +22,23 @@ function pdfText(pdf: Uint8Array): string {
   }
 }
 
+/** Wörter des PDF mit Lage (pdftotext -bbox), um die Spalten der Tabelle zu prüfen */
+function pdfWoerter(pdf: Uint8Array): { text: string; xMin: number; xMax: number; y: number }[] {
+  const dir = mkdtempSync(join(tmpdir(), "haben-arbeitszimmer-"));
+  try {
+    writeFileSync(join(dir, "aufstellung.pdf"), pdf);
+    const html = execFileSync("pdftotext", ["-bbox", join(dir, "aufstellung.pdf"), "-"], { encoding: "utf8" });
+    return [...html.matchAll(/<word xMin="([\d.]+)" yMin="([\d.]+)" xMax="([\d.]+)" yMax="[\d.]+">([^<]*)<\/word>/g)].map((m) => ({
+      xMin: Number(m[1]),
+      y: Number(m[2]),
+      xMax: Number(m[3]),
+      text: m[4]!,
+    }));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 const flaeche = { arbeitszimmer: 16, wohnung: 48, prozent: 3_334 };
 /** Das Zimmer nach dem Umzug: 20 von 48 qm, 41,67 % betrieblich (aufgerundet) */
 const zimmerHinten = { arbeitszimmer: 20, wohnung: 48, prozent: 4_167 };
@@ -159,4 +176,25 @@ describe("Jahresaufstellung Arbeitszimmer als PDF", () => {
     expect(new TextDecoder().decode(pdf.slice(0, 5))).toBe("%PDF-");
     expect(pdfText(pdf)).toContain("kein Code");
   });
+
+  // Ohne Rechnungsnummer steht der Dateiname in der Beleg-Spalte (#3485); Dateinamen haben oft keine Leerstelle
+  it.each(["Mietvertrag_Musterstrasse_12_2024.pdf", "Mietvertrag-Musterstrasse-12-2024.pdf"])(
+    "bricht den langen Dateinamen %s in der Beleg-Spalte um, statt in die Bezeichnung zu laufen",
+    (datei) => {
+      const a = arbeitszimmerAufstellung({ jahr: 2026, kosten: [zeile({ beleg: datei, flaeche: null })], pauschale: null });
+      const woerter = pdfWoerter(buildArbeitszimmerAufstellungPdf(a, "Testfirma", "2026-12-31"));
+      const beleg = woerter.find((w) => w.text === "Beleg")!;
+      const bezeichnung = woerter.find((w) => w.text === "Bezeichnung")!;
+      const summe = woerter.find((w) => w.text === "Summe")!;
+      // Alles, was in der Beleg-Spalte beginnt, endet vor der Bezeichnung; zusammen ist es der ganze Dateiname,
+      // ohne unsichtbare Zeichen im Text, damit die Suche im PDF ihn findet
+      const spalte = woerter.filter(
+        (w) => w.y > beleg.y && w.y < summe.y && w.xMin >= beleg.xMin - 1 && w.xMin < bezeichnung.xMin - 1 && !/^\d{2}\.\d{2}\.\d{4}$/.test(w.text),
+      );
+      expect(spalte.map((w) => w.text).join("")).toBe(datei);
+      for (const w of spalte) expect(w.xMax, w.text).toBeLessThan(bezeichnung.xMin);
+      // Umgebrochen wird zuerst hinter Punkt, Bindestrich, @ und /, die Endung bleibt ganz
+      expect(spalte.at(-1)!.text).toMatch(/(^|\.)pdf$/);
+    },
+  );
 });

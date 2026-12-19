@@ -1,4 +1,4 @@
-import { invoiceRecurrenceDueDate, invoiceRecurrenceSchedule } from "@haben/core";
+import { invoiceRecurrenceDueDate, invoiceRecurrenceSchedule, mitFestemSatz } from "@haben/core";
 import { z } from "zod";
 import {
   createRecurring,
@@ -10,8 +10,9 @@ import {
   recurringPatchSchema,
   type RecurringInvoice,
 } from "../rechnungen/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
+import { getContact, loadCompany } from "../stammdaten/index.ts";
 import { fail, noContent, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
+import { kundenSteuer } from "./kontakt-steuer.ts";
 import type { ApiRoute } from "./routes.ts";
 import { invoiceSchema, isoDate, page, pageQuery, requestSchemas, responseSchemas, timestamp } from "./schemas.ts";
 
@@ -23,7 +24,11 @@ const recurringCreateSchema = recurringInputSchema
     format: recurringInputSchema.shape.format.optional(),
     paymentTermDays: recurringInputSchema.shape.paymentTermDays.optional(),
     note: recurringInputSchema.shape.note.default(""),
-    taxTreatment: recurringInputSchema.shape.taxTreatment.optional(),
+    taxTreatment: recurringInputSchema.shape.taxTreatment
+      .optional()
+      .describe(
+        "Umsatzsteuer der Vorlage; ohne Angabe die des Kunden (taxTreatment am Kontakt, dann mit festem Satz für alle Positionen), sonst aus den Firmendaten",
+      ),
     exemptionReason: recurringInputSchema.shape.exemptionReason.default(""),
     endDate: recurringInputSchema.shape.endDate.default(null),
     servicePeriod: recurringInputSchema.shape.servicePeriod.default("laufend"),
@@ -160,10 +165,18 @@ async function createRecurringInvoiceHandler(request: ApiRequest): Promise<ApiRe
 
   const { data } = parsed;
   const company = await loadCompany();
+  const contact = data.contactId ? (await getContact(data.contactId))?.contact : undefined;
+  // Umsatzsteuer des Kunden (#2512): Eigene Angaben zu Vorschrift und Hinweis gehen vor
+  const steuer = await kundenSteuer(contact, request.body);
   const { id } = await createRecurring(request.actor, {
     ...data,
+    ...(steuer && {
+      taxDetails: data.taxDetails ?? steuer.taxDetails,
+      exemptionReason: data.exemptionReason || steuer.exemptionReason,
+      lines: mitFestemSatz(data.lines, steuer.taxTreatment),
+    }),
     format: data.format ?? company.defaultFormat,
-    taxTreatment: data.taxTreatment ?? (company.kleinunternehmer ? "kleinunternehmer" : "regulaer"),
+    taxTreatment: data.taxTreatment ?? steuer?.taxTreatment ?? (company.kleinunternehmer ? "kleinunternehmer" : "regulaer"),
     paymentTermDays: data.paymentTermDays ?? company.paymentTermDays,
     active: false,
     mode: "entwurf",

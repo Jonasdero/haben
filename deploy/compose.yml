@@ -27,6 +27,8 @@ x-backup: &backup
     RESTIC_REPOSITORY: ${RESTIC_REPOSITORY:-/backups}
     # Leer, wenn RESTIC_PASSWORD_FILE es aus einer Datei liest (compose.override.example.yml, „Secrets als Dateien“)
     RESTIC_PASSWORD: ${RESTIC_PASSWORD:-}
+    # Derselbe Schlüssel wie bei der App: Test-Restore und Wiederherstellen brauchen ihn für verschlüsselte Belegdateien
+    STORAGE_ENCRYPTION_KEY: ${STORAGE_ENCRYPTION_KEY:-}
     # Eigener Name je Instanz, wenn mehrere ein Repository teilen
     BACKUP_HOST: ${BACKUP_HOST:-haben}
     BACKUP_TIME: ${BACKUP_TIME:-03:15}
@@ -98,6 +100,8 @@ services:
       # nicht und nennt die Variable
       BETTER_AUTH_SECRET: ${AUTH_SECRET:-}
       HABEN_ENCRYPTION_KEY: ${ENCRYPTION_KEY:-}
+      # Leer: Belegdateien unverschlüsselt (docs/installation-konfiguration.md, „Belegdateien verschlüsseln“)
+      STORAGE_ENCRYPTION_KEY: ${STORAGE_ENCRYPTION_KEY:-}
       ERIC_HOME: ${ERIC_HOME:-}
       ERIC_AUTO_INSTALL: ${ERIC_AUTO_INSTALL:-}
       ERIC_SHA256: ${ERIC_SHA256:-}

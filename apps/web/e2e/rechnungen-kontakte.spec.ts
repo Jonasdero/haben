@@ -1716,6 +1716,33 @@ test("Lieferanschriften am Kontakt: anlegen mit Vorgabe, im Entwurf wählen, als
   await page.setViewportSize(desktop);
 });
 
+test("Sammelkontakt: im Kontaktformular setzen, bleibt nach dem Speichern, gilt nur für Kunden (#3442)", async () => {
+  await gehe(page, "/kontakte/neu");
+  await page.getByLabel("Name oder Firma").fill("Webshop-Kunden Beispiel");
+  const sammel = page.getByLabel("Sammelkontakt", { exact: true });
+  await expect(sammel).not.toBeChecked();
+
+  // Ohne die Rolle Kunde gibt es kein Kennzeichen: Das Feld ist gesperrt und geht nicht mit
+  await sammel.check();
+  await page.getByLabel("Kunde", { exact: true }).uncheck();
+  await expect(sammel).toBeDisabled();
+  await page.getByLabel("Kunde", { exact: true }).check();
+  await expect(sammel).toBeEnabled();
+  await expect(sammel).toBeChecked();
+
+  await page.getByRole("button", { name: "Kontakt anlegen" }).click();
+  await page.waitForURL(/\/kontakte\/[0-9a-f-]{36}/);
+  await expect(page.getByLabel("Sammelkontakt", { exact: true })).toBeChecked();
+
+  // Wieder abschalten und speichern: Das Kennzeichen steht danach nicht mehr da
+  await page.getByLabel("Sammelkontakt", { exact: true }).uncheck();
+  await page.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Gespeichert.")).toBeVisible();
+  await expect(page.getByLabel("Sammelkontakt", { exact: true })).not.toBeChecked();
+  await page.getByRole("button", { name: "Archivieren" }).click();
+  await expect(page.getByRole("button", { name: "Wiederherstellen" })).toBeVisible();
+});
+
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
   await ohneAxeVerstoesse(page, ["/kontakte", "/rechnungen", "/anlagen", "/einstellungen?bereich=ki"]);
 });

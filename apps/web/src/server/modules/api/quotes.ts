@@ -1,3 +1,4 @@
+import { mitFestemSatz } from "@haben/core";
 import type { z } from "zod";
 import {
   createQuoteDraft,
@@ -14,6 +15,7 @@ import { getContact } from "../stammdaten/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { fail, noContent, notFound, ok, validate, type ApiRequest, type ApiResult, type Issue } from "./http.ts";
 import { contactProblem } from "./invoices.ts";
+import { kundenSteuer } from "./kontakt-steuer.ts";
 import { deliveryAddressOf } from "./schemas.ts";
 import { quoteDraftCreateSchema, quoteDraftPatchSchema, quoteQuerySchema, type quoteSchema, type quoteSummarySchema } from "./quotes-schemas.ts";
 
@@ -118,7 +120,7 @@ export async function getQuoteHandler(request: ApiRequest): Promise<ApiResult> {
 
 /**
  * Neuer Entwurf mit den Vorgaben der Oberfläche: gültig ab dem Angebotsdatum so lange wie ein neues Angebot in Haben,
- * Standard-Textbausteine, Steuer aus den Firmendaten, Sprache des Kunden; die Standardanhänge hängt createQuoteDraft an.
+ * Standard-Textbausteine, Steuer des Kunden oder aus den Firmendaten, Sprache des Kunden; die Standardanhänge hängt createQuoteDraft an.
  * Eine optionale externe Referenz macht Wiederholungen nach einem Verbindungsabbruch sicher.
  */
 export async function createQuoteHandler(request: ApiRequest): Promise<ApiResult> {
@@ -132,9 +134,11 @@ export async function createQuoteHandler(request: ApiRequest): Promise<ApiResult
   if (problem) return problem;
   const contact = shape.data.contactId ? (await getContact(shape.data.contactId))?.contact : undefined;
   const defaults = await newQuoteDefaults(shape.data.issueDate ?? request.today);
-  const merged = { ...defaults, ...(contact ? { language: contact.language } : {}), ...(request.body as Record<string, unknown>) };
+  const steuer = await kundenSteuer(contact, request.body);
+  const merged = { ...defaults, ...(contact ? { language: contact.language } : {}), ...steuer, ...(request.body as Record<string, unknown>) };
   const input = validate(quoteDraftSchema, merged);
   if ("failure" in input) return input.failure;
+  if (steuer) input.data.lines = mitFestemSatz(input.data.lines, input.data.taxTreatment);
   try {
     const quote = await createQuoteDraft(request.actor, input.data, reference);
     return respondWith(quote.id, request, 201, { Location: `/api/v1/angebote/${quote.id}` });

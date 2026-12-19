@@ -1,5 +1,5 @@
 import { formatEuro } from "@haben/core";
-import { Link } from "@tanstack/react-router";
+import { Link, useRouteContext } from "@tanstack/react-router";
 import { zaehlerText } from "../ListenFilter.tsx";
 import { ArchivFilter, ArchivFilterZuruecksetzen } from "./ArchivFilter.tsx";
 import { formatDate } from "../../lib/format.ts";
@@ -15,10 +15,12 @@ type Data = Awaited<ReturnType<typeof getDatevBookings>>;
 export function DatevBookings({ year, years, gesamt, data, search }: { year: number; years: number[]; gesamt: number; data: Data; search: ArchiveSearch }) {
   const page = search.seite ?? 0;
   const pages = Math.max(1, Math.ceil(data.total / data.pageSize));
+  // DATEV-Stapel stehen unter dem Jahr, in dem ihr Wirtschaftsjahr endet (#3237)
+  const { wirtschaftsjahrBeginn } = useRouteContext({ from: "/_app" });
 
   return (
     <div className="stack">
-      <YearSwitch year={year} years={years} search={search} />
+      <YearSwitch year={year} years={years} search={search} beginnMonat={wirtschaftsjahrBeginn} />
       {gesamt > 0 && (
         <ArchivFilter
           search={search}

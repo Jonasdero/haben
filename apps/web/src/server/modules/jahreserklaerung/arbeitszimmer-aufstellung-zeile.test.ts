@@ -26,6 +26,8 @@ function pdfText(pdf: Uint8Array): string {
 
 describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzeile (Postgres)", () => {
   let documents: typeof import("../belege/documents.ts");
+  let dauer: typeof import("../belege/dauerbelege.ts");
+  let lauf: typeof import("../belege/dauerbelege-lauf.ts");
   let kostenstellen: typeof import("../kostenstellen/index.ts");
   let aufstellung: typeof import("./arbeitszimmer-aufstellung.ts");
   let sql: postgres.Sql;
@@ -35,6 +37,8 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzei
   beforeAll(async () => {
     sql = await setupTestDb();
     documents = await import("../belege/documents.ts");
+    dauer = await import("../belege/dauerbelege.ts");
+    lauf = await import("../belege/dauerbelege-lauf.ts");
     kostenstellen = await import("../kostenstellen/index.ts");
     aufstellung = await import("./arbeitszimmer-aufstellung.ts");
   }, 30_000);
@@ -46,7 +50,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzei
   beforeEach(async () => {
     fileSeq = 0;
     await leeren(sql)`truncate document_cancellations, vat_returns, allocations, bank_transactions, bank_imports, bank_accounts, cash_entries,
-      journal_lines, journal_entries, document_splits, document_amounts, documents, pauschalen, year_closings, company cascade`;
+      journal_lines, journal_entries, document_splits, document_amounts, documents, recurring_documents, pauschalen, year_closings, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, versteuerung, kontenrahmen, kleinunternehmer, rechtsform)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', 'rechnung@example.com', '198/113/10010', 'BY', 'ist', 'SKR03', false, 'einzelunternehmen')`;
   });
@@ -79,21 +83,21 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzei
     allocation: flaeche,
   });
 
-  const betrieblich = (rate: number, net: number, kostenstelle: string | null): Position => ({
+  const betrieblich = (rate: number, net: number, kostenstelle: string | null, description = `Arbeitszimmer ${rate}`): Position => ({
     category: "arbeitszimmer",
     ownAccountId: null,
     kost1Id: kostenstelle,
     taxRate: rate,
     net,
-    description: `Arbeitszimmer ${rate}`,
+    description,
     parentId: null,
   });
 
   /**
    * Einen Beleg anlegen, füllen und buchen; die Beträge je Satz sind die Summe seiner Positionen, `vorsteuerAnteil` ist
-   * der abziehbare Anteil in Basispunkten (§ 15 Abs. 4 UStG).
+   * der abziehbare Anteil in Basispunkten (§ 15 Abs. 4 UStG). `kopf.invoiceNumber` überschreibt die Belegnummer.
    */
-  async function beleg(datum: string, positionen: Position[], vorsteuerAnteil: number | null = null) {
+  async function beleg(datum: string, positionen: Position[], vorsteuerAnteil: number | null = null, kopf: { invoiceNumber?: string } = {}) {
     fileSeq++;
     const bytes = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x53, fileSeq % 256, Math.floor(fileSeq / 256), 61]);
     const { id } = await documents.uploadDocument(actor, { bytes, filename: `az-zeile-${fileSeq}.jpg` });
@@ -105,7 +109,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzei
     await documents.updateDocument(actor, id, {
       supplierName: "Hausverwaltung Muster",
       supplierUstId: "",
-      invoiceNumber: `AZ-${fileSeq}`,
+      invoiceNumber: kopf.invoiceNumber ?? `AZ-${fileSeq}`,
       documentDate: datum,
       dueDate: null,
       category: null,
@@ -121,6 +125,40 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzei
     } as Parameters<typeof documents.updateDocument>[2]);
     await documents.bookDocument(actor, id);
     return id;
+  }
+
+  /**
+   * Ein Terminbeleg aus einem Dauerbeleg: Vorlage mit Name und optional Vertragsnummer, der Lauf legt den Beleg an und er
+   * wird gebucht. Die Position der Vorlage trägt die übergebene Beschreibung; ohne Angabe ist sie leer wie an einem
+   * Terminbeleg aus der Vorlage.
+   */
+  async function dauerbelegBeleg(
+    datum: string,
+    name: string,
+    { beschreibung = "", reference = "", filename = "miete.pdf" }: { beschreibung?: string; reference?: string; filename?: string } = {},
+  ) {
+    const vorlage = await dauer.createDauerbeleg(
+      actor,
+      {
+        name,
+        supplierName: "Hausverwaltung Muster",
+        supplierUstId: "",
+        reference,
+        payment: "privat",
+        amounts: [{ category: "arbeitszimmer", taxRate: 1900, net: 30_000, tax: 5_700, description: beschreibung }],
+        taxShown: true,
+        note: "",
+        recurrence: "P1M",
+        nextDate: datum,
+        endDate: null,
+        dueDays: 0,
+      },
+      { bytes: new TextEncoder().encode("%PDF-1.4\n% Vertrag\n%%EOF\n"), filename },
+    );
+    await lauf.runDueDauerbelege(datum);
+    const [doc] = await sql<{ id: string }[]>`select id from documents where recurring_document_id = ${vorlage.id}`;
+    await documents.bookDocument(actor, doc!.id);
+    return doc!.id;
   }
 
   it("gibt jeder Journalzeile ihren eigenen Betrag bei gleichem Steuersatz (Kostenstellen)", async () => {
@@ -344,5 +382,70 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer je Journalzei
     );
     expect(blatt).toContain("Betrieblich und privat stehen so im Journal");
     expect(blatt).not.toContain("Die Beträge stehen so im Journal");
+  });
+
+  it("nennt die Zeile nach dem Dauerbeleg und in der Beleg-Spalte die Datei, wenn Beschreibung und Rechnungsnummer fehlen", async () => {
+    // Terminbeleg aus einem Dauerbeleg: Die Split-Positionen tragen keine Beschreibung und die Vorlage keine Vertragsnummer
+    // → die Rechnungsnummer ist leer und die Bezeichnung fiele heute auf den Lieferanten zurück (#3485)
+    await dauerbelegBeleg("2025-02-10", "Miete Arbeitszimmer");
+
+    const a = (await aufstellung.arbeitszimmerAufstellungJahr(2025))!;
+    const block = a.zeitraeume[0]!;
+    expect(block.zeilen).toHaveLength(1);
+    expect(block.zeilen[0]).toMatchObject({ bezeichnung: "Miete Arbeitszimmer", beleg: "miete.pdf", betrieblich: 30_000, privat: 0 });
+    // Das Blatt trägt beides: den Namen des Dauerbelegs über dem Vermerk und die Datei in der Beleg-Spalte statt „–“
+    const datei = (await aufstellung.arbeitszimmerAufstellungDatei(2025, "2025-12-31"))!;
+    const blatt = pdfText(datei.pdf).replace(/\s+/g, " ");
+    expect(blatt).toContain("Miete Arbeitszimmer");
+    expect(blatt).toContain("miete.pdf");
+    expect(blatt).not.toContain("Hausverwaltung Muster");
+  });
+
+  it("gibt der Beschreibung der Position den Vorrang vor dem Namen des Dauerbelegs", async () => {
+    // Eine Beschreibung an der Position bleibt führend (#3485): Der Dauerbeleg-Name springt nur ein, wenn sie leer ist
+    await dauerbelegBeleg("2025-02-10", "Miete Arbeitszimmer", { beschreibung: "Miete Februar" });
+
+    const a = (await aufstellung.arbeitszimmerAufstellungJahr(2025))!;
+    const block = a.zeitraeume[0]!;
+    expect(block.zeilen).toHaveLength(1);
+    expect(block.zeilen[0]).toMatchObject({ bezeichnung: "Miete Februar", beleg: "miete.pdf" });
+  });
+
+  it("behält die Rechnungsnummer des Dauerbelegs in der Beleg-Spalte", async () => {
+    // Hinterlegte Vertrags- oder Kundennummer: Sie steht als Rechnungsnummer am Beleg und bleibt vor dem Dateinamen (#3485)
+    await dauerbelegBeleg("2025-02-10", "Miete Arbeitszimmer", { reference: "MV-2026-17" });
+
+    const a = (await aufstellung.arbeitszimmerAufstellungJahr(2025))!;
+    const block = a.zeitraeume[0]!;
+    expect(block.zeilen).toHaveLength(1);
+    expect(block.zeilen[0]).toMatchObject({ bezeichnung: "Miete Arbeitszimmer", beleg: "MV-2026-17" });
+  });
+
+  it("bleibt ohne Dauerbeleg beim Lieferanten und nennt die Datei in der Beleg-Spalte", async () => {
+    // Gewöhnlicher Beleg ohne Beschreibung und ohne Rechnungsnummer: Lieferant wie bisher, in der Beleg-Spalte der Dateiname
+    await beleg("2025-02-10", [betrieblich(1900, 30_000, null, "")], null, { invoiceNumber: "" });
+
+    const a = (await aufstellung.arbeitszimmerAufstellungJahr(2025))!;
+    const block = a.zeitraeume[0]!;
+    expect(block.zeilen).toHaveLength(1);
+    expect(block.zeilen[0]).toMatchObject({ bezeichnung: "Hausverwaltung Muster", beleg: "az-zeile-1.jpg" });
+  });
+
+  it("nennt in den Hinweisen die Datei statt „ohne Belegnummer“, wenn die Rechnungsnummer fehlt", async () => {
+    // Dieselbe offene Zuordnung wie oben, hier ohne Rechnungsnummer: Die Hinweise nennen die Zeile mit dem, was in ihrer
+    // Beleg-Spalte steht — den Dateinamen (#3485)
+    await sql`update company set kleinunternehmer = true where id = 1`;
+    await beleg(
+      "2025-02-10",
+      [betrieblich(1900, 8_403, null, ""), entnahme(1900, 8_403, 1), betrieblich(700, 9_346, null, ""), entnahme(700, 9_346, 3)],
+      null,
+      { invoiceNumber: "" },
+    );
+
+    const a = (await aufstellung.arbeitszimmerAufstellungJahr(2025))!;
+    const hinweis = a.hinweise.filter((h) => h.includes("keineVSt"));
+    expect(hinweis).toHaveLength(1);
+    expect(hinweis[0]).toContain("az-zeile-1.jpg");
+    expect(hinweis[0]).not.toContain("ohne Belegnummer");
   });
 });

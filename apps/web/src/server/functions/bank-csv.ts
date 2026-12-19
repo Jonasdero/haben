@@ -1,13 +1,14 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { UserError } from "../errors.ts";
+import { formDateien } from "../teil-upload.ts";
 import { authMiddleware } from "../middleware.ts";
 import { BankError, csvZuordnungSchema, importCsvZuordnung, importStatementFile, KontoWaehlenError, UnbekannteCsvError } from "../modules/bank/index.ts";
 
 /** Dateien und Zielkonto; eine ausdrückliche Ausnahme gilt nur für eine Datei am bestätigten Konto. */
 function bankDateienForm(data: unknown) {
   if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
-  const files = data.getAll("files").filter((f): f is File => f instanceof File);
+  const files = formDateien(data, "files");
   if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
   if (files.length > 50) throw new UserError("Höchstens 50 Dateien auf einmal.");
   if (files.some((f) => f.size > 20 * 1024 * 1024)) throw new UserError("Eine Datei ist größer als 20 MB.");

@@ -88,7 +88,7 @@ export const istVorlagegrundlage = (zustand: BelegZustand) => zustand === "abgel
 
 /**
  * Text der Betragsspalte in Belegliste und Listenfenster (#3398): „Abschlag“ nur an einer Vorlagegrundlage mit
- * angekündigtem Abschlag; ein Vertrag („Kein Beleg“) zeigt „Kein Beleg“. Abgelegt bleibt „–“, sonst der Bruttobetrag.
+ * angekündigtem Abschlag; ein Vertrag zeigt „Vertrag“. Abgelegt bleibt „–“, sonst der Bruttobetrag (#3482).
  */
 export function betragText(doc: {
   gross: number;
@@ -98,7 +98,7 @@ export function betragText(doc: {
   angekuendigterAbschlag?: boolean | null;
 }): string {
   const zustand = belegZustand(doc);
-  if (zustand === "in_vorlage") return doc.angekuendigterAbschlag ? "Abschlag" : "Kein Beleg";
+  if (zustand === "in_vorlage") return doc.angekuendigterAbschlag ? "Abschlag" : "Vertrag";
   if (zustand === "abgelegt") return "–";
   return doc.gross ? formatEuro(doc.gross) : "–";
 }

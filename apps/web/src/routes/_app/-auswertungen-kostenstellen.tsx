@@ -1,4 +1,4 @@
-import { formatEuro, MONTHS } from "@haben/core";
+import { formatEuro } from "@haben/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Field } from "../../components/Field.tsx";
 import { BuchungLink } from "../../components/Ledger.tsx";
@@ -6,13 +6,27 @@ import { ScrollTable } from "../../components/ScrollTable.tsx";
 import { Select } from "../../components/Select.tsx";
 import { JahrAuswahl } from "../../components/Zeitraumwahl.tsx";
 import { formatDate } from "../../lib/format.ts";
-import { naheJahre } from "../../lib/jahre.ts";
+import { laufendesJahr, monateImJahr, naheJahre } from "../../lib/jahre.ts";
 import type { getKostenstellenBericht } from "../../server/functions/reports.ts";
 
 type Bericht = Awaited<ReturnType<typeof getKostenstellenBericht>>;
 type Suche = { kostenstellen: "ja"; jahr: number; monat?: number; dimension?: Bericht["dimension"]; modus?: Bericht["modus"] };
 
-export function KostenstellenAnsicht({ data, jahr, monat, kost, seite }: { data: Bericht; jahr: number; monat?: number; kost?: string; seite: number }) {
+export function KostenstellenAnsicht({
+  data,
+  jahr,
+  beginnMonat,
+  monat,
+  kost,
+  seite,
+}: {
+  data: Bericht;
+  jahr: number;
+  beginnMonat: number;
+  monat?: number;
+  kost?: string;
+  seite: number;
+}) {
   const navigate = useNavigate();
   const suche: Suche = {
     kostenstellen: "ja",
@@ -32,23 +46,18 @@ export function KostenstellenAnsicht({ data, jahr, monat, kost, seite }: { data:
           <h1>Kostenstellen</h1>
         </div>
         <div className="actions">
-          <JahrAuswahl jahr={jahr} jahre={naheJahre(jahr)} onWahl={(neu) => void navigate({ to: "/auswertungen", search: { ...suche, jahr: neu, kost } })} />
-          <Field label="Zeitraum" hideLabel>
-            {(control) => (
-              <select
-                {...control}
-                value={monat ?? ""}
-                onChange={(e) => void navigate({ to: "/auswertungen", search: { ...suche, monat: Number(e.target.value) || undefined, kost } })}
-              >
-                <option value="">Gesamtes Jahr</option>
-                {MONTHS.map((name, i) => (
-                  <option key={name} value={i + 1}>
-                    {name}
-                  </option>
-                ))}
-              </select>
-            )}
-          </Field>
+          <JahrAuswahl
+            jahr={jahr}
+            jahre={naheJahre(jahr, laufendesJahr(beginnMonat))}
+            beginnMonat={beginnMonat}
+            onWahl={(neu) => void navigate({ to: "/auswertungen", search: { ...suche, jahr: neu, kost } })}
+          />
+          <MonatAuswahl
+            jahr={jahr}
+            beginnMonat={beginnMonat}
+            monat={monat}
+            onWahl={(neu) => void navigate({ to: "/auswertungen", search: { ...suche, monat: neu, kost } })}
+          />
           <Field label="Kostenrechnungsfeld" hideLabel>
             {(control) => (
               <Select
@@ -82,6 +91,34 @@ export function KostenstellenAnsicht({ data, jahr, monat, kost, seite }: { data:
       <KostenstellenSummen gruppen={data.gruppen} suche={suche} kost={kost} />
       {auswahl && kost !== undefined && <KostenstellenBuchungen data={data} name={auswahl.name} suche={suche} kost={kost} seite={seite} />}
     </>
+  );
+}
+
+/** Gesamtes Jahr oder ein Monat, in der Reihenfolge des Wirtschaftsjahres (#2881) */
+function MonatAuswahl({
+  jahr,
+  beginnMonat,
+  monat,
+  onWahl,
+}: {
+  jahr: number;
+  beginnMonat: number;
+  monat?: number | undefined;
+  onWahl: (monat: number | undefined) => void;
+}) {
+  return (
+    <Field label="Zeitraum" hideLabel>
+      {(control) => (
+        <select {...control} value={monat ?? ""} onChange={(e) => onWahl(Number(e.target.value) || undefined)}>
+          <option value="">Gesamtes Jahr</option>
+          {monateImJahr(jahr, beginnMonat).map((m) => (
+            <option key={m.index} value={m.index + 1}>
+              {m.name}
+            </option>
+          ))}
+        </select>
+      )}
+    </Field>
   );
 }
 

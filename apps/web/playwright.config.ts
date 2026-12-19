@@ -25,6 +25,7 @@ import {
   projekteAusAufruf,
   mitAbhaengigkeiten,
   SEVDESK_PORT,
+  specDatei,
   STRIPE_PORT,
   VIVID_PORT,
 } from "./e2e/durchlaeufe.ts";
@@ -67,8 +68,8 @@ function webServer(durchlauf?: Durchlauf) {
       DOCUMENTS_DIR: `${process.env.E2E_DOCUMENTS_DIR ?? "test-results/e2e-belege"}${suffix}`,
       ERIC_DIR: `test-results/e2e-eric${suffix}`,
       HABEN_SCHEDULER: "off",
-      // Der Hauptserver und der Durchlauf durch die Oberfläche (app.spec.ts) erzwingen die CSP wie im Betrieb
-      HABEN_CSP: (!durchlauf || durchlauf === "ablauf") && process.env.E2E_SERVER_COMMAND ? "enforce" : "report-only",
+      // Der Hauptserver und der Durchlauf durch die Oberfläche (app.spec.ts) samt Abschnitten erzwingen die CSP wie im Betrieb
+      HABEN_CSP: (!durchlauf || durchlauf === "ablauf" || ABZUG_AUS[durchlauf] === "ablauf") && process.env.E2E_SERVER_COMMAND ? "enforce" : "report-only",
       HABEN_UPDATE_CHECK: "off",
       E2E_BMF_STUB: durchlauf === "belege-steuern-fremdwaehrung" ? "1" : "",
       // muss zu SETUP_CODE in e2e/einrichtung.ts passen
@@ -158,7 +159,7 @@ const projekte = [
   // ersten Buchung fest ist, die übrigen, damit app.spec.ts kurz bleibt
   ...durchlaeufe.map((durchlauf) => ({
     name: durchlauf,
-    testMatch: durchlauf === "gmbh" ? [`${durchlauf}.spec.ts`, "csp.spec.ts"] : durchlauf === "ablauf" ? "app.spec.ts" : `${durchlauf}.spec.ts`,
+    testMatch: durchlauf === "gmbh" ? [specDatei(durchlauf), "csp.spec.ts"] : specDatei(durchlauf),
     // Ein Abschnitt beginnt mit dem Abzug seines Durchlaufs (e2e/abzug.ts)
     dependencies: ABZUG_AUS[durchlauf] ? [ABZUG_AUS[durchlauf]] : [],
     use: { ...chromium, baseURL: `http://localhost:${portFuer(durchlauf)}` },

@@ -6,6 +6,7 @@ import type {
   Bundesland,
   KleinunternehmerStand,
   PriceMode,
+  Section4Provision,
   SkontoStufe,
   TaxTreatment,
   OutgoingTaxDetails,
@@ -49,6 +50,9 @@ export interface ContactOption {
   lieferanschriften?: Lieferanschrift[];
   /** Bankverbindung für Belege an diesen Kunden (#1887); null = Standard */
   bankverbindungId?: string | null;
+  /** Umsatzsteuer für neue Entwürfe an diesen Kunden (#2512); null = wie in den Firmendaten */
+  taxTreatment?: TaxTreatment | null;
+  taxExemption?: Section4Provision | null;
   /** Zuletzt an einer Rechnung oder einem Angebot (ISO-Zeitpunkt), für „Zuletzt verwendet“; null = nie */
   lastUsed?: string | null;
 }

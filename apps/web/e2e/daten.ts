@@ -70,7 +70,7 @@ export function chunks<T>(list: readonly T[], size: number): T[][] {
   return Array.from({ length: Math.ceil(list.length / size) }, (_, i) => list.slice(i * size, (i + 1) * size));
 }
 
-/** Die eigene Seite, die Grundbestand und app.spec.ts unter Einstellungen → Eigene Seiten einhängen */
+/** Die eigene Seite, die Grundbestand und ablauf-umzug.spec.ts unter Einstellungen → Eigene Seiten einhängen */
 export const EIGENE_SEITE = { name: "Bestellungen", url: "https://bestellungen.example/uebersicht" };
 
 /**

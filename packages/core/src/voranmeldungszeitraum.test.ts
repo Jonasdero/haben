@@ -7,6 +7,7 @@ import {
   openFilingPeriod,
   periodMatchesFrequency,
   recentFilingPeriods,
+  standardPeriodImJahr,
   suggestFrequency,
   zaehlendeZeitraeume,
   zeitraumZaehlt,
@@ -298,5 +299,24 @@ describe("openFilingPeriod", () => {
     const bis2025 = [...jahr2024, ...[41, 42, 43, 44].map((month) => ({ year: 2025, month }))];
     expect(openFilingPeriod(wechsel, today, bis2025, vonAnfang)).toEqual({ year: 2027, month: 4 });
     expect(openFilingPeriod(wechsel, today, [...bis2025, ...[4, 5, 6, 7].map((month) => ({ year: 2027, month }))], vonAnfang)).toBeNull();
+  });
+});
+
+describe("standardPeriodImJahr", () => {
+  const heute = { year: 2026, month: 11 };
+  it("monatlich: im laufenden Jahr der Vormonat", () => {
+    expect(standardPeriodImJahr([], 2026, heute)).toEqual({ year: 2026, month: 10 });
+  });
+  it("vierteljährlich: im laufenden Jahr das letzte volle Quartal", () => {
+    expect(standardPeriodImJahr(quartal2026, 2026, heute)).toEqual({ year: 2026, month: 43 });
+  });
+  it("in einem vergangenen Jahr das letzte, in einem künftigen das erste Zeitraum des Jahres", () => {
+    expect(standardPeriodImJahr(quartal2026, 2025, heute)).toEqual({ year: 2025, month: 12 });
+    expect(standardPeriodImJahr(quartal2026, 2027, heute)).toEqual({ year: 2027, month: 41 });
+    expect(standardPeriodImJahr(quartal2026, 2026, { year: 2027, month: 1 })).toEqual({ year: 2026, month: 44 });
+  });
+  it("befreit: wie bei monatlicher Abgabe der Monat", () => {
+    const befreit: VatFrequencySetting[] = [{ year: 2026, fromMonth: 1, frequency: "keine" }];
+    expect(standardPeriodImJahr(befreit, 2026, heute)).toEqual({ year: 2026, month: 10 });
   });
 });

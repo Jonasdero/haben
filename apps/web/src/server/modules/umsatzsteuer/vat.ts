@@ -26,8 +26,8 @@ export type VatReturn = typeof schema.vatReturns.$inferSelect;
 export class VatError extends UserError {}
 
 /** Alle Anmeldungen eines Zeitraums (Monat oder Quartal), neueste zuerst. */
-export async function returnsForPeriod({ year, month }: VatPeriod): Promise<VatReturn[]> {
-  return db
+export async function returnsForPeriod({ year, month }: VatPeriod, q: Db | Tx = db): Promise<VatReturn[]> {
+  return q
     .select()
     .from(schema.vatReturns)
     .where(and(eq(schema.vatReturns.year, year), eq(schema.vatReturns.month, month)))

@@ -1,6 +1,6 @@
-import { currentYear, type Zeitraum } from "@haben/core";
+import type { Zeitraum } from "@haben/core";
 import { z } from "zod/mini";
-import { ERSTES_JAHR, LETZTES_JAHR, tageZuArt } from "./jahre.ts";
+import { ERSTES_JAHR, laufendesJahr, LETZTES_JAHR, tageZuArt } from "./jahre.ts";
 
 /*
  * Zeitraum des Kassenbuchs (#3363) in der Adresse, für die Seite und den Download (/api/kasse/<format>) gleich: Jahr und
@@ -23,7 +23,7 @@ export interface KasseWahl {
 
 /** Ohne Angabe das laufende Jahr; `beginnMonat` aus den Firmendaten */
 export function kasseWahl(s: { jahr?: number | undefined; zeitraum?: string | undefined }, beginnMonat: number): KasseWahl {
-  const jahr = s.jahr ?? currentYear();
+  const jahr = s.jahr ?? laufendesJahr(beginnMonat);
   const art = s.zeitraum ?? "jahr";
   return { jahr, art, zeitraum: tageZuArt(jahr, art, { beginnMonat }) };
 }

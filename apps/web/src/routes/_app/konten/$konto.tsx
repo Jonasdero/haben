@@ -1,16 +1,16 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { currentYear, MONTHS, formatEuro, kontoart, type Kontenrahmen } from "@haben/core";
+import { MONTHS, formatEuro, kontoart, type Kontenrahmen } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { Fragment } from "react";
 import { z } from "zod/mini";
 import { BalanceChart } from "../../../components/BalanceChart.tsx";
-import { SaldoBetrag, ZEITRAEUME, lastDayBefore, shortDate } from "../../../components/Ledger.tsx";
+import { SaldoBetrag, zeitraeume, lastDayBefore, shortDate } from "../../../components/Ledger.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { useZielzeile, zielzeile } from "../../../lib/use-zielzeile.ts";
 import { getKontenblatt } from "../../../server/functions/ledger.ts";
 import styles from "../../../styles/auswertungen.css?url";
 import { JahrAuswahl, ZeitraumAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
-import { artZuCode, codeZuArt, naheJahre, zeitraumSchritt } from "../../../lib/jahre.ts";
+import { artZuCode, codeZuArt, jahrText, laufendesJahr, naheJahre, zeitraumSchritt } from "../../../lib/jahre.ts";
 import { SourceLink } from "./-kontenblatt-herkunft.tsx";
 
 const datum = z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/));
@@ -27,11 +27,11 @@ export const Route = createFileRoute("/_app/konten/$konto")({
     bis: z.optional(datum),
   }),
   loaderDeps: ({ search }) => search,
-  loader: ({ params, deps }) => {
+  loader: ({ params, deps, context }) => {
     if (!/^\d{4,8}$/.test(params.konto)) throw notFound();
     const vonBis = deps.von && deps.bis ? { von: deps.von, bis: deps.bis } : undefined;
     return getKontenblatt({
-      data: { account: params.konto, year: deps.jahr ?? currentYear(), period: deps.zeitraum ?? "jahr", vonBis },
+      data: { account: params.konto, year: deps.jahr ?? laufendesJahr(context.wirtschaftsjahrBeginn), period: deps.zeitraum ?? "jahr", vonBis },
     });
   },
   head: ({ params }) => ({ meta: [{ title: tabTitel(`Konto ${params.konto}`) }], links: [{ rel: "stylesheet", href: styles }] }),
@@ -42,13 +42,25 @@ export const Route = createFileRoute("/_app/konten/$konto")({
  * Zeitraum und Jahr im Seitenkopf wie in der Saldenliste; die Pfeile blättern um den gewählten Zeitraum. Ein freier
  * Zeitraum aus der BWA (von–bis) steht als eigene Option da, ohne Pfeile und Jahr; wer einen anderen wählt, verlässt ihn
  */
-function ZeitraumImKopf({ konto, jahr, zeitraum, vonBis }: { konto: string; jahr: number; zeitraum: string; vonBis: { von: string; bis: string } | null }) {
+function ZeitraumImKopf({
+  konto,
+  jahr,
+  zeitraum,
+  vonBis,
+  beginnMonat,
+}: {
+  konto: string;
+  jahr: number;
+  zeitraum: string;
+  vonBis: { von: string; bis: string } | null;
+  beginnMonat: number;
+}) {
   const navigate = useNavigate();
   const jetzt = { jahr, code: artZuCode(zeitraum) };
-  const zurueck = vonBis ? null : zeitraumSchritt(jetzt, -1);
-  const vor = vonBis ? null : zeitraumSchritt(jetzt, 1);
+  const zurueck = vonBis ? null : zeitraumSchritt(jetzt, -1, beginnMonat);
+  const vor = vonBis ? null : zeitraumSchritt(jetzt, 1, beginnMonat);
   const ziel = (z: { jahr: number; code: number }) => ({ jahr: z.jahr, zeitraum: codeZuArt(z.code) });
-  const optionen = ZEITRAEUME.map(([value, label]) => ({ value, label }));
+  const optionen = zeitraeume(jahr, beginnMonat);
   if (vonBis) optionen.push({ value: "frei", label: `${formatDate(vonBis.von)}–${formatDate(vonBis.bis)}` });
   return (
     <Zeitraumwahl
@@ -64,7 +76,8 @@ function ZeitraumImKopf({ konto, jahr, zeitraum, vonBis }: { konto: string; jahr
       />
       <JahrAuswahl
         jahr={jahr}
-        jahre={naheJahre(jahr)}
+        jahre={naheJahre(jahr, laufendesJahr(beginnMonat))}
+        beginnMonat={beginnMonat}
         disabled={vonBis !== null}
         onWahl={(j) => void navigate({ to: "/konten/$konto", params: { konto }, search: { jahr: j, zeitraum } })}
       />
@@ -73,7 +86,7 @@ function ZeitraumImKopf({ konto, jahr, zeitraum, vonBis }: { konto: string; jahr
 }
 
 function KontenblattPage() {
-  const rolle = Route.useRouteContext().user.role;
+  const { user, wirtschaftsjahrBeginn } = Route.useRouteContext();
   const data = Route.useLoaderData();
   const { konto } = Route.useParams();
   const deps = Route.useSearch();
@@ -105,7 +118,7 @@ function KontenblattPage() {
         <div>
           <div className="eyebrow">
             <Link to="/konten" search={{ jahr: year, zeitraum: deps.zeitraum ?? "jahr" }}>
-              Konten {year}
+              Konten {jahrText(year, wirtschaftsjahrBeginn)}
             </Link>{" "}
             · Kontenblatt
           </div>
@@ -114,7 +127,7 @@ function KontenblattPage() {
           </h1>
         </div>
         <div className="actions">
-          <ZeitraumImKopf konto={konto} jahr={year} zeitraum={zeitraum} vonBis={vonBis} />
+          <ZeitraumImKopf konto={konto} jahr={year} zeitraum={zeitraum} vonBis={vonBis} beginnMonat={wirtschaftsjahrBeginn} />
           <a
             className="btn"
             href={vonBis ? `/api/konten/${year}?von=${vonBis.von}&bis=${vonBis.bis}&konto=${konto}` : `/api/konten/${year}?zeitraum=${zeitraum}&konto=${konto}`}
@@ -210,7 +223,7 @@ function KontenblattPage() {
                         ))}
                       </td>
                       <td className="small" data-label="Herkunft">
-                        <SourceLink zeile={z} rolle={rolle} />
+                        <SourceLink zeile={z} rolle={user.role} />
                       </td>
                       <td className="num" data-label="Soll">
                         {z.soll ? formatEuro(z.soll) : ""}

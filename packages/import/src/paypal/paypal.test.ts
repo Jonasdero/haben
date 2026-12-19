@@ -83,6 +83,33 @@ describe("Einordnung der Zeilen", () => {
     expect(paypalStatement(result.entries).transactions.map((t) => t.amount)).toEqual([-1_099]);
   });
 
+  it("übernimmt die dauerhaft ausstehende Sofortabbuchung T0403 mit Status R aufs Bankkonto (#3489)", () => {
+    const result = classify([tx({ id: "5NP12345AB678901C", eventCode: "T0403", status: "R", amount: -12_340, fee: 0, feeCurrency: null })], window);
+    expect(result.unsupported).toEqual([]);
+    expect(result.entries.map(({ kind, typeText }) => [kind, typeText])).toEqual([["payout", "Manual withdrawal"]]);
+    expect(paypalStatement(result.entries).transactions.map((t) => t.amount)).toEqual([-12_340]);
+  });
+
+  it("meldet Status R weiter, außer bei T0403 mit negativem Betrag (#3489)", () => {
+    const nichtBekannt = [expect.objectContaining({ reason: "Status R nicht bekannt." })];
+    for (const over of [
+      { eventCode: "T0400", amount: -12_340 },
+      { eventCode: "T0403", amount: 12_340 },
+      { eventCode: "T0006", amount: -12_340 },
+      { eventCode: "T0300", amount: 12_340 },
+    ]) {
+      const result = classify([tx({ status: "R", fee: 0, feeCurrency: null, ...over })], window);
+      expect(result.entries).toEqual([]);
+      expect(result.unsupported).toEqual(nichtBekannt);
+    }
+  });
+
+  it("übernimmt T0403 mit Status P nicht: die Ausnahme für P gilt nur für T0400 (#2509)", () => {
+    const result = classify([tx({ eventCode: "T0403", status: "P", amount: -12_340, fee: 0, feeCurrency: null })], window);
+    expect(result.entries).toEqual([]);
+    expect(result.unsupported).toEqual([expect.objectContaining({ reason: "Status P (ausstehend); folgt, sobald PayPal ihn abschließt." })]);
+  });
+
   it("behandelt T0300 mit negativem Betrag nicht als Bankgutschrift", () => {
     const ausstehend = classify([tx({ eventCode: "T0300", status: "P", amount: -4_200, fee: 0 })], window);
     expect(ausstehend.entries).toEqual([]);

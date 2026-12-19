@@ -81,7 +81,7 @@ test("PDF ohne E-Rechnung: Angaben von Hand eintragen, übernehmen, die Rechnung
 
   // Die Rechnung steht unter der fremden Nummer in der Liste und läuft als offener Posten weiter
   await gehe(page, "/rechnungen");
-  await expect(page.getByRole("link", { name: /FS-1001/ })).toBeVisible();
+  await expect(page.locator("a.table-row").filter({ hasText: /FS-1001/ })).toBeVisible();
 });
 
 test("Fehlt der Kunde, legt man ihn im Formular an und er ist gleich gewählt", async () => {
@@ -584,7 +584,7 @@ test("Zu übernehmen: wer eine Reihe abbricht, sieht die schon übernommene Rech
     await expect(page.getByText("Per E-Mail von Webshop:")).toContainText("Rechnung-RH-2.pdf");
     await page.getByRole("button", { name: "Abbrechen" }).click();
     await expect(page.getByRole("region", { name: "Zu übernehmen" }).getByText("1 offen")).toBeVisible();
-    await expect(page.getByRole("link", { name: /RH-1/ })).toBeVisible();
+    await expect(page.locator("a.table-row").filter({ hasText: /RH-1/ })).toBeVisible();
   });
 });
 

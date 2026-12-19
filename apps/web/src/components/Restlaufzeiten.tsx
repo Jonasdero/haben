@@ -95,7 +95,8 @@ function Stichtag({ block, werte, setWert }: { block: RestlaufzeitBlock; werte: 
  * Restlaufzeiten zum Stichtag (§ 268 Abs. 4 Satz 1 und Abs. 5 Satz 1 HGB) auf der Seite „Jahresabschluss“: Haben schlägt
  * je Konto vor, die Nutzerin bestätigt; daraus entstehen die Davon-Vermerke in Bilanz, Hinterlegung und E-Bilanz.
  */
-export function Restlaufzeiten({ year, data }: { year: number; data: RestlaufzeitenAnsicht }) {
+/** `jahrName`: das Jahr als Text („2025/26“, #2881); ohne Angabe die Jahreszahl */
+export function Restlaufzeiten({ year, jahrName = String(year), data }: { year: number; jahrName?: string; data: RestlaufzeitenAnsicht }) {
   const router = useRouter();
   const save = useServerFn(saveRestlaufzeitenFn);
   const { busy, notice, setNotice, run } = useAction();
@@ -130,14 +131,14 @@ export function Restlaufzeiten({ year, data }: { year: number; data: Restlaufzei
   return (
     <section className="card" aria-labelledby={`${id}-heading`}>
       <h2 id={`${id}-heading`} style={{ marginTop: 0 }}>
-        Restlaufzeiten {year}
+        Restlaufzeiten {jahrName}
       </h2>
       <p className="small muted" style={{ marginTop: 0, maxWidth: 760 }}>
         Unter der Bilanz stehen bei den Forderungen der Betrag mit einer Restlaufzeit von mehr als einem Jahr und bei den Verbindlichkeiten die Beträge bis zu
         einem Jahr und darüber (§ 268 Abs. 4 und 5 HGB). Haben schlägt sie aus dem Konto und der Fälligkeit offener Rechnungen und Belege vor; Darlehen und
         Vereinbarungen mit dem Gesellschafter kennt Haben nicht. Prüfe die Werte, am besten mit der Steuerberatung, und bestätige sie.
       </p>
-      <form noValidate onSubmit={nachPruefung(submit)} className="stack" style={{ gap: 20 }} aria-label={`Restlaufzeiten ${year}`}>
+      <form noValidate onSubmit={nachPruefung(submit)} className="stack" style={{ gap: 20 }} aria-label={`Restlaufzeiten ${jahrName}`}>
         <Stichtag block={data.jahr} werte={jahr} setWert={(account, wert) => setJahr((w) => ({ ...w, [account]: wert }))} />
         {data.vorjahr && <Stichtag block={data.vorjahr} werte={vorjahr} setWert={(account, wert) => setVorjahr((w) => ({ ...w, [account]: wert }))} />}
         <div style={{ display: "flex", gap: 12, alignItems: "center", flexWrap: "wrap" }}>

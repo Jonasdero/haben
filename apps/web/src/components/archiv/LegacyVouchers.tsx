@@ -36,7 +36,8 @@ export function LegacyVouchers({ year, years, gesamt, rows, search }: { year: nu
     rows.filter((r) => r.direction === dir && r.status !== "voided").reduce((s, r) => s + r[key], 0);
   return (
     <>
-      <YearSwitch year={year} years={years} search={search} />
+      {/* Kalenderjahr: Belege stehen im Archiv nach dem Jahr ihres Datums (§ 147 AO) */}
+      <YearSwitch year={year} years={years} search={search} beginnMonat={1} />
       {gesamt > 0 && (
         <ArchivFilter
           search={search}

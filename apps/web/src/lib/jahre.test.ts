@@ -5,11 +5,15 @@ import {
   ERSTES_JAHR,
   jahreAufzaehlung,
   jahrSchritt,
+  jahrText,
   KALENDERJAHR,
+  laufendesJahr,
+  stichtagText,
   LETZTES_JAHR,
   nachbarZeitraum,
   naheJahre,
   zeitraumSchritt,
+  zeitraumText,
 } from "./jahre.ts";
 
 describe("naheJahre", () => {
@@ -76,5 +80,43 @@ describe("jahreAufzaehlung", () => {
   it("fasst drei und mehr aufeinanderfolgende Jahre zu einem Bereich zusammen", () => {
     expect(jahreAufzaehlung([2015, 2012, 2013, 2014, 2018, 2020, 2021])).toBe("2012 bis 2015, 2018, 2020, 2021");
     expect(jahreAufzaehlung([2026])).toBe("2026");
+  });
+});
+
+describe("Wirtschaftsjahr ab Oktober (#2881)", () => {
+  it("Jahr 2026 heißt 2025/26 und läuft seit dem 01.10.2025", () => {
+    expect(jahrText(2026, 10)).toBe("2025/26");
+    expect(jahrText(2026)).toBe("2026");
+    expect(laufendesJahr(10, "2025-09-30")).toBe(2025);
+    expect(laufendesJahr(10, "2025-10-01")).toBe(2026);
+    expect(laufendesJahr(1, "2025-10-01")).toBe(2025);
+    expect(stichtagText(2026, 10)).toBe("30.09.2026");
+    expect(stichtagText(2026)).toBe("31.12.2026");
+  });
+
+  it("blättert Monate über den Beginn des Wirtschaftsjahres und den Kalenderjahreswechsel darin", () => {
+    expect(nachbarZeitraum({ jahr: 2026, code: 9 }, 1, 10)).toEqual({ jahr: 2027, code: 10 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 10 }, -1, 10)).toEqual({ jahr: 2025, code: 9 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 12 }, 1, 10)).toEqual({ jahr: 2026, code: 1 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 1 }, -1, 10)).toEqual({ jahr: 2026, code: 12 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 44 }, 1, 10)).toEqual({ jahr: 2027, code: 41 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 41 }, -1, 10)).toEqual({ jahr: 2025, code: 44 });
+    // Beginn Dezember: 2026 läuft vom 01.12.2025 bis 30.11.2026
+    expect(nachbarZeitraum({ jahr: 2026, code: 11 }, 1, 12)).toEqual({ jahr: 2027, code: 12 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 12 }, -1, 12)).toEqual({ jahr: 2025, code: 11 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 12 }, 1, 12)).toEqual({ jahr: 2026, code: 1 });
+    // Beginn Februar: 2026 läuft vom 01.02.2026 bis 31.01.2027
+    expect(nachbarZeitraum({ jahr: 2026, code: 1 }, 1, 2)).toEqual({ jahr: 2027, code: 2 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 2 }, -1, 2)).toEqual({ jahr: 2025, code: 1 });
+    expect(nachbarZeitraum({ jahr: 2026, code: 1 }, -1, 2)).toEqual({ jahr: 2026, code: 12 });
+  });
+
+  it("nennt Monate mit ihrem Kalenderjahr, Quartale und Jahre mit dem Wirtschaftsjahr", () => {
+    expect(zeitraumText({ jahr: 2026, code: 10 }, 10)).toBe("Oktober 2025");
+    expect(zeitraumText({ jahr: 2026, code: 9 }, 10)).toBe("September 2026");
+    expect(zeitraumText({ jahr: 2026, code: 41 }, 10)).toBe("1. Quartal 2025/26");
+    expect(zeitraumText({ jahr: 2026, code: KALENDERJAHR }, 10)).toBe("2025/26");
+    expect(zeitraumSchritt({ jahr: 2026, code: 9 }, 1, 10)?.label).toBe("Folgemonat Oktober 2026");
+    expect(jahrSchritt(2026, -1, 10)).toEqual({ jahr: 2025, label: "Vorjahr 2024/25" });
   });
 });

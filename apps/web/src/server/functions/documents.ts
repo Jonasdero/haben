@@ -1,49 +1,51 @@
 import { notFound } from "@tanstack/react-router";
-import { BELEGKATEGORIEN, kategorieMitKonto, kursUeberfaellig, type Kontenrahmen, PRIVATENTNAHME, privatZulaessig } from "@haben/core";
+import { BELEGKATEGORIEN, betriebeAktiv, kategorieMitKonto, kursUeberfaellig, type Kontenrahmen, PRIVATENTNAHME, privatZulaessig } from "@haben/core";
 import { belegKursMonat, buchungsvorschau, kursAusstehend, lautBelegGelesen, loadInboxSettings } from "../modules/belege/index.ts";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import {
+  belegeMitGleicherNummer,
+  belegliste,
+  betriebeDerPositionen,
   bookDocument,
-  pageBookingIssues,
   cancelDocument,
   cancellationInputSchema,
   cancellationIssues,
-  documentCancellation,
-  plannedCancellationDate,
-  reenterDocument,
   deleteDocument,
-  DocumentError,
+  deleteExtractionKey,
+  detailVorlage,
+  documentCancellation,
+  documentIdsByText,
   documentInputSchema,
   documentNavigation,
   dauerbelegName,
-  detailVorlage,
   extractedAt,
-  duplicateDocument,
-  getDocument,
-  supplierCategory,
-  supplierPayment,
-  belegliste,
-  MAX_DOCUMENT_SIZE,
-  queueExtraction,
-  queueOverview,
-  resumeExtractionQueue,
-  loadExtractionLimits,
-  updateDocument,
-  uploadDocument,
-  reextractQueued,
-  belegeMitGleicherNummer,
   belegErkennung,
-  deleteExtractionKey,
-  documentIdsByText,
   extractionAvailable,
   extractionSettings,
+  getDocument,
+  loadExtractionLimits,
+  pageBookingIssues,
+  plannedCancellationDate,
+  queueExtraction,
+  queueOverview,
+  reenterDocument,
+  reextractQueued,
+  resumeExtractionQueue,
   saveExtractionKey,
   storedExtractionSchema,
+  supplierCategory,
+  supplierPayment,
   supplierSuggestion,
+  updateDocument,
   zeigtZahlungen,
 } from "../modules/belege/index.ts";
 import {
+  belegGirocodeFuer,
+  documentBankAllocations,
+  documentIbanCheck,
+  documentPaymentList,
+  documentSepaTransfers,
   listSettlements,
   openAmount,
   reversalSchema,
@@ -51,10 +53,11 @@ import {
   settleDocuments,
   settlementCandidates,
   settlementSchema,
+  zahlungVonHandMoeglich,
 } from "../modules/bank/index.ts";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
 import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
-import { listCostCenters } from "../modules/kostenstellen/index.ts";
+import { listBetriebe, listCostCenters } from "../modules/kostenstellen/index.ts";
 import {
   extractionLimitsSchema,
   gbrPartnerNumberSchema,
@@ -64,14 +67,6 @@ import {
   saveExtractionLimits,
   setExtractionPaused,
 } from "../modules/stammdaten/index.ts";
-import {
-  belegGirocodeFuer,
-  documentBankAllocations,
-  documentIbanCheck,
-  documentPaymentList,
-  documentSepaTransfers,
-  zahlungVonHandMoeglich,
-} from "../modules/bank/index.ts";
 import { buchungenZu } from "../modules/buchhaltung/index.ts";
 import { db, schema } from "../db/index.ts";
 import { eq } from "drizzle-orm";
@@ -79,9 +74,7 @@ import { UserError } from "../errors.ts";
 import { today } from "../today.ts";
 import { detailId, textSucheSchema } from "./schemas.ts";
 import { beleglisteSchema } from "../../lib/belegliste.ts";
-
-/** KI-Auslesung läuft nach der Antwort weiter; Fehler landen am Beleg. */
-const inBackground = (work: Promise<void>) => void work.catch((error) => console.error("Belegauslesung", error));
+import { inBackground } from "./hintergrund.ts";
 
 /** Kategorien zur Auswahl, die Bezeichnung mit der Nummer des Kontos im Kontenrahmen der Firma (#1438) */
 const categoryOptions = (kontenrahmen: Kontenrahmen) => BELEGKATEGORIEN.map((value) => ({ value, label: kategorieMitKonto(kontenrahmen, value) }));
@@ -117,6 +110,7 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
     const [asset] = await db.select({ id: schema.assets.id }).from(schema.assets).where(eq(schema.assets.documentId, data));
     const { cancellation, reentryId } = await documentCancellation(data);
     const kursMonat = result.document.status === "wartend" ? belegKursMonat(result.document) : null;
+    const betriebe = result.document.lockedAt ? null : await betriebeDerPositionen(db, result.positionen, company);
     return {
       document,
       ...vorlage,
@@ -165,7 +159,10 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       // Je Hinweis das Feld, an dem er liegt: Die Seite klappt dessen Abschnitt dafür auf (abschnittVon)
       issues: result.document.lockedAt
         ? []
-        : pageBookingIssues({ ...result.document, inVorlage: vorlage.inVorlage }, result.amounts, today(), result.positionen, company),
+        : pageBookingIssues({ ...result.document, inVorlage: vorlage.inVorlage }, result.amounts, today(), result.positionen, {
+            ...company,
+            betriebe: betriebe ?? new Map(),
+          }),
       // Wartend: Monat, auf dessen USt-Umrechnungskurs der Beleg wartet
       kursMonat,
       // Buchen jetzt hieße warten: Monat des noch nicht veröffentlichten Kurses, für die Rückfrage beim Buchen
@@ -183,6 +180,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       // Eigene Sachkonten (#270) zur Wahl bei der Kategorie und je Zeile der Aufteilung
       ownAccounts: (await ownAccountsOverview()).accounts,
       kostenstellen: await listCostCenters(),
+      // Die Betriebe mit ihrem Vorsteuerabzug für die Vorsteuervorschau des Entwurfs (#484); null ohne eingeschaltete Betriebe
+      betriebe: betriebeAktiv(company) ? await listBetriebe() : null,
       // Vorschlag für „Neuen Lieferanten anlegen“ aus E-Rechnung oder Auslesung; die IBAN nur zum ausdrücklichen Übernehmen (#329)
       supplierSuggestion: result.document.lockedAt ? null : await supplierSuggestion(data),
       suppliers: await listContactChoices("lieferant"),
@@ -211,51 +210,6 @@ export const checkSameInvoiceNumber = createServerFn({ method: "POST" })
     }),
   )
   .handler(({ data }) => belegeMitGleicherNummer(data));
-
-export const uploadDocuments = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((data: unknown) => {
-    if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
-    const files = data.getAll("files").filter((f): f is File => f instanceof File);
-    if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
-    if (files.length > 50) throw new UserError("Höchstens 50 Dateien auf einmal.");
-    return files;
-  })
-  .handler(async ({ data, context }) => {
-    const results: { filename: string; id?: string; duplicate?: boolean; error?: string }[] = [];
-    for (const file of data) {
-      // Vor dem Einlesen prüfen, die anderen Dateien laufen trotzdem durch
-      if (file.size > MAX_DOCUMENT_SIZE) {
-        results.push({ filename: file.name, error: `${file.name}: größer als 20 MB.` });
-        continue;
-      }
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const result = await uploadDocument(context.user.id, { bytes, filename: file.name }, { background: inBackground });
-        results.push({ filename: file.name, ...result });
-      } catch (error) {
-        if (!(error instanceof DocumentError)) throw error;
-        results.push({ filename: file.name, error: error.message });
-      }
-    }
-    return results;
-  });
-
-/** Beleg duplizieren (#1295): neue Datei mit den Feldern des Belegs `id`, ohne Auslesung */
-export const duplicateDocumentFn = createServerFn({ method: "POST" })
-  .middleware([authMiddleware])
-  .validator((data: unknown) => {
-    if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
-    const file = data.get("file");
-    if (!(file instanceof File)) throw new UserError("Keine Datei ausgewählt.");
-    return { id: z.uuid().parse(data.get("id")), file };
-  })
-  .handler(async ({ data, context }) => {
-    // Vor dem Einlesen prüfen, wie beim Hochladen
-    if (data.file.size > MAX_DOCUMENT_SIZE) throw new DocumentError(`${data.file.name}: größer als 20 MB.`);
-    const bytes = new Uint8Array(await data.file.arrayBuffer());
-    return duplicateDocument(context.user.id, data.id, { bytes, filename: data.file.name });
-  });
 
 export const saveDocument = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

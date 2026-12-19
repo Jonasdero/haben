@@ -25,6 +25,14 @@ fail() {
 }
 q() { psql -X -At -v ON_ERROR_STOP=1 "$@"; }
 [[ "$samples" =~ ^[0-9]{1,4}$ ]] || fail "RESTORE_CHECK_FILES muss eine Zahl bis 9999 sein, ist aber: $samples"
+# Verschlüsselte Belegdateien (STORAGE_ENCRYPTION_KEY): pruefsumme_im_snapshot
+# shellcheck source=belegschluessel
+. "${BASH_SOURCE[0]%/*}/belegschluessel"
+if [ -n "$belegschluessel" ]; then
+  datei_fehlt="fehlt im Snapshot $BACKUP_SNAPSHOT oder lässt sich mit STORAGE_ENCRYPTION_KEY nicht entschlüsseln."
+else
+  datei_fehlt="fehlt im Snapshot $BACKUP_SNAPSHOT. Liegen die Belege verschlüsselt, braucht der Backup-Dienst STORAGE_ENCRYPTION_KEY wie die App."
+fi
 
 [ -f "$dump" ] || fail "Snapshot $snapshot enthält keinen Dump unter haben.sql.gz."
 gunzip -c "$dump" | tail -n 20 | grep "PostgreSQL database dump complete" > /dev/null \
@@ -51,7 +59,8 @@ if [ "$(q -d "$check_db" -c "SELECT to_regprocedure('haben_integrity_problems(in
   summary="$summary, Kette bis Nr. $seq geprüft und gleich der laufenden Datenbank"
 fi
 
-# Stichprobe der Dateien: liegen unter /belege/<ersten zwei Zeichen>/<SHA-256>. Tabelle:Spalte jedes Verweises auf eine
+# Stichprobe der Dateien: liegen unter /belege/<ersten zwei Zeichen>/<SHA-256>, verschlüsselt unter /belege/enc/…
+# (belegschluessel). Tabelle:Spalte jedes Verweises auf eine
 # Datei, wie FILE_REFERENCES in apps/web/src/server/db/file-in-use.ts (pruefen.test.ts vergleicht beide); ältere
 # Backups haben noch nicht alle Tabellen und Spalten. Ein dritter Teil nennt die Spalte, in der das PDF bei Zeilen aus
 # der Zeit vor der Ablage im Speicher steht (#2835): Ist sie gefüllt, gehört zum SHA-256 keine Datei
@@ -71,8 +80,10 @@ if [ "$samples" != 0 ] && [ "${#sources[@]}" -gt 0 ]; then
     [ -n "$sha" ] || continue
     # Aus dem Backup gelesen: nur eine Prüfsumme in Hex darf in den Pfad
     [[ "$sha" =~ ^[0-9a-f]{64}$ ]] || fail "Ungültige Prüfsumme im Backup: $sha"
-    actual="$(backup-datei "/belege/${sha:0:2}/$sha" | sha256sum | cut -d' ' -f1)" \
-      || fail "Datei $sha fehlt im Snapshot $snapshot."
+    status=0
+    actual="$(pruefsumme_im_snapshot "$sha")" || status=$?
+    [ "$status" != 2 ] || fail "Datei $sha im Snapshot $snapshot ist beschädigt: Ihr GCM-Tag passt nicht, Haben öffnet sie so nicht."
+    [ "$status" = 0 ] || fail "Datei $sha $datei_fehlt"
     [ "$actual" = "$sha" ] || fail "Datei $sha im Snapshot $snapshot hat eine andere Prüfsumme ($actual)."
     checked=$((checked + 1))
   done <<< "$(q -d "$check_db" -c "SELECT sha256 FROM (${union% UNION }) f ORDER BY random() LIMIT $samples")"

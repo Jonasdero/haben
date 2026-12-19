@@ -1,3 +1,4 @@
+import { KERN_TEXTE } from "@speicherstadt/gobd-kern/verfahrensdoku";
 import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -222,5 +223,19 @@ describe.skipIf(!testDatabaseUrl)("Verfahrensdokumentation aus der Instanz (Post
     expect(system).toMatch(/Bei der Umstellung am \d{2}\.\d{2}\.\d{4} behielten die 26 vorhandenen Siegel ihren ursprünglichen Hash/);
     expect(system).toContain("als Format 0 abgelegt");
     expect(system).toContain("belegt das Dokument nur den Stand bei der Umstellung");
+  });
+
+  // Belegdateien verschlüsselt im Dateisystem (#3434): Der Absatz aus dem GoBD-Kern steht nur mit STORAGE_ENCRYPTION_KEY da
+  it("beschreibt verschlüsselte Belegdateien nur mit STORAGE_ENCRYPTION_KEY", async () => {
+    await seed();
+    const stand = await doku.readInstanzStand(now);
+    expect(stand.belegeVerschluesselt).toBe(false);
+    const text = (verschluesselt: boolean) =>
+      JSON.stringify(doku.buildProcedureDocument({ ...stand, belegeVerschluesselt: verschluesselt }, { ...DETAILS }, now));
+    expect(text(false)).not.toContain(KERN_TEXTE.dateienVerschluesselt);
+    expect(text(true)).toContain(KERN_TEXTE.dateienVerschluesselt);
+    expect(text(true)).toContain(KERN_TEXTE.dateienImDateisystem);
+    // Verschlüsselt liegt kein Beleg unter seinem SHA-256; der Text der Anwenderdokumentation sagt das auch nicht
+    expect(text(true)).not.toContain("unter ihrem SHA-256 gespeichert");
   });
 });

@@ -25,7 +25,9 @@ describe.skipIf(!testDatabaseUrl)("Betriebe (PostgreSQL, #484)", () => {
 
   it("legt beim ersten Einschalten den Fallback-Betrieb aus den Firmendaten an, auch im e.K.", async () => {
     await m.setBetriebe(actor, true);
-    expect(await m.listBetriebe()).toEqual([{ id: expect.any(String), name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true }]);
+    expect(await m.listBetriebe()).toEqual([
+      { id: expect.any(String), name: "Photovoltaik", einkunftsart: "gewerbe", isFallback: true, ohneVorsteuerabzug: null },
+    ]);
     await firma("ek", "IT-Beratung", "selbstaendig");
     await m.setBetriebe(actor, true);
     expect(await m.listBetriebe()).toMatchObject([{ name: "IT-Beratung", einkunftsart: "selbstaendig", isFallback: true }]);
@@ -77,6 +79,18 @@ describe.skipIf(!testDatabaseUrl)("Betriebe (PostgreSQL, #484)", () => {
     expect((await m.listBetriebe()).map((b) => b.name)).toEqual(["Photovoltaik", "Zzz", "Mmm", "Bbb"]);
     await m.updateBetrieb(actor, zzz, { name: "Aaa", einkunftsart: "gewerbe" });
     expect((await m.listBetriebe()).map((b) => b.name)).toEqual(["Photovoltaik", "Aaa", "Mmm", "Bbb"]);
+  });
+
+  it("speichert den Vorsteuerabzug dreiwertig: wie Firmendaten, ohne oder mit", async () => {
+    await m.setBetriebe(actor, true);
+    const [pv] = await m.listBetriebe();
+    expect(pv).toMatchObject({ ohneVorsteuerabzug: null });
+    const lehre = await m.createBetrieb(actor, { name: "Lehre", einkunftsart: "selbstaendig", ohneVorsteuerabzug: true });
+    expect((await m.listBetriebe()).find((b) => b.id === lehre)).toMatchObject({ ohneVorsteuerabzug: true });
+    await m.updateBetrieb(actor, lehre, { name: "Lehre", einkunftsart: "selbstaendig", ohneVorsteuerabzug: false });
+    expect((await m.listBetriebe()).find((b) => b.id === lehre)).toMatchObject({ ohneVorsteuerabzug: false });
+    await m.updateBetrieb(actor, lehre, { name: "Lehre", einkunftsart: "selbstaendig", ohneVorsteuerabzug: null });
+    expect((await m.listBetriebe()).find((b) => b.id === lehre)).toMatchObject({ ohneVorsteuerabzug: null });
   });
 
   it("ändert nur die Einkunftsart oder nur die Schreibweise des eigenen Namens, ohne den Betrieb für einen anderen gleichen Namens zu halten", async () => {

@@ -137,6 +137,8 @@ export const envBlocks = (cfg) => [
       ["MIGRATION_DATABASE_URL", "postgres://haben:${DB_PASSWORD}@db:5432/haben"],
       ["AUTH_SECRET", cfg.authSecret],
       ["ENCRYPTION_KEY", cfg.encryptionKey],
+      // Leer: Belegdateien unverschlüsselt (docs/installation-konfiguration.md, „Belegdateien verschlüsseln“)
+      ["STORAGE_ENCRYPTION_KEY", ""],
       ["RESTIC_PASSWORD", cfg.resticPassword],
     ],
   },
