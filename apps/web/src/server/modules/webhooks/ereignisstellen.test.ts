@@ -4,7 +4,6 @@ import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
-import { invoiceBody } from "../api/invoices.ts";
 import { EREIGNIS_ARTEN } from "./arten.ts";
 
 /** Jede Aktion meldet ihr Ereignis: echte Abläufe der Fachmodule, gezählt an den Zustellungen in der Outbox */
@@ -14,6 +13,7 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
   let stammdaten: typeof import("../stammdaten/index.ts");
   let belege: typeof import("../belege/index.ts");
   let bank: typeof import("../bank/index.ts");
+  let apiRechnungen: typeof import("../api/invoices.ts");
   let mail: typeof import("../mail/index.ts");
   let mailVersand: typeof import("../mail/mail.ts");
   let sql: postgres.Sql;
@@ -31,13 +31,16 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     stammdaten = await import("../stammdaten/index.ts");
     belege = await import("../belege/index.ts");
     bank = await import("../bank/index.ts");
+    apiRechnungen = await import("../api/invoices.ts");
     mail = await import("../mail/index.ts");
     mailVersand = await import("../mail/mail.ts");
     mailVersand.setMailTransportForTests(() => nodemailer.createTransport({ jsonTransport: true }));
   }, 30_000);
 
   beforeEach(async () => {
-    await leeren(sql)`truncate webhook_deliveries, webhooks, webhook_bezahlt, webhook_beleg_bezahlt, webhook_rechnung_zahlung, invoice_settlements, mcp_tokens, mail_log, mail_settings,
+    await leeren(
+      sql,
+    )`truncate webhook_deliveries, webhooks, webhook_bezahlt, webhook_beleg_bezahlt, webhook_rechnung_zahlung, invoice_settlements, mcp_tokens, mail_log, mail_settings,
       write_offs, allocations, bank_transactions, bank_imports, bank_accounts, cash_entries, journal_lines, journal_entries, document_amounts,
       documents, quote_lines, quotes, quote_number_counters, invoice_lines, invoices, invoice_number_counters, contact_versions, contacts,
       company cascade`;
@@ -129,7 +132,7 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     await bank.createCashInvoiceEntry(actor, { invoiceId: invoice.id, date: "2026-09-12", amount: invoice.gross - 40_000 }, today);
     expect(await rechnungen.zahlungMelden()).toBe(1);
     expect(await rechnungen.bezahltMelden()).toBe(1);
-    const body = async () => (await invoiceBody(invoice.id, { today, baseUrl: "https://haben.example/api/v1" }))!;
+    const body = async () => (await apiRechnungen.invoiceBody(invoice.id, { today, baseUrl: "https://haben.example/api/v1" }))!;
     expect(await body()).toMatchObject({
       open: 0,
       payments: [

@@ -60,11 +60,15 @@ export async function zahlungMelden(): Promise<number> {
     const neu = await tx
       .insert(t)
       .values(geaendert.map((g) => ({ invoiceId: g.invoice_id, zeilen: g.zeilen })))
-      .onConflictDoUpdate({ target: t.invoiceId, set: { zeilen: sql`excluded.zeilen`, gemeldetAt: sql`now()` }, setWhere: sql`${t.zeilen} is distinct from excluded.zeilen` })
+      .onConflictDoUpdate({
+        target: t.invoiceId,
+        set: { zeilen: sql`excluded.zeilen`, gemeldetAt: sql`now()` },
+        setWhere: sql`${t.zeilen} is distinct from excluded.zeilen`,
+      })
       .returning({ invoiceId: t.invoiceId });
     // Nacheinander: alle Meldungen laufen in derselben Transaktion
-    let zugestellt = 0;
-    for (const { invoiceId } of neu) if ((await melden(tx, "rechnung.zahlung", invoiceId)) > 0) zugestellt++;
-    return zugestellt;
+    const zustellungen: number[] = [];
+    for (const { invoiceId } of neu) zustellungen.push(await melden(tx, "rechnung.zahlung", invoiceId));
+    return zustellungen.filter((n) => n > 0).length;
   });
 }

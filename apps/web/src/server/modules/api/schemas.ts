@@ -2,6 +2,7 @@ import { INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints
 import { land } from "../../../lib/land.ts";
 import type { DeliveryAddress } from "@haben/dokumente";
 import { z } from "zod";
+import { paymentsSchema } from "./zahlungen-schema.ts";
 import { draftSchema, externalReferenceSchema } from "../rechnungen/index.ts";
 import { contactSchema as contactInputSchema } from "../stammdaten/index.ts";
 
@@ -374,17 +375,7 @@ export const invoiceSchema = z
     createdAt: timestamp,
     updatedAt: timestamp,
     lockedAt: timestamp.nullable().describe("Zeitpunkt des Festschreibens"),
-    payments: z
-      .array(
-        z.object({
-          id: z.uuid(),
-          date: isoDate.describe("Wirktag der Zahlung"),
-          amount: inCents(z.number().int()).describe(`Mit dem Vorzeichen von paid: Gegenzeile und Rücklastschrift negativ; ${CENTS}`),
-          kind: z.enum(["bank", "kasse", "verrechnung", "ausbuchung"]).describe("Bankzuordnung, Kassenbuch, Verrechnung oder Ausbuchung (Skonto, Forderungsausfall, Kursdifferenz)"),
-          reverses: z.uuid().nullable().describe("Gegenzeile: id der aufgehobenen Zahlung"),
-        }),
-      )
-      .describe("Zahlungen direkt auf die Rechnung mit Gegenzeilen, nach Wirktag; die Summe ist paid ohne Abschläge einer Schlussrechnung"),
+    payments: paymentsSchema,
   })
   .register(responseSchemas, { id: "Invoice" });
 
