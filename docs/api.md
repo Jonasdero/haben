@@ -565,7 +565,7 @@ Verwende beim Nachversand dieselben Werte für `externalSource` und `externalId`
 Ein Programm für Projekte oder Warenwirtschaft liest das [Anlagenverzeichnis](anlagen.md): was eine Anlage gekostet hat, wie sie abgeschrieben wird und welcher Beleg dazugehört. Anlegen, ändern und abschreiben lässt sich eine Anlage nur in Haben.
 
 - **`GET /anlagen?year=2026`** liefert dieselben Anlagen und Zahlen wie die Seite **Anlagen** für das Jahr. `fiscalYear` ist die Zeile des Jahres: Buchwert am Jahresanfang, Zugang, AfA, Sonder-AfA, Abgang und Restbuchwert am Jahresende. `privateUse` nennt die private Nutzung des Jahres, `pending`, ob im Jahr noch etwas zu buchen ist. Ohne `year` gilt das laufende Wirtschaftsjahr. `status=active` zeigt nur Anlagen im Bestand, `status=disposed` nur abgegangene.
-- **`GET /anlagen/{id}`** liefert dazu den ganzen Abschreibungsplan bis zum Ende der Nutzungsdauer oder bis zum Abgang (`schedule`). Steht nur noch der Erinnerungswert, reicht der Plan bis zum laufenden Jahr.
+- **`GET /anlagen/{id}`** liefert die Stammdaten, den Stand von heute (`status`) und den ganzen Abschreibungsplan bis zum Ende der Nutzungsdauer oder bis zum Abgang (`schedule`). Steht nur noch der Erinnerungswert, reicht der Plan bis zum laufenden Jahr. `fiscalYear`, `privateUse` und `pending` liefert nur die Liste.
 - **Beleg:** `documentId` nennt den Beleg, aus dem die Anlage beim Buchen entstand. Eine übernommene Anlage hat keinen. Umgekehrt nennt `GET /belege/{id}` in `assetId` die Anlage.
 
 Bei GmbH und UG sind die Zahlen die des Plans nach Handelsrecht, wie auf der Seite **Anlagen**.

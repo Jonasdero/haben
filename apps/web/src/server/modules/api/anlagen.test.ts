@@ -65,7 +65,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () 
         category: "anlage",
         payment: "bank",
         note: "",
-        amounts: [{ taxRate: 1900, net, tax: Math.round(net * 0.19) }],
+        amounts: [{ taxRate: 1900, net, tax: Math.round((net * 1900) / 10_000) }],
         asset,
       }),
     );
