@@ -9,8 +9,8 @@ const root = fileURLToPath(new URL("../../../../../..", import.meta.url));
 
 test("das Release bekommt die OpenAPI-Beschreibung ohne Umgebung einer Instanz (bun apps/web/src/server/modules/api/openapi-datei.ts)", () => {
   const datei = join(mkdtempSync(join(tmpdir(), "openapi-")), "openapi.json");
-  // Wie im Release-Job: ohne Datenbank, ohne Schlüssel
-  const env = { PATH: process.env.PATH, HOME: process.env.HOME };
+  // Wie im Release-Job: ohne Datenbank, ohne Schlüssel; eine leere Variable gilt wie eine fehlende
+  const env = { PATH: process.env.PATH, HOME: process.env.HOME, DATABASE_URL: "" };
   const result = spawnSync("bun", ["apps/web/src/server/modules/api/openapi-datei.ts", datei], { cwd: root, env, encoding: "utf8", timeout: 60_000 });
   expect(result.status, result.stderr).toBe(0);
   const doc = JSON.parse(readFileSync(datei, "utf8"));

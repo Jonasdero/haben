@@ -176,7 +176,7 @@ jobs:
           bun-version-file: package.json
       # pruefsumme.ts lädt @speicherstadt/gobd-kern aus apps/web/node_modules (#2534); ohne Install-Skripte, der Job darf schreiben
       - run: bun install --frozen-lockfile --ignore-scripts
-      - name: Betriebs-Manifest, Sollbestand und OpenAPI-Beschreibung anhängen, Prüfsumme in die Release Notes
+      - name: Betriebs-Manifest und Sollbestand anhängen, Prüfsumme in die Release Notes
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
@@ -185,15 +185,22 @@ jobs:
           cp apps/web/src/server/db/trigger-inventory.json "$datei"
           summe="$(bun scripts/sollbestand/pruefsumme.ts "$datei")"
           test "${#summe}" = 64
-          openapi="$RUNNER_TEMP/haben-openapi-${TAG#v}.json"
-          bun apps/web/src/server/modules/api/openapi-datei.ts "$openapi"
-          gh release upload "$TAG" "$datei" deploy/manifest.json "$openapi" --clobber
+          gh release upload "$TAG" "$datei" deploy/manifest.json --clobber
           gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
           # Erkannt am Dateinamen: „Prüfsumme der Sperren“ kann auch im Titel eines Pull Requests in den erzeugten Notizen stehen
           if ! grep -qF "$(basename "$datei")" "$RUNNER_TEMP/notes.md"; then
             printf '\n\nPrüfsumme der Sperren (`%s`, wie unter „Kette prüfen“): `%s`\n' "$(basename "$datei")" "$summe" >> "$RUNNER_TEMP/notes.md"
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi
+      # Eigener Schritt nach dem Sollbestand: Scheitert die Beschreibung, sind Sollbestand und Prüfsumme schon am Release
+      - name: OpenAPI-Beschreibung anhängen
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          openapi="$RUNNER_TEMP/haben-openapi-${TAG#v}.json"
+          bun apps/web/src/server/modules/api/openapi-datei.ts "$openapi"
+          gh release upload "$TAG" "$openapi" --clobber
 
   # Jedes Release eines Tags (auch ein Release Candidate) wird in Discord (#releases) angekündigt, nach der Prüfsumme der
   # Sperren in den Release Notes; ohne sie, falls dieser Job scheitert
