@@ -247,7 +247,7 @@ Ist die Rechnung schon festgeschrieben, antworten Ändern und Löschen mit `409`
 
 ## Zahlungen einer Rechnung
 
-`GET /rechnungen/{id}` nennt unter `payments` jede Zahlung auf die Rechnung, nach Datum. Beim Rechnungsaustausch (`replacesInvoiceId`) nennen die Rechnungen der Kette die Zahlungen auf jede von ihnen, wie die Zahlungen in der Oberfläche:
+`GET /rechnungen/{id}` nennt unter `payments` jede Zahlung auf die Rechnung, nach Datum. Beim Rechnungsaustausch (`replacesInvoiceId`) nennt die Ersatzrechnung auch die Zahlungen auf die Rechnungen, die sie ersetzt, wie die Zahlungen in der Oberfläche. Bei einer Schlussrechnung in der Bilanz nennt jede Rechnung der Kette die Zahlungen auf alle:
 
 | Feld | Inhalt |
 | --- | --- |

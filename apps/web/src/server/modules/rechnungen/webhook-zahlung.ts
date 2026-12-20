@@ -20,7 +20,8 @@ export interface Zahlungszeile {
 
 /**
  * Zahlungen auf die Rechnung (#3551) aus Bank, Kasse, Verrechnung und Ausbuchung, mit Gegenzeilen, nach Datum. Beim
- * Rechnungsaustausch auch die Zahlungen auf die übrigen Rechnungen der Kette, wie die Zahlungen in der Oberfläche
+ * Rechnungsaustausch auch die Zahlungen auf die ersetzten Rechnungen, bei einer Schlussrechnung in der Bilanz auf die ganze
+ * Kette, wie die Zahlungen in der Oberfläche
  * (invoicePaymentGroup); Zahlungen auf einen Abschlag nicht.
  */
 export async function rechnungZahlungen(invoiceId: string): Promise<Zahlungszeile[]> {
