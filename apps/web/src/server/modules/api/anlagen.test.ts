@@ -1,4 +1,4 @@
-import { sichtbareAnlagen } from "@haben/core";
+import { germanDay, sichtbareAnlagen, wirtschaftsjahrZu } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -225,6 +225,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () 
       acquisitionDate: "2025-02-01",
       cost: 90_000,
       usefulLifeMonths: null,
+      openingDate: "2025-02-01",
+      openingBookValue: 90_000,
       disposalDate: "2025-11-30",
       privateUse: { vehicle: "fahrrad", listPrice: 100_000, vat: true, withCostDeduction: true },
       note: "",
@@ -244,5 +246,91 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () 
       privateUse: null,
     });
   });
-});
 
+  it("rechnet Abgang linear und Sammelposten korrekt und liefert Status in der Einzelansicht", async () => {
+    // Linearer Abgang im Anschaffungsjahr: 12.000 € ab März, 84 Monate, Abgang August -> 6 Monate AfA = 85.714 Cent, Restbuchwert-Abgang = 1.114.286 Cent
+    const lin = await assets.createAsset(actor, {
+      name: "Abgangs-Fräse",
+      kind: "sonstiges",
+      method: "linear",
+      acquisitionDate: "2026-03-10",
+      cost: 1_200_000,
+      usefulLifeMonths: 84,
+      openingDate: "2026-03-10",
+      openingBookValue: 1_200_000,
+      disposalDate: "2026-08-15",
+      note: "",
+    });
+    // Sammelposten mit Abgang im Folgejahr: läuft nach § 6 Abs. 2a Satz 3 EStG über 5 Jahre weiter
+    const zukunftJahr = Number(germanDay().slice(0, 4)) + 1;
+    const pool = await assets.createAsset(actor, {
+      name: "Regalsystem",
+      kind: "sonstiges",
+      method: "sammelposten",
+      acquisitionDate: `${zukunftJahr - 1}-02-01`,
+      cost: 100_000,
+      usefulLifeMonths: null,
+      openingDate: `${zukunftJahr - 1}-02-01`,
+      openingBookValue: 100_000,
+      disposalDate: `${zukunftJahr}-06-30`,
+      note: "",
+    });
+    const t = await token(["anlagen:lesen"]);
+
+    const linDetail = schemas.assetDetailSchema.parse((await get(t, `/anlagen/${lin.id}`)).json);
+    expect(linDetail.status).toBe("disposed");
+    expect(linDetail.schedule).toEqual([
+      { year: 2026, opening: 1_200_000, addition: 0, depreciation: 85_714, specialDepreciation: 0, disposal: 1_114_286, closing: 0 },
+    ]);
+
+    const poolDetail = schemas.assetDetailSchema.parse((await get(t, `/anlagen/${pool.id}`)).json);
+    // Abgang liegt in der Zukunft -> Stand heute noch active
+    expect(poolDetail.status).toBe("active");
+    expect(poolDetail.schedule.map((r) => ({ year: r.year, depreciation: r.depreciation, disposal: r.disposal, closing: r.closing }))).toEqual([
+      { year: zukunftJahr - 1, depreciation: 20_000, disposal: 0, closing: 80_000 },
+      { year: zukunftJahr, depreciation: 20_000, disposal: 0, closing: 60_000 },
+      { year: zukunftJahr + 1, depreciation: 20_000, disposal: 0, closing: 40_000 },
+      { year: zukunftJahr + 2, depreciation: 20_000, disposal: 0, closing: 20_000 },
+      { year: zukunftJahr + 3, depreciation: 20_000, disposal: 0, closing: 0 },
+    ]);
+  });
+
+  it("berücksichtigt GmbH (Handelsplan), SKR04, Soll-Versteuerung und abweichendes Wirtschaftsjahr ohne year-Parameter", async () => {
+    await sql`update company set rechtsform = 'gmbh', kontenrahmen = 'SKR04', versteuerung = 'soll', wirtschaftsjahr_beginn = 7 where id = 1`;
+    const laufendesWj = wirtschaftsjahrZu(germanDay(), { beginnMonat: 7 }).jahr;
+    const gmbhAnlage = await assets.createAsset(actor, {
+      name: "CNC-Zentrum",
+      kind: "sonstiges",
+      method: "linear",
+      acquisitionDate: `${laufendesWj - 1}-07-01`,
+      cost: 1_000_000,
+      usefulLifeMonths: 120,
+      openingDate: `${laufendesWj - 1}-07-01`,
+      openingBookValue: 1_000_000,
+      disposalDate: null,
+      note: "",
+    });
+    const { assetUpdateSchema } = await import("../buchhaltung/asset-schema.ts");
+    await assets.updateAsset(
+      actor,
+      gmbhAnlage.id,
+      assetUpdateSchema.parse({ name: "CNC-Zentrum", specialDepreciation: [{ year: laufendesWj, amount: 200_000 }] }),
+    );
+    const t = await token(["anlagen:lesen"]);
+
+    // Ohne year gilt das laufende Wirtschaftsjahr
+    const ohneJahr = schemas.assetListSchema.parse((await get(t, "/anlagen")).json);
+    expect(ohneJahr.year).toBe(laufendesWj);
+    expect(ohneJahr.data).toHaveLength(1);
+    // SKR04 Anlagekonto 0690 und Handelsplan (ohne steuerliche Sonder-AfA)
+    expect(ohneJahr.data[0]).toMatchObject({
+      id: gmbhAnlage.id,
+      account: "0690",
+      fiscalYear: { year: laufendesWj, specialDepreciation: 0 },
+    });
+
+    const detail = schemas.assetDetailSchema.parse((await get(t, `/anlagen/${gmbhAnlage.id}`)).json);
+    expect(detail.account).toBe("0690");
+    expect(detail.schedule[0]?.specialDepreciation).toBe(0);
+  });
+});
