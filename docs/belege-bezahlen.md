@@ -105,6 +105,8 @@ Skonto bietet Haben nur an, wenn die E-Rechnung es in ihren Zahlungsbedingungen 
 - **Kein Haken** ohne Skontoangabe, bei schon teilweise bezahlten Belegen und dort, wo der Bankabgleich kein erhaltenes Skonto buchen kann (§ 13b, Privatanteil, Anlagegut).
 - **Nach der Abbuchung** buchst du den Rest im Bankabgleich mit **Rest … als erhaltenes Skonto** aus ([Rest ausbuchen](bank.md#rest-ausbuchen-skonto-und-forderungsausfall)).
 
+Die [Liquiditätsvorschau](liquiditaet.md#skonto) nimmt dieselben Stufen, wenn du dort „Verbindlichkeiten zum Skonto-Termin“ einschaltest.
+
 ## Überweisen per GiroCode
 
 Einen einzelnen Beleg bezahlst du auch ohne Datei, etwa unterwegs vom Handy. Ist er gebucht, nicht storniert, über das Geschäftskonto zu bezahlen und noch offen, steht auf der Belegseite oben der Bereich **Zum Überweisen**, mit dem Betrag, wenn sich ein Code erzeugen lässt.

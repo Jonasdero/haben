@@ -81,10 +81,10 @@ export function ImportCard({
   }, [running, pollAccountable, pollStatus, router, source, run?.id]);
 
   /** Nur für Quellen mit API; Accountable startet mit dem Upload (onUpload) */
-  const onStart = (api: ConnectedSource) =>
+  const onStart = (api: ConnectedSource, belegeAbJahr?: number) =>
     action.run(async () => {
-      const start = { lexoffice: startLexoffice, sevdesk: startSevdesk, fastbill: startFastbill, moco: startMoco, papierkram: startPapierkram };
-      const started = await start[api]();
+      const start = { lexoffice: startLexoffice, sevdesk: startSevdesk, fastbill: startFastbill, moco: startMoco };
+      const started = api === "papierkram" ? await startPapierkram({ data: { belegeAbJahr } }) : await start[api]();
       const next = await poll(started.id);
       setRun(next);
       if (next && next.status !== "laeuft") await router.invalidate();
@@ -155,6 +155,8 @@ export function ImportCard({
             Abbrechen
           </button>
         </div>
+      ) : source === "papierkram" ? (
+        <PapierkramStartForm run={run} disabled={!connected || action.busy} start={(jahr) => void onStart("papierkram", jahr)} />
       ) : (
         source !== "accountable" && (
           <div className="actions">
@@ -165,6 +167,37 @@ export function ImportCard({
         )
       )}
     </section>
+  );
+}
+
+function PapierkramStartForm({ run, disabled, start }: { run: ImportRow | null; disabled: boolean; start: (jahr?: number) => void }) {
+  const [jahr, setJahr] = useState(() => run?.progress?.papierkramAbruf?.belegeAbJahr?.toString() ?? "");
+  const onSubmit = (event: FormEvent) => {
+    event.preventDefault();
+    if (!disabled) start(jahr ? Number(jahr) : undefined);
+  };
+  return (
+    <form noValidate className="stack" onSubmit={nachPruefung(onSubmit)}>
+      <Field label="Belege ab Jahr (optional)" hint="Ab 1. Januar dieses Jahres. Gilt nur für Rechnungen und Ausgabenbelege.">
+        {(control) => (
+          <input
+            {...control}
+            type="number"
+            min={1000}
+            max={9999}
+            value={jahr}
+            onChange={(event) => setJahr(event.target.value)}
+            disabled={disabled}
+            style={{ maxWidth: "8rem" }}
+          />
+        )}
+      </Field>
+      <div className="actions">
+        <button type="submit" className="btn btn-primary" disabled={disabled}>
+          {run ? "Erneut abrufen" : "Abruf starten"}
+        </button>
+      </div>
+    </form>
   );
 }
 
@@ -218,6 +251,12 @@ function ImportProgress({
           <strong>{progress.files}</strong>
         </div>
         {source === "sevdesk" && progress.sevdeskFiles && <SevdeskFileFacts files={progress.sevdeskFiles} />}
+        {source === "papierkram" && !run.error && progress.papierkramAbruf?.remainingQuota !== undefined && (
+          <div>
+            <span className="small muted">API-Restkontingent zu Beginn</span>
+            <strong>{progress.papierkramAbruf.remainingQuota}</strong>
+          </div>
+        )}
         {progress.papierkramEstimates && (
           <div>
             <span className="small muted">Angebote im Archiv</span>

@@ -246,6 +246,15 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", () => 
     expect((await sql`select verantwortlich from procedure_details`)[0]!.verantwortlich).toBe("Erika Mustermann");
   });
 
+  it("übernimmt einen Kontakt, an dem schon Schadensersatz als Vorgabe gespeichert ist, ohne diese Vorgabe (#2512)", async () => {
+    await testinstanz();
+    // So konnte es die API vor der Sperre speichern; die Vorgabe wirkte nie, die Übernahme lässt sie weg
+    await sql`update contacts set tax_treatment = 'nicht_steuerbar', tax_exemption = null where id = ${KUNDE}`;
+    const zip = await exportierenUndNeu();
+    await instanzwechsel.importSettings(actor, zip, HEUTE);
+    expect(await sql`select name, tax_treatment from contacts where id = ${KUNDE}`).toEqual([{ name: "Nordwerk GmbH", tax_treatment: null }]);
+  });
+
   it("ergibt nach dem Übernehmen wieder dieselbe Datei, bis auf neue IDs und Zeitpunkte", async () => {
     await testinstanz();
     const zip = await exportierenUndNeu();

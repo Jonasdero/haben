@@ -91,7 +91,7 @@ test("sevDesk ohne API: Export prüfen, übernehmen und Beleg mit Belegbild im A
   await einrichten(page);
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   // Ohne Token und ohne übernommenen Export fragt der Umzug zuerst; „nur den Export“ führt direkt zum DATEV-Export
   await page.getByRole("radio", { name: "Nein, nur den Export" }).check();
   await expect(page.getByRole("navigation", { name: "Schritte des Umzugs" }).getByRole("button", { name: "Verbindung zu sevDesk" })).toHaveCount(0);
@@ -128,7 +128,7 @@ test("sevDesk ohne API: Export prüfen, übernehmen und Beleg mit Belegbild im A
   // Abgleich je Jahr mit den Belegen aus dem Export (#1106)
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Abgleich je Jahr");
   const jahr = page.getByRole("region", { name: "Geschäftsjahr 2024" });
   await expect(jahr.getByRole("listitem").filter({ hasText: "Belege aus dem sevDesk-Export übernommen" })).toContainText("4 Belege, 4 mit Datei");
@@ -157,7 +157,7 @@ test("sevDesk ohne API: Export prüfen, übernehmen und Beleg mit Belegbild im A
 
   await gehe(page, "/einstellungen?bereich=import");
   await pickOption(page.getByRole("combobox", { name: "Bisherige Buchhaltung" }), "sevDesk");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "DATEV-Export übernehmen");
   await card.getByLabel("Export-ZIP").setInputFiles({ name: "DATEV-Belegbild-2026.zip", mimeType: "application/zip", buffer: einBild2026() });
   await card.getByRole("button", { name: "Hochladen und prüfen" }).click();

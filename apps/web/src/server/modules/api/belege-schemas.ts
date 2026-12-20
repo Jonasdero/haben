@@ -135,6 +135,7 @@ export const documentSchema = z
     issues: z.array(z.string()).describe("Was vor dem Buchen noch fehlt; leer, wenn bereit oder gebucht"),
     replacedById: z.uuid().nullable().describe("Bei einem stornierten Beleg: der neu erfasste Beleg mit derselben Datei"),
     replacesId: z.uuid().nullable().describe("Bei einer Neuerfassung: der stornierte Beleg, den dieser ersetzt"),
+    assetId: z.uuid().nullable().describe("Anlage, die beim Buchen aus dem Beleg entstand (GET /anlagen/{id}); sonst null"),
     updatedAt: timestamp,
   })
   .register(responseSchemas, { id: "Document" });

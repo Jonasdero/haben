@@ -131,6 +131,8 @@ export const DURCHLAEUFE = {
   "gestaltung-briefpapier": 92,
   // Abschnitt von gmbh wie gmbh-geschaeftsbrief; 93 und 94 gehören langsame-anfrage und beenden
   "gmbh-abschluss": 95,
+  // Auswahl-Tests aus steuerbefreiung getrennt, damit beide deutlich unter 240 s bleiben (e2e/dauern.ts)
+  "steuerbefreiung-auswahl": 96,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 

@@ -122,6 +122,11 @@
     --card-shadow: var(--shadow-xs);
     --surface-blur: none;
     --focus: var(--accent);
+    /* Für Betreiber (#3395): Strich unter Links im Inhalt (text-decoration-line, none schaltet ab) und seine Farbe, Rand der
+       Karten und Kontokarten. Ab Werk wie bisher: Der Browser unterstreicht Links in der Farbe der Schrift */
+    --link-decoration: underline;
+    --link-decoration-color: currentColor;
+    --card-border: 1px solid var(--line);
     /* Schatten an der Kante einer Tabelle, hinter der es seitlich weitergeht (ScrollTable.tsx) */
     --rand-schatten: rgb(0 0 0 / 0.14);
     --hover: var(--line-soft);
@@ -209,6 +214,9 @@ html { scrollbar-width: auto; }
 body { margin: 0; background: var(--ground-image) var(--ground); color: var(--ink); font-family: var(--sans); font-size: 14px; }
 a { color: var(--link); }
 a:hover { color: var(--link-hover); }
+/* Spezifität 0, damit jede Klasse mit eigenem text-decoration gewinnt (Navigation, Knöpfe, Zeilen, Kacheln). Nur :any-link:
+   Einen Anker ohne href unterstreicht der Browser nicht */
+:where(a:any-link) { text-decoration-line: var(--link-decoration); text-decoration-color: var(--link-decoration-color); }
 /* Sichtbarer Tastaturfokus für alles, was keinen eigenen hat */
 :focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .nav :focus-visible { outline-color: var(--brand); }
@@ -547,7 +555,7 @@ button.nav-foot-link { width: 100%; background: none; border: 0; font: inherit; 
 /* Knopfzeilen (#394, DESIGN.md): Hauptaktion zuletzt im Markup; im Dialog rechtsbündig, sonst an der Kante der Felder */
 dialog .form-footer, .form-dialog > form > .actions:last-child { justify-content: flex-end; }
 /* Ein Hauch Schatten hebt die Karte vom Grund ab; auf Dunkel trägt ihn kaum etwas, dort hält die Linie die Kante */
-.card { background: var(--surface); border: 1px solid var(--line); border-radius: var(--card-radius); padding: var(--card-pad); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--card-shadow); min-width: 0; }
+.card { background: var(--surface); border: var(--card-border); border-radius: var(--card-radius); padding: var(--card-pad); display: flex; flex-direction: column; gap: 12px; box-shadow: var(--card-shadow); min-width: 0; }
 /* Glas für Betreiber, die --surface durchscheinen lassen, nur was über der Seite schwebt (--surface-blur). Eine Karte mit
    backdrop-filter wäre ein eigener Stapelkontext, die nächste Karte verdeckte dann Menüs, die über ihren Rand ragen.
    Das Positionsblatt bleibt ohne: backdrop-filter würde Containing Block seiner Menüs mit position: fixed */
@@ -1218,7 +1226,7 @@ section.elster-zu { gap: 4px; }
 .banner-warn { background: var(--warn-soft); color: var(--warn-ink); }
 .banner-ok { background: var(--accent-soft); color: var(--accent-ink); }
 .banner-danger { background: var(--danger-soft); color: var(--danger-ink); }
-.banner a:not(.btn), .banner .link-button { color: inherit; font-weight: 500; }
+.banner a:not(.btn), .banner .link-button { color: inherit; font-weight: 500; text-decoration-line: underline; text-decoration-color: currentColor; }
 /* Hinweis mit Aktion (#1951): der Text links, der Knopf rechts daneben, auch am Handy; der Text bricht um, der Knopf nicht */
 .banner-aktion { align-items: center; }
 .banner-aktion > :not(svg, .btn) { flex: 1; min-width: 0; }
@@ -1417,18 +1425,19 @@ a.table-row:hover { background: var(--ground); color: var(--ink); }
 .num { text-align: right; font-size: 14px; font-variant-numeric: tabular-nums; }
 .amount { font-family: var(--sans); font-variant-numeric: tabular-nums; white-space: nowrap; }
 @media (max-width: 760px) {
-  /* Kunde links, Betrag rechts, Status darunter rechts */
-  .invoice-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
+  /* Kunde links, Betrag rechts; darunter die Nummer in ihrer eigenen Spalte und der Status im Rest, damit eine lange Nummer
+     wie „AN-2026-002 Rev. 2“ nicht unter den Status läuft (#1570). Die Nummer nimmt höchstens die Hälfte und bricht dann um
+     (#2465); der Status füllt den Rest rechtsbündig, statt nach links überzustehen, seine Auskunft endet mit „…“ */
+  .invoice-cols { grid-template-columns: fit-content(50%) minmax(0, 1fr) auto; column-gap: 8px; row-gap: 2px; padding-top: 8px; padding-bottom: 8px; }
   .invoice-cols:not(.head) > :nth-child(1) { grid-column: 1; grid-row: 2; }
-  .invoice-cols:not(.head) > :nth-child(2) { grid-column: 1; grid-row: 1; }
-  .invoice-cols:not(.head) > :nth-child(5) { grid-column: 1 / -1; grid-row: 2; max-width: calc(100% - 88px); }
-  /* Nummer klein über dem Kunden, Betrag und Status rechts */
+  .invoice-cols > :nth-child(2) { grid-column: 1 / 3; grid-row: 1; }
+  .invoice-cols:not(.head) > :nth-child(5) { grid-column: 2 / -1; grid-row: 2; justify-self: stretch; overflow: hidden; text-align: right; }
+  /* Ohne Datum, Nummer klein und gedämpft */
   .invoice-cols > :nth-child(3) { display: none; }
   .invoice-cols > :nth-child(1) { font-size: 12px; color: var(--muted); }
-  .invoice-cols > :nth-child(4) { grid-column: 2; grid-row: 1; }
+  .invoice-cols > :nth-child(4) { grid-column: 3; grid-row: 1; }
 
   .table-row.head.invoice-cols > :nth-child(1) { display: none; }
-  .table-row.head.invoice-cols > :nth-child(2) { grid-row: 1; }
   .table-row.head.invoice-cols > :nth-child(5) { display: none; }
   .cash-cols { grid-template-columns: minmax(0, 1fr) auto; row-gap: 2px; }
   .cash-cols > :nth-child(1), .cash-cols > :nth-child(5) { display: none; }
@@ -2651,8 +2660,8 @@ button.fund-eintrag { cursor: pointer; }
 /* Senden-Karte neben langen Formularen bleibt beim Scrollen sichtbar */
 @media (min-width: 1101px) { .sticky-panel { position: sticky; top: calc(var(--below-head) + 16px); align-self: start; } }
 
-/* Knopf, der wie ein Link aussieht (z. B. „per E-Mail“ in Listen) */
-.link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration: underline; cursor: pointer; }
+/* Knopf, der wie ein Link aussieht (z. B. „per E-Mail“ in Listen), mit demselben Strich wie Links (#3395) */
+.link-button { background: none; border: 0; padding: 0; font: inherit; color: var(--link); text-decoration-line: var(--link-decoration); text-decoration-color: var(--link-decoration-color); cursor: pointer; }
 .link-button:hover { color: var(--link-hover); }
 .banner .link-button:hover { color: inherit; }
 
@@ -3145,11 +3154,12 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .einklapp-karte-kurz { margin-left: auto; }
 .einklapp-karte-inhalt { display: flex; flex-direction: column; gap: 12px; }
 .einklapp-karte-inhalt[hidden] { display: none; }
-/* Angesprungen per Anker: Rahmen in der Akzentfarbe, der nach etwa drei Sekunden verblasst */
+/* Angesprungen per Anker: Rahmen in der Akzentfarbe, der nach etwa drei Sekunden verblasst. Der letzte Schritt nennt keine
+   Randfarbe, so endet er im Rand der Karte (--card-border) */
 .card[data-hervorgehoben] { animation: hervorheben 4s ease-in forwards; scroll-margin-top: calc(var(--below-head, 0px) + 16px); }
 @keyframes hervorheben {
   0%, 70% { border-color: var(--accent); box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 25%, transparent); }
-  100% { border-color: var(--line); box-shadow: var(--card-shadow); }
+  100% { box-shadow: var(--card-shadow); }
 }
 @media (prefers-reduced-motion: reduce) {
   /* Ohne Übergang: der Rahmen steht drei Sekunden und verschwindet dann */

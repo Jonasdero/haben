@@ -107,7 +107,7 @@ export const QUOTE_INVOICE_ROUTES: ApiRoute[] = [
       200: { schema: "Invoice", description: "Mit derselben externen Referenz gibt es schon eine Rechnung; sie kommt unverändert zurück" },
     },
     errors: {
-      409: "Das Angebot ist Entwurf, abgelehnt oder schon abgerechnet, zu einer seiner Auftragsbestätigungen gibt es schon eine Rechnung, oder es hat festgeschriebene Abschläge (dann die Schlussrechnung in Haben)",
+      409: "Das Angebot ist Entwurf, abgelehnt, durch eine neue Revision ersetzt oder schon abgerechnet, zu einer seiner Auftragsbestätigungen gibt es schon eine Rechnung, oder es hat festgeschriebene Abschläge (dann die Schlussrechnung in Haben)",
       422: "Die Auswahl passt nicht zu den Positionen des Angebots, oder mit den Zusatzzeilen wären es mehr als 200 Positionen oder der Gesamtrabatt läge über der Summe, oder lineDetails nennt eine Position außerhalb des Auftrags oder macht ihren Text zu lang (issues nennt das Feld)",
     },
     handler: createInvoiceFromQuoteHandler,

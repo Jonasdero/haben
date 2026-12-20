@@ -18,6 +18,7 @@ import {
 } from "@haben/core";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import { listBetriebe, listCostCenters } from "../kostenstellen/index.ts";
+import { invoiceTaxReader } from "../rechnungen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { computeVatFigures, kennzahlenJeKost1, kz39For, loadFrequencies, returnsForPeriod } from "../umsatzsteuer/index.ts";
 
@@ -74,19 +75,13 @@ function zeile(kennzahlen: JournalKennzahlen) {
 
 const hatWerte = (k: JournalKennzahlen) => JOURNAL_KENNZAHLEN.some((f) => k[f] !== 0);
 
-/** Kennzahlen und Zahllast je Betrieb im Zeitraum; ohne eingeschaltete Betriebe `null` */
-export async function betriebeUmsatzsteuer(period: VatPeriod, q: Db | Tx = db): Promise<BetriebeUmsatzsteuer | null> {
-  if (!betriebeAktiv(await loadCompany(q))) return null;
-  const [figures, kz39, kostenstellen, betriebe, anmeldungen] = await Promise.all([
-    computeVatFigures(period, q),
-    kz39For(period, q),
-    listCostCenters(q),
-    listBetriebe(q),
-    returnsForPeriod(period, q),
-  ]);
-  const jeKost1 = await kennzahlenJeKost1(period, figures.versteuerung, q);
+/** Die Kennzahlen je KOST1 in den Gruppen der Auswertung: die Betriebe, „KOST1 ohne Betrieb“ und „Ohne KOST1“; dazu die Summe aller Gruppen */
+function summenJeGruppe(
+  jeKost1: Map<string | null, JournalKennzahlen>,
+  kostenstellen: Awaited<ReturnType<typeof listCostCenters>>,
+  betriebe: Awaited<ReturnType<typeof listBetriebe>>,
+) {
   const betriebJeKennung = new Map(kostenstellen.flatMap((k) => (k.dimension === "kost1" && k.betriebId ? [[k.code, k.betriebId] as const] : [])));
-  const fallback = betriebe.find((b) => b.isFallback);
   const summen = new Map<BetriebeGruppe, JournalKennzahlen>(
     [...betriebe.map((b) => b.id), GRUPPE_OHNE_BETRIEB, GRUPPE_OHNE_KOST1].map((g) => [g, leereJournalKennzahlen()]),
   );
@@ -98,6 +93,37 @@ export async function betriebeUmsatzsteuer(period: VatPeriod, q: Db | Tx = db): 
       summeAllerGruppen[feld] += k[feld];
     }
   }
+  return { summen, summeAllerGruppen };
+}
+
+/**
+ * Die Zahllast je Betrieb mit eigener KOST1 im Zeitraum, nur aus dem Journal je KOST1 (kennzahlenJeKost1) und derselben Gruppierung wie
+ * `betriebeUmsatzsteuer`, ohne die Voranmeldung selbst. Für diese Betriebe ist es dieselbe Zahl wie `gruppen[b].zahllast`. Den
+ * Rückfall-Betrieb (Rest, „KOST1 ohne Betrieb“, „Ohne KOST1“) liefert nur `betriebeUmsatzsteuer`; der Leser liefert ihn nicht.
+ */
+export async function zahllastJeBetrieb(q: Db | Tx = db): Promise<(period: VatPeriod) => Promise<Map<string, Cents>>> {
+  const taxes = invoiceTaxReader(q);
+  const [kostenstellen, betriebe] = await Promise.all([listCostCenters(q), listBetriebe(q)]);
+  return async (period) => {
+    const jeKost1 = await kennzahlenJeKost1(period, await taxes.modeForYear(period.year), q);
+    const { summen } = summenJeGruppe(jeKost1, kostenstellen, betriebe);
+    return new Map(betriebe.filter((b) => !b.isFallback).map((b) => [b.id, zeile(summen.get(b.id)!).zahllast]));
+  };
+}
+
+/** Kennzahlen und Zahllast je Betrieb im Zeitraum; ohne eingeschaltete Betriebe `null` */
+export async function betriebeUmsatzsteuer(period: VatPeriod, q: Db | Tx = db): Promise<BetriebeUmsatzsteuer | null> {
+  if (!betriebeAktiv(await loadCompany(q))) return null;
+  const [figures, kz39, kostenstellen, betriebe, anmeldungen] = await Promise.all([
+    computeVatFigures(period, q),
+    kz39For(period, q),
+    listCostCenters(q),
+    listBetriebe(q),
+    returnsForPeriod(period, q),
+  ]);
+  const jeKost1 = await kennzahlenJeKost1(period, figures.versteuerung, q);
+  const fallback = betriebe.find((b) => b.isFallback);
+  const { summen, summeAllerGruppen } = summenJeGruppe(jeKost1, kostenstellen, betriebe);
   // Der Rest: was die Voranmeldung zum Journal dazurechnet und keine KOST1 trägt. Er gehört zu „Ohne KOST1“.
   const rest = leereJournalKennzahlen();
   for (const feld of JOURNAL_KENNZAHLEN) {

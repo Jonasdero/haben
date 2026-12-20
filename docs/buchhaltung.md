@@ -390,7 +390,7 @@ Beim Anlegen einer KOST1-Kostenstelle wählst du den Betrieb; vorgewählt ist ke
 
 Am Betrieb wählst du den **Vorsteuerabzug**: wie in den Firmendaten, mit oder ohne Abzug. **Ohne** gilt etwa bei einem Betrieb, der nur steuerfreie Umsätze ausführt, die den Vorsteuerabzug ausschließen ([§ 15 Abs. 2 und 3 UStG](https://www.gesetze-im-internet.de/ustg_1980/__15.html)), etwa Heilbehandlungen (§ 4 Nr. 14 UStG) oder Schul- und Bildungsleistungen (§ 4 Nr. 21 UStG). Steuerfreie Ausfuhren und innergemeinschaftliche Lieferungen (§ 4 Nr. 1 UStG) schließen ihn nicht aus.
 
-Belege ohne KOST1 und Positionen mit einer KOST1 ohne Betrieb gehören zum Betrieb für Buchungen ohne KOST1. Die Einstellung wirkt beim Buchen und in der Vorsteuervorschau des Belegs; die Liquiditätsvorschau der Dauerbelege rechnet weiter mit den Firmendaten. Ein Beleg mit Positionen in mehreren Betrieben teilt seine Vorsteuer je Position, siehe [Anteiliger Vorsteuerabzug](belege.md#anteiliger-vorsteuerabzug).
+Belege ohne KOST1 und Positionen mit einer KOST1 ohne Betrieb gehören zum Betrieb für Buchungen ohne KOST1. Eine Position ohne KOST1 bekommt ganz den Vorsteuerabzug dieses Betriebs; gemeinsam genutzte Kosten teilst du auf Positionen mit den KOST1 beider Betriebe auf. Die Einstellung wirkt beim Buchen und in der Vorsteuervorschau des Belegs; die Liquiditätsvorschau der Dauerbelege rechnet weiter mit den Firmendaten. Ein Beleg mit Positionen in mehreren Betrieben teilt seine Vorsteuer je Position, siehe [Anteiliger Vorsteuerabzug](belege.md#anteiliger-vorsteuerabzug).
 
 Schaltest du die Betriebe aus, verschwinden die Betriebe in den Einstellungen und der Bericht. Betriebe und Zuordnungen bleiben gespeichert; ein alter Link zum Bericht öffnet die Übersicht der Auswertungen.
 
@@ -404,7 +404,20 @@ Alle Gruppen ergeben zusammen die Kennzahlen der Voranmeldung, wie gebucht; daru
 
 Unter „Ohne KOST1“ steht, was keine KOST1 trägt: Steuerzeilen älterer Buchungen, Bareinnahmen ohne Rechnung, freie Buchungen samt Sachentnahme und Fremdrechnungen ohne Positionen. Die Bemessungsgrundlage von Skonto und Forderungsausfall, die selbst keine KOST1 trägt, steht bei den Betrieben ihrer Steuerzeilen, im Verhältnis der Steuerbeträge mit Vorzeichen; Gesamt und Kz 50 bleiben gleich. Ohne Steuerzeile (0 %, steuerfrei) teilt sie nach den Erlösen der Rechnung zu 0 % je KOST1. Dazu kommt, was die Voranmeldung nicht aus Buchungen nimmt: die private Nutzung von Fahrzeugen, entnommene Anlagen, Umsätze als Kleinunternehmer und Kz 43 und 48 nach dem Leistungstag von Rechnungen ohne KOST1.
 
-Voranmeldung und Umsatzsteuererklärung gibst du für alle Betriebe zusammen ab ([§ 2 Abs. 1 Satz 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__2.html)); nur den Vorsteuerabzug wählst du je Betrieb. Für jeden Betrieb ist dagegen eine eigene Anlage EÜR zu übermitteln ([Anleitung zur EÜR](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025), „Allgemeines“). Haben erstellt Anlage EÜR und Anlagenverzeichnis noch gemeinsam aus den Firmendaten; die Aufteilung klärst du mit der Steuerberatung. Die Aufgabe eines Betriebs und der Wechsel des Betriebs für Buchungen ohne KOST1 sind noch nicht möglich.
+Für ein **Jahr** zeigt die Ansicht, wie sich die Zahlungen ans Finanzamt auf die Betriebe verteilen, mit den Zeilen der Anlage EÜR für gezahlte und erstattete Umsatzsteuer. Ein negativer Anteil ist eine Erstattung, auch wenn insgesamt gezahlt wird.
+
+- **Voranmeldung:** Jeder Betrieb trägt seine gebuchte Zahllast im Zeitraum, abzüglich dessen, was ihm für den Zeitraum schon zugeordnet ist. Weicht die Zahlung ab, etwa bei einer Teilzahlung, teilt Haben anteilig.
+- **Sondervorauszahlung:** Haben teilt sie nach den Anteilen des Vorjahres und rechnet sie im letzten Zeitraum mit denselben an.
+- **Abschluss:** Jeder Betrieb trägt seine Zahllast des Jahres abzüglich des schon Zugeordneten.
+- **Betrieb für Buchungen ohne KOST1:** Er trägt, was die anderen Betriebe an einer Zahlung nicht tragen: die Rundung, die Abweichung der Kz 83 von der gebuchten Zahllast, Zahlungen ohne Bezug, die keine Voranmeldung genau treffen, und ohne Grundlage im Vorjahr die Sondervorauszahlung. Dazu kommen Buchungen ohne Zuordnung wie übernommene; sie stehen im Dialog seiner Zahlungen als eigene Zeile.
+
+Haben teilt beim Lesen nach dem heutigen Journal; buchst du später im Zeitraum, teilt es auch frühere Zahlungen neu. Das gilt nicht mehr, sobald die Anlage EÜR des Jahres übermittelt oder vermerkt ist: Die Aufteilung der Zahlungen, die darin zählen, bleibt dann, wie sie bei der Abgabe war, für alle Betriebe. Eine spätere Buchung gleicht die nächste Zahlung für denselben Zeitraum aus, die noch nicht fest ist, sonst den Abschluss.
+
+Hast du die Anlage EÜR ohne eingeschaltete Betriebe oder mit einer Version von Haben abgegeben, die die Aufteilung noch nicht festhielt, teilt Haben dieses Jahr weiter nach dem heutigen Journal; Werte, die du daraus schon übernommen hast, können sich dann ändern.
+
+Die Anleitung zur Anlage EÜR verlangt bei mehreren Betrieben eine Aufteilung „entsprechend der auf den einzelnen Betrieb entfallenden Zahlungen“, sagt aber nicht, wie diese zu bestimmen sind ([Anleitung 2026, Zeile 59](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2026)). Die Aufteilung ist daher eine Vorgabe von Haben; stimme sie mit der Steuerberatung ab. Buchungen, Voranmeldung und Export ändern sich dadurch nicht.
+
+Voranmeldung und Umsatzsteuererklärung gibst du für alle Betriebe zusammen ab ([§ 2 Abs. 1 Satz 2 UStG](https://www.gesetze-im-internet.de/ustg_1980/__2.html)); nur den Vorsteuerabzug wählst du je Betrieb. Für jeden Betrieb ist dagegen eine eigene Anlage EÜR zu übermitteln ([Anleitung zur EÜR](https://www.elster.de/eportal/helpGlobal?themaGlobal=help_euer_ufa_77_2025), „Allgemeines“). Haben erstellt Anlage EÜR und Anlagenverzeichnis außer den Zeilen der Umsatzsteuer (oben) noch gemeinsam aus den Firmendaten; die Aufteilung klärst du mit der Steuerberatung. Die Aufgabe eines Betriebs und der Wechsel des Betriebs für Buchungen ohne KOST1 sind noch nicht möglich.
 
 ## Buchungssätze
 

@@ -12,6 +12,8 @@ import {
   euerForYear,
   lohnZahlungenUmJahreswechsel,
   umsatzsteuerVorjahreUmJahreswechsel,
+  UST_ZAHLUNGEN_BETRIEBE,
+  ustZahlungenZumEinfrieren,
   vorauszahlungVorjahrHinweis,
   zehnTageKennzeichen,
 } from "../auswertungen/index.ts";
@@ -302,7 +304,10 @@ async function prepare(form: AnnualForm, year: number, options: AnnualSubmitOpti
   } else if (already && options.kind === "send") {
     throw new AnnualError("Diese Erklärung ist schon übermittelt. Eine Berichtigung geht über das ELSTER-Portal.");
   }
-  const { xml, daten: figures } = await annualXml(form, year, checked, test, herstellerId);
+  const { xml, daten } = await annualXml(form, year, checked, test, herstellerId);
+  // Mit eingeschalteten Betrieben hält die Anlage EÜR fest, wie die Zahlungen ans Finanzamt verteilt sind (betriebe-ust-einfrieren.ts)
+  const betriebe = form === "euer" ? await ustZahlungenZumEinfrieren(year) : null;
+  const figures = betriebe ? { ...daten, [UST_ZAHLUNGEN_BETRIEBE]: betriebe } : daten;
   return { xml, daten: { figures, correctsId: options.berichtigung ? already!.id : null } };
 }
 

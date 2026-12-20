@@ -4,6 +4,7 @@ import { BankverbindungField } from "./BankverbindungField.tsx";
 import { ContactCombobox } from "./ContactCombobox.tsx";
 import { ContactPersonField } from "./ContactPersonField.tsx";
 import { Field } from "./Field.tsx";
+import { InvoiceFactoringFields } from "./InvoiceFactoringFields.tsx";
 import { OutgoingTaxFields } from "./OutgoingTaxFields.tsx";
 import { OHNE_RECHNUNGSDATUM, PaymentMethodFields, PaymentTermField } from "./PaymentMethodFields.tsx";
 import { Select } from "./Select.tsx";
@@ -113,7 +114,8 @@ export function InvoicePaymentFields({ editor }: { editor: InvoiceEditorModel })
         />
       )}
       {kind === "rechnung" && <InvoicePaymentMethod editor={editor} />}
-      <InvoiceBankverbindungField editor={editor} />
+      {kind === "rechnung" && editor.paymentMethod === "ueberweisung" && <InvoiceFactoringFields editor={editor} />}
+      {!editor.factoring && <InvoiceBankverbindungField editor={editor} />}
       {editor.skontoAllowed && (
         <SkontoFields
           id="invoice-skonto"
@@ -149,6 +151,7 @@ function InvoicePaymentMethod({ editor }: { editor: InvoiceEditorModel }) {
       onChange={(method, mandate) => {
         touch(setPaymentMethod)(method);
         setMandateId(mandate);
+        if (method !== "ueberweisung") editor.setFactoring(null);
       }}
     />
   );

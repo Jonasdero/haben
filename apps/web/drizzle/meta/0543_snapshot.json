@@ -1,6 +1,6 @@
 {
-  "id": "e0fc14f2-6aa4-4410-aeb2-61260feeec60",
-  "prevId": "5603accf-2b9c-42da-9f17-5a1524dac91b",
+  "id": "f3238eb6-321e-4912-9252-d98ba8566b89",
+  "prevId": "91eaf640-8b7f-460e-b1f0-027653c7e866",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -14341,6 +14341,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "factoring": {
+          "name": "factoring",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "recurring_id": {
           "name": "recurring_id",
           "type": "uuid",
@@ -14858,6 +14864,10 @@
         "invoices_bankverbindung_entwurf": {
           "name": "invoices_bankverbindung_entwurf",
           "value": "\"invoices\".\"status\" = 'draft' or \"invoices\".\"bankverbindung_id\" is null"
+        },
+        "invoices_factoring_ueberweisung": {
+          "name": "invoices_factoring_ueberweisung",
+          "value": "\"invoices\".\"factoring\" is null or (\"invoices\".\"kind\" = 'rechnung' and \"invoices\".\"payment_method\" = 'ueberweisung')"
         },
         "invoices_paid_payment": {
           "name": "invoices_paid_payment",
@@ -21497,6 +21507,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "revision": {
+          "name": "revision",
+          "type": "smallint",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "replaces_quote_id": {
+          "name": "replaces_quote_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": false
+        },
         "number_year": {
           "name": "number_year",
           "type": "smallint",
@@ -21903,6 +21925,19 @@
         }
       },
       "foreignKeys": {
+        "quotes_replaces_quote_id_quotes_id_fk": {
+          "name": "quotes_replaces_quote_id_quotes_id_fk",
+          "tableFrom": "quotes",
+          "tableTo": "quotes",
+          "columnsFrom": [
+            "replaces_quote_id"
+          ],
+          "columnsTo": [
+            "id"
+          ],
+          "onDelete": "restrict",
+          "onUpdate": "no action"
+        },
         "quotes_number_contact_id_contacts_id_fk": {
           "name": "quotes_number_contact_id_contacts_id_fk",
           "tableFrom": "quotes",
@@ -21977,6 +22012,13 @@
           "columns": [
             "number"
           ]
+        },
+        "quotes_replaces_quote_id_unique": {
+          "name": "quotes_replaces_quote_id_unique",
+          "nullsNotDistinct": false,
+          "columns": [
+            "replaces_quote_id"
+          ]
         }
       },
       "policies": {},
@@ -22004,6 +22046,10 @@
         "quotes_discount_percent": {
           "name": "quotes_discount_percent",
           "value": "\"quotes\".\"discount_percent\" is null or \"quotes\".\"discount_percent\" between 1 and 10000"
+        },
+        "quotes_revision": {
+          "name": "quotes_revision",
+          "value": "(\"quotes\".\"revision\" is null) = (\"quotes\".\"replaces_quote_id\" is null) and coalesce(\"quotes\".\"revision\" >= 2, true)"
         }
       },
       "isRLSEnabled": false
@@ -26991,46 +27037,6 @@
       "checkConstraints": {},
       "isRLSEnabled": false
     },
-    "public.webhook_beleg_bezahlt": {
-      "name": "webhook_beleg_bezahlt",
-      "schema": "",
-      "columns": {
-        "document_id": {
-          "name": "document_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "gemeldet_at": {
-          "name": "gemeldet_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "webhook_beleg_bezahlt_document_id_documents_id_fk": {
-          "name": "webhook_beleg_bezahlt_document_id_documents_id_fk",
-          "tableFrom": "webhook_beleg_bezahlt",
-          "tableTo": "documents",
-          "columnsFrom": [
-            "document_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
     "public.webhook_bezahlt": {
       "name": "webhook_bezahlt",
       "schema": "",
@@ -27226,52 +27232,6 @@
           "value": "\"webhook_deliveries\".\"status\" in ('offen', 'zugestellt', 'aufgegeben')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.webhook_rechnung_zahlung": {
-      "name": "webhook_rechnung_zahlung",
-      "schema": "",
-      "columns": {
-        "invoice_id": {
-          "name": "invoice_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "zeilen": {
-          "name": "zeilen",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gemeldet_at": {
-          "name": "gemeldet_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "webhook_rechnung_zahlung_invoice_id_invoices_id_fk": {
-          "name": "webhook_rechnung_zahlung_invoice_id_invoices_id_fk",
-          "tableFrom": "webhook_rechnung_zahlung",
-          "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.webhooks": {

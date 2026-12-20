@@ -1,5 +1,5 @@
 import type { z } from "zod";
-import { kontaktwege } from "@haben/core";
+import { gespeicherteKontaktVorgabe, kontaktwege } from "@haben/core";
 import { contactSchema as contactInputSchema, createContact, getContact, listContacts, updateContact, type Contact } from "../stammdaten/index.ts";
 import { notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { CONTACT_DEFAULTS, contactCreateSchema, contactPatchSchema, contactQuerySchema, type contactSchema } from "./schemas.ts";
@@ -26,10 +26,12 @@ export function contactOut(contact: Contact, baseUrl: string): ContactOut {
     leitwegId: contact.leitwegId,
     unsereLieferantennummer: contact.unsereLieferantennummer,
     hourlyRateCents: contact.hourlyRateCents,
+    isCustomer: contact.isCustomer,
+    isSupplier: contact.isSupplier,
     isSammelkontakt: contact.isSammelkontakt,
     defaultFormat: contact.defaultFormat,
     language: contact.language,
-    taxTreatment: contact.taxTreatment,
+    taxTreatment: gespeicherteKontaktVorgabe(contact.taxTreatment),
     taxExemption: contact.taxExemption,
     lieferanschriften: contact.lieferanschriften.map((address) => ({ adresszusatz: "", ...address })),
     version: contact.version,
@@ -66,7 +68,7 @@ function inputOf(contact: Contact) {
     lieferantennummer: contact.lieferantennummer ?? "",
     unsereLieferantennummer: contact.unsereLieferantennummer,
     // Die Vorschrift nur mit ihrer Behandlung (#2512): So ändert ein PATCH die eine, ohne die andere zu verlieren
-    taxTreatment: contact.taxTreatment,
+    taxTreatment: gespeicherteKontaktVorgabe(contact.taxTreatment),
     taxExemption: contact.taxExemption,
   };
 }
@@ -77,9 +79,9 @@ const matches = (contact: Contact, needle: string) =>
 export async function listContactsHandler(request: ApiRequest): Promise<ApiResult> {
   const query = validate(contactQuerySchema, request.query);
   if ("failure" in query) return query.failure;
-  const { q, archived, limit, offset } = query.data;
+  const { q, archived, role, limit, offset } = query.data;
   const needle = q?.toLocaleLowerCase("de");
-  const all = (await listContacts(archived === "true")).filter((contact) => !needle || matches(contact, needle));
+  const all = (await listContacts(archived === "true", role)).filter((contact) => !needle || matches(contact, needle));
   return ok({ data: all.slice(offset, offset + limit).map((c) => contactOut(c, request.baseUrl)), total: all.length, limit, offset });
 }
 

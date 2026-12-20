@@ -445,6 +445,8 @@ Jede abgegebene Voranmeldung, gesendet oder vermerkt, ist ein offener Posten üb
 
 Die Sondervorauszahlung selbst ist kein Posten der Voranmeldung (siehe [Buchen](#buchen)).
 
+Bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) teilt Haben die Zahlungen für die Anlage EÜR auf die Betriebe; eine Zahlung ohne Bezug nur, wenn sie den Posten genau trifft.
+
 ### In der alten Buchhaltung bezahlt
 
 Nach einem Umzug über den [JSON-Eingang](belegimport.md#zahlungen-journal-und-eür), etwa aus den DATEV-Stapeln der Kanzlei, stehen die Zahlungen an das Finanzamt und seine Erstattungen schon im Journal. Vermerkst du eine solche Voranmeldung, setzt du im Bereich **Außerhalb von Haben abgegeben** den Haken **In der alten Buchhaltung bezahlt (Zahlung im übernommenen Journal)**. Solange keine Zahlung mit Bezug zugeordnet ist, entfällt die Aufgabe „nicht bezahlt“ und die Anmeldung bleibt auch zum 31.12. aus den [offenen Posten der Auswertungen](auswertungen.md#offene-posten). Ordnest du später eine Zahlung mit Bezug zu, zählt der verbleibende Betrag wieder als offen.

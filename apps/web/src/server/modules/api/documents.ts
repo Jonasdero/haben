@@ -13,6 +13,7 @@ import {
   type DocumentReference,
 } from "../belege/index.ts";
 import { type DocumentKind, sniff } from "../../storage.ts";
+import { assetIdOfDocument } from "../buchhaltung/index.ts";
 import { loadCompany, type Company } from "../stammdaten/index.ts";
 import { fail, fileProblemFailure, notFound, ok, validate, type ApiRequest, type ApiResult } from "./http.ts";
 import { db } from "../../db/index.ts";
@@ -33,6 +34,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof getDocument>>> &
   Awaited<ReturnType<typeof documentCancellation>> & {
     company: Pick<Company, "rechtsform" | "kleinunternehmer" | "ohneVorsteuerabzug">;
     inVorlage: boolean;
+    assetId: string | null;
     betriebe: Awaited<ReturnType<typeof betriebeDerPositionen>>;
   };
 
@@ -79,7 +81,7 @@ function summaryOut(row: ListRow, baseUrl: string): z.output<typeof documentSumm
 }
 
 function documentOut(
-  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, betriebe }: Loaded,
+  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, betriebe, assetId }: Loaded,
   request: ApiRequest,
 ): z.output<typeof documentSchema> {
   // Vorlagegrundlagen (#3298) haben keine Buchungspositionen: Kategorie und Zeilen bleiben leer, die Splits nur gespeichert
@@ -114,6 +116,7 @@ function documentOut(
     issues: document.lockedAt ? [] : bookingIssues({ ...document, inVorlage }, amounts, request.today, positionen, { ...company, betriebe }),
     replacedById: reentryId,
     replacesId: document.replacesDocumentId,
+    assetId,
     updatedAt: document.updatedAt.toISOString(),
   };
 }
@@ -129,6 +132,7 @@ async function load(id: string): Promise<Loaded | null> {
     company,
     inVorlage: await inVorlageLautKi(id),
     betriebe: await betriebeDerPositionen(db, loaded.positionen, company),
+    assetId: await assetIdOfDocument(id),
   };
 }
 

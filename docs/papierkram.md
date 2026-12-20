@@ -169,8 +169,12 @@ Vor der Kündigung: [Checkliste](umzug.md#vor-der-kündigung).
 
 1. Öffne in Haben **Einstellungen › Import**, wähle unter **Bisherige Buchhaltung** **Papierkram (API)** und klicke **Import starten**.
 2. Gib die Subdomain und den API-Schlüssel deines Papierkram-Kontos ein. Bei `firma.papierkram.de` ist die Subdomain `firma`. Prüfe und speichere den Zugang. Haben liest die Daten aus Papierkram. [API-Hilfe von Papierkram](https://www.papierkram.de/hilfe/api/)
-3. Starte den Abruf. Der Fortschritt zeigt die Zahl der archivierten Angebote und Bankumsätze sowie offene Punkte. Ist das API-Monatskontingent ausgeschöpft, starte den Abruf erneut, sobald wieder Kontingent verfügbar ist. Haben erkennt bereits archivierte Einträge wieder.
+3. Wähle bei Bedarf **Belege ab Jahr** und starte den Abruf. Mit `2025` fragt Haben Rechnungen und Eingangsbelege ab dem 1. Januar 2025 einschließlich bei Papierkram an. Kontakte, Ansprechpartner, Angebote und Bankumsätze ruft Haben weiterhin für alle Jahre ab. Ohne Startjahr werden auch alle Rechnungen und Eingangsbelege abgerufen.
 4. Ergänze die Buchungs- und Steuerexporte sowie die Kontoauszüge und vergleiche die Daten je Jahr mit Papierkram.
+
+Nutze für ältere Geschäftsjahre je eine [Jahres-ZIP](#jahres-export), wenn du deren Belege noch nicht per API archiviert hast. Das ZIP enthält auch die offenen Posten dieser Jahre. Das Startjahr gilt nur für neue Abrufe. Bereits per API archivierte Belege bleiben im Abgleich enthalten und können sich mit danach übernommenen ZIP-Belegen überschneiden.
+
+Der Fortschritt zeigt das API-Restkontingent aus der ersten Antwort, sofern Papierkram den Wert meldet. Bricht der Abruf wegen des Kontingents ab, zeigt Haben den Wert aus der Antwort beim Abbruch, sofern vorhanden. Starte den Abruf erneut, sobald wieder Kontingent verfügbar ist. Das Startjahr bleibt vorausgewählt und Haben erkennt bereits archivierte Einträge wieder.
 
 Kontakte findest du unter **Kontakte**, Ausgangsrechnungen und Eingangsbelege im **Archiv**, Angebote unter **Auftragsdokumente**. Die Bankumsätze des Altbestands liegen im Jahresarchiv unter `lexoffice/bankumsaetze.csv`. Tage, für die Haben das Konto bereits selbst führt, stehen im Bankteil des Jahresarchivs.
 

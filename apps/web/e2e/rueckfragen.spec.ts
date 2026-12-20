@@ -680,7 +680,7 @@ test("Umzug: laufenden Abruf abbrechen und Verbindung entfernen fragen nach", as
     values ('lexoffice', 'laeuft', '{"phase":"belege","contacts":0,"contactsLinked":0,"listed":10,"imported":3,"skipped":0,"files":0,"failed":[]}'::jsonb)
     returning id`;
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Kontakte, Rechnungen und Belege abrufen");
 
   const abbruch = page.getByRole("button", { name: "Abbrechen", exact: true });
@@ -701,7 +701,7 @@ test("Umzug: laufenden Abruf abbrechen und Verbindung entfernen fragen nach", as
   await sql`update lexoffice_imports set status = 'abgebrochen', finished_at = now() where id = ${lauf!.id}`;
 
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Verbindung zu Lexware Office");
   const entfernen = page.getByRole("button", { name: "Schlüssel entfernen" });
   await entfernen.click();
@@ -721,7 +721,7 @@ test("Umzug: Die Frage eines inzwischen beendeten Abrufs kommt beim nächsten Ab
   const [lauf] = await sql<{ id: string }[]>`insert into lexoffice_imports (source, status, progress)
     values ('lexoffice', 'laeuft', ${fortschritt}::jsonb) returning id`;
   await go("/einstellungen?bereich=import");
-  await page.getByRole("button", { name: "Import starten" }).click();
+  await page.getByRole("link", { name: "Import starten" }).click();
   await umzugSchritt(page, "Kontakte, Rechnungen und Belege abrufen");
 
   await page.getByRole("button", { name: "Abbrechen", exact: true }).click();

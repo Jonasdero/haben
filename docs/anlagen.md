@@ -384,6 +384,7 @@ Die [EÜR](auswertungen.md) bekommt je nach Bedarf die Zeilen **AfA auf beweglic
 - **Danach** kommen sie aus dem Journal ([EÜR nach Zufluss und Abfluss](auswertungen.md#eür-nach-zufluss-und-abfluss)); der [Abgleich](buchhaltung.md#abgleich-im-journal) prüft, dass gebuchte AfA und Plan übereinstimmen.
 
 Im [Jahresexport](exporte.md#jahresexport) liegt das Anlagenverzeichnis als `anlagen/anlagenverzeichnis.csv`.
+Ein eigenes Programm liest das Anlagenverzeichnis über die [REST-API](api.md#anlagen).
 
 ## Grenzen
 

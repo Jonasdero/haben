@@ -103,7 +103,7 @@ Nach dem ersten Konto stellt Haben ein paar Fragen in drei Schritten:
     - freiberuflich (Einkunftsart selbständige Arbeit), mit Gewerbe (Gewerbebetrieb), GbR mit EÜR, GmbH oder UG;
     - Kleinunternehmer; ohne Kleinunternehmer Ist- oder Soll-Versteuerung, ob du die Voranmeldung monatlich oder vierteljährlich abgibst und, wenn du vorher Kleinunternehmer warst, ab welchem Tag die [Regelbesteuerung](#wechsel-zur-regelbesteuerung) gilt; warst du vorher regelbesteuert, siehe [Wechsel zum Kleinunternehmer](#wechsel-zum-kleinunternehmer);
     - nur steuerfreie Umsätze ohne Vorsteuerabzug;
-    - mit Steuerberatung deren Kontenrahmen;
+    - mit Steuerberatung deren Kontenrahmen und wer die Meldungen abgibt ([ELSTER-Hinweise ausblenden](einrichtung-elster.md#wenn-die-steuerberatung-die-meldungen-abgibt));
     - am Ende, ob du neu anfängst oder von einem anderen Programm wechselst; wer wechselt, findet dort den Weg zum Umzug unter Einstellungen › Import. Haben speichert diese Antwort nicht.
 - **Verkauf:** ob du deine Rechnungen mit Haben schreibst und mahnst, Angebote schreibst, per Lastschrift einziehst, Artikel, Zeiteinträge und Textbausteine nutzt.
 - **Ausgaben, Geld und Personal:** ob du feste Ausgaben wie Miete hast, Eingangsrechnungen per SEPA-Datei bezahlst, Pauschalen ansetzt (nicht in GbR, GmbH und UG), Anlagen oder Darlehen hast, Bargeld einnimmst und Angestellte hast.
@@ -138,6 +138,7 @@ Unter **Einstellungen › Bereiche** stehen die Menüpunkte in denselben Gruppen
 
 - **Rechnungen schreiben:** Die Knöpfe zum Schreiben, Abrechnen und Kopieren entfallen. Wiederkehrende Rechnungen, Storno, Korrektur, Ersatzrechnung und das Hochladen von Ausgangsrechnungen bleiben verfügbar.
 - **Mahnwesen:** Haben blendet den Reiter und die Einstiege zum Mahnen aus. Überfällige Rechnungen führen von der Übersicht zur Rechnungsliste.
+- **ELSTER-Hinweise in der Übersicht:** dieselbe Auswahl wie „Meldungen gibt die Steuerberatung ab“ unter Einstellungen › ELSTER, siehe [ELSTER einrichten](einrichtung-elster.md#wenn-die-steuerberatung-die-meldungen-abgibt).
 
 Daten, Buchungen, Auswertungen, Datentreffer der Schnellsuche, API und direkte Links bleiben verfügbar. Rechnungen, Belege, Bank, Umsatzsteuer, Jahreserklärung und mit Bilanz der Jahresabschluss stehen immer im Menü; in den Einstellungen sind sie ausgegraut. Das Menü der [Steuerberatung](steuerberatung.md) bleibt, wie es ist.
 
@@ -281,7 +282,13 @@ Die Rechtsform bestimmt, wohin Geld zwischen dem Unternehmen und dir gebucht wir
 | E-Bilanz an das Finanzamt | [ab Bilanzbeginn](einzelunternehmen-bilanz.md#e-bilanz) | nein | [ja](gmbh-abschluss.md#e-bilanz-gmbh-und-ug) |
 | [Gewinnausschüttung](gmbh-abschluss.md#gewinnausschüttung-gmbh-und-ug) mit Kapitalertragsteuer-Anmeldung | nein | nein | ja |
 
-**Wirtschaftsjahr.** Eine GmbH oder UG kann ein Wirtschaftsjahr haben, das nicht am 1. Januar beginnt (§ 4a Abs. 1 Satz 2 Nr. 2 EStG, § 7 Abs. 4 KStG). Den ersten Monat wählst du in den Firmendaten unter **Beginn des Wirtschaftsjahres**, vor der ersten Buchung; danach ist er fest. Das Jahr heißt nach dem Kalenderjahr, in dem es endet: 01.10.2025 bis 30.09.2026 ist 2026, auf den Seiten „2025/26“. Abschluss, Saldenliste, BWA, Anlagen, Körperschaft- und Gewerbesteuer, E-Bilanz und DATEV-Export rechnen im Wirtschaftsjahr; Umsatzsteuer (§ 16 Abs. 1 Satz 2 UStG), Lohn, Nummernkreise und Jahresarchiv bleiben beim Kalenderjahr. Wird die Firma im Laufe eines Wirtschaftsjahres gegründet, beginnt das erste am **Gründungsdatum** (Rumpfwirtschaftsjahr, § 8b Satz 2 Nr. 1 EStDV): gegründet am 15.03.2026, Beginn Oktober, läuft 2026 vom 15.03. bis 30.09.2026 und heißt auf den Seiten „2026“; Körperschaftsteuererklärung und E-Bilanz nennen diesen Zeitraum.
+**Wirtschaftsjahr.** Eine GmbH oder UG kann ein Wirtschaftsjahr haben, das nicht am 1. Januar beginnt (§ 4a Abs. 1 Satz 2 Nr. 2 EStG, § 7 Abs. 4 KStG):
+
+- **Beginn:** Den ersten Monat wählst du in den Firmendaten unter **Beginn des Wirtschaftsjahres**, vor der ersten Buchung; danach ist er fest.
+- **Name:** Das Jahr heißt nach dem Kalenderjahr, in dem es endet: 01.10.2025 bis 30.09.2026 ist 2026, auf den Seiten „2025/26“.
+- **Im Wirtschaftsjahr** rechnen Abschluss, Saldenliste, BWA, Anlagen, Körperschaft- und Gewerbesteuer, E-Bilanz und DATEV-Export. **Beim Kalenderjahr** bleiben Umsatzsteuer (§ 16 Abs. 1 Satz 2 UStG), Lohn, Nummernkreise und Jahresarchiv.
+- **Erstes Jahr:** Wird die Firma im Laufe eines Wirtschaftsjahres gegründet, beginnt das erste am **Gründungsdatum** (Rumpfwirtschaftsjahr, § 8b Satz 2 Nr. 1 EStDV). Gegründet am 15.03.2026, Beginn Oktober, läuft 2026 vom 15.03. bis 30.09.2026 und heißt auf den Seiten „2026“. Körperschaftsteuererklärung und E-Bilanz nennen diesen Zeitraum, die E-Bilanz für 2027 ihn als Vorjahr.
+- **Ein Gründungsdatum, zwei Stellen:** Die Seiten nehmen das Gründungsdatum der Firmendaten, Körperschaftsteuererklärung und E-Bilanz das aus den [Angaben zu den Erklärungen](jahreserklaerung.md#körperschaft--und-gewerbesteuererklärung-gmbh-und-ug) (Feld **Gegründet am**). Änderst du es an einer Stelle, ändere es auch an der anderen, sonst nennen Seiten und Erklärungen verschiedene Zeiträume.
 
 > [!WARNING]
 > Eine spätere Umstellung auf ein vom Kalenderjahr abweichendes Wirtschaftsjahr braucht das Einvernehmen mit dem Finanzamt (§ 4a Abs. 1 Satz 2 Nr. 2 Satz 2 EStG, § 7 Abs. 4 Satz 3 KStG); Haben kann sie noch nicht. Für Land- und Forstwirte (Wirtschaftsjahr 1.7. bis 30.6., § 4a Abs. 1 Satz 2 Nr. 1 EStG) und für Einzelunternehmen, e.K. oder GbR mit abweichendem Wirtschaftsjahr (Nr. 2) passt Haben nicht: Jahresabschluss, Steuern und DATEV-Export rechnen bei ihnen im Kalenderjahr und wären dann falsch.

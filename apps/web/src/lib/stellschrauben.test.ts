@@ -3,9 +3,10 @@ import { describe, expect, it } from "vitest";
 import { THEMES } from "./theme.ts";
 
 /**
- * Stellschrauben für Betreiber (#3241): Hintergrund, Schatten der Karten, Glas schwebender Flächen und Fokus. Jede ist
- * optional, ihre Vorgabe ist der Wert von vorher, sodass sich ohne `betreiber.css` nichts ändert
- * (docs/installation-instanzen.md › Farben und Rundungen). Ob die Werte im Browser greifen, prüft e2e/design-variablen.spec.ts.
+ * Stellschrauben für Betreiber (#3241, #3395): Hintergrund, Schatten und Rand der Karten, Glas schwebender Flächen, Fokus
+ * und Strich unter Links. Jede ist optional, ihre Vorgabe ist der Wert von vorher, sodass sich ohne `betreiber.css` nichts
+ * ändert (docs/installation-instanzen.md › Farben und Rundungen). Ob die Werte im Browser greifen, prüft
+ * e2e/design-variablen.spec.ts.
  */
 
 const ohneKommentare = (text: string) => text.replace(/\/\*[\s\S]*?\*\//g, "").replace(/^[ \t]+/gm, "");
@@ -47,9 +48,13 @@ describe("Stellschrauben für Betreiber", () => {
     expect(vorgaben["--card-shadow"]).toBe("var(--shadow-xs)");
     expect(vorgaben["--surface-blur"]).toBe("none");
     expect(vorgaben["--focus"]).toBe("var(--accent)");
-    // Nur unter :root, damit --focus und --card-shadow jedem Modus und jedem Theme folgen
+    // Links im Inhalt unterstreicht schon der Browser, in der Farbe der Schrift; der Rand der Karten ist die Linie von vorher
+    expect(vorgaben["--link-decoration"]).toBe("underline");
+    expect(vorgaben["--link-decoration-color"]).toBe("currentColor");
+    expect(vorgaben["--card-border"]).toBe("1px solid var(--line)");
+    // Nur unter :root, damit --focus, --card-shadow und --card-border jedem Modus und jedem Theme folgen
     for (const selektor of THEMES.flatMap(({ id }) => [`[data-theme="${id}"]`, `[data-theme="${id}"][data-mode="dark"]`]).concat('[data-mode="dark"]'))
-      for (const name of ["--ground-image", "--card-shadow", "--surface-blur", "--focus"])
+      for (const name of ["--ground-image", "--card-shadow", "--surface-blur", "--focus", "--link-decoration", "--link-decoration-color", "--card-border"])
         expect(ebene.includes(`\n${selektor} {`) ? block(selektor, ebene)[name] : undefined, `${name} in ${selektor}`).toBeUndefined();
   });
 
@@ -121,5 +126,50 @@ describe("Stellschrauben für Betreiber", () => {
     );
     expect(mitAkzent).toEqual([]);
     expect(css).toMatch(/--pdf-viewer-focus: var\(--focus\);/);
+  });
+
+  // Mit Spezifität 0, damit jede Klasse mit eigenem text-decoration gewinnt (Navigation, Knöpfe, Zeilen, Kacheln). Nur
+  // :any-link: Ein Anker ohne href unterstreicht der Browser nicht, und so bleibt es ab Werk
+  it("unterstreichen Links im Inhalt mit Spezifität 0", () => {
+    expect(block(":where(a:any-link)")).toEqual({
+      "text-decoration-line": "var(--link-decoration)",
+      "text-decoration-color": "var(--link-decoration-color)",
+    });
+    expect(block("a").color).toBe("var(--link)");
+    // Knöpfe im Linkstil stehen neben Links (etwa im Banner) und tragen denselben Strich
+    const knopf = block(".link-button");
+    expect(knopf["text-decoration-line"]).toBe("var(--link-decoration)");
+    expect(knopf["text-decoration-color"]).toBe("var(--link-decoration-color)");
+    expect(knopf["text-decoration"]).toBeUndefined();
+    const mitStrich = stylesheets().flatMap(([datei, text]) =>
+      regeln(text)
+        .filter((regel) => regel.deklarationen.includes("var(--link-decoration"))
+        .map((regel) => `${datei}: ${regel.selektor}`),
+    );
+    expect(mitStrich).toEqual(["styles.css: :where(a:any-link)", "styles.css: .link-button"]);
+    // In Hinweis-Bannern haben Links dieselbe Farbe wie der Text (color: inherit); ohne Strich oder mit fremder
+    // Strichfarbe gingen Handlungslinks im Text unter (WCAG 1.4.1)
+    const bannerLink = block(".banner a:not(.btn), .banner .link-button");
+    expect(bannerLink["text-decoration-line"]).toBe("underline");
+    expect(bannerLink["text-decoration-color"]).toBe("currentColor");
+  });
+
+  // Nur Karten und Kontokarten; Trenner, Tabellenlinien, Dialoge und Gruppen behalten --line
+  it("geben Karten und Kontokarten den Rand aus --card-border", () => {
+    const bank = ohneKommentare(readFileSync(new URL("../styles/bank.css", import.meta.url), "utf8"));
+    expect(block(".card").border).toBe("var(--card-border)");
+    expect(block(".konto-karte", bank).border).toBe("var(--card-border)");
+    expect(block(".konto-klein", bank).border).toBe("var(--card-border)");
+    const mitRand = stylesheets().flatMap(([datei, text]) =>
+      regeln(text)
+        .filter((regel) => regel.deklarationen.includes("var(--card-border)"))
+        .map((regel) => `${datei}: ${regel.selektor}`),
+    );
+    expect(mitRand).toEqual(["styles.css: .card", "styles/bank.css: .konto-karte", "styles/bank.css: .konto-klein"]);
+    // Eine angesprungene Karte blendet in ihren eigenen Rand aus; eine feste Farbe im letzten Schritt bliebe mit forwards
+    // stehen und wiche vom Rand des Betreibers ab
+    const ende = css.match(/@keyframes hervorheben \{[^@]*?100% \{([^}]*)\}/)?.[1];
+    expect(ende).toBeDefined();
+    expect(ende).not.toMatch(/border-color/);
   });
 });

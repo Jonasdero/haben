@@ -11,7 +11,7 @@ import {
   mailsForInvoice,
 } from "../modules/rechnungen/index.ts";
 import { createServerFn } from "@tanstack/react-start";
-import { and, asc, eq, isNull } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { bankkontoStand } from "../../lib/kontenkarten.ts";
 import { ausbuchbarerRest, invoicePaymentList, listAccounts, listWriteOffs, zahlungVonHandMoeglich } from "../modules/bank/index.ts";
@@ -51,7 +51,7 @@ import {
   updateDraft,
 } from "../modules/rechnungen/index.ts";
 import { db, schema } from "../db/index.ts";
-import { dunningsFor, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
+import { dunningsFor, invoiceEditorQuotes, invoiceWithVersion, quoteOfInvoice } from "../modules/rechnungen/index.ts";
 import { today } from "../today.ts";
 import { detailId, draftVersionSchema, textSucheSchema } from "./schemas.ts";
 
@@ -123,11 +123,7 @@ async function invoiceEditorContext(status: "draft" | "final") {
     editorContext("rechnung", status),
     openAbschlaege(),
     lastFinalizedByCircle(),
-    db
-      .select({ id: schema.quotes.id, contactId: schema.quotes.contactId, number: schema.quotes.number, issueDate: schema.quotes.issueDate })
-      .from(schema.quotes)
-      .where(eq(schema.quotes.status, "final"))
-      .orderBy(asc(schema.quotes.issueDate)),
+    invoiceEditorQuotes(),
     listCostCenters(),
   ]);
   return {
