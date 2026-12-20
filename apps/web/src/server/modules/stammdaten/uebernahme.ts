@@ -18,6 +18,7 @@ import { articleInputSchema, insertArticle } from "./articles.ts";
 import { bankverbindungSchema } from "./bankverbindungen.ts";
 import { setEinrichtung } from "./company.ts";
 import { contactPersonInputSchema, insertContactPerson } from "./contact-persons.ts";
+import { contactReferenceSchema } from "./contact-reference.ts";
 import { contactSchema, insertContact } from "./contacts.ts";
 import { planTemplatesProblem } from "./plan-templates.ts";
 import { taxpayerSchema } from "./taxpayer.ts";
@@ -149,6 +150,8 @@ const kontaktZusatzSchema = z.object({
   // Erst seit dem Umzug aus MOCO in der Datei; ältere Sicherungen haben das Feld nicht
   mocoId: z.string().max(100).nullish(),
   papierkramId: z.string().max(100).nullish(),
+  // Seit Formatversion 31 (#3500); geprüft wie über die API (contactReferenceSchema)
+  externalSource: z.string().nullish(),
   archivedAt: zeitpunkt,
 });
 
@@ -168,7 +171,8 @@ export async function kontakteUebernehmen(tx: Tx, actor: string, contacts: reado
       },
       bezeichnung,
     );
-    await mitBezeichnung(bezeichnung, () => insertContact(tx, input, { id: zusatz.id, vergeben: false }));
+    const reference = zusatz.externalSource == null ? undefined : geprueft(contactReferenceSchema, raw, bezeichnung);
+    await mitBezeichnung(bezeichnung, () => insertContact(tx, input, { id: zusatz.id, vergeben: false, reference }));
     const { lexofficeId, sevdeskId, fastbillId, archivedAt } = zusatz;
     const mocoId = zusatz.mocoId ?? null;
     const papierkramId = zusatz.papierkramId ?? null;

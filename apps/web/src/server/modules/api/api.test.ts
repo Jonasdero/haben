@@ -6,7 +6,7 @@ import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
 
 describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
   let api: typeof import("./index.ts");
-  let schemas: typeof import("./schemas.ts");
+  let schemas: typeof import("./schemas.ts") & typeof import("./contacts-schemas.ts");
   let mcp: typeof import("../mcp/index.ts");
   let mcpServer: typeof import("../mcp/server.ts");
   let rechnungen: typeof import("../rechnungen/index.ts");
@@ -20,7 +20,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
     sql = await setupTestDb();
     await sql`insert into "user"(id,name,email,role) values (${actor}, 'Testinhaber', 'inhaber@example.de', 'inhaber')`;
     api = await import("./index.ts");
-    schemas = await import("./schemas.ts");
+    schemas = { ...(await import("./schemas.ts")), ...(await import("./contacts-schemas.ts")) };
     mcp = await import("../mcp/index.ts");
     mcpServer = await import("../mcp/server.ts");
     rechnungen = await import("../rechnungen/index.ts");

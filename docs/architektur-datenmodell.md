@@ -35,7 +35,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `kleinunternehmer_changes` | [Kleinunternehmer-Verlauf](architektur.md#firmendaten-und-steuerstatus) mit Stand, Tag der Umstellung oder angegebenem Tag und Kettenposition der Firmendaten | nur anhängen über den Trigger auf `company`, Audit, kein `TRUNCATE` |
 | `einrichtung` | [Fragen zur Einrichtung](einrichtung.md#fragen-zur-einrichtung): ausgeblendete Menüpunkte (Pfad) und Funktionen, wann die Fragen zuletzt durchgegangen sind und ob Rechtsform oder Kleinunternehmer mit „weiß ich nicht“ offen sind | Audit, kein `TRUNCATE` |
 | `elster_certificates` | ELSTER-Zertifikatsdatei, verschlüsselt | Audit ohne Chiffrat und PIN |
-| `contacts` | Kunden und Lieferanten, mit Herkunft aus Lexoffice | nicht löschbar, versioniert, Audit |
+| `contacts` | Kunden und Lieferanten, mit Herkunft aus Lexoffice und externer Referenz eines Dienstes (`external_source`, `external_id`, zusammen eindeutig) | nicht löschbar, versioniert, Audit |
 | `contact_versions` | Stand eines Kontakts je Version | nur anhängen, Audit |
 | `bankverbindungen` | Weitere Zahlungskonten für Rechnungen und Angebote: Bezeichnung, IBAN (eindeutig), BIC, Bank, Kontoinhaber | löschbar, Audit |
 | `contact_persons` | Ansprechpartner eines Kontakts | nicht löschbar, deaktivieren statt löschen, Audit, kein `TRUNCATE` |

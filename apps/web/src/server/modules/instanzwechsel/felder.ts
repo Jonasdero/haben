@@ -209,6 +209,9 @@ export const FELDER = {
       "debitorNr",
       "kreditorNr",
       "hourlyRateCents",
+      // Referenz eines Dienstes (#3500): Er findet den Kontakt auch nach dem Umzug über die REST-API wieder
+      "externalSource",
+      "externalId",
       "archivedAt",
     ],
     { version: "Zählt die Fassungen für festgeschriebene Belege dieser Instanz, beginnt neu", createdAt: ANGELEGT, updatedAt: GEAENDERT },
