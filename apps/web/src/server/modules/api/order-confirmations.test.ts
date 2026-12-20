@@ -20,7 +20,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
     api = await import("./index.ts");
     rechnungen = await import("../rechnungen/index.ts");
     const { createContact } = await import("../stammdaten/index.ts");
-    const { CONTACT_DEFAULTS } = await import("./schemas.ts");
+    const { CONTACT_DEFAULTS } = await import("./contacts-schemas.ts");
     const { createMcpToken, setMcpEnabled } = await import("../mcp/index.ts");
     await sql`insert into "user"(id, name, email, role) values (${actor}, 'Testkonto', 'konto@example.test', 'inhaber')`;
     await sql`insert into company (id, name, strasse, plz, ort, email, steuernummer, bundesland, iban, bic, bank)

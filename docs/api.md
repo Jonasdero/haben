@@ -18,7 +18,7 @@ Die API **bucht nichts und schreibt keine Rechnung fest**: Einen Entwurf aus der
 
 | Bereich | Was die API kann |
 | --- | --- |
-| Kontakte | auflisten und suchen, lesen, anlegen, ändern (nicht löschen: Kontakte sind versioniert) |
+| Kontakte | auflisten und suchen, auch über eine [externe Referenz](#externe-referenz-am-kontakt), lesen, anlegen, ändern (nicht löschen: Kontakte sind versioniert) |
 | Lastschriftmandate | [je Kunde lesen, mit Status am Stichtag, anlegen und widerrufen](#lastschriftmandate); nicht ändern oder löschen |
 | Rechnungen | alle lesen, auch festgeschriebene, mit [PDF](#pdf-festgeschriebener-rechnungen-und-angebote); Entwürfe anlegen, ändern und löschen, solange sie Entwurf sind, und ihnen [PDFs anhängen](#anhänge-an-rechnungsentwürfen); bereits bezahlte Entwürfe einer freigegebenen Quelle [festschreiben und versenden](#festschreiben-und-versenden) |
 | Ausgangsrechnungen aus einem Fremdsystem | [PDF einliefern](#ausgangsrechnungen-aus-einem-fremdsystem), auch ein Storno oder eine Rechnungskorrektur als E-Rechnung; übernommen und gebucht wird in Haben |
@@ -181,6 +181,15 @@ Ein Rechnungsentwurf kann eine externe Referenz tragen: `externalSource` ist die
 - **Kein Duplikat:** Schickt ein Workflow dieselbe Bestellung ein zweites Mal, legt Haben nichts an, sondern antwortet mit `200` und der vorhandenen Rechnung, unverändert. Neu angelegt heißt `201`. Das gilt auch, wenn zwei Anfragen gleichzeitig kommen.
 - **Rechnung zur Bestellung finden:** `GET /rechnungen?externalSource=etsy&externalId=3141592653`.
 - **Die Referenz gehört zum Vorgang:** Sie lässt sich nach dem Anlegen nicht ändern. Wird der Entwurf gelöscht, ist sie wieder frei. Nach dem Festschreiben ist sie Teil der Rechnung, gesperrt und versiegelt wie die übrigen Felder ([Hash-Kette und Siegel](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel)); dieselbe Bestellung liefert dann weiter diese Rechnung. Ein Storno trägt keine Referenz.
+
+## Externe Referenz am Kontakt
+
+Auch ein Kontakt kann eine externe Referenz tragen, damit ein Dienst, etwa eine eigene Abo-Plattform, seine Kunden in Haben wiederfindet: `externalSource` ist das System (Format wie bei Rechnungen, etwa `abo`), `externalId` die Kennung des Kunden dort (bis 100 Zeichen). Beide gibt es nur zusammen, und zusammen sind sie in der Instanz eindeutig. Die Quelle `fremdsystem` ist reserviert für übernommene Daten.
+
+- **Kein Duplikat:** `POST /kontakte` mit einer Referenz, die schon ein Kontakt trägt, legt nichts an und antwortet mit `200` und diesem Kontakt, unverändert, auch wenn er archiviert ist. Neu angelegt heißt `201`, auch bei gleichzeitigen Anfragen.
+- **Kontakt finden:** `GET /kontakte?externalSource=abo&externalId=K-4711`; einen archivierten nur mit `archived=true`.
+- **Ändern:** Anders als bei Rechnungen lässt sich die Referenz ändern: `PATCH /kontakte/{id}` mit beiden Feldern setzt oder ersetzt sie, beide `null` entfernen sie, ohne die Felder bleibt sie. Trägt ein anderer Kontakt sie schon, kommt `409` mit dessen `existingId`.
+- Die Referenz gehört zum Kontakt, nicht zu einer Version; jede [Version](kontakte.md) hält fest, welche Referenz damals galt. Die Webhooks `kontakt.angelegt` und `kontakt.geaendert` nennen wie alle Ereignisse nur den Kontakt; die Referenz liest der Empfänger mit `GET /kontakte/{id}`. Beim [Umzug in eine neue Instanz](einrichtung-echtbetrieb.md) geht sie mit.
 
 ## Beispiele
 

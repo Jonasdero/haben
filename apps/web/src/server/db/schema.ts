@@ -1493,6 +1493,12 @@ export const contacts = pgTable(
     bankverbindungId: uuid("bankverbindung_id").references(() => bankverbindungen.id, { onDelete: "set null" }),
     /** Stundensatz für Leistungseinträge (#417); null = keiner hinterlegt */
     hourlyRateCents: bigint("hourly_rate_cents", { mode: "number" }).$type<Cents>(),
+    /**
+     * Referenz eines Dienstes außerhalb von Haben (#3500): Quelle und Kennung des Kontakts dort, über die REST-API gesetzt.
+     * Gehört zum Kontakt, nicht zur Version, und bleibt beim Ändern; der Stand je Version steht in contact_versions.
+     */
+    externalSource: text("external_source"),
+    externalId: text("external_id"),
     version: integer("version").notNull().default(1),
     archivedAt: timestamp("archived_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1517,6 +1523,8 @@ export const contacts = pgTable(
     index("contacts_ust_id_suchform_trgm_idx").using("gin", sql`${suchformSpalte(t.ustId)} gin_trgm_ops`),
     check("contacts_debitor_nr_bereich", sql`${t.debitorNr} between 10000 and 69999`),
     check("contacts_kreditor_nr_bereich", sql`${t.kreditorNr} between 70000 and 99999`),
+    check("contacts_external_ref_pair", sql`(${t.externalSource} is null) = (${t.externalId} is null)`),
+    uniqueIndex("contacts_external_ref").on(t.externalSource, t.externalId),
   ],
 );
 

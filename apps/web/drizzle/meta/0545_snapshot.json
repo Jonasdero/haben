@@ -1,6 +1,6 @@
 {
-  "id": "d719a6b5-5df0-4819-b329-d5b9c15c1827",
-  "prevId": "3f9f0710-928b-4a41-a0e0-11c676009d91",
+  "id": "30576f8a-bdf8-413a-941c-5ef76689c193",
+  "prevId": "65d1f89e-ff78-4709-a8b9-ff80d0a5ecc1",
   "version": "7",
   "dialect": "postgresql",
   "tables": {
@@ -6213,6 +6213,18 @@
           "primaryKey": false,
           "notNull": false
         },
+        "external_source": {
+          "name": "external_source",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "external_id": {
+          "name": "external_id",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
+        },
         "version": {
           "name": "version",
           "type": "integer",
@@ -6466,6 +6478,27 @@
           "concurrently": false,
           "method": "gin",
           "with": {}
+        },
+        "contacts_external_ref": {
+          "name": "contacts_external_ref",
+          "columns": [
+            {
+              "expression": "external_source",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "external_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": true,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
         }
       },
       "foreignKeys": {
@@ -6544,6 +6577,10 @@
         "contacts_kreditor_nr_bereich": {
           "name": "contacts_kreditor_nr_bereich",
           "value": "\"contacts\".\"kreditor_nr\" between 70000 and 99999"
+        },
+        "contacts_external_ref_pair": {
+          "name": "contacts_external_ref_pair",
+          "value": "(\"contacts\".\"external_source\" is null) = (\"contacts\".\"external_id\" is null)"
         }
       },
       "isRLSEnabled": false
@@ -27272,52 +27309,6 @@
           "value": "\"webhook_deliveries\".\"status\" in ('offen', 'zugestellt', 'aufgegeben')"
         }
       },
-      "isRLSEnabled": false
-    },
-    "public.webhook_rechnung_zahlung": {
-      "name": "webhook_rechnung_zahlung",
-      "schema": "",
-      "columns": {
-        "invoice_id": {
-          "name": "invoice_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "zeilen": {
-          "name": "zeilen",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "gemeldet_at": {
-          "name": "gemeldet_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "webhook_rechnung_zahlung_invoice_id_invoices_id_fk": {
-          "name": "webhook_rechnung_zahlung_invoice_id_invoices_id_fk",
-          "tableFrom": "webhook_rechnung_zahlung",
-          "tableTo": "invoices",
-          "columnsFrom": [
-            "invoice_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
       "isRLSEnabled": false
     },
     "public.webhooks": {

@@ -23,7 +23,8 @@ import { QUOTE_INVOICE_ROUTES } from "./quote-invoice.ts";
 import { RECURRING_INVOICE_ROUTES } from "./recurring-invoices.ts";
 import { OVERVIEW_ROUTES } from "./uebersicht.ts";
 import { DOCUMENT_MEDIA_TYPES, documentQuerySchema } from "./belege-schemas.ts";
-import { contactQuerySchema, invoiceQuerySchema } from "./schemas.ts";
+import { contactQuerySchema } from "./contacts-schemas.ts";
+import { invoiceQuerySchema } from "./schemas.ts";
 
 /*
  * Alle Endpunkte von /api/v1 an einer Stelle: Pfad, Recht, Handler und was die OpenAPI-Beschreibung über sie sagt.
@@ -80,7 +81,8 @@ export const API_ROUTES: ApiRoute[] = [
     scope: "kontakte:lesen",
     tag: "Kontakte",
     summary: "Kontakte auflisten",
-    description: "Ohne archivierte Kontakte, nach Name sortiert. Mit q z. B. nach der E-Mail-Adresse eines Käufers suchen.",
+    description:
+      "Ohne archivierte Kontakte, nach Name sortiert. Mit q z. B. nach der E-Mail-Adresse eines Käufers suchen, mit externalSource und externalId den Kontakt zu einer Kennung aus einem anderen System finden.",
     query: contactQuerySchema,
     responses: { 200: { schema: "ContactList", description: "Eine Seite Kontakte" } },
     handler: listContactsHandler,
@@ -91,8 +93,13 @@ export const API_ROUTES: ApiRoute[] = [
     scope: "kontakte:schreiben",
     tag: "Kontakte",
     summary: "Kontakt anlegen",
+    description:
+      "Mit externalSource und externalId idempotent: Gibt es die Referenz schon, kommt der vorhandene Kontakt unverändert mit 200 zurück, auch ein archivierter.",
     requestBody: "ContactCreate",
-    responses: { 201: { schema: "Contact", description: "Angelegt; Location zeigt auf den Kontakt" } },
+    responses: {
+      201: { schema: "Contact", description: "Angelegt; Location zeigt auf den Kontakt" },
+      200: { schema: "Contact", description: "Zu dieser externen Referenz gibt es schon einen Kontakt, er bleibt unverändert" },
+    },
     handler: createContactHandler,
   },
   {
@@ -111,9 +118,11 @@ export const API_ROUTES: ApiRoute[] = [
     tag: "Kontakte",
     summary: "Kontakt ändern",
     description:
-      "Nur die genannten Felder ändern sich. Jede Änderung legt eine neue Version an; Rechnungen behalten den Stand, mit dem sie geschrieben wurden.",
+      "Nur die genannten Felder ändern sich. Jede Änderung legt eine neue Version an; Rechnungen behalten den Stand, mit dem sie geschrieben wurden. " +
+      "externalSource und externalId setzen oder ersetzen die Referenz, beide null entfernen sie.",
     requestBody: "ContactPatch",
     responses: { 200: { schema: "Contact", description: "Der geänderte Kontakt" } },
+    errors: { 409: "Die Referenz trägt schon ein anderer Kontakt; existingId nennt ihn" },
     handler: updateContactHandler,
   },
   ...MANDATE_ROUTES,
