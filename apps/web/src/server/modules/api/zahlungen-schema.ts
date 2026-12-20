@@ -14,6 +14,4 @@ export const paymentsSchema = z
       reverses: z.uuid().nullable().describe("Gegenzeile: id der aufgehobenen Zahlung"),
     }),
   )
-  .describe(
-    "Zahlungen auf die Rechnung und bei einer Ersatzrechnung auf die ersetzte, mit Gegenzeilen, nach Datum; die Summe ist paid ohne Abschläge einer Schlussrechnung",
-  );
+  .describe("Zahlungen auf die Rechnung und die Rechnungen ihres Rechnungsaustauschs, mit Gegenzeilen, nach Datum; die Summe ist paid");

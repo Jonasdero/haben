@@ -254,7 +254,7 @@ Geschützte Tabellen und solche, deren Löschen das Audit-Log aufzeichnet, lehne
 | `webhook_deliveries` | Outbox der Meldungen je Webhook: Ereignis, Objekt, Versuche, nächster Versuch, Ergebnis; nach 30 Tagen gelöscht | ohne Audit (Betriebsdaten) |
 | `webhook_bezahlt` | Rechnungen, die der Abgleich als bezahlt gemeldet hat, damit jede nur einmal meldet | ohne Audit (Betriebsdaten) |
 | `webhook_beleg_bezahlt` | Belege, die der Abgleich als bezahlt gemeldet hat, damit jeder nur einmal meldet | ohne Audit (Betriebsdaten) |
-| `webhook_rechnung_zahlung` | Zahl der Zahlungszeilen je Rechnung beim letzten Abgleich; ändert sie sich, meldet der Abgleich `rechnung.zahlung` | ohne Audit (Betriebsdaten) |
+| `webhook_rechnung_zahlung` | Zahl der Zahlungszeilen je Rechnung beim letzten Abgleich, mit den Rechnungen ihres Rechnungsaustauschs; ändert sie sich, meldet der Abgleich `rechnung.zahlung` | ohne Audit (Betriebsdaten) |
 | `mcp_oauth_clients` | Per Dynamic Client Registration angemeldete OAuth-Clients: `client_id`, SHA-256 des Secrets, Name, Redirect-URIs | ohne Audit (Zugangsdaten) |
 | `mcp_calls` | Aufrufe über MCP und REST-API ohne Inhalte: Token, Werkzeug, Erfolg, Dauer | ohne Audit |
 | `backup_status` | Läufe des Backup-Containers (tägliches Backup, wöchentlicher Test-Restore) mit Ergebnis, Snapshot, Größe, Meldung und Ziel ohne Zugangsdaten (`target`, für Einstellungen › Prüfung und Betrieb und die [Verfahrensdokumentation](verfahrensdokumentation.md)) | ohne Audit und Siegel (Betriebsdaten) |

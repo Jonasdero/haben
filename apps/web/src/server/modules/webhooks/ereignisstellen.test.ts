@@ -218,6 +218,39 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     expect(await body()).toMatchObject({ paid: 0, payments: [{ id: bar.id }, { amount: -30_000, reverses: bar.id }] });
   }, 60_000);
 
+  it("meldet eine Zahlung auf den Ersatz einer Schlussrechnung auch an der ersetzten Schlussrechnung", async () => {
+    await sql`update company set rechtsform = 'gmbh'`;
+    const { id: contactId } = await kunde();
+    const entwurf = async (issueDate: string, felder: Record<string, unknown>, unitPrice: number) =>
+      rechnungen.createDraft(actor, {
+        ...(await rechnungen.newDraftDefaults(issueDate)),
+        contactId,
+        ...felder,
+        lines: [{ description: "Leistung", quantity: 1000, unit: "Psch.", unitPrice, taxRate: 1900 }],
+      });
+    const abschlag = await rechnungen.finalizeInvoice(
+      actor,
+      (await entwurf("2026-09-01", { variant: "abschlag", advanceType: "anzahlung" }, 30_000)).id,
+      kleinunternehmerStand,
+    );
+    const schluss = async (datum: string) =>
+      rechnungen.finalizeInvoice(
+        actor,
+        (await entwurf(datum, { variant: "schluss", deducts: [abschlag.id], serviceFrom: "2026-09-20", serviceTo: null }, 100_000)).id,
+        kleinunternehmerStand,
+      );
+    const original = await schluss("2026-09-20");
+    await rechnungen.cancelInvoice(actor, original.id, "2026-09-22");
+    const ersatz = await schluss("2026-09-23");
+    expect(ersatz.replacesInvoiceId).toBe(original.id);
+    // Ein Ersatz ohne Zahlungen in seiner Gruppe meldet nichts
+    expect(await rechnungen.zahlungMelden()).toBe(0);
+    await bank.createCashInvoiceEntry(actor, { invoiceId: ersatz.id, date: "2026-09-25", amount: 10_000 }, today);
+    expect(await rechnungen.zahlungMelden()).toBe(2);
+    const zahlungen = async (id: string) => (await apiRechnungen.invoiceBody(id, { today, baseUrl: "https://haben.example/api/v1" }))!;
+    for (const id of [original.id, ersatz.id]) expect(await zahlungen(id)).toMatchObject({ paid: 10_000, payments: [{ amount: 10_000, kind: "kasse" }] });
+  }, 60_000);
+
   it("nennt in payments eine Gegenzeile vom selben Tag nach ihrer Zahlung", async () => {
     const { id: contactId } = await kunde();
     const invoice = await rechnung(contactId);

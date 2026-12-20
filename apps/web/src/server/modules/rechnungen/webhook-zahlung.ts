@@ -9,7 +9,7 @@ export type ZahlungsArt = "bank" | "kasse" | "verrechnung" | "ausbuchung";
 
 export interface Zahlungszeile {
   id: string;
-  /** Wirktag: bei der Bank der Tag der Zuordnung, sonst der Buchungstag des Umsatzes */
+  /** Tag, an dem die Zahlung wirkt: bei der Bank der Tag der Zuordnung, sonst der Buchungstag des Umsatzes */
   date: string;
   /** Mit dem Vorzeichen des bezahlten Betrags: Gegenzeile und Rücklastschrift negativ */
   amount: number;
@@ -19,9 +19,9 @@ export interface Zahlungszeile {
 }
 
 /**
- * Zahlungen auf die Rechnung (#3551) aus Bank, Kasse, Verrechnung und Ausbuchung, mit Gegenzeilen, nach Wirktag. Eine
- * Ersatzrechnung nennt auch die Zahlungen auf die ersetzte Rechnung, wie die Zahlungen in der Oberfläche
- * (invoicePaymentGroup); die Abschläge einer Schlussrechnung nicht.
+ * Zahlungen auf die Rechnung (#3551) aus Bank, Kasse, Verrechnung und Ausbuchung, mit Gegenzeilen, nach Datum. Beim
+ * Rechnungsaustausch auch die Zahlungen auf die übrigen Rechnungen der Kette, wie die Zahlungen in der Oberfläche
+ * (invoicePaymentGroup); Zahlungen auf einen Abschlag nicht.
  */
 export async function rechnungZahlungen(invoiceId: string): Promise<Zahlungszeile[]> {
   const ids = await invoicePaymentGroup(invoiceId);
@@ -51,12 +51,10 @@ export async function zahlungMelden(): Promise<number> {
       union all select invoice_id from write_offs where invoice_id is not null
     ) t group by invoice_id`);
   const je = new Map(zeilen.map((z) => [z.invoice_id, z.zeilen]));
-  const rechnungen = await db.execute<{ id: string; ersetzt: boolean; gemeldet: number | null }>(sql`
-    select i.id, i.replaces_invoice_id is not null as ersetzt, w.zeilen as gemeldet from invoices i
-      left join webhook_rechnung_zahlung w on w.invoice_id = i.id
+  const kandidaten = await db.execute<{ id: string; gemeldet: number | null }>(sql`
+    select i.id, w.zeilen as gemeldet from invoices i left join webhook_rechnung_zahlung w on w.invoice_id = i.id
     where i.status = 'final'`);
-  // Eine Ersatzrechnung zählt die Zeilen der ersetzten Rechnung mit, wie rechnungZahlungen
-  const kandidaten = rechnungen.filter((r) => je.has(r.id) || r.ersetzt);
+  // Jede Rechnung zählt die Zeilen ihrer Zahlungsgruppe (Rechnungsaustausch), wie rechnungZahlungen
   const gruppen = await invoicePaymentGroups(kandidaten.map((k) => k.id));
   const geaendert = kandidaten
     .map((k) => ({ invoice_id: k.id, gemeldet: k.gemeldet, zeilen: (gruppen.get(k.id) ?? [k.id]).reduce((n, id) => n + (je.get(id) ?? 0), 0) }))
