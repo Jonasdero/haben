@@ -133,7 +133,10 @@ async function listAssetsHandler(request: ApiRequest): Promise<ApiResult> {
       fiscalYear: asset.year
         ? scheduleYearOut(asset.year)
         : { year, opening: asset.closing ?? 0, addition: 0, depreciation: 0, specialDepreciation: 0, disposal: 0, closing: asset.closing ?? 0 },
-      privateUse: asset.privateUseYear && { months: asset.privateUseYear.months, withdrawal: asset.privateUseYear.withdrawal, vat: asset.privateUseYear.vat },
+      privateUse:
+        asset.privateUseYear && asset.privateUseYear.months.length > 0
+          ? { months: asset.privateUseYear.months, withdrawal: asset.privateUseYear.withdrawal, vat: asset.privateUseYear.vat }
+          : null,
       pending: asset.pending,
     })),
     total: matching.length,
