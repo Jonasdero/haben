@@ -192,8 +192,10 @@ jobs:
             printf '\n\nPrüfsumme der Sperren (`%s`, wie unter „Kette prüfen“): `%s`\n' "$(basename "$datei")" "$summe" >> "$RUNNER_TEMP/notes.md"
             gh release edit "$TAG" --notes-file "$RUNNER_TEMP/notes.md"
           fi
-      # Eigener Schritt nach dem Sollbestand: Scheitert die Beschreibung, sind Sollbestand und Prüfsumme schon am Release
+      # Eigener Schritt nach dem Sollbestand: Scheitert die Beschreibung, sind Sollbestand und Prüfsumme schon am Release;
+      # scheitert der Sollbestand, kommt die Beschreibung trotzdem
       - name: OpenAPI-Beschreibung anhängen
+        if: ${{ !cancelled() }}
         env:
           GH_TOKEN: ${{ github.token }}
           TAG: ${{ github.ref_name }}
