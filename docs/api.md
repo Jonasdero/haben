@@ -247,7 +247,7 @@ Ist die Rechnung schon festgeschrieben, antworten Ändern und Löschen mit `409`
 
 ## Zahlungen einer Rechnung
 
-`GET /rechnungen/{id}` nennt unter `payments` jede Zahlung direkt auf die Rechnung, nach Datum:
+`GET /rechnungen/{id}` nennt unter `payments` jede Zahlung auf die Rechnung, nach Datum; eine Ersatzrechnung auch die Zahlungen auf die ersetzte Rechnung (`replacesInvoiceId`):
 
 | Feld | Inhalt |
 | --- | --- |
@@ -257,12 +257,9 @@ Ist die Rechnung schon festgeschrieben, antworten Ändern und Löschen mit `409`
 | `kind` | `bank` (Bankabgleich), `kasse` (Kassenbuch), `verrechnung` (mit einer Korrektur) oder `ausbuchung` (Skonto, Forderungsausfall, Kursdifferenz) |
 | `reverses` | bei einer Gegenzeile die `id` der aufgehobenen Zahlung, sonst `null` |
 
-Die Summe der Beträge ist `paid`, mit zwei Ausnahmen:
+Die Summe der Beträge ist `paid`. Ausnahme: Bei einer Schlussrechnung zählt `paid` auch die Zahlungen auf die Abschläge; diese stehen an der Abschlagsrechnung.
 
-- Bei einer Schlussrechnung zählt `paid` auch die Zahlungen auf die Abschläge. Diese stehen an der Abschlagsrechnung.
-- Bei einer Ersatzrechnung zählt `paid` auch die Zahlungen auf die ersetzte Rechnung (`replacesInvoiceId`). Diese stehen an der ersetzten Rechnung, und dorthin geht auch `rechnung.zahlung`.
-
-Eine Verrechnung steht an der Rechnung und an ihrer Korrektur. Jede neue Zeile meldet der Webhook [`rechnung.zahlung`](webhooks.md).
+Eine Verrechnung steht an der Rechnung und an ihrer Korrektur. Jede neue Zeile meldet der Webhook [`rechnung.zahlung`](webhooks.md), bei einer Zahlung auf eine ersetzte Rechnung an beide Rechnungen.
 
 ## Ablauf für Bestellungen
 

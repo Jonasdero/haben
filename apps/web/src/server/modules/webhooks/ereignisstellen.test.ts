@@ -195,6 +195,29 @@ describe.skipIf(!testDatabaseUrl)("Webhooks: Ereignisse aus den Aktionen (Postgr
     expect((await gemeldet()).filter(([type]) => type === "rechnung.zahlung").map(([, id]) => id)).toEqual(expect.arrayContaining([invoice.id, korrektur.id]));
   }, 60_000);
 
+  it("nennt an der Ersatzrechnung die Zahlungen der ersetzten Rechnung und meldet sie dort", async () => {
+    const { id: contactId } = await kunde();
+    const original = await rechnung(contactId);
+    const bar = await bank.createCashInvoiceEntry(actor, { invoiceId: original.id, date: "2026-09-10", amount: 30_000 }, today);
+    expect(await rechnungen.zahlungMelden()).toBe(1);
+    await rechnungen.cancelInvoice(actor, original.id, "2026-09-15");
+    const entwurf = await rechnungen.createDraft(actor, {
+      ...(await rechnungen.newDraftDefaults("2026-09-16")),
+      contactId,
+      replacesInvoiceId: original.id,
+      lines: [{ description: "Beratung", quantity: 1000, unit: "Psch.", unitPrice: 100_000, taxRate: 1900 }],
+    });
+    const ersatz = await rechnungen.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
+    // Mit dem Festschreiben übernimmt die Ersatzrechnung die Zahlung: ein Ereignis für sie
+    expect(await rechnungen.zahlungMelden()).toBe(1);
+    const body = async () => (await apiRechnungen.invoiceBody(ersatz.id, { today, baseUrl: "https://haben.example/api/v1" }))!;
+    expect(await body()).toMatchObject({ paid: 30_000, payments: [{ id: bar.id, amount: 30_000, kind: "kasse" }] });
+    // Eine Aufhebung an der ersetzten Rechnung meldet beide
+    await bank.reverseCashEntry(actor, bar.id, "2026-09-20");
+    expect(await rechnungen.zahlungMelden()).toBe(2);
+    expect(await body()).toMatchObject({ paid: 0, payments: [{ id: bar.id }, { amount: -30_000, reverses: bar.id }] });
+  }, 60_000);
+
   it("nennt in payments eine Gegenzeile vom selben Tag nach ihrer Zahlung", async () => {
     const { id: contactId } = await kunde();
     const invoice = await rechnung(contactId);
