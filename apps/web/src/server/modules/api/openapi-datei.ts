@@ -1,6 +1,6 @@
 /*
  * OpenAPI-Beschreibung von /api/v1, wie eine Instanz sie unter /api/v1/openapi.json liefert (#3572).
- * Aufruf: bun apps/web/src/server/modules/api/openapi-datei.ts <datei>. Der Release-Workflow hängt die Datei als openapi.json an das GitHub-Release,
+ * Aufruf: bun apps/web/src/server/modules/api/openapi-datei.ts <datei>. Der Release-Workflow hängt die Datei als haben-openapi-X.Y.Z.json an das GitHub-Release,
  * damit Anbindungen jede Version ohne eigene Instanz vergleichen können.
  */
 import { writeFileSync } from "node:fs";

@@ -160,7 +160,7 @@ jobs:
   # Jedes Release eines Tags (auch ein Release Candidate): Der Sollbestand der Sperren kommt als Datei an das Release, seine
   # Prüfsumme in die Release Notes (#1683). „Kette prüfen“ zeigt dieselbe Prüfsumme für den eigenen Bestand
   # (scripts/sollbestand/pruefsumme.ts). Ein erneuter Lauf ersetzt die Datei und schreibt die Zeile nicht doppelt.
-  # Dazu kommt die OpenAPI-Beschreibung als openapi.json (apps/web/src/server/modules/api/openapi-datei.ts, #3572).
+  # Dazu kommt die OpenAPI-Beschreibung als haben-openapi-X.Y.Z.json (apps/web/src/server/modules/api/openapi-datei.ts, #3572).
   sollbestand:
     needs: docker
     if: ${{ !cancelled() && needs.docker.result == 'success' && startsWith(github.ref, 'refs/tags/v') }}
@@ -185,8 +185,9 @@ jobs:
           cp apps/web/src/server/db/trigger-inventory.json "$datei"
           summe="$(bun scripts/sollbestand/pruefsumme.ts "$datei")"
           test "${#summe}" = 64
-          bun apps/web/src/server/modules/api/openapi-datei.ts "$RUNNER_TEMP/openapi.json"
-          gh release upload "$TAG" "$datei" deploy/manifest.json "$RUNNER_TEMP/openapi.json" --clobber
+          openapi="$RUNNER_TEMP/haben-openapi-${TAG#v}.json"
+          bun apps/web/src/server/modules/api/openapi-datei.ts "$openapi"
+          gh release upload "$TAG" "$datei" deploy/manifest.json "$openapi" --clobber
           gh release view "$TAG" --json body --jq .body > "$RUNNER_TEMP/notes.md"
           # Erkannt am Dateinamen: „Prüfsumme der Sperren“ kann auch im Titel eines Pull Requests in den erzeugten Notizen stehen
           if ! grep -qF "$(basename "$datei")" "$RUNNER_TEMP/notes.md"; then
