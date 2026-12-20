@@ -216,4 +216,33 @@ describe.skipIf(!testDatabaseUrl)("REST-API GET /anlagen (Postgres, #3467)", () 
     expect((await get(t, `/anlagen/${assetId}`)).json.costCenters).toEqual({ kost1: "KFZ_A", kost2: "WERK" });
     expect(schemas.assetListSchema.parse((await get(t, "/anlagen?year=2026")).json).data[0]!.costCenters).toEqual({ kost1: "KFZ_A", kost2: "WERK" });
   });
+
+  it("liefert privateUse: null im Jahr ohne Privatnutzungsmonate (abgegangener Sammelposten-Fahrrad)", async () => {
+    const fahrrad = await assets.createAsset(actor, {
+      name: "Dienstrad",
+      kind: "transport",
+      method: "sammelposten",
+      acquisitionDate: "2025-02-01",
+      cost: 90_000,
+      usefulLifeMonths: null,
+      disposalDate: "2025-11-30",
+      privateUse: { vehicle: "fahrrad", listPrice: 100_000, vat: true, withCostDeduction: true },
+      note: "",
+    });
+    const t = await token(["anlagen:lesen"]);
+
+    // Im Abgangsjahr 2025 lief die Privatnutzung von Februar bis November (10 Monate)
+    const jahr2025 = schemas.assetListSchema.parse((await get(t, "/anlagen?year=2025")).json);
+    expect(jahr2025.data.find((a) => a.id === fahrrad.id)?.privateUse?.months).toEqual([2, 3, 4, 5, 6, 7, 8, 9, 10, 11]);
+
+    // Im Folgejahr 2026 läuft der Sammelposten weiter (§ 6 Abs. 2a Satz 3 EStG), aber ohne Privatnutzung -> null
+    const jahr2026 = schemas.assetListSchema.parse((await get(t, "/anlagen?year=2026")).json);
+    const eintrag2026 = jahr2026.data.find((a) => a.id === fahrrad.id);
+    expect(eintrag2026).toMatchObject({
+      status: "disposed",
+      fiscalYear: { year: 2026, opening: 72_000, addition: 0, depreciation: 18_000, specialDepreciation: 0, disposal: 0, closing: 54_000 },
+      privateUse: null,
+    });
+  });
 });
+
