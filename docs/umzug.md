@@ -7,7 +7,7 @@ description: >-
 
 # Umzug nach Haben
 
-Haben übernimmt deinen Bestand aus der bisherigen Buchhaltung, damit du das Abo kündigen kannst; der Abgleich je Jahr zeigt vorher, ob alles da ist. Der Umzug läuft unter **Einstellungen › Import**: Wähle unter **Bisherige Buchhaltung** dein Programm und klicke **Import starten**. Die Schritte öffnen sich in einem Fenster über der Seite.
+Haben übernimmt deinen Bestand aus der bisherigen Buchhaltung, damit du das Abo kündigen kannst; der Abgleich je Jahr zeigt vorher, ob alles da ist. Der Umzug läuft unter **Einstellungen › Import**: Wähle unter **Bisherige Buchhaltung** dein Programm und klicke **Import starten**. Die Schritte stehen auf einer eigenen Seite; **Einstellungen › Import** über dem Titel führt zurück.
 
 | Bisherige Buchhaltung | Weg | Seite |
 | --- | --- | --- |
@@ -59,7 +59,7 @@ Umsätze bis zum [Stichtag](#stichtag) gehören nicht in den Bankabgleich, weder
 
 ## Die Schritte
 
-Das Fenster nach **Import starten** führt Schritt für Schritt: Oben stehen alle Schritte, darunter der aktuelle, mit **Zurück** und **Weiter** gehst du durch; ein Klick auf einen Schritt oben springt direkt dorthin. Bei einem Weg ohne API fallen Schritt 1 und 2 weg oder werden zum Hochladen des Exports.
+Die Seite nach **Import starten** führt Schritt für Schritt: Oben stehen alle Schritte, darunter der aktuelle, mit **Zurück** und **Weiter** gehst du durch; ein Klick auf einen Schritt oben springt direkt dorthin. Der Schritt steht in der Adresse: Neu laden bleibt dort, Zurück im Browser geht zum vorigen Schritt. Bei einem Weg ohne API fallen Schritt 1 und 2 weg oder werden zum Hochladen des Exports.
 
 1. **Verbindung:** Zugang zum alten Programm eintragen.
 2. **Abruf:** Kontakte, Rechnungen und Belege holen.

@@ -1,5 +1,5 @@
 {
-  "id": "5603accf-2b9c-42da-9f17-5a1524dac91b",
+  "id": "91eaf640-8b7f-460e-b1f0-027653c7e866",
   "prevId": "37dee13f-f195-468e-86a5-430b1171f183",
   "version": "7",
   "dialect": "postgresql",
@@ -14341,6 +14341,12 @@
           "primaryKey": false,
           "notNull": false
         },
+        "factoring": {
+          "name": "factoring",
+          "type": "jsonb",
+          "primaryKey": false,
+          "notNull": false
+        },
         "recurring_id": {
           "name": "recurring_id",
           "type": "uuid",
@@ -14858,6 +14864,10 @@
         "invoices_bankverbindung_entwurf": {
           "name": "invoices_bankverbindung_entwurf",
           "value": "\"invoices\".\"status\" = 'draft' or \"invoices\".\"bankverbindung_id\" is null"
+        },
+        "invoices_factoring_ueberweisung": {
+          "name": "invoices_factoring_ueberweisung",
+          "value": "\"invoices\".\"factoring\" is null or (\"invoices\".\"kind\" = 'rechnung' and \"invoices\".\"payment_method\" = 'ueberweisung')"
         },
         "invoices_paid_payment": {
           "name": "invoices_paid_payment",
@@ -26985,46 +26995,6 @@
       },
       "indexes": {},
       "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {},
-      "isRLSEnabled": false
-    },
-    "public.webhook_beleg_bezahlt": {
-      "name": "webhook_beleg_bezahlt",
-      "schema": "",
-      "columns": {
-        "document_id": {
-          "name": "document_id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true
-        },
-        "gemeldet_at": {
-          "name": "gemeldet_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "now()"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {
-        "webhook_beleg_bezahlt_document_id_documents_id_fk": {
-          "name": "webhook_beleg_bezahlt_document_id_documents_id_fk",
-          "tableFrom": "webhook_beleg_bezahlt",
-          "tableTo": "documents",
-          "columnsFrom": [
-            "document_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "no action",
-          "onUpdate": "no action"
-        }
-      },
       "compositePrimaryKeys": {},
       "uniqueConstraints": {},
       "policies": {},

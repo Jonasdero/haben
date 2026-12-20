@@ -191,10 +191,14 @@ export {
   mandateFile,
   mandateInputSchema,
   mandateOptions,
+  MandateReferenceError,
+  MandateRevokedError,
   revocationInputSchema,
   revokeMandate,
+  sameMandate,
   validMandateOn,
   type Mandate,
+  type MandateInput,
   type MandateOption,
 } from "./sepa-mandate.ts";
 export {

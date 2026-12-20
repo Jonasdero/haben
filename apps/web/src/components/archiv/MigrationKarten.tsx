@@ -209,7 +209,7 @@ function sevdeskSchritte(data: MigrationData, weg: ApiWeg | null, onWeg: (weg: A
   return [zugang];
 }
 
-/** Erster Schritt, wenn der Weg an etwas hängt, das nur die Person weiß (DESIGN.md › Umzug im Dialog) */
+/** Erster Schritt, wenn der Weg an etwas hängt, das nur die Person weiß (DESIGN.md › Umzug in Schritten) */
 function ZugangFrage({
   produkt,
   frage,

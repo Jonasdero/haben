@@ -627,7 +627,7 @@ Nicht stornieren lassen sich:
 
 ## Liste und Status
 
-Die Liste zeigt je Beleg ein kleines Bild der ersten Seite, Datum, Lieferant mit Rechnungsnummer und Quelle (ZUGFeRD, XRechnung, KI oder Hand), Kategorie mit Kontonummer (bei einer Aufteilung „Aufgeteilt auf 3 Zeilen“), Bruttobetrag und Status. An einer Vorlagegrundlage steht in der Betragsspalte „Abschlag“ nur bei angekündigtem Abschlag, an einem Vertrag **„Vertrag“**; abgelegt zeigt „–“.
+Die Liste zeigt je Beleg ein kleines Bild der ersten Seite, Datum, Lieferant mit Rechnungsnummer und Quelle (ZUGFeRD, XRechnung, KI oder Hand), Kategorie mit Kontonummer (bei einer Aufteilung „Aufgeteilt auf 3 Zeilen“), Bruttobetrag und Status. An einer Vorlagegrundlage steht in der Betragsspalte „Abschlag“ nur bei angekündigtem Abschlag; ohne angekündigten Abschlag (etwa bei einem Vertrag) steht dort **„Vertrag“**, abgelegt „–“.
 
 Unter „Zu prüfen“ steht, wann der Beleg hochgeladen wurde. Ein aus einem [Dauerbeleg](#dauerbelege) angelegter Termin-Beleg nennt stattdessen „angelegt“ mit Tag.
 

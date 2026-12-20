@@ -610,7 +610,8 @@ test("Zu übernehmen: ein Fremdsystem liefert über die REST-API ein, die Angabe
     const form = page.getByRole("form", { name: "Neues Token" });
     const rechte = form.getByRole("group", { name: "Rechte" });
     await form.getByLabel("Name").fill("Webshop-Anbindung");
-    await rechte.getByRole("checkbox", { name: /haben:lesen/ }).uncheck();
+    await rechte.getByRole("group", { name: "KI-Assistent (MCP)" }).getByRole("button", { name: "Aus" }).click();
+    await rechte.getByText("Weitere Rechte").click();
     await rechte.getByRole("checkbox", { name: /rechnungen:extern/ }).check();
     await form.getByRole("button", { name: "Token anlegen" }).click();
     const auth = { Authorization: `Bearer ${await page.getByLabel(/Token für „Webshop-Anbindung“/).inputValue()}` };

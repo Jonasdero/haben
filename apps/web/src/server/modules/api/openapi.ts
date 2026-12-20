@@ -16,7 +16,7 @@ const DOCS = "https://haben.app/api.html";
 const REF = (id: string) => `#/components/schemas/${id}`;
 
 const DESCRIPTION = [
-  "Allgemeine Schnittstelle von Haben für eigene Werkzeuge und Automationen. Sie liest und schreibt Kontakte,",
+  "Allgemeine Schnittstelle von Haben für eigene Werkzeuge und Automationen. Sie liest und schreibt Kontakte, Lastschriftmandate,",
   "Rechnungs-, Angebots- und Lieferscheinentwürfe und Katalogartikel und legt Auftragsbestätigungen an. Eingangsbelege landen in Haben",
   "als „Zu prüfen“. Sie bucht nichts, mit einer Ausnahme: Ein Token mit rechnungen:festschreiben schreibt bereits bezahlte",
   "Entwürfe der einen Quelle fest, die in Haben beim Anlegen gewählt wurde (samt Buchung), und versendet sie auf Wunsch.",
@@ -128,6 +128,10 @@ function buildDocument() {
     tags: [
       { name: "Kontakte", description: "Kunden; versioniert, nicht löschbar" },
       {
+        name: "Lastschriftmandate",
+        description: "SEPA-Lastschriftmandate der Kunden mit Status am Stichtag lesen, anlegen und widerrufen; ändern und löschen lassen sie sich nicht",
+      },
+      {
         name: "Rechnungen",
         description:
           "Alle Rechnungen lesen, festgeschriebene auch als PDF, Entwürfe anlegen, ändern und löschen, PDFs an Entwürfe anhängen, Entwürfe einer Quelle festschreiben und versenden",
@@ -140,6 +144,7 @@ function buildDocument() {
       { name: "Auftragsbestätigungen", description: "Festgeschriebene Auftragsbestätigungen anlegen, lesen und als PDF abrufen" },
       { name: "Lieferscheine", description: "Lieferscheine zu Auftragsbestätigungen lesen, Entwürfe anlegen, ändern und löschen" },
       { name: "Belege", description: "Eingangsbelege hochladen und ihren Stand lesen; geprüft und gebucht wird in Haben" },
+      { name: "Anlagen", description: "Anlagenverzeichnis mit AfA, Restbuchwert und Beleg lesen; angelegt und abgeschrieben wird in Haben" },
       { name: "Artikel", description: "Katalogartikel lesen, anlegen und ändern" },
       { name: "Leistungen", description: "Zeiteinträge je Kunde, auch aus Zeiterfassungsprogrammen wie Kimai; abgerechnet wird in Haben" },
       { name: "Bank", description: "Bankumsätze nach dem Importvertrag in freigegebene Quellen liefern; zugeordnet und gebucht wird in Haben" },

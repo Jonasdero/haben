@@ -3799,8 +3799,22 @@
     {
       "idx": 542,
       "version": "7",
-      "when": 1797719773592,
-      "tag": "0542_webhook_beleg_bezahlt",
+      "when": 1797754920944,
+      "tag": "0542_rechnung_abweichender_zahlungsempfaenger",
+      "breakpoints": true
+    },
+    {
+      "idx": 543,
+      "version": "7",
+      "when": 1797779879792,
+      "tag": "0543_angebot_revision",
+      "breakpoints": true
+    },
+    {
+      "idx": 544,
+      "version": "7",
+      "when": 1797795950899,
+      "tag": "0544_webhook_beleg_bezahlt",
       "breakpoints": true
     }
   ]

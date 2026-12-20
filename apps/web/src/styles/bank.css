@@ -14,7 +14,7 @@
 .konten-gruppe-karten { display: flex; gap: 8px; }
 
 /* Jede Karte gleich hoch: Name; Saldo und „n offen“; Weg und Zeit oder ein Status */
-.konto-karte { width: 184px; display: flex; flex-direction: column; gap: 4px; padding: 12px; border: 1px solid var(--line); border-radius: var(--card-radius); background: var(--surface); box-shadow: var(--card-shadow); color: var(--ink); text-decoration: none; transition: background var(--fade); }
+.konto-karte { width: 184px; display: flex; flex-direction: column; gap: 4px; padding: 12px; border: var(--card-border); border-radius: var(--card-radius); background: var(--surface); box-shadow: var(--card-shadow); color: var(--ink); text-decoration: none; transition: background var(--fade); }
 .konto-karte:hover { background: var(--hover); color: var(--ink); }
 .konto-karte:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 /* Gewählt: Fläche, Name in Akzent und Rand mit Ring, denn die Fläche allein trennt sich vom eigenen Rand der Karte kaum */
@@ -86,7 +86,7 @@
   }
 }
 /* Wie die Karten der breiten Leiste, nur kleiner: gleiche Kante, Ecken und Auswahl */
-.konto-klein { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 0; min-width: 96px; max-width: 148px; min-height: 48px; box-sizing: border-box; padding: 4px 12px; border: 1px solid var(--line); border-radius: calc(var(--card-radius) * 2 / 3); background: var(--surface); box-shadow: var(--card-shadow); color: var(--ink); text-decoration: none; }
+.konto-klein { flex: none; display: flex; flex-direction: column; justify-content: center; gap: 0; min-width: 96px; max-width: 148px; min-height: 48px; box-sizing: border-box; padding: 4px 12px; border: var(--card-border); border-radius: calc(var(--card-radius) * 2 / 3); background: var(--surface); box-shadow: var(--card-shadow); color: var(--ink); text-decoration: none; }
 .konto-klein:hover { color: var(--ink); background: var(--hover); }
 .konto-klein:focus-visible { outline: 2px solid var(--focus); outline-offset: 2px; }
 .konto-klein[aria-current="page"], .konto-klein[aria-current="page"]:hover { background: var(--accent-soft); border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }

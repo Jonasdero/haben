@@ -1,7 +1,7 @@
 import { treatmentIssues } from "@haben/core";
 import { COUNTRY_CODES, CURRENCY_CODES, UNIT_CODES } from "@speicherstadt/einvoice/code-lists";
 import { unitCodeOf } from "./einheit-code.ts";
-import { isCreditNote, paidInvoicePayment } from "./format.ts";
+import { activeFactoring, invoicePaymentAccount, isCreditNote, paidInvoicePayment } from "./format.ts";
 import type { InvoiceDocument } from "./types.ts";
 
 const blank = (value: string | undefined) => !value?.trim();
@@ -16,11 +16,18 @@ export function validateForFormat(doc: InvoiceDocument): string[] {
   const xrechnung = doc.format !== "zugferd";
 
   if (blank(seller.name)) problems.push("Name des Rechnungsstellers fehlt");
+  if (doc.kind === "rechnung" && doc.factoring && doc.totals.gross <= 0) {
+    problems.push("Ein abweichender Zahlungsempfänger setzt einen positiven Zahlbetrag voraus");
+  }
+  const factoring = activeFactoring(doc);
+  if (factoring && factoring.name.trim() === seller.name.trim()) {
+    problems.push("Der abweichende Zahlungsempfänger muss sich vom Rechnungssteller unterscheiden");
+  }
   if (blank(seller.strasse) || blank(seller.plz) || blank(seller.ort)) problems.push("Anschrift des Rechnungsstellers unvollständig");
   if (blank(seller.email)) problems.push("E-Mail-Adresse des Rechnungsstellers fehlt");
   if (blank(seller.steuernummer) && blank(seller.ustId)) problems.push("Steuernummer oder USt-IdNr. fehlt");
   if (xrechnung && blank(seller.telefon)) problems.push("Telefonnummer fehlt (für XRechnung Pflicht)");
-  if (!isCreditNote(doc) && doc.totals.gross > 0 && !paidInvoicePayment(doc) && blank(seller.iban)) problems.push("IBAN fehlt");
+  if (!isCreditNote(doc) && doc.totals.gross > 0 && !paidInvoicePayment(doc) && blank(invoicePaymentAccount(doc).iban)) problems.push("IBAN fehlt");
 
   if (blank(buyer.name)) problems.push("Name des Kunden fehlt");
   if (blank(buyer.strasse) || blank(buyer.plz) || blank(buyer.ort)) problems.push("Anschrift des Kunden unvollständig");

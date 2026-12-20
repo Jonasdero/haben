@@ -91,6 +91,8 @@ describe.each(KR)("Prüfung beim Anlegen (%s)", (kr) => {
     expect(ownAccountProblem({ ...ok, name: "😀".repeat(41) })).toBeNull();
     expect(ownAccountProblem({ ...ok, parentCategory: "anlage" as never })).toMatch(/Elternkategorie/);
     expect(ownAccountProblem({ ...ok, parentCategory: "gibtsnicht" as never })).toMatch(/Elternkategorie/);
+    // Das häusliche Arbeitszimmer führt keine eigenen Konten (ADR arbeitszimmer-eine-kategorie: nur 4288 bzw. 6348)
+    expect(ownAccountProblem({ ...ok, parentCategory: "arbeitszimmer" })).toMatch(/Elternkategorie/);
   });
 
   // Das Formular nennt jeden Fehler an seinem Feld (#2110): Nummer und Name getrennt, die Nummer auch ohne Elternkategorie

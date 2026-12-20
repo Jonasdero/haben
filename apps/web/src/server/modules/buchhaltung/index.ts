@@ -8,6 +8,7 @@
 export { datevKostenstellenProblem, datevZeilen } from "./datev-kostenstellen.ts";
 export { reverseLinesIn } from "./gegenbuchung.ts";
 export {
+  assetIdOfDocument,
   assetInputSchema,
   assetUpdateSchema,
   canBookYear,
@@ -15,6 +16,7 @@ export {
   deleteAsset,
   getAsset,
   listAssets,
+  type Asset,
   updateAsset,
 } from "./assets.ts";
 export {

@@ -1,4 +1,4 @@
-import { INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis } from "@haben/core";
+import { INVOICE_PAYMENT_METHODS, PRICE_MODES, TAX_TREATMENT_KEYS, inBasisPoints, inCents, inMillis, section4ProvisionSchema } from "@haben/core";
 import { land } from "../../../lib/land.ts";
 import type { DeliveryAddress } from "@haben/dokumente";
 import { z } from "zod";
@@ -127,6 +127,10 @@ export const contactSchema = z
     leitwegId: z.string(),
     unsereLieferantennummer: z.string().describe("Unsere Lieferantennummer bei diesem Kunden, auf der Rechnung und im XML als BT-29; leer: keine"),
     hourlyRateCents: inCents(z.number().int()).nullable().describe("Stundensatz für Leistungseinträge in Cent; null: keiner hinterlegt"),
+    isCustomer: z
+      .boolean()
+      .describe("Rolle Kunde: der Kontakt lässt sich bei Rechnungen, Angeboten und Serienrechnungen wählen; mindestens eine der beiden Rollen ist gesetzt"),
+    isSupplier: z.boolean().describe("Rolle Lieferant: der Kontakt lässt sich bei Belegen und Dauerbelegen wählen; ein Kontakt kann beide Rollen haben"),
     isSammelkontakt: z.boolean().describe("Sammelkontakt für Fremdrechnungen an Privatkunden ohne USt-IdNr. (#3442); nur Kunden"),
     defaultFormat: z.enum(["zugferd", "xrechnung-cii", "xrechnung-ubl"]).nullable(),
     language: z.enum(["de", "en"]),
@@ -134,10 +138,7 @@ export const contactSchema = z
       .enum(TAX_TREATMENT_KEYS)
       .nullable()
       .describe("Umsatzsteuer-Behandlung für neue Rechnungen, Angebote und Vorlagen an diesen Kunden (#2512); null: wie in den Firmendaten"),
-    taxExemption: z
-      .object({ number: z.string(), letter: z.string().nullable().optional() })
-      .nullable()
-      .describe('Vorschrift nach § 4 UStG zu taxTreatment steuerfrei, z. B. {number: "21"}; sonst null'),
+    taxExemption: section4ProvisionSchema.nullable().describe('Vorschrift nach § 4 UStG zu taxTreatment steuerfrei, z. B. {number: "21"}; sonst null'),
     lieferanschriften: z
       .array(
         z.object({
@@ -165,6 +166,10 @@ export const contactQuerySchema = z
   .object({
     q: z.string().trim().max(200).optional().describe("Sucht in Name, E-Mail und Kundennummer, ohne Groß- und Kleinschreibung"),
     archived: z.enum(["true", "false"]).default("false").describe("true: auch archivierte Kontakte"),
+    role: z
+      .enum(["kunde", "lieferant"])
+      .optional()
+      .describe("Nur Kunden (kunde) oder nur Lieferanten (lieferant); wer beides ist, steht in beiden. Fehlt = alle"),
     ...pageQuery,
   })
   .strict();

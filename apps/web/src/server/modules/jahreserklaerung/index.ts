@@ -20,6 +20,7 @@ export { kapgErklaerungen, submitKapg, type KapgForm } from "./kapg-erklaerung.t
 export { meinElsterWerte } from "./mein-elster.ts";
 export { vermerkBetrag, vermerkFelder, vermerkPruefung, vermerkeJahresabgabe } from "./vermerk.ts";
 export { erklaerteZeilen, speichereErklaerteZeilen, zeilenwerteSchema } from "./zeilenwerte.ts";
+export { ustAbschluss } from "./ust-abschluss.ts";
 export { HinterlegungError, hinterlegungAngabenSchema, hinterlegungPdf, hinterlegungStand, type HinterlegungStand } from "./hinterlegung.ts";
 export {
   bilanzVermerkeFuer,

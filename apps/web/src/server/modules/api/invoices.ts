@@ -246,7 +246,7 @@ export async function updateInvoiceHandler(request: ApiRequest): Promise<ApiResu
     );
   }
   const body = request.body as Record<string, unknown>;
-  const merged = { ...draftInputOf(invoice, lines), ...body };
+  const merged = { ...draftInputOf(invoice, lines), ...body, factoring: invoice.factoring };
   // Ein Ansprechpartner gehört zu genau einem Kunden (#424): Wechselt der Kunde, entfällt die Person, die jemand in Haben gewählt hat;
   // die API selbst setzt keine
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)

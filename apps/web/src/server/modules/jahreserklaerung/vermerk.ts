@@ -6,7 +6,7 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { sniff } from "../../storage.ts";
 import { today } from "../../today.ts";
-import { ZEHN_TAGE_REGEL, zehnTageKennzeichen } from "../auswertungen/index.ts";
+import { UST_ZAHLUNGEN_BETRIEBE, ustZahlungenZumEinfrieren, ZEHN_TAGE_REGEL, zehnTageKennzeichen } from "../auswertungen/index.ts";
 import { MAX_DOCUMENT_SIZE } from "../belege/index.ts";
 import { underSendLock } from "../elster/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
@@ -224,6 +224,8 @@ export async function vermerkeJahresabgabe(actor: string, form: VermerkForm, yea
 
     // Wie bei der Übermittlung: Welche Januarzahlungen die abgegebene EÜR verschiebt, bleibt fest (ZEHN_TAGE_REGEL, #583)
     const zehnTage = form === "euer" ? { [ZEHN_TAGE_REGEL]: await zehnTageKennzeichen(year) } : {};
+    // Mit eingeschalteten Betrieben auch, wie die Zahlungen ans Finanzamt verteilt sind (betriebe-ust-einfrieren.ts)
+    const betriebe = form === "euer" ? await ustZahlungenZumEinfrieren(year) : null;
     // Alle gerechneten Zahlen wie bei einer Übermittlung, damit die Prüfung gegen das Journal später jede Zeile vergleicht
     // (erklaert-pruefen.ts; Vorschlag von thomas-baumeister in #1144). Körperschaft- und Gewerbesteuer prüft
     // dieser Abgleich nicht; sie haben hier keine.
@@ -248,6 +250,7 @@ export async function vermerkeJahresabgabe(actor: string, form: VermerkForm, yea
             ...(data.amount === undefined ? {} : { amount: data.amount }),
             ...(pruefung && abweichung !== 0 ? { berechnet: pruefung.berechnet, abweichung, abweichungBestaetigt: true } : {}),
             ...zehnTage,
+            ...(betriebe && { [UST_ZAHLUNGEN_BETRIEBE]: betriebe }),
             ...gerechnet,
             ...feststellung,
           },
