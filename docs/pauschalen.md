@@ -28,7 +28,8 @@ Halte fest, wann du wo warst, zum Beispiel im Kalender oder in einer Fahrtenlist
 
 - Ab 2023 zählt ein Tag auch dann, wenn du auswärts oder an der ersten Tätigkeitsstätte gearbeitet hast, sofern dir dauerhaft kein anderer Arbeitsplatz zur Verfügung steht (Nr. 6c Satz 2).
 - Du trägst die Tage je Monat ein. Haben bucht sie zum Monatsletzten.
-- Haben lässt nicht mehr Tage zu, als der Monat hat, und nicht mehr, als im Jahr erlaubt sind.
+- Arbeitest du in einem Monat für mehrere Betriebe, teile die Tage auf: ein Eintrag je Betrieb mit einer KOST1 dieses [Betriebs](buchhaltung.md#mehrere-betriebe). Einen Tag, an dem du für mehrere gearbeitet hast, trägst du nur bei einem ein: Die Pauschale gilt je Kalendertag einmal, auch bei mehreren Tätigkeiten ([BMF-Schreiben vom 15.8.2023, Rn. 29](https://lsth.bundesfinanzministerium.de/lsth/2026/B-Anhaenge/Anhang-19/I/anhang-19-I.html)). Verzichtest du auf die Aufteilung, ordne alle Tage einem Betrieb zu, für den die Voraussetzungen vorliegen.
+- Haben lässt über alle Einträge nicht mehr Tage zu, als der Monat hat, und nicht mehr, als im Jahr erlaubt sind. Ob du denselben Tag bei zwei Betrieben einträgst, prüft Haben nicht.
 - Konto: SKR03 4287, SKR04 6347 („Tagespauschale für die Tätigkeit in der häuslichen Wohnung“). Für Buchungsjahre bis 2024 steht sie auf 4288 bzw. 6348, ab Buchungsjahr 2025 auf 4287 bzw. 6347, weil DATEV das Konto der Tagespauschale erst ab 2025 führt. Versionen bis einschließlich 0.15.1 buchten auch 2025 und 2026 dorthin. Seit #2391 gehört 4288 dem Arbeitszimmer; alte Buchungen bleiben, wo sie sind, und zählen weiter als Tagespauschale, weil ihre Herkunft das entscheidet.
 - Anlage EÜR: Zeile „Tagespauschale“ (Kennzahl E6006405) ab 2024; für 2023 steht sie in E6003101, siehe den 2023-Fall beim Arbeitszimmer.
 
@@ -43,6 +44,7 @@ Halte fest, wann du wo warst, zum Beispiel im Kalender oder in einer Fahrtenlist
 - Konto: SKR03 4288, SKR04 6348 („Aufwendungen für ein häusliches Arbeitszimmer (abziehbarer Anteil)“).
 - Anlage EÜR: Zeile „Aufwendungen für ein häusliches Arbeitszimmer“ (Kennzahl E6003101). Für 2023 gilt der Altfall: Der Vordruck hatte kein eigenes Feld für die Tagespauschale, deshalb trägt E6003101 dort das Arbeitszimmer und, was von der Tagespauschale nach dem Ausschluss bleibt.
 - Wer die tatsächlichen Kosten ansetzt, nimmt diese Pauschale nicht: Nr. 6b Satz 3 stellt beides gegeneinander.
+- Haben bucht die Jahrespauschale ganz bei einem Betrieb: Wähle bei der Buchung dessen Kostenstelle. Grundsätzlich ist sie nach dem Nutzungsumfang auf die Tätigkeiten aufzuteilen. Das BMF-Schreiben vom 15.8.2023 beanstandet aber nicht, wenn du sie insgesamt einer Tätigkeit zuordnest (Rn. 17 Satz 3), und schließt eine Vervielfachung aus (Rn. 18). Eine Aufteilung nach dem Nutzungsumfang kennt Haben nicht.
 
 Arbeitszimmer und Homeoffice-Tagespauschale schließen sich aus, aber nur für dieselben Monate: Nr. 6c Satz 3 EStG sagt „soweit". Das BMF-Schreiben vom 15.8.2023 grenzt den Ausschluss in Rn. 39 auf die Zeiträume ab, für die Nr. 6b abgezogen wird, und rechnet in Rn. 21 vor (7/12 = 735 € zuzüglich Tagespauschale für die übrigen Monate). Beides darf gebucht sein; in die Anlage EÜR geht das Arbeitszimmer, und von der Tagespauschale fallen nur die Monate weg, in denen du den Mittelpunkt hattest. Die übrigen Monate bleiben. Die Jahreserklärung nennt dir die betroffenen Monate und den Betrag.
 
@@ -195,10 +197,12 @@ Jede Pauschale wird beim Eintragen gebucht und festgeschrieben, zum Beispiel Hom
 
 Die Einlage erscheint in der Anlage EÜR bei den Einlagen. Umsatzsteuer und Vorsteuer sind nicht betroffen.
 
+Gibt es KOST1-Kostenstellen, kannst du über dem Formular unter **Kostenstelle** eine wählen. Sie bleibt nach dem Buchen und beim Wechsel der Art stehen, bis du sie änderst. Haben setzt sie an die Aufwandszeile, die Einlage trägt keine; die Liste zeigt sie in der Spalte **KOST1**. Der Storno übernimmt sie.
+
 Eine falsche Eingabe hebst du mit **Stornieren** auf. Die Rückfrage nennt Datum oder Monat mit Jahr, Beschreibung, Angaben und Betrag der Zeile.
 
 - Haben schreibt eine Gegenzeile mit negativem Betrag und eine Gegenbuchung am selben Tag, auf die Konten der ursprünglichen Buchung.
 - Das Original bleibt durchgestrichen stehen.
 - Danach trägst du die Pauschale richtig neu ein.
 
-Ändern oder Löschen geht nicht (GoBD). Ein Datum bzw. bei Homeoffice und Wegen zur Betriebsstätte ein Monat in der Zukunft ist nicht möglich. Im [Jahresarchiv](auswertungen.md) stehen die Pauschalen mit allen Angaben in `pauschalen/pauschalen.csv`.
+Ändern oder Löschen geht nicht (GoBD). Ein Datum bzw. bei Homeoffice und Wegen zur Betriebsstätte ein Monat in der Zukunft ist nicht möglich. Im [Jahresarchiv](auswertungen.md) stehen die Pauschalen mit allen Angaben außer der Kostenstelle in `pauschalen/pauschalen.csv`.
