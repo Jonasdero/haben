@@ -838,12 +838,12 @@ test("Leistungszeitraum: zwei Felder am Beleg, gespeichert und wieder angezeigt 
 });
 
 /**
- * Letzter Tag des zweiten Monatsabschnitts ab `von` (§ 188 Abs. 2 und 3 BGB, wie teilleistungsmonate in @haben/core):
+ * Letzter Tag des dritten Monatsabschnitts ab `von` (§ 188 Abs. 2 und 3 BGB, wie teilleistungsmonate in @haben/core):
  * Teilleistungen je Monat gehen nur mit ganzen Abschnitten.
  */
-function zweiMonateAb(von: string): string {
+function dreiMonateAb(von: string): string {
   const [jahr, monat, tag] = von.split("-").map(Number) as [number, number, number];
-  const ziel = monat + 1; // Monatsindex ab 0: zwei Monate nach `von`
+  const ziel = monat + 2; // Monatsindex ab 0: drei Monate nach `von`
   const letzter = new Date(Date.UTC(jahr, ziel + 1, 0)).getUTCDate();
   return new Date(Date.UTC(jahr, ziel, tag > letzter ? letzter : tag - 1)).toISOString().slice(0, 10);
 }
@@ -870,9 +870,11 @@ test("Teilleistungen je Monat: Häkchen nur bei § 13b mit EU-Leistung über meh
   await waehleKategorie(page.getByLabel("Kategorie"), "software");
   await nettoEintragen(page, "300,00");
   await weitereAngabenOeffnen(page);
-  // Zwei ganze Monatsabschnitte: Die Teilleistungen enden in verschiedenen Monaten
-  await page.getByLabel("Leistung von").fill(day(-80));
-  await page.getByLabel("Leistung bis").fill(zweiMonateAb(day(-80)));
+  // Drei ganze Monatsabschnitte: auch ein Tag zu früh endet noch in mehreren Monaten (sonst fällt das Häkchen weg, wenn `von` auf den 2. fällt)
+  const von = day(-110);
+  const ende = dreiMonateAb(von);
+  await page.getByLabel("Leistung von").fill(von);
+  await page.getByLabel("Leistung bis").fill(ende);
   const haekchen = page.getByRole("checkbox", { name: /^Teilleistungen je Monat/ });
   // Ohne § 13b, beim Drittland und mit einem Zeitraum in nur einem Monat ändert es nichts und fehlt
   await expect(haekchen).toHaveCount(0);
@@ -883,14 +885,13 @@ test("Teilleistungen je Monat: Häkchen nur bei § 13b mit EU-Leistung über meh
   await umsatzsteuerWaehlen(page, "drittland");
   await expect(haekchen).toHaveCount(0);
   await umsatzsteuerWaehlen(page, "eu");
-  await page.getByLabel("Leistung von").fill(day(-20));
+  await page.getByLabel("Leistung von").fill(ende);
   await expect(haekchen).toHaveCount(0);
-  await page.getByLabel("Leistung von").fill(day(-80));
+  await page.getByLabel("Leistung von").fill(von);
   await haekchen.check();
   await expect(page.locator("details:has(> summary > #steuer-und-waehrung) > summary")).toContainText("je Monat");
 
   // Ein Tag zu früh: Der Fehler steht unter der Beschriftung über dem Hinweis und wird zuerst vorgelesen, sobald der Fokus auf dem Kästchen liegt (#3158)
-  const ende = zweiMonateAb(day(-80));
   await page.getByLabel("Leistung bis").fill(new Date(Date.parse(ende) - 86_400_000).toISOString().slice(0, 10));
   await page.getByRole("button", { name: "Speichern" }).click();
   await expect(haekchen).toBeFocused();
