@@ -343,12 +343,12 @@ Bei einer Rechnung über 119 € mit 19 % Vorsteuer ergeben 60 € und 40 € ne
 Eine Teilzahlung mindert den offenen Posten um den gezahlten Betrag. Eine Gegenbuchung übernimmt die Kennungen ihrer ursprünglichen Buchung.
 
 Bei Eingangsbelegen kannst du je Position KOST1 und KOST2 wählen, sobald Kostenstellen für diese Felder angelegt sind. Beide Felder stehen auch im [Anlagenformular](anlagen.md#so-gehst-du-vor) zur Verfügung. Beim Anlegen aus einem Eingangsbeleg übernimmt die Anlage die Zuordnung der Belegposition. Beide DATEV-Felder stehen im Journal und im DATEV-Buchungsstapel.
-Bei [Direktbuchungen im Bankabgleich](bank.md#direkt-buchen) stehen ebenfalls KOST1 und KOST2 zur Wahl.
+Bei [Direktbuchungen im Bankabgleich](bank.md#direkt-buchen) und bei [Bareinnahmen ohne Rechnung](kasse.md#bareinnahme-ohne-rechnung) stehen ebenfalls KOST1 und KOST2 zur Wahl.
 Bei [Pauschalen](pauschalen.md#buchung-und-storno) steht nur KOST1 zur Wahl.
 Wenn entgegengesetzte Beträge für einen DATEV-Satz unterschiedliche Kostenstellen tragen würden, bleibt der Beleg
 als Entwurf offen. Korrigiere in diesem Fall die Zuordnung vor dem Buchen.
 
-Beim Buchen von Rechnung, Beleg und [Direktbuchung](bank.md#direkt-buchen) tragen die Umsatz- und Vorsteuerzeilen die KOST1 ihrer Erlös- oder Aufwandszeile, KOST2 nicht. Bei Buchungen erhaltener [Anzahlungen vor Leistung](#anzahlungen-vor-leistung) bei Bilanzierung bleibt die Steuer ohne Kostenstelle. Bei einer Rechnung mit mehreren Kostenstellen teilt Haben die Umsatzsteuer eines Satzes im Verhältnis der Erlöse. Voranmeldung und EÜR ändern sich dadurch nicht. Der [DATEV-Export](exporte.md#datev-export-für-die-steuerberatung) beschreibt, wie der Stapel damit umgeht.
+Beim Buchen von Rechnung, Beleg, [Direktbuchung](bank.md#direkt-buchen) und Bareinnahme ohne Rechnung tragen die Umsatz- und Vorsteuerzeilen die KOST1 ihrer Erlös- oder Aufwandszeile, KOST2 nicht. Bei Buchungen erhaltener [Anzahlungen vor Leistung](#anzahlungen-vor-leistung) bei Bilanzierung bleibt die Steuer ohne Kostenstelle. Bei einer Rechnung mit mehreren Kostenstellen teilt Haben die Umsatzsteuer eines Satzes im Verhältnis der Erlöse. Voranmeldung und EÜR ändern sich dadurch nicht. Der [DATEV-Export](exporte.md#datev-export-für-die-steuerberatung) beschreibt, wie der Stapel damit umgeht.
 
 Zahlungen, Skonto, Forderungsausfall und Kursdifferenzen einer Rechnung teilen nur die Steuerzeilen und Bemessungsgrundlagen ohne Betrag nach denselben Erlösen, ebenso die Umsatzsteuer erhaltener Anzahlungen mit festgeschriebener Schlussrechnung. Eine verrechnete Korrektur mindert die Erlöse um ihre eigenen. Erlösschmälerung, Forderungsverlust und Kursdifferenz tragen keine KOST1. So steht „Umsatzsteuer nicht fällig“ je KOST1 nach der vollen Zahlung auf 0. Liegt eine Zahlung vor der Verrechnung, bleibt dagegen je KOST1 ein Rest stehen; die Summe stimmt.
 
@@ -356,7 +356,7 @@ Bei Belegen teilen die Umbuchungen vom [Zwischenkonto](umsatzsteuer.md#vorsteuer
 
 Unter **Auswertungen › Kostenstellen** siehst du Erträge und Aufwendungen je Jahr oder Monat. Wähle **KOST1** oder **KOST2** und öffne über die Kostenstelle die zugehörigen Buchungen. Nicht zugeordnete Beträge stehen unter **Ohne Kostenstelle**.
 
-Mit **EÜR-Datum** siehst du Einnahmen und Ausgaben nach dem in der EÜR wirksamen Datum. Teilzahlungen übernehmen die anteiligen Kostenstellen der gebuchten Rechnung oder des Belegs; Umsatz- und Vorsteuer aus Rechnungen, Belegen und Direktbuchungen erscheinen unter KOST1 bei ihrer Kostenstelle statt unter **Ohne Kostenstelle**, unter KOST2 weiter dort. Jahreswerte ohne Zahlungsdatum erscheinen nur im Gesamtjahr. Die Summe aller Kostenstellen einschließlich **Ohne Kostenstelle** entspricht im Gesamtjahr der EÜR. Für Bilanzjahre steht die Auswertung nach Buchungsdatum zur Verfügung.
+Mit **EÜR-Datum** siehst du Einnahmen und Ausgaben nach dem in der EÜR wirksamen Datum. Teilzahlungen übernehmen die anteiligen Kostenstellen der gebuchten Rechnung oder des Belegs; Umsatz- und Vorsteuer aus Rechnungen, Belegen, Direktbuchungen und Bareinnahmen erscheinen unter KOST1 bei ihrer Kostenstelle statt unter **Ohne Kostenstelle**, unter KOST2 weiter dort. Jahreswerte ohne Zahlungsdatum erscheinen nur im Gesamtjahr. Die Summe aller Kostenstellen einschließlich **Ohne Kostenstelle** entspricht im Gesamtjahr der EÜR. Für Bilanzjahre steht die Auswertung nach Buchungsdatum zur Verfügung.
 
 Das **Ergebnis** ist die Differenz zwischen Ertrag und Aufwand beziehungsweise zwischen Einnahmen und Ausgaben. Zahlungen der Umsatzsteuer an das Finanzamt, auch für Leistungen nach § 13b UStG, stehen in der EÜR unter **Ohne Kostenstelle**. Eine Kostenstelle an der Gebühr ordnet nur den zugehörigen Aufwand zu.
 
@@ -376,7 +376,7 @@ Wähle **Sammelposten** beim Anlegen ausdrücklich aus. Eine vorhandene `9` ohne
 
 Die Zuordnung bleibt fest. Auch nach dem Archivieren kannst du eine Kennung im selben Feld nicht erneut vergeben. Ist eine Standardkennung belegt, vereinbare mit der Kanzlei eine freie Kennung, etwa `KULTUR`. Eine Standardkennung kannst du ohne Zuordnung oder mit der Zuordnung aus der Tabelle anlegen.
 
-Bei eingeschalteten Sphären braucht jede Aufwands- und Ertragsposition eine KOST1 mit Sphäre, auch der Sammelposten zählt. Geprüft wird beim Festschreiben von eigenen Rechnungen, beim Buchen von Eingangsbelegen und bei [Direktbuchungen im Bankabgleich](bank.md#direkt-buchen) samt Gebühren. Die Auswahllisten nennen die Sphäre unter dem Namen der Kostenstelle. Bestandskonten brauchen keine Sphäre, auch **Hardware** und Anlagegüter nicht. KOST2 bleibt frei für Projekte.
+Bei eingeschalteten Sphären braucht jede Aufwands- und Ertragsposition eine KOST1 mit Sphäre, auch der Sammelposten zählt. Geprüft wird beim Festschreiben von eigenen Rechnungen, beim Buchen von Eingangsbelegen, bei [Direktbuchungen im Bankabgleich](bank.md#direkt-buchen) samt Gebühren und bei [Bareinnahmen ohne Rechnung](kasse.md#bareinnahme-ohne-rechnung). Die Auswahllisten nennen die Sphäre unter dem Namen der Kostenstelle. Bestandskonten brauchen keine Sphäre, auch **Hardware** und Anlagegüter nicht. KOST2 bleibt frei für Projekte.
 
 - **Schlussrechnung:** Die KOST1 steht an den Leistungen, Anzahlungen und ihre Abzüge brauchen keine.
 - **Korrektur:** Fehlt auf der ursprünglichen Rechnung bei einer Erlösposition die Sphäre, darf auch die Korrektur ohne bleiben. Sonst stünde nur die Minderung in einer Sphäre. Positionen mit Nettobetrag null und Anzahlungsabzüge zählen dabei nicht mit.
@@ -388,7 +388,7 @@ Ohne Prüfung stehen im Bericht unter **Ohne Zuordnung**:
 - Darlehenszinsen und -gebühren, Steuern und Kursdifferenzen, für die du im Bankabgleich keine Kostenstelle wählen kannst;
 - Skonto, Forderungsausfall und andere Ausbuchungen;
 - Abschreibung und Abgang einer Anlage ohne KOST1;
-- Löhne, Bareinnahmen ohne Rechnung, manuelle Buchungen und übernommene Fremdrechnungen.
+- Löhne, manuelle Buchungen und übernommene Fremdrechnungen.
 
 Abschreibungen folgen der KOST1 der [Anlage](anlagen.md#so-gehst-du-vor). Wähle sie vor der ersten Abschreibung, danach ist sie fest.
 
@@ -426,7 +426,7 @@ Kz 43 und 48, die bei Ist und Soll im Zeitraum der Leistung zählen, folgen der 
 
 Alle Gruppen ergeben zusammen die Kennzahlen der Voranmeldung, wie gebucht; darunter stehen die Rundung auf volle Euro, im letzten Zeitraum des Jahres die Sondervorauszahlung (Kz 39) und Kz 83.
 
-Unter „Ohne KOST1“ steht, was keine KOST1 trägt: Steuerzeilen älterer Buchungen, Bareinnahmen ohne Rechnung, freie Buchungen samt Sachentnahme und Fremdrechnungen ohne Positionen. Die Bemessungsgrundlage von Skonto und Forderungsausfall, die selbst keine KOST1 trägt, steht bei den Betrieben ihrer Steuerzeilen, im Verhältnis der Steuerbeträge mit Vorzeichen; Gesamt und Kz 50 bleiben gleich. Ohne Steuerzeile (0 %, steuerfrei) teilt sie nach den Erlösen der Rechnung zu 0 % je KOST1. Dazu kommt, was die Voranmeldung nicht aus Buchungen nimmt: die private Nutzung von Fahrzeugen, entnommene Anlagen, Umsätze als Kleinunternehmer und Kz 43 und 48 nach dem Leistungstag von Rechnungen ohne KOST1.
+Unter „Ohne KOST1“ steht, was keine KOST1 trägt: Steuerzeilen älterer Buchungen, Bareinnahmen ohne gewählte KOST1, freie Buchungen samt Sachentnahme und Fremdrechnungen ohne Positionen. Die Bemessungsgrundlage von Skonto und Forderungsausfall, die selbst keine KOST1 trägt, steht bei den Betrieben ihrer Steuerzeilen, im Verhältnis der Steuerbeträge mit Vorzeichen; Gesamt und Kz 50 bleiben gleich. Ohne Steuerzeile (0 %, steuerfrei) teilt sie nach den Erlösen der Rechnung zu 0 % je KOST1. Dazu kommt, was die Voranmeldung nicht aus Buchungen nimmt: die private Nutzung von Fahrzeugen, entnommene Anlagen, Umsätze als Kleinunternehmer und Kz 43 und 48 nach dem Leistungstag von Rechnungen ohne KOST1.
 
 Für ein **Jahr** zeigt die Ansicht, wie sich die Zahlungen ans Finanzamt auf die Betriebe verteilen, mit den Zeilen der Anlage EÜR für gezahlte und erstattete Umsatzsteuer. Ein negativer Anteil ist eine Erstattung, auch wenn insgesamt gezahlt wird.
 
@@ -445,7 +445,7 @@ Voranmeldung und Umsatzsteuererklärung gibst du für alle Betriebe zusammen ab 
 
 Eine Zeile der EÜR gehört zum Betrieb ihrer KOST1. Die Summe aller Betriebe ist je Zeile die gemeinsame EÜR, bei gezahlter und erstatteter Umsatzsteuer ihr Saldo. Buchungen einer Anlage, auch Privatnutzung und Entnahme, gehören zum Betrieb der Anlage. Gewerbesteuer gehört zum einzigen Betrieb mit Einkunftsart Gewerbe, sonst zum ersten Betrieb. Zinsen und Zuschläge zur Umsatzsteuer teilt Haben nach den Anteilen der Betriebe an der gezahlten Umsatzsteuer.
 
-Entnahmen und Einlagen folgen der KOST1 ihrer Zeile, sonst dem einen Betrieb der übrigen Zeilen der Buchung, sonst dem ersten Betrieb. Was keine KOST1 trägt, etwa Lohn, Bareinnahmen und gemietete Fahrzeuge, steht beim ersten Betrieb; seine Wirkung auf den Gewinn nennt das KI-Werkzeug `euer` als `ohneZuordnung`. Beim ersten Betrieb stehen auch die nicht steuerbaren Umsätze und Abzüge nach § 19 Abs. 2 UStG (Zeile 13, nachrichtlich).
+Entnahmen und Einlagen folgen der KOST1 ihrer Zeile, sonst dem einen Betrieb der übrigen Zeilen der Buchung, sonst dem ersten Betrieb. Was keine KOST1 trägt, etwa Lohn und gemietete Fahrzeuge, steht beim ersten Betrieb; seine Wirkung auf den Gewinn nennt das KI-Werkzeug `euer` als `ohneZuordnung`. Beim ersten Betrieb stehen auch die nicht steuerbaren Umsätze und Abzüge nach § 19 Abs. 2 UStG (Zeile 13, nachrichtlich).
 
 Die Zuordnung von Gewerbesteuer, Zinsen und Zuschlägen und alles, was beim ersten Betrieb steht, sind Vorgaben von Haben; stimme sie mit der Steuerberatung ab. Die Aufgabe eines Betriebs und der Wechsel des Betriebs für Buchungen ohne KOST1 sind noch nicht möglich.
 

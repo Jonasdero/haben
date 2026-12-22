@@ -24,7 +24,9 @@ import { BareinnahmeFelder, bareinnahmeWahl } from "../../components/Bareinnahme
 import { CashInvoiceFields } from "../../components/CashInvoiceFields.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import type { Notice } from "../../lib/use-action.ts";
+import { BankKostenstellenWahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
 import { kindHint, type Mode } from "./-kasse-hinweis.ts";
+import { NotizFeld } from "./-kasse-notiz.tsx";
 import { KassenzeileText } from "./-kasse-zeile.tsx";
 import { createCashEntryFn, createCashIncomeFn, createCashInvoiceEntryFn, getCashBook, reverseCashEntryFn } from "../../server/functions/cash.ts";
 import { ConfirmDialog } from "../../components/ConfirmDialog.tsx";
@@ -183,6 +185,7 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
   const createForInvoice = useServerFn(createCashInvoiceEntryFn);
   const createIncome = useServerFn(createCashIncomeFn);
   const [gewaehlt, setSteuer] = useState<BareinnahmeAngabe | null>(null);
+  const [kostenwahl, setKostenwahl] = useState<BankKostenwahl>({});
   const { rechnung } = Route.useSearch();
   const [kind, setKind] = useState<Mode>(rechnung ? "rechnung" : "einlage");
   const hintId = useId();
@@ -204,7 +207,7 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
   async function book(values: FormData, amount: number): Promise<string> {
     const text = String(values.get("text") ?? "").trim();
     if (kind === "einnahme") {
-      const result = await createIncome({ data: { date, amount, text, steuer } });
+      const result = await createIncome({ data: { date, amount, text, steuer, ...kostenwahl } });
       return `Nr. ${result.number} gebucht: Bareinnahme über ${formatEuro(amount)}, ${bareinnahmeText(steuer)}.`;
     }
     if (kind !== "rechnung") {
@@ -222,6 +225,7 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
         amount: amount - invoice.open,
         steuer: { behandlung: behandlung as BareinnahmeAngabe["behandlung"], steuersatz: Number(satz) },
         text: String(values.get("extraText") ?? "").trim(),
+        ...kostenwahl,
       };
       const result = await createForInvoice({ data: { invoiceId, date, amount: invoice.open, text, extra } });
       return `Nr. ${result.number} gebucht: Bareinnahme Rechnung ${number} über ${formatEuro(invoice.open)}, dazu ${formatEuro(extra.amount)} als weitere Einnahme (${bareinnahmeText(extra.steuer)}).`;
@@ -245,6 +249,7 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
       const text = await book(values, amount);
       await router.invalidate();
       form.reset();
+      setKostenwahl({});
       setRound((r) => r + 1);
       const gezeigt = date >= data.zeitraum.von && date <= data.zeitraum.bis;
       onNotice({ tone: "ok", text: gezeigt ? text : `${text} Das Datum liegt außerhalb des gezeigten Zeitraums.` });
@@ -254,6 +259,8 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
       setBusy(false);
     }
   }
+
+  const kostenstellen = <BankKostenstellenWahl kostenstellen={data.kostenstellen} wert={kostenwahl} onChange={setKostenwahl} />;
 
   return (
     <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label="Kassenbuchung eintragen">
@@ -266,30 +273,21 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
           {(control) => <DatumFeld {...control} name="date" value={date} onChange={(wert) => setDate(wert)} max={data.today} required />}
         </Field>
         {kind === "rechnung" ? (
-          <CashInvoiceFields key={round} invoices={data.openInvoices} preselected={rechnung} date={date} kleinunternehmer={kleinunternehmer} />
+          <CashInvoiceFields
+            key={round}
+            invoices={data.openInvoices}
+            preselected={rechnung}
+            date={date}
+            kleinunternehmer={kleinunternehmer}
+            extraKostenstellen={kostenstellen}
+          />
         ) : (
           <Field label="Betrag (€)">{(control) => <input {...control} name="amount" inputMode="decimal" placeholder="0,00" required />}</Field>
         )}
         {data.gbrPartners && (kind === "einlage" || kind === "entnahme") && <GbrPartnerSelect partners={data.gbrPartners} />}
         {kind === "einnahme" && <BareinnahmeFelder kleinunternehmer={kleinunternehmer} value={steuer} onChange={setSteuer} />}
-        {/* key: Pflicht oder nicht wechselt mit der Art; ohne Rechnung ist die Notiz der Nachweis */}
-        <Field label={kind === "einnahme" ? "Notiz" : "Text (optional)"} key={kind === "einnahme" ? "notiz" : "text"} style={{ gridColumn: "1 / -1" }}>
-          {(control) => (
-            <input
-              {...control}
-              name="text"
-              maxLength={300}
-              required={kind === "einnahme"}
-              placeholder={
-                kind === "einnahme"
-                  ? "z. B. Weihnachtsmarkt 28.11., Tagessumme"
-                  : kind === "rechnung"
-                    ? "Rechnungsnummer und Kunde"
-                    : cashBookingLabel(kind, data.rechtsform)
-              }
-            />
-          )}
-        </Field>
+        {kind === "einnahme" && kostenstellen}
+        <NotizFeld kind={kind} rechtsform={data.rechtsform} key={kind === "einnahme" ? "notiz" : "text"} />
       </div>
       <p id={hintId} className="small muted" style={{ margin: 0 }}>
         {kindHint(kind, data.rechtsform)}

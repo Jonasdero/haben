@@ -65,22 +65,30 @@ export function bareinnahmeTotals(angabe: BareinnahmeAngabe, amount: Cents): Inv
 /**
  * Buchung: Kasse an Erlöse und fällige Umsatzsteuer (kein „nicht fällig“, auch bei Ist), an das Erlöskonto für
  * Kleinunternehmer oder für steuerfreie Umsätze. Ein Storno (negativ) dreht die Seiten. Prüft den Kleinunternehmer-Stand
- * nicht; das macht der Aufrufer mit bareinnahmeFehler.
+ * nicht; das macht der Aufrufer mit bareinnahmeFehler. Kostenstellen wie bei „Direkt buchen“ (kategoriePosting): KOST1 und
+ * KOST2 am Erlös, an der Umsatzsteuer nur die KOST1 (#484).
  */
-export function bareinnahmePosting(angabe: BareinnahmeAngabe, amount: Cents, kontenrahmen: Kontenrahmen): PostingLine[] {
+export function bareinnahmePosting(
+  angabe: BareinnahmeAngabe,
+  amount: Cents,
+  kontenrahmen: Kontenrahmen,
+  kostenstellen?: Pick<PostingLine, "kost1" | "kost2">,
+): PostingLine[] {
   const fehler = bareinnahmeFehler(angabe, angabe.behandlung === "kleinunternehmer");
   if (fehler) throw new RangeError(fehler);
   const accounts = ACCOUNTS[kontenrahmen];
   const lines: PostingLine[] = [side(accounts.kasse, amount, true, null)];
+  const erloes = (...args: Parameters<typeof side>) => ({ ...side(...args), ...kostenstellen });
   if (angabe.behandlung === "kleinunternehmer") {
-    lines.push(side(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
+    lines.push(erloes(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
   } else if (angabe.behandlung === "steuerfrei") {
-    lines.push(side(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
+    lines.push(erloes(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
   } else {
     const rate = angabe.steuersatz as (typeof SAETZE)[number];
     const { base, tax } = bareinnahmeAnteil(angabe, amount);
     const code = rate === 1900 ? "USt19" : "USt7";
-    lines.push(side(accounts.erloese[rate], base, false, code), side(accounts.ust[rate], tax, false, code));
+    const steuerKost1 = kostenstellen?.kost1 ? { kost1: kostenstellen.kost1 } : {};
+    lines.push(erloes(accounts.erloese[rate], base, false, code), { ...side(accounts.ust[rate], tax, false, code), ...steuerKost1 });
   }
   return lines.filter((line) => line.debit !== 0 || line.credit !== 0);
 }

@@ -12,6 +12,7 @@ import {
   reverseCashEntry,
 } from "../modules/bank/index.ts";
 import { countDocuments } from "../modules/belege/index.ts";
+import { kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 import { kleinunternehmerStand, listGbrPartners } from "../modules/stammdaten/index.ts";
 import { authMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
@@ -26,6 +27,7 @@ export const getCashBook = createServerFn({ method: "GET" })
       ...book,
       gbrPartners: book.rechtsform === "gbr" ? await listGbrPartners() : null,
       openInvoices: await cashInvoiceCandidates(),
+      kostenstellen: await kostenstellenZurWahl(),
       today: today(),
       /** Bar bezahlt, aber ohne Zeile im Kassenbuch: noch nicht gebucht oder freigegeben und wartend auf den Kurs der Fremdwährung */
       unbookedDocuments: {

@@ -32,6 +32,17 @@ describe("Bareinnahme ohne Rechnung (#276)", () => {
     ]);
   });
 
+  it("trägt KOST1 und KOST2 am Erlös, die Umsatzsteuer nur die KOST1 (#3770)", () => {
+    const kostenstellen = { kost1: "4", kost2: "FEST" };
+    expect(bareinnahmePosting({ behandlung: "regulaer", steuersatz: 1900 }, 119_00, "SKR03", kostenstellen)).toEqual([
+      { account: "1000", debit: 119_00, credit: 0, taxCode: null },
+      { account: "8400", debit: 0, credit: 100_00, taxCode: "USt19", ...kostenstellen },
+      { account: "1776", debit: 0, credit: 19_00, taxCode: "USt19", kost1: "4" },
+    ]);
+    expect(bareinnahmePosting({ behandlung: "kleinunternehmer", steuersatz: 0 }, 50_00, "SKR04", kostenstellen)[1]).toMatchObject(kostenstellen);
+    expect(bareinnahmePosting({ behandlung: "steuerfrei", steuersatz: 0 }, 50_00, "SKR04", kostenstellen)[1]).toMatchObject(kostenstellen);
+  });
+
   it("Netto, Steuer und Summen wie bei einer Rechnung", () => {
     expect(bareinnahmeAnteil({ behandlung: "regulaer", steuersatz: 1900 }, 119_00)).toEqual({ base: 100_00, tax: 19_00 });
     expect(bareinnahmeAnteil({ behandlung: "steuerfrei", steuersatz: 0 }, 80_00)).toEqual({ base: 80_00, tax: 0 });

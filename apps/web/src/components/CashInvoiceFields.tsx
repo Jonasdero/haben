@@ -1,5 +1,5 @@
 import { formatDecimal, formatEuro, formatPercent, parseEuro, skontoGezogen, type BareinnahmeAngabe, type Cents, type SkontoZahlfrist } from "@haben/core";
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import { formatDate } from "../lib/format.ts";
 import { BareinnahmeFelder, bareinnahmeWahl } from "./BareinnahmeFelder.tsx";
 import { Field } from "./Field.tsx";
@@ -25,12 +25,15 @@ export function CashInvoiceFields({
   preselected,
   date,
   kleinunternehmer,
+  extraKostenstellen,
 }: {
   invoices: CashInvoiceOption[];
   preselected?: string;
   date: string;
   /** Stand am Ende des Monats der Bareinnahme, für die Steuer der weiteren Einnahme */
   kleinunternehmer: boolean;
+  /** Auswahl von KOST1 und KOST2 der weiteren Einnahme (#3770) */
+  extraKostenstellen?: ReactNode;
 }) {
   const initial = invoices.find((i) => i.id === preselected) ?? invoices[0];
   const [invoiceId, setInvoiceId] = useState(initial?.id ?? "");
@@ -113,6 +116,7 @@ export function CashInvoiceFields({
           <BareinnahmeFelder kleinunternehmer={kleinunternehmer} value={extraSteuer} onChange={setExtraSteuer} />
           <input type="hidden" name="extraSteuer" value={`${extraSteuer.behandlung}:${extraSteuer.steuersatz}`} />
           <Field label="Notiz zur weiteren Einnahme">{(control) => <input {...control} name="extraText" maxLength={250} placeholder="Trinkgeld" />}</Field>
+          {extraKostenstellen}
         </fieldset>
       )}
       {rest > 0 && parsed !== null && parsed > 0 && invoice.offeneKorrektur && (

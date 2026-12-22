@@ -32,7 +32,7 @@ Bezahlt ein Kunde eine Rechnung bar, wählst du unter **Eintragen** die Art **Re
 - **Gebucht wie eine Zahlung im Bankabgleich**, nur Kasse statt Bank: Kasse an Forderungen. Bei **Ist-Versteuerung** wird die Umsatzsteuer mit der Bareinnahme fällig und steht in der Voranmeldung des Monats, in dem du das Geld bekommen hast (§ 13 Abs. 1 Nr. 1 Buchst. b UStG); bei einer Teilzahlung anteilig je Steuersatz wie im [Bankabgleich](bank.md). Bei **Soll-Versteuerung** ist die Steuer schon mit der Rechnung angemeldet. In der [Anlage EÜR](jahreserklaerung.md) zählt die Bareinnahme am Tag der Bareinnahme.
 - **Teilzahlung:** Ein kleinerer Betrag lässt den Rest offen; die Rechnung ist dann teilbezahlt und bleibt in den [offenen Posten](auswertungen.md), im [Mahnwesen](rechnungen-zahlung.md#mahnwesen) und im Bankabgleich mit dem Rest. Gibt der Kunde mehr als offen, teilt Haben auf (siehe **Aufteilen**).
 - **Vor dem Rechnungsdatum:** Hat der Kunde schon bar bezahlt, bevor du die Rechnung schreibst, trägst du die Bareinnahme mit ihrem tatsächlichen Datum ein, sobald die Rechnung festgeschrieben ist; es gelten dieselben Regeln wie oben (EÜR: § 11 Abs. 1 EStG). Ist die Voranmeldung dieses Monats schon gesendet, weist die Seite des Monats bei Ist-Versteuerung darauf hin (siehe [Umsatzsteuer](umsatzsteuer.md)).
-- **Aufteilen, etwa mit Trinkgeld:** Gibt der Kunde mehr als offen, etwa 50,00 € für 45,00 €, trägst du den ganzen Betrag ein. Der Rest wird eine **weitere Einnahme** mit eigener Zeile, gebucht wie eine [Bareinnahme ohne Rechnung](#bareinnahme-ohne-rechnung); unter **Umsatzsteuer** wählst du ihre Behandlung, dazu eine Notiz wie „Trinkgeld“. Trinkgeld an den Unternehmer selbst gehört zum Entgelt und wird wie die Leistung besteuert (§ 10 Abs. 1 Satz 2 UStG). Nicht zusammen mit Skonto.
+- **Aufteilen, etwa mit Trinkgeld:** Gibt der Kunde mehr als offen, etwa 50,00 € für 45,00 €, trägst du den ganzen Betrag ein. Der Rest wird eine **weitere Einnahme** mit eigener Zeile, gebucht wie eine [Bareinnahme ohne Rechnung](#bareinnahme-ohne-rechnung); unter **Umsatzsteuer** wählst du ihre Behandlung, dazu eine Notiz wie „Trinkgeld“ und wie dort KOST1 und KOST2. Trinkgeld an den Unternehmer selbst gehört zum Entgelt und wird wie die Leistung besteuert (§ 10 Abs. 1 Satz 2 UStG). Nicht zusammen mit Skonto.
 - **Skonto:** Bleibt ein Rest, kannst du ihn mit **Rest als Skonto ausbuchen** als gewährtes Skonto ausbuchen, am Datum der Bareinnahme und gebucht wie [Ausbuchen](rechnungen-korrigieren.md#ausbuchen). Zahlt der Kunde in der Frist genau den Betrag mit Skonto, ist das Häkchen schon gesetzt; die Fristen der Rechnung stehen mit **Betrag mit Skonto übernehmen** darunter.
 - **Auf der Rechnung** steht die Zahlung unter **Zahlungen** als „bar“ mit der Nummer im Kassenbuch; die Rechnung ist bezahlt, sobald nichts mehr offen ist.
 - **Storno:** **Stornieren** in der Liste schreibt eine Gegenzeile mit neuer Nummer und heutigem Datum und bucht gegen (Forderungen an Kasse, bei Ist die Umsatzsteuer zurück auf „nicht fällig“). Die Rechnung ist danach wieder offen, ein mit der Bareinnahme ausgebuchtes Skonto wird mit aufgehoben. Auch hier darf der Kassenbestand nicht negativ werden.
@@ -45,7 +45,8 @@ Verkaufst du bar an Privatkunden, etwa am Marktstand, brauchst du keine Rechnung
 
 1. **Datum** der Bareinnahme und **Betrag** (brutto, wie kassiert).
 2. **Umsatzsteuer** wählen (siehe unten).
-3. **Notiz**, etwa „Weihnachtsmarkt 28.11., Tagessumme“. Sie ist Pflicht: Ohne Rechnung ist sie der Nachweis, wofür das Geld kam. Die Einzelaufzeichnungen (Kassenzettel, Strichliste) bewahrst du dazu auf.
+3. **KOST1** und **KOST2**, wenn du [Kostenstellen](buchhaltung.md#kostenstellen) angelegt hast. Mit eingeschalteten [Sphären](buchhaltung.md#sphären) ist eine KOST1 mit Sphäre Pflicht, KOST2 bleibt freiwillig.
+4. **Notiz**, etwa „Weihnachtsmarkt 28.11., Tagessumme“. Sie ist Pflicht: Ohne Rechnung ist sie der Nachweis, wofür das Geld kam. Die Einzelaufzeichnungen (Kassenzettel, Strichliste) bewahrst du dazu auf.
 
 | Umsatzsteuer | Buchung SKR03 (SKR04) | Voranmeldung | EÜR |
 | --- | --- | --- | --- |
@@ -58,7 +59,7 @@ Verkaufst du bar an Privatkunden, etwa am Marktstand, brauchst du keine Rechnung
 - **Konto der Kleinunternehmererlöse:** Für Buchungsjahre bis 2024 steht statt 8192 bzw. 4184 das Konto 8195 bzw. 4185 ([Neue Ausgabe des Kontenrahmens](buchhaltung.md#neue-ausgabe-des-kontenrahmens)).
 - **Kleinunternehmer** wählen „Kleinunternehmer“; wer es im Monat der Bareinnahme nicht ist, bekommt diese Wahl nicht und Haben lehnt sie ab, ebenso 19 % oder 7 % als Kleinunternehmer.
 - **Steuerfrei** gilt nur für Umsätze nach § 4 Nr. 8 bis 29 UStG, etwa Heilbehandlung oder Unterricht, ohne Vorsteuerabzug. Innergemeinschaftliche Lieferungen und Ausfuhren brauchen Rechnung und Nachweise und bleiben bei den [Rechnungen](rechnungen.md).
-- **Storno** wie bei jeder Zeile: Gegenzeile mit neuer Nummer und heutigem Datum, Gegenbuchung mit derselben Behandlung; die Umsatzsteuer geht im Monat des Stornos zurück.
+- **Storno** wie bei jeder Zeile: Gegenzeile mit neuer Nummer und heutigem Datum, Gegenbuchung mit derselben Behandlung und denselben Kostenstellen, auch wenn sie inzwischen archiviert sind; die Umsatzsteuer geht im Monat des Stornos zurück.
 
 ## Regeln
 

@@ -10,7 +10,7 @@ import { openItems } from "./offene-posten.ts";
 import { invoiceTaxSharesWithKost1, settledOn } from "./settled-amounts.ts";
 import { bookWriteOff } from "./write-offs.ts";
 import { CashError, lockCash, nextNumber, type CashEntry } from "./cash.ts";
-import { bareinnahmeSteuerSchema, bookCashIncome } from "./cash-income.ts";
+import { bareinnahmeKostenSchema, bareinnahmeKostenstellen, bareinnahmeSteuerSchema, bookCashIncome } from "./cash-income.ts";
 
 /*
  * Bareinnahme auf eine Ausgangsrechnung im Kassenbuch: gebucht wie die Zuordnung eines Bankumsatzes zur Rechnung, nur
@@ -35,6 +35,7 @@ export const cashInvoiceInputSchema = z.object({
       amount: inCents(z.number().int().min(1, "Betrag der weiteren Einnahme fehlt").max(100_000_000)),
       steuer: bareinnahmeSteuerSchema,
       text: z.string().trim().max(250).default(""),
+      ...bareinnahmeKostenSchema.shape,
     })
     .optional(),
 });
@@ -73,6 +74,7 @@ export async function createCashInvoiceEntry(actor: string, input: CashInvoiceIn
       throw new CashError(`Eine weitere Einnahme geht nur, wenn Rechnung ${invoice.number} damit ganz bezahlt ist (offen ${formatEuro(open)}).`);
     }
 
+    const extraKostenstellen = parsed.extra && (await bareinnahmeKostenstellen(tx, books, parsed.extra, "Weitere Einnahme"));
     const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
     const { shares: taxShares, kost1 } = await invoiceTaxSharesWithKost1(tx, invoice.id, totals, parsed.amount);
     const id = crypto.randomUUID();
@@ -113,12 +115,13 @@ export async function createCashInvoiceEntry(actor: string, input: CashInvoiceIn
       await bookWriteOff(tx, books, { kind: "skonto", invoiceId: invoice.id, date: parsed.date, cashEntryId: id, amount: open - parsed.amount });
     // Der Teil über dem Rechnungsbetrag ist eine eigene Zeile mit der nächsten Nummer, gebucht wie eine Bareinnahme ohne
     // Rechnung; scheitert sie (etwa am Kleinunternehmer-Stand), bucht die Transaktion auch den Rechnungsteil nicht
-    if (parsed.extra) {
+    if (parsed.extra && extraKostenstellen) {
       await bookCashIncome(tx, books, {
         date: parsed.date,
         amount: parsed.extra.amount,
         text: `${parsed.extra.text || "Weitere Einnahme"} zu Rechnung ${invoice.number}`,
         angabe: parsed.extra.steuer,
+        kostenstellen: extraKostenstellen,
       });
     }
     return row!;
