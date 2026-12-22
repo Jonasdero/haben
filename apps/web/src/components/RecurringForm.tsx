@@ -147,22 +147,7 @@ export function RecurringForm({
     event.preventDefault();
     abschnitte.vorPruefung(fehler);
     if (!check() || !valid || recurrence === null) return;
-    const { interval: _interval, intervalCount: _count, ...values } = v;
-    void abschnitte.run(
-      () =>
-        onSubmit({
-          ...values,
-          recurrence,
-          name: v.name.trim(),
-          paymentTermDays: Number(v.paymentTermDays),
-          exemptionReason: treatment.note === null ? "" : taxNote,
-          priceMode: grossPrices ? "brutto" : "netto",
-          lines: parsed.map(({ valid: _valid, ...line }) => line),
-          endDate: v.endDate || null,
-          sendByMail: v.mode === "festschreiben" && v.sendByMail,
-        }),
-      erfolg,
-    );
+    void abschnitte.run(() => onSubmit(vorlageWerte(v, { recurrence, parsed, taxNote, grossPrices })), erfolg);
   }
 
   return (
@@ -229,6 +214,25 @@ export function RecurringForm({
       />
     </div>
   );
+}
+
+/** Was beim Speichern übergeben wird: Text zu Zahlen, und nur, was zur Umsatzsteuer und zum Modus passt */
+function vorlageWerte(
+  v: FormState,
+  { recurrence, parsed, taxNote, grossPrices }: { recurrence: string; parsed: ParsedLine[]; taxNote: string; grossPrices: boolean },
+): RecurringValues {
+  const { interval: _interval, intervalCount: _count, ...values } = v;
+  return {
+    ...values,
+    recurrence,
+    name: v.name.trim(),
+    paymentTermDays: Number(v.paymentTermDays),
+    exemptionReason: TAX_TREATMENTS[v.taxTreatment].note === null ? "" : taxNote,
+    priceMode: grossPrices ? "brutto" : "netto",
+    lines: parsed.map(({ valid: _valid, ...line }) => line),
+    endDate: v.endDate || null,
+    sendByMail: v.mode === "festschreiben" && v.sendByMail,
+  };
 }
 
 /** Je Position wie auf der Rechnung, ohne Vorgabe für die ganze Vorlage. */
