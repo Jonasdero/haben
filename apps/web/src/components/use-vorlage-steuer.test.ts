@@ -25,16 +25,21 @@ const contacts = [
 ];
 
 /** Eine Vorlage mit Formular- und Positionsstand; `hook()` rendert neu, wie React nach jedem Update */
-function vorlage(gespeichert: boolean) {
+function vorlage(gespeichert: boolean, kleinunternehmer = false) {
   zustand.werte = [];
-  let v = { contactId: gespeichert ? "ohne" : "", taxTreatment: "regulaer", taxDetails: null, exemptionReason: "" } as unknown as Form;
+  let v = {
+    contactId: gespeichert ? "ohne" : "",
+    taxTreatment: kleinunternehmer ? "kleinunternehmer" : "regulaer",
+    taxDetails: null,
+    exemptionReason: "",
+  } as unknown as Form;
   let lines = [{ taxRate: 1900 }] as unknown as LineState[];
   const hook = () => {
     zustand.index = 0;
     return useVorlageSteuer({
       gespeichert,
       contacts,
-      kleinunternehmer: false,
+      kleinunternehmer,
       v,
       set: (patch) => (v = { ...v, ...patch }),
       setLines: (neu) => (lines = typeof neu === "function" ? neu(lines) : neu),
@@ -70,5 +75,23 @@ describe("Vorlage: Umsatzsteuer beim Kundenwechsel (#2512)", () => {
     const { hook, stand } = vorlage(true);
     hook().chooseContact("bau");
     expect(stand()).toEqual({ taxTreatment: "regulaer", contactId: "bau", rates: [1900] });
+  });
+
+  it("nach dem Wechsel zur Kleinunternehmerregelung gilt § 19 statt der Vorgabe § 13b, mit Hinweis (#3502)", () => {
+    const { hook, stand } = vorlage(false, true);
+    hook().chooseContact("bau");
+    expect(stand().taxTreatment).toBe("kleinunternehmer");
+    expect(hook().vorgabeHinweis).toContain("gilt nicht, weil du die Kleinunternehmerregelung nutzt");
+    hook().chooseContact("ohne");
+    expect(hook().vorgabeHinweis).toBeUndefined();
+  });
+
+  it("ohne Hinweis, wenn die Vorgabe passt oder die Umsatzsteuer der Vorlage feststeht (#3502)", () => {
+    const passt = vorlage(false).hook;
+    passt().chooseContact("bau");
+    expect(passt().vorgabeHinweis).toBeUndefined();
+    const gespeichert = vorlage(true, true).hook;
+    gespeichert().chooseContact("bau");
+    expect(gespeichert().vorgabeHinweis).toBeUndefined();
   });
 });

@@ -1,6 +1,7 @@
 import type { KontaktSteuer } from "@haben/core";
 import { type Dispatch, type SetStateAction, useState } from "react";
 import { steuerBeiKundenwechsel } from "../lib/invoice.ts";
+import { steuerVorgabeHinweis } from "./ContactSteuerVorgabe.tsx";
 import type { FormState } from "./RecurringFormParts.tsx";
 import type { LineState } from "./RecurringLines.tsx";
 
@@ -39,5 +40,8 @@ export function useVorlageSteuer({
     setLines((prev) => steuerBeiKundenwechsel(chosen, kleinunternehmer, v.taxTreatment, prev).lines);
   }
 
-  return { setAbschnitte, chooseContact };
+  /** Unter „Kunde“: Die Vorgabe passt nicht mehr zur Kleinunternehmerregelung (#3502); nicht, wenn die Umsatzsteuer feststeht */
+  const vorgabeHinweis = steuerFest ? undefined : steuerVorgabeHinweis(contacts.find((c) => c.id === v.contactId)?.taxTreatment, kleinunternehmer);
+
+  return { setAbschnitte, chooseContact, vorgabeHinweis };
 }

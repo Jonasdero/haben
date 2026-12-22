@@ -38,6 +38,7 @@ export function InvoiceCustomerFields({ editor, territoryDescription }: { editor
     setNewContactName,
     touch,
     variant,
+    vorgabeHinweis,
   } = editor;
   // Folge der Auswahl von Kunde und Betrag (#3639): steht leer bereit und wird angesagt, sobald er gilt
   const kleinbetrag = editable && kleinbetragOhneAnschrift({ kind, variant, format, currency: currencyCode, gross: previewGross, taxTreatment, contact });
@@ -47,7 +48,7 @@ export function InvoiceCustomerFields({ editor, territoryDescription }: { editor
         label="Kunde"
         error={error("contact")}
         describedBy={territoryDescription}
-        hint={kleinbetrag ? KLEINBETRAG_ANSCHRIFT_HINT : undefined}
+        hint={[vorgabeHinweis, kleinbetrag && KLEINBETRAG_ANSCHRIFT_HINT].filter(Boolean).join(" ")}
         announceHint={editable}
         className="ek-kunde"
       >

@@ -65,9 +65,15 @@ export function RecurringDetails({
   set,
   error,
   contacts,
+  kundeHinweis,
   onChooseContact,
   onCreateContact,
-}: TeilProps & { contacts: ContactChoice[]; onChooseContact: (contactId: string) => void; onCreateContact: (name: string) => void }) {
+}: TeilProps & {
+  contacts: ContactChoice[];
+  kundeHinweis: string | undefined;
+  onChooseContact: (contactId: string) => void;
+  onCreateContact: (name: string) => void;
+}) {
   return (
     <section className="card card-editor" aria-labelledby="recurring-basics">
       <h2 id="recurring-basics">Vorlagedaten</h2>
@@ -85,7 +91,7 @@ export function RecurringDetails({
             />
           )}
         </Field>
-        <Field label="Kunde" error={error("contact")} className="ek-halb">
+        <Field label="Kunde" error={error("contact")} hint={kundeHinweis} announceHint className="ek-halb">
           {(control) => (
             <ContactCombobox
               {...control}

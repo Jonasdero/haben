@@ -131,9 +131,13 @@ const initial = {
 const editorZustand = useInvoiceEditorState;
 const editorZahlen = useInvoiceEditorFigures;
 
-function render() {
+function render(mehr: { kleinunternehmer?: boolean; initial?: object } = {}) {
   laufzeit.beginne();
-  const state = editorZustand({ kontext, kind: "rechnung", initial } as never);
+  const state = editorZustand({
+    kontext: { ...kontext, kleinunternehmer: mehr.kleinunternehmer ?? false },
+    kind: "rechnung",
+    initial: { ...initial, ...mehr.initial },
+  } as never);
   return { ...state, ...editorZahlen(state) };
 }
 
@@ -172,5 +176,34 @@ describe("Rechnungseditor: Kundenwechsel im neuen Entwurf (#2512)", () => {
     expect(
       nachKundenwahl("bau", (e) => e.chooseTaxDetails({ exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false } as never)).taxTreatment,
     ).toBe("regulaer");
+  });
+});
+
+describe("Rechnungseditor: Vorgabe passt nach dem Wechsel zur Kleinunternehmerregelung nicht mehr (#3502)", () => {
+  const klein = {
+    kleinunternehmer: true,
+    initial: { taxTreatment: "kleinunternehmer", lines: [{ ...initial.lines[0], taxRate: 0 }] },
+  };
+  /** Wie nachKundenwahl, als Kleinunternehmer */
+  function alsKleinunternehmer(contactId: string, mehr: Parameters<typeof render>[0] = klein) {
+    laufzeit.slots.length = 0;
+    render(mehr).chooseContact(contactId);
+    laufzeit.anwenden();
+    return render(mehr);
+  }
+
+  it("die Rechnung nimmt § 19 mit 0 % und nennt, dass die Vorgabe nicht gilt", () => {
+    const editor = alsKleinunternehmer("bau");
+    expect(editor.taxTreatment).toBe("kleinunternehmer");
+    expect(editor.lines[0]).toMatchObject({ taxRate: 0 });
+    expect(editor.vorgabeHinweis).toContain("gilt nicht, weil du die Kleinunternehmerregelung nutzt");
+  });
+
+  it("ohne Hinweis bei einem Kunden ohne Vorgabe, bei passender Vorgabe und nach eigener Wahl der Umsatzsteuer", () => {
+    expect(alsKleinunternehmer("london").vorgabeHinweis).toBeUndefined();
+    expect(alsKleinunternehmer("bau", {}).vorgabeHinweis).toBeUndefined();
+    alsKleinunternehmer("bau").chooseTreatment("steuerfrei");
+    laufzeit.anwenden();
+    expect(render(klein).vorgabeHinweis).toBeUndefined();
   });
 });

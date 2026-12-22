@@ -1,7 +1,7 @@
 import { TAX_TREATMENTS } from "@haben/core";
 import { expect, type Page, test } from "@playwright/test";
 import { currentYear } from "./daten.ts";
-import { bestaetigen, CUSTOMERS, durchlaufSeite, einrichten, enterFreeText, kontaktAnlegen, kundeWaehlen } from "./einrichtung.ts";
+import { bestaetigen, CUSTOMERS, durchlaufSeite, einrichten, enterFreeText, kontaktAnlegen, kundeWaehlen, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { pickOption } from "./pick-option.ts";
 import { bezeichnungFeld } from "./positionen.ts";
@@ -34,6 +34,7 @@ test.afterAll(async () => {
 const KUNDE = `${CUSTOMERS[0]!.name} · ${CUSTOMERS[0]!.city}`;
 const KU = TAX_TREATMENTS.kleinunternehmer.label;
 const REGULAER = TAX_TREATMENTS.regulaer.label;
+const BAU = TAX_TREATMENTS.bauleistung_13b;
 
 /** Rechnungseditor mit Kunde und Leistungszeitraum, die Umsatzsteuer aufgeklappt (#355) */
 async function editorMitLeistung(von: string, bis: string): Promise<void> {
@@ -47,6 +48,12 @@ async function editorMitLeistung(von: string, bis: string): Promise<void> {
 test("regelbesteuert eingerichtet, dann Kleinunternehmer", async () => {
   await einrichten(page);
   await kontaktAnlegen(page, CUSTOMERS[0]!);
+  // Vorgabe aus der Zeit vor dem Wechsel (#3502)
+  await weitereAngabenOeffnen(page);
+  const kontakt = page.getByRole("form", { name: "Kontakt" });
+  await pickOption(kontakt.getByRole("combobox", { name: "Umsatzsteuer", exact: true }), BAU.label);
+  await kontakt.getByRole("button", { name: "Speichern" }).click();
+  await expect(page.getByText("Gespeichert.")).toBeVisible();
   await gehe(page, "/einstellungen?bereich=firma");
   const firma = page.getByRole("form", { name: "Firmendaten" });
   await firma.getByLabel("Kleinunternehmer nach § 19 UStG").check();
@@ -86,4 +93,22 @@ test("Rechnung über eine Leistung im Jahr des Wechsels: Regulär gesperrt, § 1
   await expect(regulaer).toHaveAccessibleDescription(/Als Kleinunternehmer/);
   await expect(page.getByRole("option", { name: KU })).not.toHaveAttribute("aria-disabled", "true");
   await page.keyboard.press("Escape");
+});
+
+test("Vorgabe am Kunden passt nach dem Wechsel nicht mehr: am Kontakt gekennzeichnet, die Rechnung nimmt § 19 mit Hinweis (#3502)", async () => {
+  await gehe(page, "/kontakte");
+  await page
+    .getByRole("link", { name: new RegExp(CUSTOMERS[0]!.name) })
+    .first()
+    .click();
+  await weitereAngabenOeffnen(page);
+  const vorgabe = page.getByRole("form", { name: "Kontakt" }).getByRole("combobox", { name: "Umsatzsteuer", exact: true });
+  await expect(vorgabe).toContainText(`(gilt nicht) ${BAU.kurz}`);
+  await expect(vorgabe).toHaveAccessibleDescription(/gilt nicht, weil du die Kleinunternehmerregelung nutzt/);
+
+  await editorMitLeistung(`${currentYear()}-01-01`, `${currentYear()}-01-02`);
+  await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toContainText(TAX_TREATMENTS.kleinunternehmer.kurz);
+  await expect(page.getByRole("combobox", { name: "Kunde", exact: true })).toHaveAccessibleDescription(
+    /gilt nicht, weil du die Kleinunternehmerregelung nutzt/,
+  );
 });

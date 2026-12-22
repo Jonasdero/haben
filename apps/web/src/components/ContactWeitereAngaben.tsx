@@ -126,7 +126,7 @@ export function ContactWeitereAngaben({
     ownSkonto,
     skonto: parseSkontoRows(skontoRows).stufen,
     bankverbindung,
-    steuer: steuerVorgabeKurz(steuer.taxTreatment),
+    steuer: steuerVorgabeKurz(steuer.taxTreatment, kleinunternehmer),
   });
   return (
     <div className="form-section">

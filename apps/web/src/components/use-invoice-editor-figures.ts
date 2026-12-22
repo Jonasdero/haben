@@ -6,6 +6,7 @@ import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { einzigerAnsprechpartner, steuerBeiKundenwechsel } from "../lib/invoice.ts";
 import type { ContactChoice } from "./ContactCombobox.tsx";
 import type { SavedContact } from "./ContactForm.tsx";
+import { steuerVorgabeHinweis } from "./ContactSteuerVorgabe.tsx";
 import { deliveryNachKundenwechsel } from "./DeliveryAddressFields.tsx";
 import { toSkontoRows } from "./SkontoFields.tsx";
 import { abschnitteFuerFelder } from "./invoice-editor-abschnitte.ts";
@@ -55,7 +56,12 @@ export function useInvoiceEditorFigures(state: InvoiceEditorState) {
   };
   const choices = editorChoices(state, lineFigures.schluss, payment.lastschrift, number);
 
-  return { contact, contactChoices, ...lineFigures, ...number, ...payment, form, error, pruefe, pruefePosition, ...choices };
+  /** Unter „Kunde“: Seine Vorgabe passt nicht mehr zur Kleinunternehmerregelung (#3502); nicht, wenn die Umsatzsteuer feststeht */
+  const vorgabeHinweis = state.steuerFest
+    ? undefined
+    : steuerVorgabeHinweis(contact?.taxTreatment, state.kleinunternehmer, payment.kleinunternehmerAmLeistungstag);
+
+  return { contact, contactChoices, vorgabeHinweis, ...lineFigures, ...number, ...payment, form, error, pruefe, pruefePosition, ...choices };
 }
 
 export type InvoiceEditorFigures = InvoiceEditorState & ReturnType<typeof useInvoiceEditorFigures>;

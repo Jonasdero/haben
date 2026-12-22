@@ -115,7 +115,14 @@ export function RecurringForm({
   const [lines, setLines] = useState<LineState[]>(() => initial.lines.map(lineState));
   // § 35a EStG (#712), dieselbe Regel wie im Rechnungseditor
   const [arbeitskosten, setArbeitskosten] = useArbeitskostenSchalter(lines, setLines);
-  const { setAbschnitte, chooseContact } = useVorlageSteuer({ gespeichert: initial.contactId !== "", contacts, kleinunternehmer, v, set, setLines });
+  const { setAbschnitte, chooseContact, vorgabeHinweis } = useVorlageSteuer({
+    gespeichert: initial.contactId !== "",
+    contacts,
+    kleinunternehmer,
+    v,
+    set,
+    setLines,
+  });
   const abschnitte = useAbschnitte({ ids: RECURRING_ABSCHNITT_ID, felder: RECURRING_FELDER, formId: RECURRING_FORM_ID, busy, runAction: run });
 
   const treatment = TAX_TREATMENTS[v.taxTreatment];
@@ -164,7 +171,15 @@ export function RecurringForm({
         {/* Gesperrt, solange gespeichert wird: Danach baut die Seite das Formular mit dem neuen `updatedAt` im `key` neu auf,
             und was man bis dahin tippt, ginge verloren (#1793) */}
         <fieldset className="stack fieldset-plain" disabled={busy}>
-          <RecurringDetails v={v} set={set} error={error} contacts={contacts} onChooseContact={chooseContact} onCreateContact={setNewContactName} />
+          <RecurringDetails
+            v={v}
+            set={set}
+            error={error}
+            contacts={contacts}
+            kundeHinweis={vorgabeHinweis}
+            onChooseContact={chooseContact}
+            onCreateContact={setNewContactName}
+          />
           <RecurringSchedule v={v} set={set} error={error} intervalProblem={fehler.recurrence ?? null} />
           <RecurringLinesCard
             v={v}
