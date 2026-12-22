@@ -80,7 +80,7 @@ describe("Vorlage: Umsatzsteuer beim Kundenwechsel (#2512)", () => {
   it("nach dem Wechsel zur Kleinunternehmerregelung gilt § 19 statt der Vorgabe § 13b, mit Hinweis (#3502)", () => {
     const { hook, stand } = vorlage(false, true);
     hook().chooseContact("bau");
-    expect(stand().taxTreatment).toBe("kleinunternehmer");
+    expect(stand()).toEqual({ taxTreatment: "kleinunternehmer", contactId: "bau", rates: [0] });
     expect(hook().vorgabeHinweis).toContain("gilt nicht, weil du die Kleinunternehmerregelung nutzt");
     hook().chooseContact("ohne");
     expect(hook().vorgabeHinweis).toBeUndefined();

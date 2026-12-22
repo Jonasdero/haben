@@ -65,12 +65,12 @@ export function RecurringDetails({
   set,
   error,
   contacts,
-  kundeHinweis,
+  contactHint,
   onChooseContact,
   onCreateContact,
 }: TeilProps & {
   contacts: ContactChoice[];
-  kundeHinweis: string | undefined;
+  contactHint: string | undefined;
   onChooseContact: (contactId: string) => void;
   onCreateContact: (name: string) => void;
 }) {
@@ -91,7 +91,7 @@ export function RecurringDetails({
             />
           )}
         </Field>
-        <Field label="Kunde" error={error("contact")} hint={kundeHinweis} announceHint className="ek-halb">
+        <Field label="Kunde" error={error("contact")} hint={contactHint} announceHint className="ek-halb">
           {(control) => (
             <ContactCombobox
               {...control}

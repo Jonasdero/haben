@@ -35,6 +35,7 @@ const KUNDE = `${CUSTOMERS[0]!.name} · ${CUSTOMERS[0]!.city}`;
 const KU = TAX_TREATMENTS.kleinunternehmer.label;
 const REGULAER = TAX_TREATMENTS.regulaer.label;
 const BAU = TAX_TREATMENTS.bauleistung_13b;
+const VORGABE_GILT_NICHT = /gilt nicht, weil du die Kleinunternehmerregelung nutzt/;
 
 /** Rechnungseditor mit Kunde und Leistungszeitraum, die Umsatzsteuer aufgeklappt (#355) */
 async function editorMitLeistung(von: string, bis: string): Promise<void> {
@@ -63,6 +64,8 @@ test("regelbesteuert eingerichtet, dann Kleinunternehmer", async () => {
 
 test("Rechnung über eine Leistung vor dem Wechsel: § 19 gesperrt, Regulär mit Hinweis wählbar und festschreibbar", async () => {
   await editorMitLeistung(`${currentYear() - 1}-12-01`, `${currentYear() - 1}-12-15`);
+  // Auch hier nimmt der Entwurf die Vorgabe des Kunden nicht (#3502)
+  await expect(page.getByRole("combobox", { name: "Kunde", exact: true })).toHaveAccessibleDescription(VORGABE_GILT_NICHT);
   await enterFreeText(bezeichnungFeld(page, 1), "Beratung Dezember");
   await page.getByLabel("Menge Position 1").fill("1");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("1.500,00");
@@ -104,11 +107,9 @@ test("Vorgabe am Kunden passt nach dem Wechsel nicht mehr: am Kontakt gekennzeic
   await weitereAngabenOeffnen(page);
   const vorgabe = page.getByRole("form", { name: "Kontakt" }).getByRole("combobox", { name: "Umsatzsteuer", exact: true });
   await expect(vorgabe).toContainText(`(gilt nicht) ${BAU.kurz}`);
-  await expect(vorgabe).toHaveAccessibleDescription(/gilt nicht, weil du die Kleinunternehmerregelung nutzt/);
+  await expect(vorgabe).toHaveAccessibleDescription(VORGABE_GILT_NICHT);
 
   await editorMitLeistung(`${currentYear()}-01-01`, `${currentYear()}-01-02`);
   await expect(page.getByLabel("Umsatzsteuer", { exact: true })).toContainText(TAX_TREATMENTS.kleinunternehmer.kurz);
-  await expect(page.getByRole("combobox", { name: "Kunde", exact: true })).toHaveAccessibleDescription(
-    /gilt nicht, weil du die Kleinunternehmerregelung nutzt/,
-  );
+  await expect(page.getByRole("combobox", { name: "Kunde", exact: true })).toHaveAccessibleDescription(VORGABE_GILT_NICHT);
 });

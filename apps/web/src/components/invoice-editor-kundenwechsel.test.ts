@@ -131,10 +131,10 @@ const initial = {
 const editorZustand = useInvoiceEditorState;
 const editorZahlen = useInvoiceEditorFigures;
 
-function render(mehr: { kleinunternehmer?: boolean; initial?: object } = {}) {
+function render(mehr: { kleinunternehmer?: boolean; kleinunternehmerStand?: object; initial?: object } = {}) {
   laufzeit.beginne();
   const state = editorZustand({
-    kontext: { ...kontext, kleinunternehmer: mehr.kleinunternehmer ?? false },
+    kontext: { ...kontext, kleinunternehmer: mehr.kleinunternehmer ?? false, kleinunternehmerStand: mehr.kleinunternehmerStand },
     kind: "rechnung",
     initial: { ...initial, ...mehr.initial },
   } as never);
@@ -197,6 +197,17 @@ describe("Rechnungseditor: Vorgabe passt nach dem Wechsel zur Kleinunternehmerre
     expect(editor.taxTreatment).toBe("kleinunternehmer");
     expect(editor.lines[0]).toMatchObject({ taxRate: 0 });
     expect(editor.vorgabeHinweis).toContain("gilt nicht, weil du die Kleinunternehmerregelung nutzt");
+  });
+
+  it("auch bei einer Leistung vor dem Wechsel, denn die Vorgabe wird dort ebenso wenig übernommen", () => {
+    const editor = alsKleinunternehmer("bau", {
+      kleinunternehmer: true,
+      kleinunternehmerStand: { aenderungen: [{ date: "2026-01-01", value: true, ab: true }], aktuell: true },
+      initial: { ...klein.initial, serviceFrom: "2025-12-01", serviceTo: "2025-12-15" },
+    });
+    expect(editor.kleinunternehmerAmLeistungstag).toBe(false);
+    expect(editor.taxTreatment).toBe("kleinunternehmer");
+    expect(editor.vorgabeHinweis).toContain("gilt nicht");
   });
 
   it("ohne Hinweis bei einem Kunden ohne Vorgabe, bei passender Vorgabe und nach eigener Wahl der Umsatzsteuer", () => {

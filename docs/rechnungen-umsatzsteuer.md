@@ -42,7 +42,7 @@ Schreibst du einem Kunden immer mit derselben Behandlung, etwa Bauleistungen nac
 
 - Es ist nur eine Vorgabe. Ob die Voraussetzungen beim Kunden noch gelten, etwa seine Bescheinigung USt 1 TG, prüfst du am Beleg; beim Festschreiben gelten dieselben Prüfungen wie sonst.
 - Hast du im Beleg die Umsatzsteuer, die Befreiungsvorschrift oder den Hinweis selbst gewählt, bleibt die Umsatzsteuer, wenn du danach den Kunden wechselst. Ein gespeicherter Entwurf, eine gespeicherte Vorlage und eine Schlussrechnung behalten ihre Behandlung. Wechselst du sonst zu einem Kunden ohne Vorgabe, gilt wieder die aus den Einstellungen; Positionen, die eine Behandlung auf 0 % gesetzt hatte, stehen dann wieder auf 19 %, mit Kleinunternehmerregelung bleiben sie bei 0 %.
-- Passt die Vorgabe nicht zu deiner Einstellung zur Kleinunternehmerregelung, etwa die Bauleistung nach § 13b nach dem Wechsel zum Kleinunternehmer, gilt die aus den Einstellungen. Am Kontakt steht vor der Vorgabe dann „(gilt nicht)“, und in einer neuen Rechnung, einem Angebot oder einer wiederkehrenden Rechnung nennt ein Hinweis unter **Kunde** den Grund. Gespeichert bleibt sie: Wechselst du zurück, gilt sie wieder.
+- Passt die Vorgabe nicht zu deiner Einstellung zur Kleinunternehmerregelung, etwa die Bauleistung nach § 13b nach dem Wechsel zum Kleinunternehmer, gilt die aus den Einstellungen. Am Kontakt steht vor der Vorgabe dann „(gilt nicht)“, und in einer neuen Rechnung, einem Angebot oder einer wiederkehrenden Rechnung nennt ein Hinweis unter **Kunde** den Grund, solange du die Umsatzsteuer nicht selbst gewählt und den Beleg nicht gespeichert hast. Am Kontakt bleibt die Vorgabe erhalten: Wechselst du zurück, gilt sie wieder.
 
 ### Sonderfälle: was du prüfst und wo es gemeldet wird
 

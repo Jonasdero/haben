@@ -1,3 +1,4 @@
+import { keineKontaktVorgabe, kontaktSteuerVorgabe, TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
 import { createElement } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
@@ -138,12 +139,13 @@ describe("Weitere Angaben am Kontakt", () => {
     expect(render(true, { initial: frei, kleinunternehmer: true })).not.toContain("gilt nicht");
   });
 
-  it("nennt im Beleg nichts, wenn die Vorgabe zu einer Leistung vor dem Wechsel passt oder angewendet ist (#3502)", () => {
-    expect(steuerVorgabeHinweis("bauleistung_13b", true, true)).toContain("gilt nicht");
-    expect(steuerVorgabeHinweis("bauleistung_13b", true, false)).toBeUndefined();
-    expect(steuerVorgabeHinweis("kleinunternehmer", false, true)).toBeUndefined();
-    // § 19 ist angewendet; dass es zur Leistung vor dem Wechsel nicht passt, sagt der Fehler an „Umsatzsteuer“
-    expect(steuerVorgabeHinweis("kleinunternehmer", true, false)).toBeUndefined();
+  it("nennt den Grund genau dann, wenn die Vorgabe wegen der Kleinunternehmerregelung nicht übernommen wird (#3502)", () => {
+    for (const kleinunternehmer of [true, false])
+      for (const treatment of Object.keys(TAX_TREATMENTS) as TaxTreatment[]) {
+        if (keineKontaktVorgabe(treatment)) continue;
+        const uebernommen = kontaktSteuerVorgabe({ taxTreatment: treatment, taxExemption: null }, kleinunternehmer) !== null;
+        expect(steuerVorgabeHinweis(treatment, kleinunternehmer) === undefined, `${treatment}, ${kleinunternehmer}`).toBe(uebernommen);
+      }
     for (const leer of ["", null, undefined] as const) expect(steuerVorgabeHinweis(leer, true)).toBeUndefined();
   });
 

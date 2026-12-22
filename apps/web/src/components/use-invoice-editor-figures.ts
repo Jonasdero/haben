@@ -57,9 +57,7 @@ export function useInvoiceEditorFigures(state: InvoiceEditorState) {
   const choices = editorChoices(state, lineFigures.schluss, payment.lastschrift, number);
 
   /** Unter „Kunde“: Seine Vorgabe passt nicht mehr zur Kleinunternehmerregelung (#3502); nicht, wenn die Umsatzsteuer feststeht */
-  const vorgabeHinweis = state.steuerFest
-    ? undefined
-    : steuerVorgabeHinweis(contact?.taxTreatment, state.kleinunternehmer, payment.kleinunternehmerAmLeistungstag);
+  const vorgabeHinweis = state.steuerFest ? undefined : steuerVorgabeHinweis(contact?.taxTreatment, state.kleinunternehmer);
 
   return { contact, contactChoices, vorgabeHinweis, ...lineFigures, ...number, ...payment, form, error, pruefe, pruefePosition, ...choices };
 }

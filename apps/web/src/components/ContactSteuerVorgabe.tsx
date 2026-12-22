@@ -1,7 +1,14 @@
-import { KEINE_KONTAKT_VORGABE, KEINE_KONTAKT_VORGABE_GRUND, type Section4Provision, TAX_TREATMENTS, type TaxTreatment } from "@haben/core";
+import {
+  behandlungPasstZurFirma,
+  KEINE_KONTAKT_VORGABE,
+  KEINE_KONTAKT_VORGABE_GRUND,
+  type Section4Provision,
+  TAX_TREATMENTS,
+  type TaxTreatment,
+} from "@haben/core";
 import { befreiungsOptionen } from "./BefreiungFelder.tsx";
 import { Field } from "./Field.tsx";
-import { exclusionReason, treatmentGroups } from "./OutgoingTaxFields.tsx";
+import { treatmentGroups } from "./OutgoingTaxFields.tsx";
 import { Select, type SelectGroup, type SelectOption } from "./Select.tsx";
 
 /** Die Vorgabe am Kontakt (#2512): Behandlung, leer = wie in den Firmendaten, und die Vorschrift bei „steuerfrei“ */
@@ -17,17 +24,16 @@ const giltNicht = (kurz: string) => `(gilt nicht) ${kurz}`;
 export function steuerVorgabeKurz(taxTreatment: TaxTreatment | "", kleinunternehmer?: boolean): string {
   if (!taxTreatment) return "";
   const { kurz } = TAX_TREATMENTS[taxTreatment];
-  return `Umsatzsteuer ${kleinunternehmer !== undefined && exclusionReason(taxTreatment, kleinunternehmer) ? giltNicht(kurz) : kurz}`;
+  return `Umsatzsteuer ${kleinunternehmer === undefined || behandlungPasstZurFirma(taxTreatment, kleinunternehmer) ? kurz : giltNicht(kurz)}`;
 }
 
 /**
  * Warum die Vorgabe des Kunden nach einem Wechsel der Kleinunternehmerregelung nicht gilt und die Folge (#3502), am
- * Kontakt und unter „Kunde“ im neuen Beleg; undefined, wenn sie passt oder keine da ist. Angewendet wird sie ohnehin nicht
- * (kontaktSteuerVorgabe im Kern). `amLeistungstag` wie in exclusionReason: Zu einer Leistung vor dem Wechsel kann sie passen,
- * dann steht kein Hinweis da.
+ * Kontakt und unter „Kunde“ im neuen Beleg; undefined, wenn sie passt oder keine da ist. Dieselbe Regel wie in
+ * kontaktSteuerVorgabe: Der Leistungstag zählt nicht, auch zu einer Leistung vor dem Wechsel wird sie nicht übernommen.
  */
-export function steuerVorgabeHinweis(taxTreatment: TaxTreatment | "" | null | undefined, kleinunternehmer: boolean, amLeistungstag?: boolean) {
-  if (!taxTreatment || !exclusionReason(taxTreatment, kleinunternehmer) || !exclusionReason(taxTreatment, kleinunternehmer, amLeistungstag)) return undefined;
+export function steuerVorgabeHinweis(taxTreatment: TaxTreatment | "" | null | undefined, kleinunternehmer: boolean) {
+  if (!taxTreatment || behandlungPasstZurFirma(taxTreatment, kleinunternehmer)) return undefined;
   const [grund, folge] = kleinunternehmer ? ["nutzt", "ohne"] : ["nicht nutzt", "mit"];
   return `Die Umsatzsteuer-Vorgabe „${TAX_TREATMENTS[taxTreatment].kurz}“ gilt nicht, weil du die Kleinunternehmerregelung ${grund}. Neue Belege beginnen ${folge} Umsatzsteuer.`;
 }

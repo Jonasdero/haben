@@ -161,7 +161,7 @@ export function RecurringForm({
             set={set}
             error={error}
             contacts={contacts}
-            kundeHinweis={vorgabeHinweis}
+            contactHint={vorgabeHinweis}
             onChooseContact={chooseContact}
             onCreateContact={setNewContactName}
           />
