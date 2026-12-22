@@ -300,8 +300,19 @@ test("Kasse: Barzahlung aufteilen, Rechnung voll und Trinkgeld als weitere Einna
   const invoicePath = new URL(page.url()).pathname;
   const number = (await page.getByRole("heading", { level: 1 }).textContent())?.match(/^Rechnung (\S+)/)?.[1] ?? "";
 
+  await go("/einstellungen?bereich=konten");
+  const karte = page.getByRole("region", { name: "Kostenstellen", exact: true });
+  const neu = karte.getByRole("form", { name: "Neue Kostenstelle" });
+  await neu.getByLabel("Kennung").fill("SERVICE");
+  await neu.getByLabel("Name", { exact: true }).fill("Service");
+  await neu.getByRole("button", { name: "Kostenstelle anlegen" }).click();
+  await expect(karte.getByText("KOST1 · SERVICE", { exact: true })).toBeVisible();
+
   await go("/kasse");
   const form = page.getByRole("form", { name: "Kassenbuchung eintragen" });
+  // Eine Kostenstelle der Bareinnahme geht beim Wechsel der Art nicht auf die weitere Einnahme über (#3770)
+  await pickOption(form.getByRole("combobox", { name: "Art" }), "Bareinnahme ohne Rechnung");
+  await pickOption(form.getByRole("combobox", { name: "KOST1" }), "SERVICE Service");
   await pickOption(form.getByRole("combobox", { name: "Art" }), "Rechnung bar bezahlt");
   const option = form.getByRole("option", { name: new RegExp(`^${number} · Rheinpixel GmbH`) });
   await form.getByRole("combobox", { name: /^Rechnung/ }).selectOption((await option.getAttribute("value"))!);
@@ -311,6 +322,9 @@ test("Kasse: Barzahlung aufteilen, Rechnung voll und Trinkgeld als weitere Einna
   const weitere = form.getByRole("group", { name: /Weitere Einnahme über 6,00/ });
   await expect(weitere.getByLabel("Umsatzsteuer")).toHaveValue("regulaer:1900");
   await weitere.getByLabel("Notiz zur weiteren Einnahme").fill("Trinkgeld");
+  const kost1 = weitere.getByRole("combobox", { name: "KOST1" });
+  await expect(kost1).toHaveText("Ohne Kostenstelle");
+  await pickOption(kost1, "SERVICE Service");
   await form.getByRole("button", { name: "Buchen" }).click();
   await expect(
     page.getByRole("status").filter({ hasText: `gebucht: Bareinnahme Rechnung ${number} über 119,00 €, dazu 6,00 € als weitere Einnahme (19 %).` }),
@@ -318,6 +332,13 @@ test("Kasse: Barzahlung aufteilen, Rechnung voll und Trinkgeld als weitere Einna
   const liste = page.getByRole("region", { name: "Kassenbuch" });
   await expect(liste).toContainText(`Trinkgeld zu Rechnung ${number}`);
   await expect(liste).toContainText("Bareinnahme · 19 %");
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  try {
+    // Erlös und Umsatzsteuer der weiteren Einnahme, nicht die Rechnung
+    expect(await sql`select credit from journal_lines where kost1 = 'SERVICE' order by credit desc`).toEqual([{ credit: 5_04 }, { credit: 96 }]);
+  } finally {
+    await sql.end();
+  }
   await go(invoicePath);
   await expect(page.getByText("Bezahlt").first()).toBeVisible();
 });

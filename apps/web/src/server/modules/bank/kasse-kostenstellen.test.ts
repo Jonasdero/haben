@@ -139,6 +139,7 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen in der Kasse (Postgres, #3770)"
 
   it("verlangt die Sphäre auch für das Trinkgeld über dem Rechnungsbetrag und bucht sonst auch die Rechnung nicht", async () => {
     const kost1Id = await stelle("4", "wirtschaftlich");
+    const trinkgeld = { kost1Id: await stelle("1", "ideell"), kost2Id: await stelle("FEST", null, "kost2") };
     const { id: contactId } = await contacts.createContact(actor, {
       kundennummer: "",
       name: "Bäckerei Kranz",
@@ -158,7 +159,7 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen in der Kasse (Postgres, #3770)"
       lines: [{ description: "Kurs", quantity: 1000, unit: "Psch.", unitPrice: 100_00, taxRate: 1900, kost1Id }],
     });
     const { id: invoiceId } = await invoices.finalizeInvoice(actor, entwurf.id, kleinunternehmerStand);
-    const bar = (wahl: { kost1Id?: string }) =>
+    const bar = (wahl: { kost1Id?: string; kost2Id?: string }) =>
       kasse.createCashInvoiceEntry(
         actor,
         { invoiceId, date: "2026-11-28", amount: 119_00, extra: { amount: 5_95, steuer: { behandlung: "regulaer", steuersatz: 1900 }, ...wahl } },
@@ -166,7 +167,15 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellen in der Kasse (Postgres, #3770)"
       );
     await expect(bar({})).rejects.toThrow(/^Weitere Einnahme ohne Sphäre\./);
     expect(await sql`select id from cash_entries`).toHaveLength(0);
-    await bar({ kost1Id });
-    expect([await ertrag("wirtschaftlich"), await ertrag("ohneZuordnung")]).toEqual([105_00, 0]);
+    await bar(trinkgeld);
+    expect([await ertrag("wirtschaftlich"), await ertrag("ideell"), await ertrag("ohneZuordnung")]).toEqual([100_00, 5_00, 0]);
+    // Eigene Kostenstellen, nicht die der Rechnung: KOST1 und KOST2 am Erlös, an der Steuer nur KOST1
+    const zeilen = await sql`select kost1, kost2 from journal_lines where entry_id =
+      (select journal_entry_id from cash_entries where kind = 'einnahme') order by kost1 nulls first, kost2 nulls first`;
+    expect(zeilen.map((z) => [z.kost1, z.kost2])).toEqual([
+      [null, null],
+      ["1", null],
+      ["1", "FEST"],
+    ]);
   });
 });
