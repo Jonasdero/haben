@@ -24,7 +24,8 @@ import { BareinnahmeFelder, bareinnahmeWahl } from "../../components/Bareinnahme
 import { CashInvoiceFields } from "../../components/CashInvoiceFields.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import type { Notice } from "../../lib/use-action.ts";
-import { BankKostenstellenWahl, type BankKostenwahl } from "./-bank-kostenstellen.tsx";
+import type { BankKostenwahl } from "./-bank-kostenstellen.tsx";
+import { KasseKostenstellen } from "./-kasse-kostenstellen.tsx";
 import { kindHint, type Mode } from "./-kasse-hinweis.ts";
 import { NotizFeld } from "./-kasse-notiz.tsx";
 import { KassenzeileText } from "./-kasse-zeile.tsx";
@@ -266,7 +267,7 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
     setKostenwahl({});
   }
 
-  const kostenstellen = <BankKostenstellenWahl kostenstellen={data.kostenstellen} wert={kostenwahl} onChange={setKostenwahl} />;
+  const kostenstellen = <KasseKostenstellen art={kind} kostenstellen={data.kostenstellen} wert={kostenwahl} onChange={setKostenwahl} />;
 
   return (
     <form noValidate className="card" onSubmit={nachPruefung(onSubmit)} aria-label="Kassenbuchung eintragen">

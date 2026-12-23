@@ -322,8 +322,9 @@ test("Kasse: Barzahlung aufteilen, Rechnung voll und Trinkgeld als weitere Einna
   const weitere = form.getByRole("group", { name: /Weitere Einnahme über 6,00/ });
   await expect(weitere.getByLabel("Umsatzsteuer")).toHaveValue("regulaer:1900");
   await weitere.getByLabel("Notiz zur weiteren Einnahme").fill("Trinkgeld");
-  const kost1 = weitere.getByRole("combobox", { name: "KOST1" });
+  const kost1 = weitere.getByRole("combobox", { name: "KOST1 der weiteren Einnahme", exact: true });
   await expect(kost1).toHaveText("Ohne Kostenstelle");
+  await expect(kost1).not.toHaveAttribute("aria-required");
   await pickOption(kost1, "SERVICE Service");
   await form.getByRole("button", { name: "Buchen" }).click();
   await expect(

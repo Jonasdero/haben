@@ -84,9 +84,15 @@ test("Sphären an KOST1 erfassen, auswerten und wieder ausschalten (#497)", asyn
   await kasse.getByLabel("Umsatzsteuer").selectOption("steuerfrei:0");
   await kasse.getByLabel("Notiz").fill("Sommerfest");
   await kasse.getByRole("button", { name: "Buchen" }).click();
-  await expect(page.getByText(/^Bareinnahme ohne Sphäre\. Wähle eine KOST1 mit Sphäre\./)).toBeVisible();
   const kasseKost1 = kasse.getByRole("combobox", { name: "KOST1" });
+  // Die Pflicht steht am Feld: Meldung, Fokus und Angabe für Screenreader
+  await expect(kasse.getByText("KOST1 fehlt.", { exact: true })).toBeVisible();
+  await expect(kasseKost1).toBeFocused();
+  await expect(kasseKost1).toHaveAttribute("aria-required", "true");
+  await expect(kasseKost1).toHaveAccessibleDescription(/KOST1 fehlt\. Pflicht, weil Sphären eingeschaltet sind\./);
+  expect(await axe(), "/kasse mit fehlender KOST1").toEqual([]);
   await pickOption(kasseKost1, "KULTUR Kulturverein");
+  await expect(kasse.getByText("KOST1 fehlt.", { exact: true })).toHaveCount(0);
   await expect(kasse.getByRole("combobox", { name: "KOST2" })).toHaveCount(0);
   expect(await axe(), "/kasse mit KOST1").toEqual([]);
   await kasse.getByRole("button", { name: "Buchen" }).click();
