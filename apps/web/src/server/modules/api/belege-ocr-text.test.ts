@@ -136,6 +136,17 @@ describe.skipIf(!testDatabaseUrl)("OCR-Text beim Beleg-Upload über die API (Pos
     expect(gesendet()).toContain("Mobilfunk Lindenhof");
   });
 
+  it("ohne das Feld geht auch beim erneuten Auslesen kein Text der Textebene als OCR-Text an den Dienst", async () => {
+    const created = await upload(textPdf(["Eingang 01.10.2026 Nr. 1 Lindenhof", "Eingang 01.10.2026 Nr. 2 Lindenhof"]), "scan.pdf");
+    expect(await texte()).toEqual([{ source: "pdf-textebene", text: expect.stringContaining("Lindenhof") }]);
+    await (await belege.reextractQueued(actor, created.json.id)).work;
+    expect(service.requests).toHaveLength(0);
+    expect(await beleg(created.json.id)).toMatchObject({
+      extractionStatus: "fehler",
+      extractionError: expect.stringContaining("keine auslesbare Textschicht"),
+    });
+  });
+
   it("dieselbe Datei oder Referenz mit anderem Text lässt Beleg und Text unverändert", async () => {
     const ref = { externalSource: "archiv", externalId: "4711" };
     const erster = await upload(scanPdf(), "scan.pdf", { ...ref, ocrText: OCR });

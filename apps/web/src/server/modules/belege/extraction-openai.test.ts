@@ -132,6 +132,13 @@ describe("OpenAI-kompatibler Dienst", () => {
       }
     });
 
+    it("geht bei „text“ zu einem Foto ohne das Bild mit", async () => {
+      const result = await extract({ input: "text" }, JPEG, "jpeg", noPdf, noText, OCR);
+      expect(textteile()).toContain(OCR);
+      expect(userParts(service.requests[0]!).filter((p) => p.type === "image_url")).toHaveLength(0);
+      expect(result.warnings).toEqual([HINWEIS]);
+    });
+
     it("bleibt bei „bild“ und bei einem PDF mit eigener Textschicht außen vor", async () => {
       await extract({ input: "bild" }, PDF, "pdf", seiten, noText, OCR);
       expect(textteile()).not.toContain(OCR);
