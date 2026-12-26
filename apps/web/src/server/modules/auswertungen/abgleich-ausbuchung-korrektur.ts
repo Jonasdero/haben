@@ -39,11 +39,20 @@ import { nachgebuchtHinweis, type VerrechnungsZeile } from "./abgleich-steuerumb
  * Die alte Aufteilung rundete manchmal um einen Cent anders. Das ist kein Fehler, bis zu einem Cent je Ausbuchung bleibt
  * ungenannt.
  *
- * Nicht geprüft sind Ausbuchungen ohne gespeicherten Anteil, Kursdifferenzen und Ausbuchungen neben einer offenen Korrektur mit
- * einem neuen Satz; diese weist Haben beim Ausbuchen ab. Hat eine Version vor #2136 mehr ausgebucht, als nach der offenen
- * Korrektur übrig war, nennt der Abgleich die Rechnung, rechnet das erwartete Entgelt aber mit dem zu hohen Betrag. Sind bei
- * Ist zwei Ausbuchungen entgegengesetzt falsch und die Zahlungen danach in zwei Jahren, kann das spätere als Ausgleich des
- * früheren gelten; genannt ist die Rechnung dann nur im früheren.
+ * Nicht geprüft sind Ausbuchungen ohne gespeicherten Anteil und Kursdifferenzen. Neben einer offenen Korrektur mit einem neuen
+ * Satz weist Haben eine Ausbuchung seit #2136 ab; eine ältere ist so nachgerechnet, als gäbe es nur die verrechneten Korrekturen.
+ * Hat eine Version vor #2136 mehr ausgebucht, als nach der offenen Korrektur übrig war, nennt der Abgleich die Rechnung, rechnet
+ * das erwartete Entgelt aber mit dem zu hohen Betrag.
+ *
+ * Weitere Grenzen:
+ * - Ist: Sind zwei Ausbuchungen entgegengesetzt falsch und die Zahlungen danach in zwei Jahren, kann das eine Jahr als Ausgleich
+ *   des anderen gelten; genannt ist die Rechnung dann nur in einem.
+ * - Ist: Räumte eine Ausbuchung neben einer offenen Korrektur mit einem neuen Satz genau den Rest nach dieser Korrektur, gilt sie
+ *   als Teil und ist zu Unrecht genannt. Die Umsatzsteuer stimmt, neu gebucht verschwindet der Eintrag.
+ * - Soll mit Leistungsdatum: Hat eine Zahlung den Fehler mitgetragen und sind Ausbuchung und Rechnung zurückgenommen, bleibt das
+ *   Jahr der Zahlung ungenannt.
+ * - Abweichendes Wirtschaftsjahr: Endet es mitten im Kalenderjahr und ist nur dieser Teil abgeschlossen, zählen auch die
+ *   Ausbuchungen danach mit dem Stand am Jahresende; das gebuchte Entgelt kann dann vom gemeldeten abweichen.
  */
 
 /** Je Skonto und Forderungsausfall nach einer Korrektur der Stand der Korrekturen beim Buchen */
@@ -73,7 +82,7 @@ function standBeimBuchen(
       rest,
       eigenerRest,
       geaendert: [rest, eigenerRest, ...staende].some((mix) => andererMix(totals, mix)),
-      nachrechnen: !a.zahlung && !a.kursdifferenz && a.anteile !== null && nachKorrekturen !== null,
+      nachrechnen: !a.zahlung && !a.kursdifferenz && a.anteile !== null,
       gebucht:
         imPlan && !a.zahlung ? recordedTaxShares(totals, a.betrag, a.anteile, imPlan) : (a.anteile ?? recordedTaxShares(totals, a.betrag, null, staende)),
     };
@@ -101,7 +110,7 @@ function falschImJahr(ausbuchungen: readonly Geprueft[], zahlungen: readonly Gep
   const alle = [...ausbuchungen, ...zahlungen];
   const meldende = ist ? zahlungen : ausbuchungen;
   const gemeldet = standDer(imJahr(meldende, year), alle, { gegenlaeufig: ist, meldende });
-  const wartet = ist && !gemeldet && standDer(alle, alle) ? standDer(ausbuchungen, alle) : null;
+  const wartet = ist && !gemeldet && standDer(alle, alle) ? standDer(ausbuchungen, alle, { meldende: ausbuchungen }) : null;
   const stand = gemeldet ?? wartet;
   // Je Ausbuchung bis zu einem Cent ist Rundung
   if (!stand || kalenderjahr(stand.letzte) !== year || stand.abweichend.every((z) => Math.abs(z.fehler) <= ausbuchungen.length)) return null;
