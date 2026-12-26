@@ -882,9 +882,14 @@ test("Kasse zählen: Enter geht ins nächste Feld, Verlassen fragt nach, Liste u
   await go("/kasse/zaehlen");
   const form = page.getByRole("form", { name: "Kasse zählen" });
   const einCent = form.getByLabel("Anzahl 1 ct", { exact: true });
+  const zweihundert = form.getByLabel("Anzahl 200 €", { exact: true });
+  await zweihundert.fill("2");
   await form.getByLabel("Anzahl 500 €", { exact: true }).fill("2");
   await page.keyboard.press("Enter");
-  await expect.soft(form.getByLabel("Anzahl 200 €", { exact: true })).toBeFocused();
+  await expect.soft(zweihundert).toBeFocused();
+  // Wie mit Tab: Tippen ersetzt die Anzahl, statt aus 2 und 3 eine 23 zu machen
+  await page.keyboard.type("3");
+  await expect.soft(zweihundert).toHaveValue("3");
   await einCent.press("Enter");
   await expect.soft(form.getByLabel("Bemerkung (optional)")).toBeFocused();
   await expect.soft(page).toHaveURL(/\/kasse\/zaehlen$/);

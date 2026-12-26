@@ -69,7 +69,10 @@ function weiterMitEnter(event: KeyboardEvent<HTMLInputElement>) {
   if (event.key !== "Enter") return;
   event.preventDefault();
   const felder = [...(event.currentTarget.form?.querySelectorAll("input") ?? [])];
-  felder[felder.indexOf(event.currentTarget) + 1]?.focus();
+  const naechstes = felder[felder.indexOf(event.currentTarget) + 1];
+  naechstes?.focus();
+  // Wie mit Tab: Tippen ersetzt den Inhalt, statt Ziffern anzuhängen
+  naechstes?.select();
 }
 
 const betrag = (cents: Cents | null) => (cents === null ? "–" : formatEuro(cents));
