@@ -39,7 +39,11 @@ async function ziele(q: Db | Tx, jahr: readonly Buchung[]): Promise<Map<string, 
       .where(inArray(a.id, block)))
       result.set(r.id, r);
     for (const r of await q.select({ id: w.id, invoiceId: w.invoiceId, documentId: w.documentId }).from(w).where(inArray(w.id, block))) result.set(r.id, r);
-    for (const r of await q.select({ id: c.id, invoiceId: c.invoiceId, documentId: c.documentId }).from(c).where(inArray(c.id, block))) result.set(r.id, r);
+    for (const r of await q
+      .select({ id: c.id, invoiceId: c.invoiceId, documentId: c.documentId, kategorie: c.taxTreatment })
+      .from(c)
+      .where(inArray(c.id, block)))
+      result.set(r.id, r);
     for (const r of await q.select({ id: s.id, invoiceId: s.invoiceId }).from(s).where(inArray(s.id, block))) result.set(r.id, { ...r, documentId: null });
   }
   return result;

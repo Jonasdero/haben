@@ -1,6 +1,7 @@
 import {
   ACCOUNTS,
   euerAusZeilen,
+  istSphaerenEinnahme,
   isExternalSettlementPayment,
   istAusbuchung,
   istUstAufrechnung,
@@ -43,6 +44,9 @@ export interface Ziel {
 const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: ReadonlySet<string>, anlagen: ReadonlySet<string>): EuerHerkunft => {
   if (b.sourceType === "import" && jedesSteuerkontoZaehlt(b)) return "importZahlung";
   if (b.sourceType === "allocation" && (ziel?.kategorie === "kartenCashback" || ziel?.kategorie === "sonstigeErtraege")) return ziel.kategorie;
+  // Spende und Zuschuss aus Bank und Kasse (#3769)
+  const kategorie = b.sourceType === "allocation" || b.sourceType === "kasse" ? ziel?.kategorie : null;
+  if (istSphaerenEinnahme(kategorie)) return kategorie;
   if (b.sourceType === "pauschaleArbeitszimmer" || b.sourceType === "pauschale") return b.sourceType;
   if (b.sourceType === "asset" || b.sourceType === "fahrzeug") return "asset";
   if (b.sourceType === "document" && anlagen.has(b.sourceId)) return "anlage";

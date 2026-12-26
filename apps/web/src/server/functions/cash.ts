@@ -1,4 +1,5 @@
 import { createServerFn } from "@tanstack/react-start";
+import { sphaerenAktiv } from "@haben/core";
 import { z } from "zod";
 import {
   addCashEntryFile,
@@ -14,7 +15,7 @@ import {
 } from "../modules/bank/index.ts";
 import { countDocuments } from "../modules/belege/index.ts";
 import { kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
-import { kleinunternehmerStand, listGbrPartners } from "../modules/stammdaten/index.ts";
+import { kleinunternehmerStand, listGbrPartners, loadCompany } from "../modules/stammdaten/index.ts";
 import { UserError } from "../errors.ts";
 import { MAX_DOCUMENT_SIZE } from "../grenzen.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -40,6 +41,8 @@ export const getCashBook = createServerFn({ method: "GET" })
       },
       /** Steuer einer Bareinnahme ohne Rechnung: Das Formular bietet an, was der Server für den Monat der Bareinnahme annimmt */
       kleinunternehmer: await kleinunternehmerStand(),
+      /** Spende und Zuschuss bietet das Formular nur mit Sphären an (#3769) */
+      mitSphaeren: sphaerenAktiv(await loadCompany()),
     };
   });
 

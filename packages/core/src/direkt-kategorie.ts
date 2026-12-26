@@ -37,6 +37,9 @@ import {
  *   der EÜR „nicht umsatzsteuerbare Betriebseinnahmen“ und bei Kleinunternehmern Zeile 12 sowie nachrichtlich Zeile 13.
  *   https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4 (S. 15–16)
  *   Ob eine Einnahme ohne Leistungsaustausch vorliegt, entscheidet der Nutzer anhand des Belegs.
+ * - Spende und Zuschuss ohne Gegenleistung (#3769): echter Zuschuss, kein Leistungsaustausch (UStAE 10.2 Abs. 7), auch in
+ *   der Kasse (bareinnahme.ts). Nur mit eingeschalteten Sphären. SKR03 8603 bzw. SKR04 4830 ist eine Vorgabe von Haben,
+ *   beide Kontenrahmen haben dafür kein eigenes Ertragskonto.
  * - Ausgabe: brutto als Aufwand, ohne Vorsteuer. Den Vorsteuerabzug gibt es nur mit einer Rechnung nach §§ 14, 14a UStG
  *   (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG); mit Rechnung gehört die Ausgabe als Beleg unter Belege.
  */
@@ -50,6 +53,14 @@ export const EINNAHME_KATEGORIEN = {
   kartenCashback: {
     label: "Karten-Cashback",
     hint: "Eigenständige Cashback-Gutschrift des Kartenanbieters ohne Leistungsaustausch",
+  },
+  spendeErhalten: {
+    label: "Spende (erhalten)",
+    hint: "Geldspende an deine Körperschaft ohne Gegenleistung; Sponsoring mit Gegenleistung gehört zu den Erlösen",
+  },
+  zuschuss: {
+    label: "Zuschuss (ohne Gegenleistung)",
+    hint: "Zuschuss für die laufende Arbeit, z. B. von der Gemeinde; nicht für Investitionszuschüsse und rückzahlbare Mittel",
   },
   steuerfrei: {
     label: "Steuerfreie Erlöse (§ 4 Nr. 8–29 UStG)",
@@ -68,7 +79,22 @@ export function istDirekteinnahmeMitSteuersatz(kategorie: string | null): katego
   return kategorie === "erloese" || kategorie === "sonstigeErtraege";
 }
 
-export const NICHT_STEUERBARE_DIREKTEINNAHMEN = ["nichtSteuerbar", "kartenCashback"] as const;
+/** Einnahmen, die es nur mit eingeschalteten Sphären gibt (#3769); in der Kasse sind es die gleichnamigen Behandlungen */
+export const SPHAEREN_EINNAHMEN = ["spendeErhalten", "zuschuss"] as const;
+
+export type SphaerenEinnahme = (typeof SPHAEREN_EINNAHMEN)[number];
+
+export function istSphaerenEinnahme(kategorie: string | null | undefined): kategorie is SphaerenEinnahme {
+  return SPHAEREN_EINNAHMEN.some((eintrag) => eintrag === kategorie);
+}
+
+/** Was eine Spende oder einen Zuschuss ohne Sphären verhindert; null = buchbar. mitSphaeren: sphaerenAktiv(firma) */
+export function sphaerenEinnahmeFehler(kategorie: string, mitSphaeren: boolean): string | null {
+  if (mitSphaeren || !istSphaerenEinnahme(kategorie)) return null;
+  return `„${EINNAHME_KATEGORIEN[kategorie].label}“ gibt es nur mit eingeschalteten Sphären.`;
+}
+
+export const NICHT_STEUERBARE_DIREKTEINNAHMEN = ["nichtSteuerbar", "kartenCashback", ...SPHAEREN_EINNAHMEN] as const;
 
 export function istNichtSteuerbareDirekteinnahme(kategorie: string | null): boolean {
   return kategorie !== null && NICHT_STEUERBARE_DIREKTEINNAHMEN.some((eintrag) => eintrag === kategorie);
@@ -245,6 +271,8 @@ export function kategoriePosting(
     lines.push(erfolg(accounts.schadenersatz, amount, false, null));
   } else if (angabe.kategorie === "kartenCashback") {
     lines.push(erfolg(accounts.kartenCashback, amount, false, null));
+  } else if (istSphaerenEinnahme(angabe.kategorie)) {
+    lines.push(erfolg(accounts.sonstigeErtraege, amount, false, null));
   } else if (angabe.kategorie === "steuerfrei") {
     lines.push(erfolg(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
   } else if (angabe.steuersatz === 0) {
@@ -270,7 +298,7 @@ export function kategorieText(angabe: KategorieAngabe): string {
     return vorschrift ? `Steuerfreie Erlöse (§ 4 Nr. ${vorschrift.number}${vorschrift.letter ? ` ${vorschrift.letter}` : ""})` : "Steuerfreie Erlöse";
   }
   const label = EINNAHME_KATEGORIEN[angabe.kategorie].label;
-  if (angabe.kategorie === "kartenCashback") return label;
+  if (angabe.kategorie === "kartenCashback" || istSphaerenEinnahme(angabe.kategorie)) return label;
   return angabe.steuersatz === 0 ? `${label} (Kleinunternehmer)` : `${label} ${angabe.steuersatz / 100} %`;
 }
 

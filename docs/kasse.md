@@ -15,7 +15,7 @@ Unter **Kasse** führst du das Kassenbuch für Bargeld: jede Bewegung mit fortla
 | --- | --- | --- |
 | Beleg | Aufwand und Vorsteuer an 1000 Kasse (1600); bei § 13b oder Erwerb mit früherem Tag der Entstehung 1600 Verbindlichkeiten an 1000 Kasse (3300 an 1600) zum Belegdatum, siehe [Zahlung zum Beleg](buchhaltung-buchungssaetze.md#zahlung-zum-beleg) | automatisch beim Buchen eines Belegs mit **Bar aus der Kasse** |
 | Rechnung bar bezahlt | 1000 Kasse an 1400 Forderungen (1600 an 1200) | ein Kunde bezahlt eine Ausgangsrechnung bar, siehe [unten](#rechnung-bar-bezahlt) |
-| Bareinnahme ohne Rechnung | 1000 Kasse an Erlöse und Umsatzsteuer (1600 an Erlöse und Umsatzsteuer), siehe [unten](#bareinnahme-ohne-rechnung) | Barverkauf an Privatkunden ohne Rechnung, auch als Tagessumme |
+| Bareinnahme ohne Rechnung | 1000 Kasse an Erlöse und Umsatzsteuer (1600 an Erlöse und Umsatzsteuer), siehe [unten](#bareinnahme-ohne-rechnung) | Barverkauf an Privatkunden ohne Rechnung, auch als Tagessumme; mit Sphären auch Spende und Zuschuss |
 | Einlage | 1000 Kasse an 1890 Privateinlagen (1600 an 2180) | privates Geld in die Kasse, z. B. Wechselgeld |
 | Entnahme | 1800 Privatentnahmen an 1000 Kasse (2100 an 1600) | Geld aus der Kasse für private Zwecke |
 | Abhebung von der Bank | 1000 Kasse an 1360 Geldtransit (1600 an 1460) | Geld vom Geschäftskonto in die Kasse |
@@ -65,11 +65,15 @@ Verkaufst du bar an Privatkunden, etwa am Marktstand, brauchst du keine Rechnung
 | Regulär 7 % | 1000 (1600) an 8300 Erlöse 7 % (4300) und 1771 Umsatzsteuer 7 % (3801) | Kz 86 | ebenso |
 | Kleinunternehmer (§ 19 UStG) | 1000 (1600) an 8192 Erlöse Kleinunternehmer (4184) | keine | Einnahme als Kleinunternehmer |
 | steuerfrei (§ 4 Nr. 8 bis 29 UStG) | 1000 (1600) an 8100 steuerfreie Umsätze (4100) | Kz 48 | umsatzsteuerfreie Einnahme |
+| Spende (erhalten), Zuschuss (ohne Gegenleistung) | 1000 (1600) an 8603 Sonstige betriebliche Erträge (4830) | keine | entfällt (GmbH und UG) |
 
 - **Zeitpunkt:** gebucht am Tag der Bareinnahme, bei Ist- wie bei Soll-Versteuerung; beim Barverkauf fallen Leistung und Zahlung zusammen (§ 13 Abs. 1 Nr. 1 UStG). Die Umsatzsteuer ist sofort fällig, nicht erst „nicht fällig“ wie bei einer Rechnung mit Ist-Versteuerung. So bucht auch [Direkt buchen](bank.md#auf-eine-kategorie-buchen) im Bankabgleich eine Zahlung ohne Rechnung.
 - **Konto der Kleinunternehmererlöse:** Für Buchungsjahre bis 2024 steht statt 8192 bzw. 4184 das Konto 8195 bzw. 4185 ([Neue Ausgabe des Kontenrahmens](buchhaltung.md#neue-ausgabe-des-kontenrahmens)).
 - **Kleinunternehmer** wählen „Kleinunternehmer“; wer es im Monat der Bareinnahme nicht ist, bekommt diese Wahl nicht und Haben lehnt sie ab, ebenso 19 % oder 7 % als Kleinunternehmer.
 - **Steuerfrei** gilt nur für Umsätze nach § 4 Nr. 8 bis 29 UStG, etwa Heilbehandlung oder Unterricht, ohne Vorsteuerabzug. Innergemeinschaftliche Lieferungen und Ausfuhren brauchen Rechnung und Nachweise und bleiben bei den [Rechnungen](rechnungen.md).
+- **Spende und Zuschuss** gibt es nur mit eingeschalteten [Sphären](buchhaltung.md#sphären). Was dazugehört, was nicht und warum die Konten mit der Steuerberatung abzustimmen sind, steht unter [Spende und Zuschuss](bank.md#spende-und-zuschuss).
+    - Spende: Bei der Sammlung am Sommerfest kommen 180,00 € in die Büchse.
+    - Zuschuss: Der Förderverein gibt 100,00 € bar für die laufende Jugendarbeit.
 - **Storno** wie bei jeder Zeile: Gegenzeile mit neuer Nummer und heutigem Datum, Gegenbuchung mit derselben Behandlung und denselben Kostenstellen, auch wenn sie inzwischen archiviert sind; die Umsatzsteuer geht im Monat des Stornos zurück.
 
 ## Regeln

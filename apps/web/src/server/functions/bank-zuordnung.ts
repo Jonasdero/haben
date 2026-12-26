@@ -6,6 +6,7 @@ import {
   directBookingLabel,
   direktKategorienFuerKonto,
   kategorienMitKonto,
+  sphaerenAktiv,
 } from "@haben/core";
 import { auszugZumUmsatz, klaerungView, neutralizationView, type transactionDetail, vonHand } from "../modules/bank/index.ts";
 import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
@@ -14,12 +15,12 @@ import { storePayoutView } from "../modules/stores/index.ts";
 
 /*
  * Auswahl für den Zuordnungsdialog im Bankabgleich: die Kategorien, die ohne Beleg gehen (#324), mit der Nummer
- * ihres Sachkontos, und die eigenen Aufwandskonten der Firma (#270). Gefiltert wird am Feld, nicht hier.
+ * ihres Sachkontos, und die eigenen Aufwandskonten der Firma (#270). Die Aufwandskonten filtert das Feld.
  */
 export async function zuordnungAuswahl(konto: KontoArt | null) {
-  const { kontenrahmen } = await loadCompany();
+  const company = await loadCompany();
   return {
-    kategorien: kategorienMitKonto(direktKategorienFuerKonto(konto), kontenrahmen),
+    kategorien: kategorienMitKonto(direktKategorienFuerKonto(konto, sphaerenAktiv(company)), company.kontenrahmen),
     ownAccounts: (await ownAccountsOverview()).accounts,
   };
 }

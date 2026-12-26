@@ -2,6 +2,7 @@ import {
   AUFLADUNG,
   aufladungFehler,
   aufladungPosting,
+  istSphaerenEinnahme,
   kategorieFehler,
   kategoriePosting,
   kategorieText,
@@ -142,9 +143,11 @@ export async function kategoriebuchung(
   } else if (eingabe.serviceDate) {
     throw new KategorieError("Ein Leistungsdatum ist hier nur für steuerfreie Erlöse vorgesehen.");
   }
+  const [name, art] = [bank.counterpartyName || "Bankumsatz", kategorieText(angabe)];
   return {
     lines: kategoriePosting(angabe, amount, kontenrahmen, kostenstellen),
-    description: `${bank.counterpartyName || "Bankumsatz"} · ${kategorieText(angabe)}`,
+    // Spende und Zuschuss teilen ihr Konto; vorn übersteht die Art die 60 Zeichen des DATEV-Buchungstexts (#3769)
+    description: istSphaerenEinnahme(angabe.kategorie) ? `${art} · ${name}` : `${name} · ${art}`,
     target,
   };
 }

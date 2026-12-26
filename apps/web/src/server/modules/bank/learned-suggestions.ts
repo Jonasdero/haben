@@ -9,6 +9,7 @@ import {
   type Kontenrahmen,
   kalenderjahr,
   sphaerenAktiv,
+  sphaerenEinnahmeFehler,
 } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { db } from "../../db/index.ts";
@@ -120,6 +121,8 @@ export async function learnedDirectSuggestions(
     const history = iban ? { ...iban, basis: "iban" as const } : name ? { ...name, basis: "name" as const } : null;
     const kleinunternehmer = kleinunternehmerAm(lastDayOfMonth(kalenderjahr(t.bookingDate), Number(t.bookingDate.slice(5, 7))));
     const suggestion = history ? learnedDirectBooking(t, history.kinds, history.total, history.basis, kleinunternehmer) : null;
+    // Spende und Zuschuss nur, solange die Sphären eingeschaltet sind (#3769)
+    if (suggestion?.kategorie && sphaerenEinnahmeFehler(suggestion.kategorie.kategorie, mitKost1)) continue;
     if (suggestion && aufRechtsformAngeboten(suggestion.kind, rechtsform)) result.set(t.id, suggestion);
   }
   return result;
