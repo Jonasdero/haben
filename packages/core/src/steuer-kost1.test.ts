@@ -460,6 +460,33 @@ describe("Korrektur, die zu einem Satz nur die Kostenstelle umhängt (#3909)", (
   });
 });
 
+describe("Korrektur, die Umsatz mit kleinem Nachlass umhängt", () => {
+  // 5.000,00 € ohne KOST1, richtig wären 4.989,97 € bei „PV“
+  const erloese: Kost1Betrag[] = [
+    { kost1: null, betrag: -500_000 },
+    { kost1: "PV", betrag: 498_997 },
+  ];
+
+  it("jede KOST1 trägt die Steuer auf ihren Erlös, nicht den Anteil an der kleinen Summe", () => {
+    expect(kost1DesBelegs([{ rate: 1900, base: -1_003, tax: -191 }], new Map([[1900, erloese]]), true).get(1900)).toEqual([
+      { kost1: "PV", base: 498_997, tax: 94_809 },
+      { kost1: null, base: -500_000, tax: -95_000 },
+    ]);
+  });
+
+  it("ein Teil davon hängt denselben Teil um; den Cent aus der Rundung trägt der größte", () => {
+    expect(korrekturNachKost1(-95, erloese, 1, 10)).toEqual([
+      { kost1: "PV", betrag: 49_900 },
+      { kost1: null, betrag: -49_995 },
+    ]);
+  });
+
+  it("gegenläufig zählt je KOST1: Plus und Minus bei derselben teilt die Summe wie nachKost1", () => {
+    const gewichte = [...erloese.map((g) => ({ ...g, kost1: "PV" })), { kost1: "LEHRE", betrag: -2_000 }];
+    expect(korrekturNachKost1(-571, gewichte, 1900, 10_000)).toEqual(nachKost1(-571, gewichte));
+  });
+});
+
 describe("mitErloesOhneKost1 (#3909)", () => {
   const gewichte = new Map([[1900, [{ kost1: "A", betrag: 10_000 }]]]);
   const nurA: Kost1JeSatz = new Map([[1900, [{ kost1: "A", base: 10_000, tax: 1_900 }]]]);

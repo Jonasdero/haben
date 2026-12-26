@@ -29,7 +29,11 @@ export function saldierterKostenstand(teile: readonly EuerKostenanteil[] | undef
   return kostenstand(teile, BigInt(gesamt), bezahlt);
 }
 
-function kostenstand(teile: readonly EuerKostenanteil[], gesamt: bigint, ziel: number): EuerKostenanteil[] {
+/**
+ * Der Anteil `ziel / gesamt` je KOST-Paar, auf den kumulierten Stand gerundet. `gesamt` muss nicht die Summe der Teile sein und
+ * darf nicht 0 sein.
+ */
+export function kostenstand(teile: readonly EuerKostenanteil[], gesamt: bigint, ziel: number): EuerKostenanteil[] {
   const paare = new Map<string, Omit<EuerKostenanteil, "betrag"> & { betrag: bigint }>();
   for (const { kost1, kost2, betrag } of teile) {
     const schluessel = JSON.stringify([kost1, kost2]);
@@ -51,6 +55,7 @@ function kostenstand(teile: readonly EuerKostenanteil[], gesamt: bigint, ziel: n
     return { kost1, kost2, betrag: Number(anteil) };
   });
 }
+
 /** Die ursprünglichen KOST-Effekte eines vollständig wirksamen, saldierten Journalpostens. */
 export function saldierteKostenanteile(teile: readonly EuerKostenanteil[] | undefined, zehntel: number): EuerKostenanteil[] | undefined {
   if (teile?.reduce((summe, teil) => summe + teil.betrag, 0) !== 0) return undefined;

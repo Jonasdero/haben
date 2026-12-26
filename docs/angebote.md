@@ -146,7 +146,7 @@ Bei größeren Aufträgen rechnest du das Angebot in Teilen ab ([Abschlags- und 
 
 1. **Mit Zahlungsplan:** Die Übersicht **Zahlungsplan** am Angebot zeigt je Zahlung Plan, Rechnung und Status. **Abschlagsrechnung erstellen** legt zu einer Zahlung den Entwurf an, den Betrag anteilig je Steuersatz aus dem Auftrag; im Entwurf kannst du ihn ändern. Je Zahlung gibt es eine Abschlagsrechnung.
 2. **Ohne Zahlungsplan:** **Abschlagsrechnung erstellen** legt einen Entwurf mit einer Position zu 0,00 € an; den Betrag trägst du ein.
-3. **Schlussrechnung erstellen** erscheint, sobald ein Abschlag festgeschrieben ist. Sie übernimmt alle Positionen des Angebots und zieht die Abschläge **dieses** Angebots ab. Erst sie rechnet das Angebot ab.
+3. **Schlussrechnung erstellen** erscheint, sobald ein Abschlag festgeschrieben ist, und verschwindet wieder, wenn du den einzigen stornierst. Die Schlussrechnung übernimmt alle Positionen des Angebots und zieht die Abschläge **dieses** Angebots ab. Erst sie rechnet das Angebot ab.
 
 Unter **Rechnungen zu diesem Angebot** stehen alle Abschläge und die Schlussrechnung mit Status, darunter wie viel schon abgerechnet ist.
 

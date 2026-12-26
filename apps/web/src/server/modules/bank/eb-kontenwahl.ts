@@ -5,7 +5,7 @@ import { accountForIban, normalizeIban } from "./accounts.ts";
 import { BankError } from "./bank-error.ts";
 import { ABGELAUFEN, abgelaufen } from "./eb-abrufstand.ts";
 import { accountFetchFrom, ausZustimmungenNehmen, kontenUebernehmen } from "./konto-uebernahme.ts";
-import { verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
+import { uebernommeneVormerkungenLoeschen, verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
 import { decrypt } from "../../crypto.ts";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import type { BankConnectionAccount, BankConnectionReleasedAccount } from "../../db/schema.ts";
@@ -209,5 +209,6 @@ export async function kontenSpeichern(tx: Tx, z: Zustimmung, uids: string[]): Pr
   await tx.update(schema.bankConnections).set({ status: "aktiv", accounts, lastError: null }).where(eq(schema.bankConnections.id, z.id));
   // Schon hier, nicht erst mit dem Abruf danach: Der kann ausbleiben
   await verwaisteVormerkungenLoeschen(tx);
+  await uebernommeneVormerkungenLoeschen(tx, accounts, vorher);
   return { neu, nichtMehr: weg.filter((k) => abgerufen.has(k.id) && !k.excludedAt && !k.closedOn).map((k) => k.name), beenden };
 }

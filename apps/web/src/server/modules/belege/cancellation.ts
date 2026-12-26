@@ -57,13 +57,16 @@ export function cancellationIssues(doc: Pick<Document, "lockedAt" | "lexofficeVo
   return [];
 }
 
-/** Nach der Rücknahme der Bankzuordnungen darf keine separate Ausbuchung am Beleg verbleiben. */
-async function settled(tx: Tx, documentId: string): Promise<number> {
-  const [row] = await tx.execute<{ settled: string }>(sql`
-    select coalesce((select sum(amount) from allocations where document_id = ${documentId}), 0)
-         + coalesce((select sum(amount) from write_offs where document_id = ${documentId}), 0)
-         + coalesce((select sum(amount) from document_settlements where document_id = ${documentId}), 0) as settled`);
-  return Number(row?.settled ?? 0);
+/** Nach der Rücknahme der Bankzuordnungen darf weder eine Verrechnung noch eine separate Ausbuchung am Beleg verbleiben. */
+async function pruefeOhneAusgleich(tx: Tx, documentId: string) {
+  const [row] = await tx.execute<{ verrechnet: string; ausgeglichen: string }>(sql`
+    select v.summe as verrechnet, v.summe + coalesce((select sum(amount) from allocations where document_id = ${documentId}), 0)
+         + coalesce((select sum(amount) from write_offs where document_id = ${documentId}), 0) as ausgeglichen
+      from (select coalesce(sum(amount), 0) as summe from document_settlements where document_id = ${documentId}) v`);
+  if (Number(row?.verrechnet ?? 0) !== 0) throw new DocumentError("Der Beleg ist verrechnet. Hebe erst die Verrechnung am Beleg auf, dann stornierst du ihn.");
+  if (Number(row?.ausgeglichen ?? 0) !== 0) {
+    throw new DocumentError("Dem Beleg ist noch eine separate Ausbuchung zugeordnet. Hebe diese im Bankabgleich auf, dann stornierst du ihn.");
+  }
 }
 
 /** Bestätigter Umfang; die Gegenzeilen bleiben in der withActor-Transaktion des Belegstornos. */
@@ -201,9 +204,7 @@ export async function cancelDocument(actor: string, id: string, input: Cancellat
       await cancellationDate(tx, { entryDate: original.date, documentDate: doc.documentDate, payment: doc.payment }, todayDate),
     );
     await reverseConfirmedAllocations(tx, doc, allocationIds, date);
-    if (doc.payment === "bank" && (await settled(tx, id)) !== 0) {
-      throw new DocumentError("Dem Beleg ist noch eine separate Ausbuchung zugeordnet. Hebe diese im Bankabgleich auf, dann stornierst du ihn.");
-    }
+    if (doc.payment === "bank") await pruefeOhneAusgleich(tx, id);
 
     const books = await openBooks(tx);
     // Gleiche Kontonummern bedeuten in einem anderen Kontenrahmen etwas anderes

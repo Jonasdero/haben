@@ -15,7 +15,7 @@ import {
 } from "@haben/core";
 import { Link, linkOptions } from "@tanstack/react-router";
 import { formatDate } from "../lib/format.ts";
-import { siehtSeite } from "../lib/rollen.ts";
+import { darf, siehtSeite } from "../lib/rollen.ts";
 import { Icon } from "./Icon.tsx";
 import { ScrollTable } from "./ScrollTable.tsx";
 import { Status, Trait } from "./Status.tsx";
@@ -84,12 +84,16 @@ function quelleZiel({ art, id }: LiquiditaetsPosten["quelle"]) {
       return linkOptions({ to: "/darlehen" });
     case "vorauszahlung":
       return linkOptions({ to: "/bank", search: { umsatz: id, konto: "alle", filter: "alle" } });
+    case "planposten":
+      // Dieselbe Seite mit derselben Ansicht, dazu der Dialog
+      return linkOptions({ from: "/auswertungen/liquiditaet", to: ".", search: (s) => ({ ...s, planposten: id }), replace: true, resetScroll: false });
   }
 }
 
 /** Link auf die Quelle eines Postens; was die Rolle nicht öffnen kann, steht als Text */
 function QuelleLink({ posten, rolle }: { posten: LiquiditaetsPosten; rolle: string }) {
-  if (!siehtSeite(rolle, quellePfad(posten.quelle))) return posten.text;
+  // Einen Planposten öffnet nur, wer ihn ändern darf: Mehr als hier steht dort nicht
+  if (posten.quelle.art === "planposten" ? !darf(rolle, "inhaber") : !siehtSeite(rolle, quellePfad(posten.quelle))) return posten.text;
   return <Link {...quelleZiel(posten.quelle)}>{posten.text}</Link>;
 }
 

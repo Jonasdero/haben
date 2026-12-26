@@ -15,13 +15,15 @@ const LOOK: Record<PlanRowStatus, Omit<StatusLook, "text">> = {
 
 /**
  * Zahlungsplan auf dem festgeschriebenen Angebot: je Zeile Plan (netto und brutto), Ist mit Link zur Rechnung, Status
- * und der Knopf für die Abschlagsrechnung bzw. beim Rest die Schlussrechnung; darunter der Fortschritt.
+ * und der Knopf für die Abschlagsrechnung bzw. beim Rest die Schlussrechnung; darunter der Fortschritt. Ohne abziehbaren
+ * Abschlag ließe sich die Schlussrechnung nicht festschreiben, dann steht beim Rest der Grund (#4047).
  */
 export function QuotePlan({
   plan,
   currency,
   taxed,
   canBill,
+  canSchluss,
   busy,
   onAbschlag,
   onSchluss,
@@ -31,8 +33,10 @@ export function QuotePlan({
   currency: string;
   /** Mit Steuerausweis: Netto und Brutto, sonst ein Betrag */
   taxed: boolean;
-  /** Angebot nicht abgelehnt und noch nicht ganz abgerechnet */
+  /** Aus dem Angebot lässt sich noch eine Rechnung erstellen, dieselbe Bedingung wie im Kopf der Seite */
   canBill: boolean;
+  /** Mindestens ein Abschlag, den die Schlussrechnung abzieht (finalAbschlaege) */
+  canSchluss: boolean;
   busy: boolean;
   onAbschlag: (row: number) => void;
   onSchluss: () => void;
@@ -72,16 +76,7 @@ export function QuotePlan({
                 </span>
               )}
               {canBill && row.status === "offen" && !plan.problem && (
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  style={{ marginTop: 6 }}
-                  onClick={() => (rest ? onSchluss() : onAbschlag(row.index))}
-                  disabled={busy}
-                  aria-label={`${rest ? "Schlussrechnung erstellen" : "Abschlagsrechnung erstellen"}: Zahlung ${row.index + 1}`}
-                >
-                  {rest ? "Schlussrechnung erstellen" : "Abschlagsrechnung erstellen"}
-                </button>
+                <RowAction rest={rest} nr={row.index + 1} canSchluss={canSchluss} busy={busy} onClick={() => (rest ? onSchluss() : onAbschlag(row.index))} />
               )}
             </span>
             <Status {...LOOK[row.status]}>{PLAN_ROW_STATUS_LABEL[row.status]}</Status>
@@ -95,5 +90,22 @@ export function QuotePlan({
       </p>
       <progress value={Math.max(0, Math.min(progress.billed, progress.total))} max={Math.max(progress.total, 1)} aria-label="Abgerechnet vom Auftrag" />
     </section>
+  );
+}
+
+/** Knopf einer offenen Zeile, beim Rest ohne abziehbaren Abschlag stattdessen, wann er erscheint */
+function RowAction({ rest, nr, canSchluss, busy, onClick }: { rest: boolean; nr: number; canSchluss: boolean; busy: boolean; onClick: () => void }) {
+  if (rest && !canSchluss) {
+    return (
+      <span className="small muted" style={{ display: "block" }}>
+        nach der ersten Abschlagsrechnung
+      </span>
+    );
+  }
+  const text = rest ? "Schlussrechnung erstellen" : "Abschlagsrechnung erstellen";
+  return (
+    <button type="button" className="btn btn-sm" style={{ marginTop: 6 }} onClick={onClick} disabled={busy} aria-label={`${text}: Zahlung ${nr}`}>
+      {text}
+    </button>
   );
 }

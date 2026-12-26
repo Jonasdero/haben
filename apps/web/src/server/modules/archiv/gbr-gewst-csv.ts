@@ -1,5 +1,7 @@
+import { companyFilename } from "@haben/dokumente";
 import { UserError } from "../../errors.ts";
 import { abgegebeneGbrGewst, aktuelleGbrGewst, type GbrGewstWerte } from "../jahreserklaerung/index.ts";
+import { loadCompany } from "../stammdaten/index.ts";
 import { csv, money } from "./csv.ts";
 
 /** Für den Download der aktuelle Rechenstand, im Jahresarchiv vorrangig das vermerkte Werteblatt. */
@@ -31,10 +33,11 @@ function werteCsv(year: number, s: GbrGewstWerte) {
   );
 }
 
+/** Der Download zeigt auch nach dem Vermerk den aktuellen Stand, der Dateiname nennt deshalb den heutigen Namen der GbR (#2535) */
 export async function gewerbesteuerCsv(year: number) {
   const blatt = await aktuelleGbrGewst(year);
   if (!blatt) throw new UserError("Für dieses Jahr gibt es kein Werteblatt der Gewerbesteuer einer gewerblichen GbR.");
-  return { filename: `Gewerbesteuer-${year}.csv`, bytes: werteCsv(year, blatt) };
+  return { filename: companyFilename(`Gewerbesteuer-${year}`, (await loadCompany()).name, "csv"), bytes: werteCsv(year, blatt) };
 }
 
 export async function gewerbesteuerArchiv(year: number) {

@@ -107,10 +107,50 @@ describe.skipIf(!testDatabaseUrl)("Kontoabruf über FinTS mit CAMT und Saldo (Po
     };
     expect(await abrufen("2026-10-27", [...bisher, vorgemerkt], mitVormerkung)).toMatchObject({ ok: true, neu: 0 });
     expect(await umsaetze()).toHaveLength(4);
+    const vormerkungen = () => sql`select booking_date::text as tag, amount::int as betrag, pending_purpose as purpose from bank_pending_transactions`;
+    const gesehen = [{ tag: "2026-10-27", betrag: -100, purpose: "Vormerkung" }];
+    expect(await vormerkungen()).toEqual(gesehen);
+
+    // Verlangt die Bank nachts eine TAN, gleicht kein Abruf mehr ab: Die Vormerkung geht, bis einer wieder gelingt
+    bank.zustand.scaBeiUmsaetzen = true;
+    await abruf.runDueFintsSyncs(new Date(Date.now() + 2 * 86_400_000));
+    bank.zustand.scaBeiUmsaetzen = false;
+    expect(await sql`select status from fints_connections`).toEqual([{ status: "tan" }]);
+    expect(await vormerkungen()).toEqual([]);
+    expect(await abrufen("2026-10-28", [...bisher, vorgemerkt], mitVormerkung)).toMatchObject({ ok: true, neu: 0 });
+    expect(await vormerkungen()).toEqual(gesehen);
+    // Unverändert beim nächsten Abruf: Die Zeile bleibt, der Stand ist der des Abrufs
+    const [angelegt] = await sql`select id, extract(epoch from created_at)::float * 1000 as zeit from bank_pending_transactions`;
+    await abrufen("2026-10-28", [...bisher, vorgemerkt], mitVormerkung);
+    const [gelistet] = await (await import("./vormerkungen.ts")).listVormerkungen([(await konten.listAccounts())[0]!.id], "alle", "");
+    expect(gelistet!.id).toBe(angelegt!.id);
+    expect(new Date(gelistet!.stand).getTime()).toBeGreaterThan(angelegt!.zeit);
 
     const gebucht = { ...vorgemerkt, tag: "2026-10-29", zweck: "Entgelt" };
     expect(await abrufen("2026-10-29", [...bisher, gebucht])).toMatchObject({ ok: true, neu: 1 });
     expect((await umsaetze()).slice(4)).toEqual([["2026-10-29", -100]]);
+    expect(await vormerkungen()).toEqual([]);
     expect(await kontostand()).toBe(1401);
+  });
+
+  it("löscht Vormerkungen beim abgelehnten Zugang und meldet ein unlesbares Feld (#1394)", async () => {
+    const vormerken = () => sql`insert into bank_pending_transactions (bank_account_id, amount) select id, -100 from bank_accounts where iban = ${IBAN}`;
+    const status = async () => [(await sql`select status from fints_connections`)[0]!.status, (await sql`select id from bank_pending_transactions`).length];
+    await vormerken();
+    bank.zustand.pins = ["54321"];
+    await abrufen("2026-10-30", [TELEFON]);
+    expect(await status()).toEqual(["fehler", 0]);
+    bank.zustand.pins = ["12345"];
+    bank.zustand.camtNichtGebucht = { [IBAN]: ["<Document>"] };
+    const schritt = await abrufen("2026-10-30", [TELEFON]);
+    expect(schritt.hinweise).toEqual([expect.stringContaining("Vorgemerkte Umsätze der Bank konnte Haben nicht lesen")]);
+    bank.zustand.camtNichtGebucht = {};
+  });
+
+  it("löscht die Vormerkungen beim Trennen (#1394)", async () => {
+    await sql`insert into bank_pending_transactions (bank_account_id, amount) select id, -100 from bank_accounts where iban = ${IBAN}`;
+    const [verbindung] = await sql`select id from fints_connections`;
+    await (await import("./fints.ts")).removeFintsConnection(ACTOR, verbindung!.id);
+    expect(await sql`select id from bank_pending_transactions`).toHaveLength(0);
   });
 });

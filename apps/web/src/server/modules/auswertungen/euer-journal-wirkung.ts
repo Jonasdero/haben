@@ -54,9 +54,9 @@ const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: Readonl
 };
 
 /**
- * Verrechnung zweier Belege (#274): Gutschrift und Rechnung gleichen sich gegenseitig, ohne dass Geld fließt. In der EÜR
- * wirkt sie wie eine Zahlung auf jeden der beiden Belege, am Tag der Aufrechnung; gebucht wird sie nicht (Verbindlichkeiten
- * an Verbindlichkeiten), deshalb steht sie nur in `document_settlements`.
+ * Verrechnung eines Belegs mit einem anderen (#274) oder mit einer Aufladung (#1908), ohne dass Geld fließt. In der EÜR wirkt
+ * sie am Tag der Aufrechnung wie eine Zahlung auf jeden Beleg. Der Betrag kommt aus `document_settlements`: Die Buchung zweier
+ * Belege (Verbindlichkeiten an Verbindlichkeiten) hebt sich im Journal auf.
  */
 export interface Verrechnung {
   id: string;
@@ -210,7 +210,7 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
     ...(typ === "document" ? { beleg: l.nebenbuchVon.get(id) } : {}),
     ...(istUebernommen && !ersatz ? { hinweis: await nachbauHinweis(l.q, typ, id) } : {}),
   };
-  if (typ === "document" && !ohneStorno && gesamt !== 0) u.zahlungen = zahlungsWirkungen(l, u, l.belegHistorie.get(id) ?? []);
+  if (typ === "document" && gesamt !== 0) u.zahlungen = zahlungsWirkungen(l, u, l.belegHistorie.get(id) ?? []);
   l.ursprung.set(key, u);
   return u;
 }
@@ -221,9 +221,14 @@ function mitHinweis(summe: EuerAusJournal, u: Ursprung, key: "sonstigeEinnahmen"
   return summe;
 }
 
-/** Was eine Verrechnung zweier Belege bewirkt: wie eine Zahlung von `-betrag` auf den Beleg, ohne eigene Buchung */
+/**
+ * Was eine Verrechnung am Beleg bewirkt: wie eine Zahlung von `-betrag` auf ihn, ohne eigene Buchung. Auch an einem
+ * inzwischen stornierten Beleg: Die andere Seite, eine Gutschrift oder die Kategorie der Aufladung (#1908), wirkt im Jahr
+ * der Verrechnung und im Jahr ihrer Aufhebung ebenso. Fiele nur der Beleg weg, wechselte der Aufwand das Jahr.
+ */
 export async function wirkungVerrechnung(l: EuerLauf, v: Verrechnung, belegKontenrahmen: Kontenrahmen): Promise<EuerAusJournal> {
-  const u = await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen);
+  const jetzt = await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen);
+  const u = jetzt.gesamt === 0 ? await ursprungVon(l, "document", v.dokumentId, belegKontenrahmen, true) : jetzt;
   if (u.hinweis || u.gesamt === 0) return mitHinweis(leereEuerAusJournal(l.mitKonten), u, "sonstigeAusgaben");
   // betrag trägt das Vorzeichen des offenen Postens wie eine Buchung, ausgeglichen ist das Umgekehrte
   return belegzahlung(l, u, v.id, -v.betrag);

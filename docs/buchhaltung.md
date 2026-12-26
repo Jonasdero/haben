@@ -362,10 +362,16 @@ Beim Buchen von Rechnung, Beleg, [Direktbuchung](bank.md#direkt-buchen) und Bare
 
 Zahlungen, Skonto, Forderungsausfall und Kursdifferenzen einer Rechnung teilen nur die Steuerzeilen und Bemessungsgrundlagen ohne Betrag nach denselben Erlösen, ebenso die Umsatzsteuer erhaltener Anzahlungen mit festgeschriebener Schlussrechnung. Eine verrechnete Korrektur mindert die Erlöse um ihre eigenen, bei Skonto und Forderungsausfall auch eine offene oder erstattete. Erlösschmälerung, Forderungsverlust und Kursdifferenz tragen keine KOST1. So steht „Umsatzsteuer nicht fällig“ je KOST1 nach der vollen Zahlung auf 0.
 
-Nimmt eine Korrektur die Position einer KOST1 zurück, steht die Umsatzsteuer am Ende bei den KOST1, die bleiben:
+Gibt eine Korrektur Umsatz ohne Kostenstelle eine KOST1 (oder umgekehrt), bucht sie auf beiden Seiten die Umsatzsteuer auf den jeweiligen Erlös, auch wenn sie zusammen null ist. Nimmt sie zum Beispiel 100,00 € zu 19 % ohne Kostenstelle zurück, berechnet sie bei `LEHRE` neu und mindert zugleich eine Position zu 7 %, stehen zu 19 % −19,00 € ohne Kostenstelle und 19,00 € bei `LEHRE`.
+
+- **Zwei verschiedene KOST1** in einer Korrektur, etwa von `PV` auf `LEHRE`, lehnt Haben beim Festschreiben ab, wenn sie im selben DATEV-Satz stünden; er trägt nur eine.
+- **Bilanzierung mit Leistungsdatum:** Nur die fällige Umsatzsteuer trägt die KOST1, „Umsatzsteuer nicht fällig“ nicht.
+- **Ältere Versionen** haben die Umsatzsteuer dabei gelassen, wo sie war, oder ungenau verteilt. Diese Buchungen ändert Haben nicht.
+
+Nimmt eine Korrektur die Position einer KOST1 zurück oder hängt sie um, steht die Umsatzsteuer am Ende bei den KOST1, die bleiben:
 
 - **Ist:** Hat der Kunde vor der [Verrechnung](rechnungen-korrigieren.md#verrechnen-ohne-zahlung) schon etwas bezahlt, gleicht die nächste Zahlung danach das je KOST1 aus, spätestens die letzte Zahlung oder Erstattung. Dabei kann ein Teil negativ sein. Kommt keine mehr, bleiben die früheren verteilt, wie sie gebucht sind.
-- **Soll:** Schon die Korrektur nimmt die Umsatzsteuer bei ihrer KOST1 zurück. Bei Zahlungen vor der Leistung stimmt die Aufteilung spätestens mit der Leistung. Umsatzsteuer, die erst mit der [Rückzahlung](rechnungen-korrigieren.md#bereits-bezahlte-rechnung) wegfällt, steht bis dahin bei der KOST1 der Korrektur.
+- **Soll:** Schon die Korrektur nimmt die Umsatzsteuer bei ihrer KOST1 zurück. Bei Zahlungen vor der Leistung stimmt die Aufteilung spätestens mit der Leistung. Umsatzsteuer, die erst mit der [Rückzahlung](rechnungen-korrigieren.md#bereits-bezahlte-rechnung) wegfällt, steht bis dahin bei der KOST1, deren Erlös die Korrektur mindert.
 - **Skonto vor der Korrektur:** Was es bei der zurückgenommenen KOST1 gemindert hat, bleibt dort stehen, bis eine weitere Ausbuchung es ausgleicht.
 
 Bei Belegen teilen die Umbuchungen vom [Zwischenkonto](umsatzsteuer.md#vorsteuer-kz-66) (zum Leistungsdatum, bei Erstattung oder Verrechnung einer Gutschrift) und die Steuer nach § 13b im Verhältnis des Zwischenkontos je KOST1; das Skonto ebenso, solange dort Vorsteuer steht, sonst im Verhältnis der gebuchten Vorsteuer je KOST1.

@@ -36,7 +36,7 @@ export * from "./amazon-sp/index.ts";
 export * from "./stripe/index.ts";
 export * from "./fints/index.ts";
 export * from "./vivid/index.ts";
-export { enableBankingVormerkungen, type Vormerkung, vividVormerkungen } from "./vorgemerkt.ts";
+export { enableBankingVormerkungen, fintsVormerkungen, type Vormerkung, vividVormerkungen } from "./vorgemerkt.ts";
 export * from "./importvertrag/index.ts";
 export * from "./stores/index.ts";
 export * from "./csv-import/index.ts";

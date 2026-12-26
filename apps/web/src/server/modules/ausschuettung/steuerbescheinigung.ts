@@ -1,5 +1,5 @@
 import { legalInfo, steuerbescheinigung, type SteuerbescheinigungErgebnis, wirtschaftsjahrZu } from "@haben/core";
-import { buildSteuerbescheinigungPdf, companyFilename } from "@haben/dokumente";
+import { buildSteuerbescheinigungPdf, companyFilename, namePart } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import type { AusschuettungEmpfaenger } from "../../db/schema.ts";
@@ -89,7 +89,6 @@ export async function loadSteuerbescheinigungPdf(dividendId: string, nr: number,
     buildSteuerbescheinigungPdf({ ...letterhead, bescheinigung: r.bescheinigung, ...(legal ? { legalInfo: legal } : {}) }),
     letterhead,
   );
-  const name = e.name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
   // Der Betrieb mit dem heutigen Namen, den auch das gerade erzeugte PDF nennt (#2535)
-  return { pdf, filename: companyFilename(`Steuerbescheinigung-${d.zufluss}-${name}`, company.name, "pdf") };
+  return { pdf, filename: companyFilename(`Steuerbescheinigung-${d.zufluss}-${namePart(e.name)}`, company.name, "pdf") };
 }

@@ -127,21 +127,32 @@ describe.skipIf(!testDatabaseUrl)("Steuerbescheinigungen (Postgres)", () => {
     await expect(s.loadSteuerbescheinigungPdf(id, 0, "2026-08-03")).rejects.toThrow("storniert");
   }, 30_000);
 
+  const abruf = async (id: string) => {
+    const { Route } = await import("../../../routes/api/steuerbescheinigung/$id.$nr.ts");
+    const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"id" | "nr">) => Promise<Response> } };
+    const antwort = await handlers.GET({ request: new Request(`http://localhost/api/steuerbescheinigung/${id}/0`), params: { id, nr: "0" } });
+    expect(antwort.status).toBe(200);
+    return antwort;
+  };
+
+  /** Der Name, wie ihn der Browser aus `Content-Disposition` liest */
+  const ausHeader = (antwort: Response) => {
+    expect(antwort.headers.get("Set-Cookie")).toBeNull();
+    const header = antwort.headers.get("Content-Disposition")!;
+    expect(header).toMatch(/^attachment; filename\*=UTF-8''[A-Za-z0-9\-._~!%]+$/);
+    return decodeURIComponent(header.split("''")[1]!);
+  };
+
   it("Dateiname: Gesellschafter, dann der heutige Name der GmbH, den auch das PDF nennt (#2535)", async () => {
     await setup("SKR04", "ist", { bank: "1800", kapital: "2900", vortrag: "2970" });
     await kst.saveKapgErklaerungAngaben(actor, 2026, { anteilseigner: [{ ...erika, name: "„Erika“ Groß (jun.)", anteil: 10_000 }] });
     const id = await a.createAusschuettung(actor, { geschaeftsjahr: 2025, beschluss: "2026-03-01", brutto: 100_000 }, today);
-    const { Route } = await import("../../../routes/api/steuerbescheinigung/$id.$nr.ts");
-    const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"id" | "nr">) => Promise<Response> } };
     const dateiname = async (firma: string) => {
       await sql`update company set name = ${firma} where id = 1`;
-      const antwort = await handlers.GET({ request: new Request(`http://localhost/api/steuerbescheinigung/${id}/0`), params: { id, nr: "0" } });
-      expect(antwort.status).toBe(200);
+      const antwort = await abruf(id);
       // Ohne pdftotext (null) nur der Dateiname
       if (firma.endsWith(" GmbH")) expect(pdfText(new Uint8Array(await antwort.arrayBuffer())) ?? firma).toContain(firma);
-      const header = antwort.headers.get("Content-Disposition")!;
-      expect(header).toMatch(/^attachment; filename\*=UTF-8''[A-Za-z0-9\-._~!%]+$/);
-      return decodeURIComponent(header.split("''")[1]!);
+      return ausHeader(antwort);
     };
     // Haben speichert die Bescheinigung nicht: Nach einer Umfirmierung nennen PDF und Dateiname den neuen Namen
     expect(await dateiname("Neue Firma GmbH")).toBe("Steuerbescheinigung-2026-03-02-Erika-Groß-jun-Neue-Firma-GmbH.pdf");
@@ -162,6 +173,7 @@ describe.skipIf(!testDatabaseUrl)("Steuerbescheinigungen (Postgres)", () => {
 
   it.each([
     ["Header und Pfad", 'Max"; filename="../x.exe\r\nSet-Cookie: a=1', "Max-filename-x-exe-Set-Cookie-a-1-Nordlicht-GmbH"],
+    ["zerlegter Umlaut", "Ka\u0308the Muster", "K\u00e4the-Muster-Nordlicht-GmbH"],
     // Füllt der Name die 200 Byte, fällt der Betrieb weg: 200 − 31 − „.pdf“ = 82 Umlaute
     ["sehr langer Name", "ü".repeat(100), "ü".repeat(82)],
   ])(
@@ -170,7 +182,7 @@ describe.skipIf(!testDatabaseUrl)("Steuerbescheinigungen (Postgres)", () => {
       await setup("SKR04", "ist", { bank: "1800", kapital: "2900", vortrag: "2970" });
       await kst.saveKapgErklaerungAngaben(actor, 2026, { anteilseigner: [{ ...erika, name, anteil: 10_000 }] });
       const id = await a.createAusschuettung(actor, { geschaeftsjahr: 2025, beschluss: "2026-03-01", brutto: 100_000 }, today);
-      expect((await s.loadSteuerbescheinigungPdf(id, 0, today))!.filename).toBe(`Steuerbescheinigung-2026-03-02-${ende}.pdf`);
+      expect(ausHeader(await abruf(id))).toBe(`Steuerbescheinigung-2026-03-02-${ende}.pdf`);
     },
     30_000,
   );

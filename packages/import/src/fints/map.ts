@@ -84,22 +84,31 @@ const reference = (value: string | undefined) => {
   return text && text.toUpperCase() !== "NOTPROVIDED" ? text : undefined;
 };
 
-/** Ein gebuchter Umsatz aus MT940 oder CAMT; null ohne gültigen Buchungstag oder Betrag */
-export function mapFintsTransaction(t: Umsatz, currency: string, index: number, quelle: Parameters<typeof fintsBookingDay>[2] = {}): ParsedTransaction | null {
-  const bookingDate = fintsBookingDay(t.entryDate, t.valueDate, quelle);
+/** Betrag, Gegenseite und Text eines Umsatzes, gebucht oder vorgemerkt; null ohne sicheren Betrag */
+export function fintsInhalt(t: Umsatz): Pick<ParsedTransaction, "amount" | "purpose" | "type" | "counterpartyName" | "counterpartyIban"> | null {
   const amount = fintsCents(t.amount);
-  if (!bookingDate || amount === null) return null;
-  const mandateReference = reference(t.mandateReference);
+  if (amount === null) return null;
   return {
-    bookingDate,
-    valueDate: fintsDay(t.valueDate),
     amount,
-    currency,
     counterpartyName: normalizeText(t.remoteName),
     // MT940 ?31 trägt bei SEPA die IBAN, bei alten Inlandszahlungen die Kontonummer; die fällt hier heraus
     counterpartyIban: normalizeIban(t.remoteAccountNumber),
     purpose: normalizeText(t.purpose),
     type: normalizeText(t.bookingText) || undefined,
+  };
+}
+
+/** Ein gebuchter Umsatz aus MT940 oder CAMT; null ohne gültigen Buchungstag oder Betrag */
+export function mapFintsTransaction(t: Umsatz, currency: string, index: number, quelle: Parameters<typeof fintsBookingDay>[2] = {}): ParsedTransaction | null {
+  const bookingDate = fintsBookingDay(t.entryDate, t.valueDate, quelle);
+  const inhalt = fintsInhalt(t);
+  if (!bookingDate || !inhalt) return null;
+  const mandateReference = reference(t.mandateReference);
+  return {
+    bookingDate,
+    valueDate: fintsDay(t.valueDate),
+    currency,
+    ...inhalt,
     bankReference: reference(t.bankReference) ?? reference(t.e2eReference),
     endToEndId: reference(t.e2eReference),
     // CRED+ nennt bei einer Lastschrift die Gläubiger-ID; lib-fints legt CRED+ und DEBT+ in dasselbe Feld
@@ -141,8 +150,8 @@ export function fintsClosingBalance(statements: FintsAuszug[], fits: (date: stri
 
 /**
  * Baut aus einem FinTS-Abruf (HKKAZ mit MT940 oder HKCAZ mit CAMT.052) einen Kontoauszug wie aus einer Datei.
- * Er enthält nur gebuchte Umsätze: Vorgemerkte fragt Haben nicht ab und lässt sie aus CAMT weg (camt-berichte.ts), weil
- * Umsätze ab Import unveränderlich sind. Sortiert nach Buchungstag, bei gleichem Tag in der Reihenfolge der Bank: So
+ * Er enthält nur gebuchte Umsätze, weil Umsätze ab Import unveränderlich sind; vorgemerkte aus CAMT stehen daneben in
+ * `vorgemerkt` (camt-berichte.ts, fintsVormerkungen). Sortiert nach Buchungstag, bei gleichem Tag in der Reihenfolge der Bank: So
  * bekommen gleiche Umsätze an einem Tag bei jedem Abruf dieselbe laufende Nummer und damit denselben Hash.
  */
 export function fintsStatement(input: {

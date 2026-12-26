@@ -66,7 +66,7 @@ Nach der Übermittlung findest du das Transferticket im Verlauf und den [Nachwei
 
 Unter **Schon anders abgegeben?** kannst du [die Abgabe vermerken](elster-abgabe.md#abgabe-außerhalb-von-haben-vermerken). Gib den Tag, das Transferticket und eine Begründung mit mindestens zehn Zeichen an. Das sperrt den Versand aus Haben für dieses Jahr.
 
-**Gewerbesteuer als CSV herunterladen** liefert die aktuellen Werte. Das Jahresarchiv enthält unter `steuer/gewerbesteuer.csv` nach Übermittlung oder Vermerk den damaligen Stand. Ändert sich das Werteblatt danach, weist Haben auf die Abweichung hin, nicht aber, wenn allein Messbetrag und Gewerbesteuer anders gerundet sind. Ein später eingetragener Bescheid ändert allein die Anteile für die Feststellung.
+**Gewerbesteuer als CSV herunterladen** liefert die aktuellen Werte als `Gewerbesteuer-<Jahr>-<Firma>.csv`, mit dem Namen aus den Firmendaten. Das Jahresarchiv enthält unter `steuer/gewerbesteuer.csv` nach Übermittlung oder Vermerk den damaligen Stand. Ändert sich das Werteblatt danach, weist Haben auf die Abweichung hin, nicht aber, wenn allein Messbetrag und Gewerbesteuer anders gerundet sind. Ein später eingetragener Bescheid ändert allein die Anteile für die Feststellung.
 
 ## Grenzen
 

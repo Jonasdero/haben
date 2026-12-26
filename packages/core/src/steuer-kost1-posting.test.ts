@@ -3,6 +3,7 @@ import { kategoriePosting } from "./direkt-kategorie.ts";
 import { allocateSplitTax, documentSplitPosting, type DocumentSplitLine } from "./document-split.ts";
 import { totalsFromTaxes } from "./invoice.ts";
 import { documentPosting, invoicePosting, PRIVATENTNAHME, type ExpenseCategory, type PostingLine } from "./posting.ts";
+import type { SteuerDerKorrektur } from "./steuer-kost1.ts";
 
 /*
  * KOST1 an Steuerzeilen bei der Entstehung (#484): Umsatzsteuer, Vorsteuer, § 13b, Erwerb und die Zwischenkonten tragen die
@@ -99,6 +100,48 @@ describe("invoicePosting: Umsatzsteuer je KOST1 der Erlöse", () => {
         JSON.stringify(invoicePosting(totals, kr, versteuerung)),
       );
     }
+  });
+});
+
+describe("invoicePosting: Korrektur hängt Umsatz auf eine andere KOST1 um", () => {
+  const totals = totalsFromTaxes([
+    { rate: 1900, base: 0, tax: 0 },
+    { rate: 700, base: -5_000, tax: -350 },
+  ]);
+  const positionen = [
+    { taxRate: 1900 as const, net: -10_000 },
+    { taxRate: 1900 as const, net: 10_000, kost1: "B" },
+    { taxRate: 700 as const, net: -5_000, kost1: "A" },
+  ];
+  const steuer = (kr: "SKR03" | "SKR04", versteuerung: "ist" | "soll", vorgabe?: SteuerDerKorrektur) =>
+    invoicePosting(totals, kr, versteuerung, "regulaer", false, positionen, undefined, vorgabe).filter((l) =>
+      ["1776", "1771", "3816", "3811"].includes(l.account),
+    );
+
+  it.each([
+    ["SKR03", "soll", "1776", "1771"],
+    ["SKR04", "ist", "3816", "3811"],
+  ] as const)("%s %s: je KOST1 eine Steuerzeile, auch wenn sie zusammen null sind", (kr, versteuerung, konto19, konto7) => {
+    expect(steuer(kr, versteuerung, "jeErloes")).toEqual([
+      { account: konto19, debit: 0, credit: 1_900, taxCode: "USt19", kost1: "B", euerGruppierung: 0 },
+      { account: konto19, debit: 1_900, credit: 0, taxCode: "USt19", euerGruppierung: 0 },
+      { account: konto7, debit: 350, credit: 0, taxCode: "USt7", kost1: "A" },
+    ]);
+  });
+
+  it("eine Rechnung mit denselben Positionen bucht zu 19 % keine Steuer", () => {
+    expect(steuer("SKR03", "soll").map((l) => l.account)).toEqual(["1771"]);
+  });
+
+  it("das Storno einer Korrektur bucht die vorgegebenen Teile, auch gegen den Erlös je KOST1", () => {
+    const vorgabe: SteuerDerKorrektur = new Map([[700, [{ kost1: null, base: 0, tax: -350 }]]]);
+    expect(steuer("SKR03", "soll", vorgabe)).toEqual([{ account: "1771", debit: 350, credit: 0, taxCode: "USt7" }]);
+  });
+
+  it("zu 0 % entsteht keine Steuerzeile", () => {
+    const null0 = positionen.slice(0, 2).map((p) => ({ ...p, taxRate: 0 as const }));
+    const lines = invoicePosting(totalsFromTaxes([{ rate: 0, base: 0, tax: 0 }]), "SKR03", "soll", "regulaer", false, null0, undefined, "jeErloes");
+    expect(lines.map((l) => l.account)).toEqual(["8290", "8290"]);
   });
 });
 

@@ -1,5 +1,6 @@
 import {
   ALLE_KUNDEN,
+  ALLE_PLANPOSTEN,
   HORIZONT_KEYS,
   HORIZONTE,
   LIQUIDITAET_QUELLEN,
@@ -7,6 +8,7 @@ import {
   STANDARD_HORIZONT,
   SZENARIO_TAGE_MAX,
   SZENARIO_TAGE_STANDARD,
+  planpostenAbgelaufenText,
   quellePfad,
   unterschreitungText,
   type Horizont,
@@ -24,7 +26,7 @@ import { euro } from "./werkzeug.ts";
 /*
  * Werkzeug liquiditaet (#1381): die Liquiditätsvorschau der Seite Auswertungen › Liquidität mit denselben Schaltern, dazu
  * die Warnung vor dem Mindestbestand im gewählten Horizont wie der Hinweis der Seite. Ein Szenario (#2539) steht als eigener
- * Block daneben, alle übrigen Angaben bleiben ohne Szenario. Je Konto nur Name, Stand und Tag des
+ * Block daneben, ebenso die Vorschau ohne einen oder alle Planposten (#2760); alle übrigen Angaben bleiben ohne Szenario. Je Konto nur Name, Stand und Tag des
  * Stands, keine IBAN; Lohn steht ohne Namen als Summe je Zahltag (core/liquiditaet-lohn.ts). Jeder Posten verlinkt seine
  * Quelle wie die Seite (`quellePfad`).
  */
@@ -53,6 +55,12 @@ export const liquiditaetInput = {
     .default(SZENARIO_TAGE_STANDARD)
     .describe(
       `Um wie viele Tage der Kunde im Szenario später zahlt (1 bis ${SZENARIO_TAGE_MAX}, Standard ${SZENARIO_TAGE_STANDARD}); ohne „szenario“ ohne Wirkung`,
+    ),
+  ohnePlanposten: z
+    .union([z.literal(ALLE_PLANPOSTEN), z.uuid()])
+    .optional()
+    .describe(
+      `Szenario ohne einen von Hand eingetragenen Planposten (seine ID steht an der Quelle „Von Hand“) oder mit „${ALLE_PLANPOSTEN}“ ohne alle; auch zusammen mit „szenario“. Das Ergebnis steht unter „szenario“`,
     ),
   limit: limitSchema,
   offset: offsetSchema,
@@ -110,10 +118,11 @@ interface Ansicht {
   ueberfaellige: boolean;
   skonto: boolean;
   szenario?: Szenario | undefined;
+  ohnePlanposten?: string | undefined;
 }
 
 /** Pfad der Seite mit denselben Schaltern; Standardwerte bleiben aus der Adresse wie auf der Seite */
-function pfad({ horizont, ueberfaellige, skonto, szenario }: Ansicht): string {
+function pfad({ horizont, ueberfaellige, skonto, szenario, ohnePlanposten }: Ansicht): string {
   const suche = new URLSearchParams();
   if (horizont !== STANDARD_HORIZONT) suche.set("horizont", horizont);
   if (!ueberfaellige) suche.set("ueberfaellige", "false");
@@ -122,6 +131,7 @@ function pfad({ horizont, ueberfaellige, skonto, szenario }: Ansicht): string {
     suche.set("szenario", szenario.kunde);
     suche.set("tage", String(szenario.tage));
   }
+  if (ohnePlanposten) suche.set("ohnePlanposten", ohnePlanposten);
   const query = suche.toString();
   return `/auswertungen/liquiditaet${query ? `?${query}` : ""}`;
 }
@@ -146,12 +156,16 @@ function unterschritten(w: Unterschreitung | null) {
 }
 
 /** Das Szenario neben der Vorschau, mit denselben Kennzahlen wie auf der Seite */
-function szenarioAusgabe(bericht: LiquiditaetsBericht, { kunde, tage }: Szenario) {
-  const { szenario, kunden } = bericht;
+function szenarioAusgabe(bericht: LiquiditaetsBericht, gewaehlt: Szenario | undefined, ohnePlanposten: string | undefined) {
+  const { szenario, kunden, planposten } = bericht;
   if (!szenario) return null;
   return {
-    kunde: kunde === ALLE_KUNDEN ? "Alle Kunden" : (kunden.find((k) => k.id === kunde)?.name ?? null),
-    tage,
+    ...(gewaehlt
+      ? { kunde: gewaehlt.kunde === ALLE_KUNDEN ? "Alle Kunden" : (kunden.find((k) => k.id === gewaehlt.kunde)?.name ?? null), tage: gewaehlt.tage }
+      : {}),
+    ...(ohnePlanposten
+      ? { ohnePlanposten: ohnePlanposten === ALLE_PLANPOSTEN ? "Alle Planposten" : (planposten.find((p) => p.id === ohnePlanposten)?.text ?? null) }
+      : {}),
     ...summen(szenario.vorschau),
     unterMindestbestand: unterschritten(berichtUnterschreitung({ ...bericht, vorschau: szenario.vorschau })),
     nachDemEnde: { anzahl: szenario.nachDemEnde.anzahl, betrag: euro(szenario.nachDemEnde.betrag) },
@@ -160,14 +174,15 @@ function szenarioAusgabe(bericht: LiquiditaetsBericht, { kunde, tage }: Szenario
 }
 
 export async function liquiditaet(
-  { szenario: kunde, tage, limit, offset, ...schalter }: z.infer<z.ZodObject<typeof liquiditaetInput>>,
+  { szenario: kunde, tage, ohnePlanposten, limit, offset, ...schalter }: z.infer<z.ZodObject<typeof liquiditaetInput>>,
   today: string,
   link: (path: string) => string,
 ) {
   const { horizont, ueberfaellige, skonto } = schalter;
   const szenario = kunde ? { kunde, tage } : undefined;
-  const bericht = await liquiditaetsvorschau(today, horizont, { ueberfaellige, skonto, szenario });
-  const { vorschau, konten, mindestbestand } = bericht;
+  const bericht = await liquiditaetsvorschau(today, horizont, { ueberfaellige, skonto, szenario, ohnePlanposten });
+  const { vorschau, konten, mindestbestand, planposten } = bericht;
+  const abgelaufen = planposten.flatMap((p) => (p.abgelaufenAm ? [planpostenAbgelaufenText(p.text, p.abgelaufenAm)] : []));
   const { eintraege, ...blatt } = seite(
     vorschau.zeitraeume.flatMap((z) => z.posten),
     limit,
@@ -181,12 +196,12 @@ export async function liquiditaet(
     skonto,
     zusammenfassung: { start: euro(vorschau.start), ...summen(vorschau), ruecklage: euro(konten.ruecklage) },
     mindestbestand: mindestbestand === null ? null : { betrag: euro(mindestbestand), unterschritten: unterschritten(berichtUnterschreitung(bericht)) },
-    ...(szenario ? { szenario: szenarioAusgabe(bericht, szenario) } : {}),
-    hinweise: [...(konten.bekannt ? [] : [OHNE_KONTOSTAND]), ...bericht.hinweise],
+    ...(szenario || ohnePlanposten ? { szenario: szenarioAusgabe(bericht, szenario, ohnePlanposten) } : {}),
+    hinweise: [...(konten.bekannt ? [] : [OHNE_KONTOSTAND]), ...bericht.hinweise, ...abgelaufen],
     konten: konten.konten.map(konto),
     zeitraeume: zeitraeume(vorschau),
     ...blatt,
     posten: eintraege.map((p) => postenAusgabe(p, link)),
-    link: link(pfad({ ...schalter, szenario })),
+    link: link(pfad({ ...schalter, szenario, ohnePlanposten })),
   };
 }

@@ -1,6 +1,6 @@
 import type { BasisPoints, Cents } from "./money.ts";
 import type { TaxShare } from "./steueranteile.ts";
-import { euerKostenanteile, saldierterKostenstand } from "./euer-kostenanteile.ts";
+import { euerKostenanteile, kostenstand } from "./euer-kostenanteile.ts";
 import type { PostingLine } from "./posting.ts";
 
 /** Ein Betrag je KOST1; `null` ist die Gruppe ohne Kostenstelle */
@@ -25,17 +25,29 @@ export function nachKost1(betrag: Cents, gewichte: readonly Kost1Betrag[]): Kost
   return teile.map(({ kost1, betrag: anteil }) => ({ kost1, betrag: anteil }));
 }
 
+/** Wie invoicePosting die Steuer einer Korrektur (aus dem Erlös je KOST1) oder ihres Stornos (fertig geteilt) bucht */
+export type SteuerDerKorrektur = "jeErloes" | Kost1JeSatz;
+
 /**
- * Wie nachKost1 für den Teil `zaehler / nenner` einer Korrektur. Hängt sie zu einem Satz nur die Kostenstelle um, heben sich ihre
- * Erlöse dort auf: Ihre Summe 0 gibt dann kein Verhältnis vor, der Teil schon (#3909).
+ * Wie nachKost1 für den Teil `zaehler / nenner` einer Korrektur. Hängt sie Umsatz eines Satzes auf eine andere KOST1 um, heben sich
+ * ihre Erlöse dort ganz oder fast auf: Ihre Summe gibt dann kein brauchbares Verhältnis vor, darum bekommt jede KOST1 den Teil ihres
+ * eigenen Erlöses (#3909). Was `betrag` durch Rundung davon abweicht, trägt der größte Teil.
  */
 export function korrekturNachKost1(betrag: Cents, gewichte: readonly Kost1Betrag[], zaehler: number, nenner: number): Kost1Betrag[] {
-  const umgehaengt = saldierterKostenstand(
-    gewichte.map((g) => ({ ...g, kost2: null })),
-    nenner,
+  const erloese = summeJeKost1(
+    gewichte,
+    gewichte.reduce((summe, g) => summe + g.betrag, 0),
+  );
+  const gegenlaeufig = erloese.some((g) => g.betrag > 0) && erloese.some((g) => g.betrag < 0);
+  if (!gegenlaeufig) return nachKost1(betrag, gewichte);
+  const teile = kostenstand(
+    erloese.map((g) => ({ ...g, kost2: null })),
+    BigInt(nenner),
     zaehler,
   );
-  return umgehaengt ? summeJeKost1(umgehaengt, betrag) : nachKost1(betrag, gewichte);
+  const rest = betrag - teile.reduce((summe, teil) => summe + teil.betrag, 0);
+  const [groesster] = teile.toSorted((a, b) => Math.abs(b.betrag) - Math.abs(a.betrag));
+  return teile.map((teil) => ({ kost1: teil.kost1, betrag: teil === groesster ? teil.betrag + rest : teil.betrag }));
 }
 
 /**
@@ -192,8 +204,8 @@ export const kost1Geteilt = (anteile: readonly TaxShare[], { entgelt, steuer }: 
   new Map(anteile.map(({ rate, base, tax }) => [rate, entgeltUndSteuer(nachKost1(base, entgelt.get(rate) ?? []), nachKost1(tax, steuer.get(rate) ?? []))]));
 
 /**
- * Entgelt und Steuer eines Belegs je Satz und KOST1, nach seinen Erlösen geteilt wie in invoicePosting. Hängt eine Korrektur zu
- * einem Satz nur die Kostenstelle um, trägt jede KOST1 die Steuer auf ihren Erlös (korrekturNachKost1).
+ * Entgelt und Steuer eines Belegs je Satz und KOST1, nach seinen Erlösen geteilt wie in invoicePosting. Hängt eine Korrektur Umsatz
+ * auf eine andere Kostenstelle um, trägt jede KOST1 die Steuer auf ihren Erlös (korrekturNachKost1).
  */
 export const kost1DesBelegs = (taxes: readonly TaxShare[], erloese: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>, korrektur: boolean): Kost1JeSatz =>
   new Map(

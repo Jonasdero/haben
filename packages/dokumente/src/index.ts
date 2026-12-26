@@ -12,7 +12,7 @@ export {
   type BelegtextSlug,
   type BelegtextSprache,
 } from "./belegtexte.ts";
-export { companyFilename, invoiceFilename, type InvoiceFileFacts } from "./dateiname.ts";
+export { companyFilename, invoiceFilename, namePart, type InvoiceFileFacts } from "./dateiname.ts";
 export { embedsInPdf } from "./typst-compiler.ts";
 export { briefpapierUnterlegen, pruefeBriefpapierPdf, type BriefpapierPruefung } from "./briefpapier-pdf.ts";
 export {

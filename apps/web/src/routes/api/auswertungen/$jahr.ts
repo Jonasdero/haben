@@ -1,5 +1,5 @@
 import { euerToCsv } from "@haben/core";
-import { companyFilename } from "@haben/dokumente";
+import { companyFilename, namePart } from "@haben/dokumente";
 import { createFileRoute } from "@tanstack/react-router";
 import { lesend } from "../../../server/lese-route.ts";
 import { csvResponse } from "../../../server/file-response.ts";
@@ -9,7 +9,7 @@ import { loadCompany } from "../../../server/modules/stammdaten/index.ts";
 
 /** „EÜR-2026-Erika-Muster-IT.csv“, bei einem einzelnen Betrieb mit dessen Namen davor (#2535) */
 async function euerDateiname(year: number, betrieb = ""): Promise<string> {
-  const zusatz = betrieb.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+  const zusatz = namePart(betrieb);
   return companyFilename(`EÜR-${year}${zusatz && `-${zusatz}`}`, (await loadCompany()).name, "csv");
 }
 

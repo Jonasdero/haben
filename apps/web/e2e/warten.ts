@@ -30,6 +30,20 @@ export async function bilder(page: Page, anzahl = 2): Promise<void> {
 }
 
 /**
+ * Rollt ganz nach unten und wartet, bis die Seite nach einigen Bildern noch dort steht. Nach einem Wechsel der Breite baut
+ * sie sich in mehreren Schritten um: Der Editor nimmt die angeheftete Vorschau erst weg, wenn sein ResizeObserver die neue
+ * Breite meldet, und wird am Handy danach über 1.000 px höher. Wer davor rollt, steht nicht mehr am Ende (#4072)
+ */
+export async function ganzNachUnten(page: Page): Promise<void> {
+  const rest = async () => {
+    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await bilder(page, 5);
+    return page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight - window.scrollY);
+  };
+  await expect.poll(rest, { message: "Die Seite steht ganz unten", intervals: [50] }).toBeLessThanOrEqual(1);
+}
+
+/**
  * Wartet, bis ein Abschnitt (`EinklappAbschnitt`, Klasse `.form-section-zu`) ganz aufgeklappt ist: `open` ist sofort wahr, der
  * Inhalt gleitet danach noch 0,2 s auf (`::details-content`) und ist bis dahin unten abgeschnitten. Ein Klick auf ein Feld im
  * abgeschnittenen Teil trifft, was unter dem Abschnitt liegt, auch wenn Playwright das Ziel für stabil hält, denn es bewegt sich

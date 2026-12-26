@@ -2,7 +2,9 @@ import { describe, expect, it } from "vitest";
 import { computeEuer } from "./euer.ts";
 import {
   aufladungFehler,
+  aufladungPosting,
   direktKategorienFuer,
+  guthabenVerrechnungPosting,
   kategorieAnteil,
   kategorieArt,
   kategorieFehler,
@@ -398,5 +400,51 @@ describe("eigenes Aufwandskonto (#270)", () => {
 
   it("trägt eine Aufladung nicht, auch nicht als aufgelöste Angabe", () => {
     expect(aufladungFehler(mitKonto)).toBe("Eine Aufladung bucht auf das Konto ihrer Kategorie; ein eigenes Aufwandskonto gibt es hier nicht.");
+  });
+});
+
+/*
+ * Verrechnung eines Belegs mit einer Aufladung (#1908): Verbindlichkeiten an das Aufwandskonto der Aufladung, brutto. Mit der
+ * Aufladung zusammen bleibt auf jedem Aufwandskonto nichts stehen; den Aufwand trägt der Beleg.
+ */
+describe("guthabenVerrechnungPosting", () => {
+  it.each([
+    ["SKR03", "1600", "4920"],
+    ["SKR04", "3300", "6805"],
+  ] as const)("%s: Verbindlichkeiten an das Konto der Kategorie, die Gegenzeile umgekehrt", (kontenrahmen, verbindlichkeit, telefon) => {
+    const zeilen = (amount: number) => guthabenVerrechnungPosting(amount, "telefon", kontenrahmen).map((l) => [l.account, l.debit, l.credit]);
+    expect(zeilen(-30_00)).toEqual([
+      [verbindlichkeit, 30_00, 0],
+      [telefon, 0, 30_00],
+    ]);
+    expect(zeilen(30_00)).toEqual([
+      [verbindlichkeit, 0, 30_00],
+      [telefon, 30_00, 0],
+    ]);
+  });
+
+  it("nimmt bei jeder Ausgabekategorie genau zurück, was die Aufladung gebucht hat", () => {
+    const ausgaben = direktKategorienFuer().filter((k) => k.art === "ausgabe" && aufladungFehler({ kategorie: k.value, steuersatz: 0 }) === null);
+    expect(ausgaben.length).toBeGreaterThan(10);
+    for (const kontenrahmen of ["SKR03", "SKR04"] as const) {
+      for (const { value } of ausgaben) {
+        const verrechnung = guthabenVerrechnungPosting(-119_01, value, kontenrahmen);
+        expect(balanced(verrechnung), value).toBe(true);
+        // In einer Buchung mit § 13b zählte eine Zeile mit keineVSt als nicht abziehbare Steuer und fehlte in der EÜR
+        expect(
+          verrechnung.map((l) => l.taxCode),
+          value,
+        ).toEqual([null, null]);
+        const salden = new Map<string, number>();
+        for (const l of [...aufladungPosting({ kategorie: value, steuersatz: 0 }, -119_01, kontenrahmen), ...verrechnung]) {
+          salden.set(l.account, (salden.get(l.account) ?? 0) + l.debit - l.credit);
+        }
+        // Übrig bleibt nur die Bank an die Verbindlichkeit des Belegs
+        expect(
+          [...salden.values()].filter((s) => s !== 0).sort((a, b) => a - b),
+          `${kontenrahmen} ${value}`,
+        ).toEqual([-119_01, 119_01]);
+      }
+    }
   });
 });

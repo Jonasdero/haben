@@ -21,11 +21,11 @@ export function istZahlungsanteil(lines: PostingLine[], shares: TaxShare[], kont
   const accounts = ACCOUNTS[kontenrahmen];
   const meldet = IST_MIT_ZAHLUNG.includes(treatment);
   for (const [index, share] of shares.entries()) {
-    const { rate, base } = share;
+    const { rate } = share;
     const teile = kost1Teile(kost1, share);
     if (rate === 0) {
       const forderung = lines.find((l) => l.account === accounts.forderungen);
-      if (!meldet || !forderung || base === 0) continue;
+      if (!meldet || !forderung || teile.every((teil) => teil.base === 0)) continue;
       const code = revenueTaxCode(0, treatment);
       // Die Forderungszeile behält Schlüssel und Bemessungsgrundlage des Teils ohne KOST1; jeder Teil mit KOST1 trägt seine
       // eigene Zeile ohne Betrag. So bleiben die Summen je Konto und Schlüssel dieselben wie ohne Kostenstelle.

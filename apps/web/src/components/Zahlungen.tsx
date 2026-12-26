@@ -45,8 +45,15 @@ export function ZahlungZeilen({ zahlungen, rolle }: { zahlungen: Zahlung[]; roll
   ));
 }
 
-/** „Noch keine Zahlung“ mit dem Weg in den Bankabgleich, für die Steuerberatung ohne Link */
-export function KeineZahlung({ rolle }: { rolle: string }) {
+/** „Noch keine Zahlung“ mit dem Weg in den Bankabgleich, für die Steuerberatung ohne Link; `ausgeglichen`, wenn trotzdem nichts offen ist */
+export function KeineZahlung({ rolle, ausgeglichen = false }: { rolle: string; ausgeglichen?: boolean }) {
+  if (ausgeglichen) {
+    return (
+      <p className="small muted" style={{ margin: 0 }}>
+        Ohne Zahlung ausgeglichen.
+      </p>
+    );
+  }
   return (
     <p className="small muted" style={{ margin: 0 }}>
       Noch keine Zahlung. Überweisungen ordnest du im {siehtSeite(rolle, "/bank") ? <Link to="/bank">Bankabgleich</Link> : "Bankabgleich"} zu.

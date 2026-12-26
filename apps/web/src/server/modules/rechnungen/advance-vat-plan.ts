@@ -217,8 +217,17 @@ async function planPerformance(
     : await performanceEvents(original, q, taxes, transition, bilanz);
 }
 
+/** Der Tag der letzten Leistung, wenn sie nicht storniert ist */
+function ausgefuehrtAm(leistungen: readonly AdvanceVatEvent[]): string | null {
+  if (leistungen.reduce((n, { performance = 0 }) => n + performance, 0) <= 0) return null;
+  return leistungen
+    .map(({ date }) => date)
+    .toSorted()
+    .at(-1)!;
+}
+
 async function refundPlan(
-  { original, korrekturen, totals, ...belege }: Omit<Kette, "ausgefuehrt" | "gehalten">,
+  { original, korrekturen, totals, ...belege }: Omit<Kette, "ausgefuehrtAm" | "gehalten">,
   events: AdvanceBalanceEvent[],
   taxes: ReturnType<typeof invoiceTaxReader>,
 ): Promise<ManagedAdvancePlan> {
@@ -237,7 +246,7 @@ async function refundPlan(
     changes: held,
     postingChanges: held,
     balanceChanges: [],
-    kette: { ...belege, original, korrekturen: posted, totals, ausgefuehrt: true, gehalten: held },
+    kette: { ...belege, original, korrekturen: posted, totals, ausgefuehrtAm: null, gehalten: held },
   };
 }
 
@@ -303,7 +312,7 @@ export async function loadAdvanceVatPlan(
     invoiceIds: new Set(invoices.map((i) => i.id)),
     kette: {
       ...belege,
-      ausgefuehrt: performance.vat.reduce((n, event) => n + (event.performance ?? 0), 0) > 0,
+      ausgefuehrtAm: ausgefuehrtAm(performance.vat),
       gehalten: advanceVatSchedule(total, [...events, ...performance.vat], "held"),
     },
     changes,

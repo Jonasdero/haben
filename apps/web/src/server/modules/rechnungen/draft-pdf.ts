@@ -1,12 +1,12 @@
 import { withDeliveryNoteText } from "./delivery-note-text.ts";
 import { buildQuoteDraftPdf, buildTimesheetDraftPdf, renderInvoiceDraftPdf, type Buyer, type DraftPdf } from "@haben/dokumente";
-import { eq } from "drizzle-orm";
-import { db, schema } from "../../db/index.ts";
+import { db } from "../../db/index.ts";
 import { directDebitFor } from "./lastschrift.ts";
 import { UserError } from "../../errors.ts";
-import { ansprechpartnerSnapshot, loadCompany, loadLetterhead, loadUnitCodes, withCustomLayout } from "../stammdaten/index.ts";
+import { ansprechpartnerSnapshot, type Company, loadCompany, loadLetterhead, loadUnitCodes, withCustomLayout } from "../stammdaten/index.ts";
 import { invoiceDocumentTotals, invoiceTotalsById } from "./invoice-taxes.ts";
 import { deductedRefs } from "./advance-deductions.ts";
+import { belegKaeufer } from "./beleg-kaeufer.ts";
 import { buyerFrom, documentFor, draftSeller } from "./invoice-document.ts";
 import { documentReference } from "./invoice-finalize-columns.ts";
 import { loadReplacement } from "./invoice-replacement.ts";
@@ -30,12 +30,9 @@ const NO_CUSTOMER = "Für das Entwurfs-PDF fehlt noch der Kunde.";
 
 type InvoiceData = NonNullable<Awaited<ReturnType<typeof getInvoice>>>;
 
-/** Empfänger des Entwurfs. Storno und Korrektur gehen an die Anschrift der ursprünglichen Rechnung, wie beim Festschreiben */
-async function draftBuyer({ invoice, contact }: InvoiceData): Promise<Buyer> {
-  const [original] = invoice.correctsId
-    ? await db.select({ buyer: schema.invoices.buyer }).from(schema.invoices).where(eq(schema.invoices.id, invoice.correctsId))
-    : [];
-  const buyer = original?.buyer ?? (contact ? buyerFrom(contact, await ansprechpartnerSnapshot(db, invoice.contactPersonId)) : null);
+/** Empfänger des Entwurfs, wie beim Festschreiben */
+async function draftBuyer({ invoice, contact, corrects }: InvoiceData, company: Company): Promise<Buyer> {
+  const buyer = contact ? await belegKaeufer(db, company, { original: corrects, contact, contactPersonId: invoice.contactPersonId }) : corrects?.buyer;
   if (!buyer) throw new DraftPdfError(NO_CUSTOMER);
   return buyer;
 }
@@ -45,8 +42,8 @@ export async function invoiceDraftPdf(id: string, optionen: { ibanGekuerzt?: boo
   const data = await getInvoice(id);
   if (data?.invoice.status !== "draft") return null;
   const { invoice, lines, corrects } = data;
-  const buyer = await draftBuyer(data);
   const company = await loadCompany();
+  const buyer = await draftBuyer(data, company);
   const prior = corrects ?? (await loadReplacement(invoice, db));
   // Die Nummer setzt renderInvoiceDraftPdf
   const { number: _none, ...doc } = rechnungMitPlatzhaltern(
@@ -79,8 +76,9 @@ export async function timesheetDraftPdf(id: string): Promise<DraftPdf | null> {
   const entries = await timesheetEntries(db, id);
   if (entries.length === 0) return null;
   const { invoice } = data;
-  const buyer = await draftBuyer(data);
-  const seller = await draftSeller(db, await loadCompany(), invoice);
+  const company = await loadCompany();
+  const buyer = await draftBuyer(data, company);
+  const seller = await draftSeller(db, company, invoice);
   const { issueDate, currency, language } = invoice;
   const letterhead = await loadLetterhead(db, invoice.letterheadProfileId);
   const draft = buildTimesheetDraftPdf({ ...letterhead, issueDate, currency, ...(language ? { language } : {}), seller, buyer, entries });

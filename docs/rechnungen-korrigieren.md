@@ -37,7 +37,7 @@ Weist Haben auf einen älteren Entwurf mit übernommenen Abschlägen hin, bleibe
 Für beide gilt:
 
 - Sie bekommen eine eigene Nummer aus demselben Nummernkreis und das heutige Datum.
-- Sie gehen an die Anschrift der ursprünglichen Rechnung und übernehmen Umsatzsteuer-Behandlung, USt-IdNr. des Kunden, Hinweis, Preismodus, Kurs, Sprache und [Bestell-, Auftrags- und Lieferscheinnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein).
+- Sie gehen an Anschrift und Ansprechpartner der ursprünglichen Rechnung, auch wenn sich der Kontakt seither geändert hat, und übernehmen Umsatzsteuer-Behandlung, USt-IdNr. des Kunden, Hinweis, Preismodus, Kurs, Sprache und [Bestell-, Auftrags- und Lieferscheinnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein).
 - PDF und E-Rechnung verweisen auf die ursprüngliche Rechnung („zur Rechnung 2026-034 vom …“); in der E-Rechnung sind sie eine Gutschrift.
 - Eine stornierte Rechnung lässt sich nicht noch einmal stornieren oder korrigieren, Storno und Korrektur selbst nicht weiter korrigieren.
 - Ausgebuchte oder verrechnete Rechnungen stornierst du erst, wenn du [Ausbuchung](#ausbuchen) bzw. [Verrechnung](#verrechnen-ohne-zahlung) aufgehoben hast.

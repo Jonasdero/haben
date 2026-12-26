@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../../test-db.ts";
 import { tamper } from "./test-anhaengbar.ts";
-import { FAELLE, type Fall, kost1Korrektur, minus, PV } from "./test-kost1-korrektur.ts";
+import { FAELLE, type Fall, kost1Korrektur, minus, NACHGETRAGEN, OHNE, PV, SIEBEN } from "./test-kost1-korrektur.ts";
 import { actor, umgebung, umsatz } from "./test-korrektur-ausbuchung.ts";
 
 /*
@@ -127,6 +127,25 @@ describe.skipIf(!testDatabaseUrl)("Korrektur einer Kostenstelle: Ausbuchung, Kas
       await zahle(id, 57_120, "2026-10-05");
       expect(await steuer()).toEqual({ faellig: { PV: 18_620 }, nichtFaellig: {} });
       expect(await kennzahlen()).toEqual({ PV: [98_000, 18_620], LEHRE: [0, 0], zusammen: [98_000, 18_620] });
+      expect(await genannt()).toEqual([]);
+    },
+    60_000,
+  );
+
+  // Die offene Korrektur hängt 100,00 € zu 19 % auf „LEHRE“ um und nimmt 50,00 € zu 7 % zurück. 27,25 € Skonto sind 2 % vom Rest:
+  // zu 19 % 3,80 € Umsatzsteuer bei „PV“ und 0,38 € bei „LEHRE“, zu 7 % 0,07 € bei „PV“
+  it.each(FAELLE.flatMap((fall) => [0, 59_500].map((angezahlt) => ({ ...fall, angezahlt }))))(
+    "$kontenrahmen/$versteuerung, Leistung $leistung, angezahlt $angezahlt: Skonto, während die umhängende Korrektur offen ist (#3963)",
+    async ({ angezahlt, ...fall }) => {
+      await firma(fall);
+      const id = await rechnung([PV, OHNE, SIEBEN]);
+      if (angezahlt) await zahle(id, angezahlt, "2026-09-05");
+      const korrekturId = await korrektur(id, NACHGETRAGEN);
+      await skonto(id, 2_725, "2026-09-12");
+      await verrechne(id, korrekturId, 5_350);
+      await zahle(id, 133_525 - angezahlt, "2026-10-05");
+      expect(await steuer()).toEqual({ faellig: { PV: 18_963, LEHRE: 1_862 }, nichtFaellig: {} });
+      expect(await kennzahlen()).toEqual({ PV: [102_900, 18_963], LEHRE: [9_800, 1_862], zusammen: [112_700, 20_825] });
       expect(await genannt()).toEqual([]);
     },
     60_000,

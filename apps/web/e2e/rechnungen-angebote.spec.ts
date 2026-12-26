@@ -8,7 +8,7 @@ import { editorAbschnittKopf, editorAbschnittOeffnen, gesamtrabattEintragen, ges
 import { abzugEinspielen } from "./abzug.ts";
 import { pickAndClear } from "./pick-option.ts";
 import { bezeichnungFeld, alleBezeichnungsfelder } from "./positionen.ts";
-import { gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
+import { ganzNachUnten, gehe, mitServerAufrufen, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -805,6 +805,9 @@ test("Angebot mit Rabatt, Wahlpositionen und Zahlungsplan: Abschlag per Klick au
 
   const zahlungsplan = page.getByRole("region", { name: "Zahlungsplan" });
   await expect(zahlungsplan).toContainText("Abgerechnet 0,00 € von 10.115,00 €");
+  // Ohne festgeschriebenen Abschlag ließe sich die Schlussrechnung nicht festschreiben (#4047)
+  await expect(zahlungsplan).toContainText("nach der ersten Abschlagsrechnung");
+  await expect(page.getByRole("button", { name: /^Schlussrechnung erstellen/ })).toHaveCount(0);
   await zahlungsplan.getByRole("button", { name: "Abschlagsrechnung erstellen: Zahlung 1" }).click();
   await page.waitForURL(/rechnungen\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Rechnungsart", { exact: true })).toContainText("Abschlagsrechnung");
@@ -1005,7 +1008,7 @@ test("Angebot: Alternative und optionale Position anlegen, umstellen und Hauptpo
     await page.setViewportSize(viewport);
     // Ganz unten steht die Aktionsleiste am Handy an ihrem Platz und deckt kein Feld halb zu; sonst hinge target-size davon
     // ab, welche Zeile beim Fokus gerade an ihrer Kante steht
-    await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
+    await ganzNachUnten(page);
     expect(await axeVerstoesse(page), `${viewport.width} px`).toEqual([]);
   }
   await page.setViewportSize(vorher);

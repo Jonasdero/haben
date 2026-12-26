@@ -136,10 +136,16 @@ function DocumentPage() {
               onSaetzeChange={setSaetze}
               soWirdGebucht={soWirdGebucht}
             />
-            <BelegZahlungen documentId={data.document.id} payments={data.payments} rolle={rolle} zahlungVonHand={data.zahlungVonHand} />
+            <BelegZahlungen
+              documentId={data.document.id}
+              payments={data.payments}
+              ausgeglichen={data.ausgeglichen}
+              rolle={rolle}
+              zahlungVonHand={data.zahlungVonHand}
+            />
+            <BelegVerrechnung documentId={doc.id} supplier={doc.supplierName} readOnly={!inhaber} />
             {/* Außerhalb des Formulars: Enter im Feld „Grund“ speichert nicht */}
             {inhaber && <DocumentCancellation data={data} />}
-            <BelegVerrechnung documentId={doc.id} supplier={doc.supplierName} readOnly={!inhaber} />
           </FundFormular>
         </PreviewLayout>
       </FundstellenAnbieter>

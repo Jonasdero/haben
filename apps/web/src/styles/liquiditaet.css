@@ -4,6 +4,10 @@
 .page-head .actions.liq-wahl { flex-wrap: wrap; overflow: visible; }
 /* Auswahl des Szenarios über der Kurve (#2539): Kunde und Tage nebeneinander, auch am Handy */
 .liq-szenario-wahl { display: grid; grid-template-columns: minmax(0, 240px) 112px; gap: 12px; align-items: start; }
+/* Ohne das Feld „Tage später“ hält die Auswahl keinen Platz dafür frei */
+.liq-szenario-wahl:not(:has(> :nth-child(2))) { grid-template-columns: minmax(0, 240px); }
+.liq-szenarien { display: flex; flex-wrap: wrap; gap: 12px; align-items: start; }
+.liq-szenarien > .field { flex: 0 1 240px; }
 .liq-im-szenario { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line-soft); }
 .liq-table .liq-tief > th, .liq-table .liq-tief > td { background: var(--warn-soft); }
 .liq-umschalter { display: inline-flex; align-items: center; gap: 4px; }
@@ -13,6 +17,12 @@
 .liq-aufgeklappt > td { padding: 0 0 12px 20px; }
 .liq-posten { font-size: 13px; }
 .liq-hinweise { margin: 0; padding-left: 20px; }
+/* Planposten (#2760): je abgelaufenem ein Satz mit seinem Knopf; ein langer Text bricht um, statt die Seite zu verbreitern */
+.liq-abgelaufen { display: grid; gap: 4px; min-width: 0; margin: 0; padding: 0; list-style: none; }
+.liq-abgelaufen, .liq-planposten .liq-text { overflow-wrap: anywhere; }
+.liq-planposten td:last-child { text-align: right; }
+/* Im Dialog so weit weg von „Speichern“ wie möglich */
+.liq-planposten-loeschen { margin-right: auto; }
 .form-row.liq-mindestbestand,
 .form-row.liq-lohn { grid-template-columns: minmax(0, 240px); }
 /* Steuer-Rücklage (#1629): Rechnung und Konten nebeneinander, am Handy untereinander; der Hinweis am Satz braucht mehr als 240px */

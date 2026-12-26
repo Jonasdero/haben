@@ -2976,6 +2976,20 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.liquidity_plan_items",
+      "name": "liquidity_plan_items_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER liquidity_plan_items_audit AFTER INSERT OR DELETE OR UPDATE ON public.liquidity_plan_items FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.liquidity_plan_items",
+      "name": "liquidity_plan_items_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER liquidity_plan_items_no_truncate BEFORE TRUNCATE ON public.liquidity_plan_items FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.liquidity_snapshots",
       "name": "liquidity_snapshots_audit",
       "enabled": "O",

@@ -94,6 +94,13 @@ describe("previewInput", () => {
     expect(previewInput(editor({ paidPayment: { amount: 1 } }))).toMatchObject({ paidPayment: { amount: 1 } });
   });
 
+  it("nennt den gespeicherten Entwurf nur bei Storno und Korrektur: Er führt zum Käufer der ursprünglichen Rechnung (#4048)", () => {
+    const corrects = { number: "RE-1", issueDate: "2026-01-01" };
+    expect(previewInput(editor({ corrects, initialId: "e1" })).draftId).toBe("e1");
+    expect(previewInput(editor({ initialId: "e1" }))).not.toHaveProperty("draftId");
+    expect(previewInput(editor({ corrects, initialId: undefined }))).not.toHaveProperty("draftId");
+  });
+
   it("nimmt die Lieferanschrift, wenn eine gespeicherte oder eine nur für diesen Beleg gewählt ist (#913)", () => {
     const lager = { name: "Lager Süd", adresszusatz: "", strasse: "Lagerweg 7", plz: "80331", ort: "München", land: "DE" };
     expect(previewInput(editor({ delivery: { ...lager, art: "abweichend" } })).deliveryAddress).toEqual(lager);

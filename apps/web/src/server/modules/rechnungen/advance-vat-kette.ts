@@ -39,8 +39,8 @@ export interface Kette {
   totals: Map<string, InvoiceTotals>;
   /** Die Stornos und Korrekturen, die der Plan zählt */
   korrekturen: Invoice[];
-  /** Die Leistung zählt als ausgeführt: Versteuert ist das Entgelt, nicht die Zahlungen (nur Soll) */
-  ausgefuehrt: boolean;
+  /** Tag, ab dem der Plan das Entgelt versteuert, nicht die Zahlungen (nur Soll); null, solange keine Leistung zählt */
+  ausgefuehrtAm: string | null;
   /** Bis zur Rückzahlung gehaltene Steuer (advanceVatSchedule, „held“) */
   gehalten: AdvanceVatChange[];
   neu?: NeuerBeleg;

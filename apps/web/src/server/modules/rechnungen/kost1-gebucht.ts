@@ -83,6 +83,14 @@ export async function gebuchteUmbuchungen(q: Db | Tx, invoiceIds: readonly strin
   return kost1Summe(...alle.flatMap(meldezeilen));
 }
 
+/** Die Umsatzsteuer, die Rechnung, Korrektur oder Storno mit der eigenen Buchung je KOST1 trägt; das Entgelt bleibt 0 */
+export async function gebuchteBelegsteuer(q: Db | Tx, invoiceId: string): Promise<Kost1JeSatz> {
+  const alle = await buchungen(q, sql`e.source_type = 'invoice' and e.source_id = ${invoiceId}`);
+  return kost1Summe(
+    ...alle.flatMap((zeilen) => zeilen.filter((z) => istSteuerkonto(z.kontenrahmen, z.account)).map((z) => jeSatz(z, { base: 0, tax: z.credit - z.debit }))),
+  );
+}
+
 /**
  * Was Skonto und Forderungsausfall gemindert haben, zu 19 % und 7 %. Die Erlösschmälerung trägt keine KOST1; ihr Entgelt folgt
  * der Steuer derselben Buchung, wie im Bericht je Betrieb. `writeOffs`: Bedingung an die Zeilen von write_offs.

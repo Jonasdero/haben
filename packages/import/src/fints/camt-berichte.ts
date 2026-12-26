@@ -47,11 +47,19 @@ export type Umsatz = Omit<Transaction, "entryDate" | "valueDate"> &
 
 /** Auszug aus lib-fints; ohne Salden, die die Bank nicht nennt */
 export type Auszug = Omit<Statement, "openingBalance" | "closingBalance" | "transactions"> &
-  Partial<Pick<Statement, "openingBalance" | "closingBalance">> & { transactions: Umsatz[] };
+  Partial<Pick<Statement, "openingBalance" | "closingBalance">> & {
+    transactions: Umsatz[];
+    /** Umsätze, die die Bank vorgemerkt, aber noch nicht gebucht hat (#1394) */
+    vorgemerkt?: Umsatz[];
+    /** Im Feld für nicht gebuchte Umsätze stand etwas, das Haben nicht lesen kann (lesefehler.ts) */
+    vorgemerktUnlesbar?: true;
+  };
 
 interface CamtUmsatz {
   /** false: vorgemerkt oder bloße Information; undefined: ein Status, den Haben nicht kennt */
   gebucht: boolean | undefined;
+  /** Vorgemerkt (PDNG) in Euro, mit lesbarem Betrag und Richtung */
+  vorgemerkt?: true;
   /** Ob die Bank den Tag nennt; sonst hat lib-fints ihn ergänzt */
   nenntBuchungstag: boolean;
   nenntWertstellung: boolean;
@@ -91,23 +99,32 @@ const nenntTag = (ntry: Knoten, feld: "BookgDt" | "ValDt") => Boolean(inhalt(ntr
  * Nicht gebucht: PDNG und INFO erlaubt die DK in camt.052 neben BOOK, FUTR nutzt sie nicht (Kap. 7.2.6). Auf PDNG folgt der
  * gebuchte Umsatz mit BOOK, INFO ist nur eine Information und nie eine Buchung.
  */
-const NICHT_GEBUCHT = ["PDNG", "INFO", "FUTR"];
+const VORGEMERKT = "PDNG";
+const NICHT_GEBUCHT = [VORGEMERKT, "INFO", "FUTR"];
 const GEBUCHT = ["BOOK", "BOOKED"];
 
 function umsatz(ntry: unknown): CamtUmsatz {
   if (!istKnoten(ntry)) return { gebucht: false, nenntBuchungstag: false, nenntWertstellung: false, mangel: "Ntry" };
   const tage = { nenntBuchungstag: nenntTag(ntry, "BookgDt"), nenntWertstellung: nenntTag(ntry, "ValDt") };
+  const tagLesbar = (feld: "BookgDt" | "ValDt") => istTag(inhalt(ntry, feld, "DtTm") ?? inhalt(ntry, feld, "Dt"));
   const sts = status(ntry);
-  if (sts !== undefined && NICHT_GEBUCHT.includes(sts)) return { gebucht: false, ...tage };
+  // Einen Betrag mit Rundungsrest überspringt map.ts mit einem Hinweis
+  const betragLesbar = istZahl(inhalt(ntry, "Amt"));
+  const richtungLesbar = istRichtung(inhalt(ntry, "CdtDbtInd"));
+  if (sts !== undefined && NICHT_GEBUCHT.includes(sts)) {
+    // Aus dem 30.02. würde in lib-fints der 02.03.; ohne lesbaren Tag nennt die Bank keinen
+    const lesbar = { nenntBuchungstag: tagLesbar("BookgDt"), nenntWertstellung: tagLesbar("ValDt") };
+    const inEuro = (inhalt(ntry, "Amt", `${ATTRIBUT}Ccy`) ?? "EUR") === "EUR";
+    return { gebucht: false, ...lesbar, ...(sts === VORGEMERKT && inEuro && betragLesbar && richtungLesbar ? { vorgemerkt: true } : {}) };
+  }
   const gebucht = (sts !== undefined && GEBUCHT.includes(sts)) || undefined;
   // Der Tag, der als Buchungstag gilt (fintsBookingDay in map.ts)
   const tag = tage.nenntBuchungstag ? "BookgDt" : "ValDt";
   const angaben: [feld: string, lesbar: boolean][] = [
     ["Sts", gebucht === true],
-    // Einen Betrag mit Rundungsrest überspringt map.ts mit einem Hinweis
-    ["Amt", istZahl(inhalt(ntry, "Amt"))],
-    ["CdtDbtInd", istRichtung(inhalt(ntry, "CdtDbtInd"))],
-    [tag, !nenntTag(ntry, tag) || istTag(inhalt(ntry, tag, "DtTm") ?? inhalt(ntry, tag, "Dt"))],
+    ["Amt", betragLesbar],
+    ["CdtDbtInd", richtungLesbar],
+    [tag, !nenntTag(ntry, tag) || tagLesbar(tag)],
   ];
   return { gebucht, ...tage, mangel: angaben.find(([, lesbar]) => !lesbar)?.[0] };
 }
@@ -175,8 +192,8 @@ export function camtBerichte(nachrichten: string[]): CamtBericht[] | undefined {
 }
 
 /**
- * Die Auszüge von lib-fints mit dem, was die Bank wirklich nennt: nur gebuchte Umsätze und Salden, keine ergänzten Tage. Ein
- * Bericht ohne gebuchten Saldo und ohne Umsatz fällt weg (#2629).
+ * Die Auszüge von lib-fints mit dem, was die Bank wirklich nennt: nur gebuchte Umsätze und Salden, daneben die vorgemerkten,
+ * keine ergänzten Tage. Ein Bericht ohne gebuchten Saldo und ohne Umsatz fällt weg (#2629).
  */
 export function camtAuszuege(auszuege: Auszug[], alle: CamtBericht[]): Auszug[] {
   const passt = auszuege.length === alle.length && alle.every((b, i) => b.umsaetze.length === auszuege[i]!.transactions.length);
@@ -184,16 +201,26 @@ export function camtAuszuege(auszuege: Auszug[], alle: CamtBericht[]): Auszug[] 
   return auszuege.flatMap((auszug, i): Auszug[] => {
     const { nenntAnfangssaldo, endsaldo: closingBalance, umsaetze } = alle[i]!;
     const { openingBalance, closingBalance: _ende, ...rest } = auszug;
+    const vorgemerkt: Umsatz[] = [];
     const transactions = auszug.transactions.flatMap((t, u): Umsatz[] => {
-      const { gebucht, nenntBuchungstag, nenntWertstellung } = umsaetze[u]!;
+      const { gebucht, vorgemerkt: istVorgemerkt, nenntBuchungstag, nenntWertstellung } = umsaetze[u]!;
       // Fehlt nur die Wertstellung, nimmt lib-fints den Buchungstag; das bleibt
       const tage = {
         entryDate: nenntBuchungstag ? t.entryDate : undefined,
         valueDate: nenntBuchungstag || nenntWertstellung ? t.valueDate : undefined,
       };
+      if (istVorgemerkt) vorgemerkt.push({ ...t, ...tage });
       return gebucht === false ? [] : [{ ...t, ...tage, ...(gebucht ? {} : { statusUnbekannt: true }) }];
     });
-    if (!closingBalance && transactions.length === 0) return [];
-    return [{ ...rest, ...(nenntAnfangssaldo ? { openingBalance } : {}), ...(closingBalance ? { closingBalance } : {}), transactions }];
+    if (!closingBalance && transactions.length === 0 && vorgemerkt.length === 0) return [];
+    return [
+      {
+        ...rest,
+        ...(nenntAnfangssaldo ? { openingBalance } : {}),
+        ...(closingBalance ? { closingBalance } : {}),
+        transactions,
+        ...(vorgemerkt.length > 0 ? { vorgemerkt } : {}),
+      },
+    ];
   });
 }

@@ -15,7 +15,8 @@ export const RUECKBLICK_GRUPPEN = {
   steuern: "Steuern",
   lohn: "Lohn und Beiträge",
   darlehen: "Darlehen",
-  andere: "Nicht in der Vorschau",
+  /** Planposten stehen hier, weil eine geplante Privatentnahme bei der Zahlung wie jede andere aussieht (#2760) */
+  andere: "Planposten und Sonstiges",
   offen: "Noch nicht zugeordnet",
 } as const;
 export type RueckblickGruppe = keyof typeof RUECKBLICK_GRUPPEN;
@@ -35,6 +36,7 @@ const GRUPPE_JE_QUELLE: Record<LiquiditaetsQuelle, RueckblickGruppe> = {
   lohnsteuer: "lohn",
   sozialversicherung: "lohn",
   darlehen: "darlehen",
+  planposten: "andere",
 };
 
 /** Was an einem Tag auf den Konten der Aufnahme tatsächlich floss, Eingänge positiv */

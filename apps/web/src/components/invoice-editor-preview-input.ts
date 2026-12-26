@@ -23,6 +23,7 @@ export function previewInput(editor: InvoiceEditorModel): ComponentProps<typeof 
     hasIssueDate,
     groupedNumbering,
     initial,
+    initialId,
     intro,
     issueDate,
     kind,
@@ -80,6 +81,7 @@ export function previewInput(editor: InvoiceEditorModel): ComponentProps<typeof 
     language,
     variant: kind === "rechnung" ? variant : null,
     corrects: corrects ?? null,
+    ...(corrects && initialId ? { draftId: initialId } : {}),
     correctionBasis: kind === "korrektur" ? correctionBasis : null,
     // Auch bei einer Korrektur: Sie übernimmt Währung und Kurs der Rechnung, nur ohne eigenes Feld dafür
     currency: currencyCode !== "EUR" && CURRENCY_CODE.test(currencyCode) ? currencyCode : "EUR",

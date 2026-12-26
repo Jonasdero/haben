@@ -1,6 +1,7 @@
 // KOST1 der Steuerumbuchungen einer korrigierten Rechnung (#3909)
 
 import {
+  type AdvanceVatChange,
   type BasisPoints,
   folgeKost1,
   type Kost1Betrag,
@@ -26,7 +27,8 @@ import { ausbuchungKost1, erloeseJeKost1, gewichteNachVerrechnungen, traegtKost1
 import { nettoErloesPositionen } from "./rechnungs-kostenstellen.ts";
 import { paidByTarget } from "./zahlungsstand.ts";
 
-type Teilung = (stand: readonly TaxShare[], shares: readonly TaxShare[]) => Kost1JeSatz | undefined;
+/** Zu den Anteilen einer Umbuchung ihre KOST1, samt den Sätzen, die sie nur auf eine andere umhängt (umgehaengt) */
+type Teilung = (stand: readonly TaxShare[], shares: TaxShare[]) => { shares: TaxShare[]; kost1?: Kost1JeSatz };
 
 const minus = (stand: Kost1JeSatz) => kost1Negiert(stand)!;
 
@@ -80,6 +82,10 @@ async function vereinnahmt(q: Db | Tx, { original, invoices }: Kette): Promise<K
 const zusammen = (shares: readonly TaxShare[]) =>
   kost1Anteile(kost1Summe(...shares.map(({ rate, base, tax }) => new Map([[rate, [{ kost1: null, base, tax }]]]))));
 
+/** Je Satz nur die Teile, um die eine Korrektur das Entgelt mindert: Was sie zugleich bei einer anderen KOST1 berechnet, gilt sofort */
+const gemindert = (korrektur: Kost1JeSatz): Kost1JeSatz =>
+  new Map(kost1Anteile(korrektur).map(({ rate, base: summe }) => [rate, korrektur.get(rate)!.filter(({ base }) => Math.sign(base) === Math.sign(summe))]));
+
 /**
  * Bis zur Rückzahlung gehaltene Steuer (heldUntilRefund in anzahlung-steuer.ts, dort die Quellen) je KOST1: Sie steht dort, wo die
  * gekennzeichneten Korrekturen das Entgelt mindern, je Korrektur nach dem Teil, der noch nicht erstattet oder verrechnet ist. Zu
@@ -97,9 +103,9 @@ async function gehalten(q: Db | Tx, kette: Kette): Promise<Kost1JeSatz> {
   for (const korrektur of gekennzeichnet) {
     const totals = kette.totals.get(korrektur.id)!;
     const rest = paidTaxShares(totals, totals.gross - (bezahlt.get(korrektur.id) ?? 0));
-    const eigene = await eigeneErloese(q, kette, korrektur);
-    ganz.push(eigene);
-    offen.push(kost1Geteilt(rest, kost1AlsGewichte(eigene)));
+    const gewichte = kost1AlsGewichte(gemindert(await eigeneErloese(q, kette, korrektur)));
+    ganz.push(kost1Geteilt(totals.taxes, gewichte));
+    offen.push(kost1Geteilt(rest, gewichte));
   }
   const gewichte = new Map([...kost1Summe(...ganz), ...[...kost1Summe(...offen)].filter(([, teile]) => teile.length > 0)]);
   return kost1Geteilt(zusammen(kette.gehalten.flatMap((change) => change.shares)), kost1AlsGewichte(gewichte));
@@ -119,9 +125,29 @@ async function ziel(q: Db | Tx, plan: ManagedAdvancePlan, kette: Kette, belege: 
     kette.invoices.map((i) => i.id),
   );
   const entgelt = kost1Summe(...belege, minus(ausgebucht));
-  if (kette.ausgefuehrt) return kost1Summe(entgelt, await gehalten(q, kette));
+  if (kette.ausgefuehrtAm) return kost1Summe(entgelt, await gehalten(q, kette));
   const bezahlt = kost1Summe(await vereinnahmt(q, kette), minus(ausgebucht));
-  return new Map([...bezahlt, ...kost1WieRest(kost1Anteile(bezahlt), entgelt)]);
+  // Ohne Zahlung ist je KOST1 nichts zu melden, auch wenn sich das Entgelt selbst aufhebt (Storno der Rechnung vor dem der Korrektur)
+  const [nichts, etwas] = [true, false].map((leer) => kost1Anteile(bezahlt).filter(({ base, tax }) => (base === 0 && tax === 0) === leer));
+  return new Map([...bezahlt, ...kost1WieRest(etwas!, entgelt), ...nichts!.map(({ rate }) => [rate, []] as const)]);
+}
+
+/** Sätze ohne Änderung im Plan, deren Umsatz eine Korrektur aber auf eine andere KOST1 umgehängt hat: Es fehlt zusammen nichts, je KOST1 schon */
+const umgehaengt = (fehlt: Kost1JeSatz, shares: readonly TaxShare[]) =>
+  kost1Anteile(fehlt).filter(({ rate, base, tax }) => base === 0 && tax === 0 && fehlt.get(rate)!.length > 0 && !shares.some((s) => s.rate === rate));
+
+/**
+ * Die Änderungen des Plans, dazu ein Tag ohne Anteile für jede neue Korrektur, an deren Tag er sich nicht ändert: Auch dann kann sie
+ * Umsatz umgehängt haben. Vor der Leistung ist noch nichts nach dem Entgelt versteuert, darum frühestens deren Tag; bei Ist folgt
+ * die KOST1 wie ohne Leistungsdatum erst der nächsten Zahlung.
+ */
+export function mitNeuerKorrektur(changes: AdvanceVatChange[], davor: Kette | undefined, danach: Kette | undefined): AdvanceVatChange[] {
+  const leistung = danach?.ausgefuehrtAm;
+  if (!leistung) return changes;
+  const neue = danach.korrekturen.filter(({ id }) => !davor?.korrekturen.some((k) => k.id === id));
+  const tage = new Set(neue.map(({ issueDate }) => [issueDate, leistung].toSorted().at(-1)!));
+  const fehlend = [...tage].filter((tag) => !changes.some(({ date }) => date === tag));
+  return [...changes, ...fehlend.map((date) => ({ date, shares: [] }))].toSorted((a, b) => a.date.localeCompare(b.date));
 }
 
 /**
@@ -132,16 +158,17 @@ async function ziel(q: Db | Tx, plan: ManagedAdvancePlan, kette: Kette, belege: 
 export async function umbuchungKost1(q: Db | Tx, plan: ManagedAdvancePlan, gewichte: ReadonlyMap<BasisPoints, readonly Kost1Betrag[]>): Promise<Teilung> {
   const { kette, original } = plan;
   if (!kette?.korrekturen.some((k) => k.kind === "korrektur"))
-    return gewichte.size === 0 ? () => undefined : (stand, shares) => folgeKost1(gewichte, stand, shares);
+    return (stand, shares) => ({ shares, kost1: gewichte.size === 0 ? undefined : folgeKost1(gewichte, stand, shares) });
   const belege = await Promise.all([kette.original, ...kette.korrekturen].map((beleg) => eigeneErloese(q, kette, beleg)));
-  if (!belege.some(traegtKost1)) return () => undefined;
+  if (!belege.some(traegtKost1)) return (_, shares) => ({ shares });
   const fertig = await ziel(q, plan, kette, belege);
   const zuordenbar = mitErloesOhneKost1(gewichte.size === 0 ? kost1AlsGewichte(kost1Summe(...belege)).entgelt : gewichte, belege);
   const gebucht = [await gebuchteUmbuchungen(q, [original.id])];
   return (stand, shares) => {
     const fehlt = kost1Summe(fertig, ...gebucht.map(minus));
-    const teile: Kost1JeSatz = new Map([...folgeKost1(gewichte, stand, shares), ...kost1WieRest(shares, fehlt, zuordenbar)]);
-    gebucht.push(teile);
-    return teile;
+    const alle = [...shares, ...umgehaengt(fehlt, shares)];
+    const kost1: Kost1JeSatz = new Map([...folgeKost1(gewichte, stand, shares), ...kost1WieRest(alle, fehlt, zuordenbar)]);
+    gebucht.push(kost1);
+    return { shares: alle, kost1 };
   };
 }

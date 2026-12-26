@@ -336,6 +336,7 @@ Ein neuer Test gehört in den Durchlauf seines Themas; zu `mit-daten` nur, wenn 
 - nach dem Klick auf einen Bankumsatz, bis er im Panel steht: `umsatzWaehlen` in `e2e/bank-panel.ts`
 - nach Speichern oder Buchen auf die Server-Functions: `mitServerAufrufen`
 - nach dem Aufklappen eines `EinklappAbschnitt`, bis sein Inhalt ganz aufgeglitten ist: `aufgeklappt`
+- nach einem Wechsel der Fensterbreite ganz nach unten rollen, bis die Seite dort stehen bleibt: `ganzNachUnten`
 - auf eine Antwort des Servers: `page.waitForResponse`
 - auf das, was die Seite danach zeigt: Assertionen wie `toBeVisible`, `expect.poll`
 - auf Zeit, die in der App vergehen muss: `page.clock`
@@ -596,9 +597,9 @@ Wie das Skript sucht, steht in `scripts/jahreswerte/`; lokal ohne Issues: `bun s
         - Fachbegriffe nur abgekürzt, wo die Quelle es tut (`kz`, `ust`), technische Abkürzungen wie bei den Nachbarn (`tx`, `ctx`, `btn`). Codes aus einer Quelle behalten deren Schreibweise (`SKR03`, `CORE`, `BW`).
     - Bestehende Namen werden nicht nur wegen der Sprache oder Schreibweise umbenannt.
 - **Dateinamen:** `<Art>-<Nummer oder Zeitraum>[-<Zusatz>][-<Betrieb>].<Endung>`, deutsch oder in der Sprache des Belegs, Wörter mit `-` verbunden: `Rechnung-RE-2026-1-Muster-GmbH.pdf`, `BWA-2026-03-Muster-GmbH.pdf` (#2535).
-    - Den Betrieb nennt, was das Haus verlässt: der Name aus den Firmendaten wie auf dem Beleg, mit Rechtsform und Umlauten, bei einem festgeschriebenen Beleg und der übermittelten Lohnsteuerbescheinigung der dort gespeicherte; Mahnung und Entgeltabrechnung speichern ihn nicht und nehmen den heutigen. Den Dateinamen baut immer `companyFilename` (`packages/dokumente/src/dateiname.ts`), den Zeitraum von BWA, Kassenbuch, Saldenliste und Kontenblatt `zeitraumImDateinamen` (`packages/core/src/bwa-export.ts`); `fileSafe` ersetzt Leerraum und Zeichen, die in Dateinamen nicht gehen. `companyFilename` fasst dazu freistehende Trenner im Betrieb zusammen und kürzt ihn über 200 Byte.
-    - Ohne Betrieb bleiben Lieferschein und Stundennachweis als Anhang einer Rechnung (ihr Name ist mit ihr versiegelt), Entwürfe sowie interne Dateien wie das Jahresarchiv.
-    - Noch nicht nennen ihn (#2535): Feststellung und Gewerbesteuer der GbR, Jahresaufstellung zum Arbeitszimmer, Bilanz zur Hinterlegung und Gesellschafterbeschluss.
+    - Den Betrieb nennt, was das Haus verlässt: der Name aus den Firmendaten wie auf dem Beleg, mit Rechtsform und Umlauten, bei einem festgeschriebenen Beleg, der übermittelten Lohnsteuerbescheinigung und dem Gesellschafterbeschluss der dort gespeicherte; Mahnung und Entgeltabrechnung speichern ihn nicht und nehmen den heutigen. Den Dateinamen baut immer `companyFilename` (`packages/dokumente/src/dateiname.ts`), den Zeitraum von BWA, Kassenbuch, Saldenliste und Kontenblatt `zeitraumImDateinamen` (`packages/core/src/bwa-export.ts`); `fileSafe` ersetzt Leerraum und Zeichen, die in Dateinamen nicht gehen. `companyFilename` fasst dazu freistehende Trenner im Betrieb zusammen und kürzt ihn über 200 Byte.
+    - Steht ein Mitarbeiter, ein Gesellschafter oder ein einzelner Betrieb im Namen, bereinigt ihn `namePart` (dieselbe Datei): nur Buchstaben und Ziffern, dazwischen `-`. Nur das Protokoll einer Anlage EÜR je Betrieb schreibt die Umlaute dabei um (`jahreserklaerung/abgaben.ts`). Die übermittelte Lohnsteuerbescheinigung nimmt auch hier den dort gespeicherten Namen.
+    - Ohne Betrieb bleiben Lieferschein und Stundennachweis als Anhang einer Rechnung (ihr Name ist mit ihr versiegelt), früher erstellte Beschlussvorlagen (ihr Name ist unveränderlich gespeichert), Entwürfe, SEPA-Dateien, die Bestätigung einer USt-IdNr. sowie interne Dateien wie Jahresarchiv, Verfahrensdokumentation und Protokolle.
     - Gibt ein Format den Namen vor, gilt dieser: `EXTF_…` (DATEV), `UStVA_…` (Mein ELSTER).
 
 ### Oberfläche und Belegvorlagen

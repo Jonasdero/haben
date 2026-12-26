@@ -4383,6 +4383,27 @@
       "when": 1798238223785,
       "tag": "0625_vorgemerkte_umsaetze_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 626,
+      "version": "7",
+      "when": 1798240914508,
+      "tag": "0626_planposten",
+      "breakpoints": true
+    },
+    {
+      "idx": 627,
+      "version": "7",
+      "when": 1798240926228,
+      "tag": "0627_planposten_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 628,
+      "version": "7",
+      "when": 1798244193329,
+      "tag": "0628_guthaben_verrechnung",
+      "breakpoints": true
     }
   ]
 }

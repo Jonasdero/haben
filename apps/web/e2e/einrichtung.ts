@@ -3,7 +3,7 @@ import { type Browser, expect, type Locator, type Page } from "@playwright/test"
 import { footerAction } from "./pick-option.ts";
 import { day, USER, vorschauAnheften } from "./daten.ts";
 import { bezeichnungFeld } from "./positionen.ts";
-import { aufgeklappt, gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
+import { aufgeklappt, ganzNachUnten, gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
  * Was die Durchläufe app.spec.ts, rechnungen.spec.ts und belege-steuern.spec.ts gemeinsam brauchen (e2e/durchlaeufe.ts):
@@ -354,16 +354,13 @@ export async function axeVerstoesse(page: Page, rules?: string[], bereich?: stri
  * Aktionsleiste am Handy liegt, meldet axe als zu kleines Ziel (target-size), je nach Lage ein anderes.
  */
 export async function ohneAxeVerstoesse(page: Page, paths: string[], { unten = false }: { unten?: boolean } = {}): Promise<void> {
-  const rollen = async () => {
-    if (unten) await page.evaluate(() => window.scrollTo(0, document.documentElement.scrollHeight));
-  };
   for (const path of paths) {
     await page.setViewportSize(DESKTOP);
     await gehe(page, path);
-    await rollen();
+    if (unten) await ganzNachUnten(page);
     expect.soft(await axeVerstoesse(page), `Desktop ${path}`).toEqual([]);
     await page.setViewportSize(HANDY_AXE);
-    await rollen();
+    if (unten) await ganzNachUnten(page);
     expect.soft(await axeVerstoesse(page), `Handy ${path}`).toEqual([]);
     await page.setViewportSize(HANDY_BREITE);
     const overflow = await page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);

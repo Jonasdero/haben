@@ -39,6 +39,26 @@ describe("Liquiditätsvorschau: Darlehensrate im Zeitraum", () => {
   });
 });
 
+describe("Liquiditätsvorschau: Planposten im Zeitraum (#2760)", () => {
+  const mitPlanposten = liquiditaetsVorschau({
+    heute: "2026-11-20",
+    horizont: "4w",
+    start: 5000_00,
+    posten: [
+      { datum: "2026-12-01", betrag: 3000_00, richtung: "aus", text: "Privatentnahme", quelle: { art: "planposten", id: "p1" }, sicherheit: "erwartet" },
+    ],
+  });
+  const html = (rolle: string) => renderToStaticMarkup(createElement(LiquiditaetVerlauf, { vorschau: mitPlanposten, offen: "2026-11-30", rolle }));
+
+  it("öffnet für den Inhaber den Dialog auf derselben Seite, mit Quelle „Von Hand“", () => {
+    expect(html("inhaber")).toContain('Von Hand</span> <a href=".">Privatentnahme</a>');
+  });
+
+  it("zeigt der Steuerberatung nur den Text", () => {
+    expect(html("steuerberatung")).toContain("Von Hand</span> Privatentnahme<");
+  });
+});
+
 describe("Zahlungsverhalten in der Liquiditätsliste", () => {
   const mitZahlungsverhalten = liquiditaetsVorschau({
     heute: "2026-02-16",

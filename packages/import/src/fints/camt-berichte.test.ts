@@ -82,8 +82,9 @@ describe("camtBerichte", () => {
   it("hält PDNG, INFO und FUTR für nicht gebucht, BOOK und keinen Status für gebucht", () => {
     for (const sts of ["<Sts><Cd>BOOK</Cd></Sts>", "<Sts>BOOK</Sts>", "<Sts>BOOKED</Sts>", "<Sts><Prtry>Book</Prtry></Sts>", ""])
       expect(status(sts)).toEqual([GEBUCHT]);
-    for (const sts of ["<Sts><Cd>PDNG</Cd></Sts>", "<Sts>PDNG</Sts>", "<Sts><Prtry>pdng</Prtry></Sts>", "<Sts><Cd>INFO</Cd></Sts>", "<Sts><Cd>FUTR</Cd></Sts>"])
-      expect(status(sts)).toEqual([{ ...GEBUCHT, gebucht: false }]);
+    for (const sts of ["<Sts><Cd>PDNG</Cd></Sts>", "<Sts>PDNG</Sts>", "<Sts><Prtry>pdng</Prtry></Sts>"])
+      expect(status(sts)).toEqual([{ ...GEBUCHT, gebucht: false, vorgemerkt: true }]);
+    for (const sts of ["<Sts><Cd>INFO</Cd></Sts>", "<Sts><Cd>FUTR</Cd></Sts>"]) expect(status(sts)).toEqual([{ ...GEBUCHT, gebucht: false }]);
   });
 
   it.each(["<Sts><Cd>XXXX</Cd></Sts>", "<Sts><Prtry>offen</Prtry></Sts>", "<Sts/>", "<Sts>BOOK</Sts><Sts>PDNG</Sts>"])(

@@ -1,4 +1,4 @@
-import type { PaymentPlanRow } from "@haben/core";
+import { finalAbschlaege, type PaymentPlanRow } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
@@ -227,10 +227,33 @@ describe.skipIf(!testDatabaseUrl)("Angebot mit Wahlpositionen und Zahlungsplan (
     }
   }
 
+  /** Unter dieser Bedingung bieten Kopf und Zahlungsplan des Angebots die Schlussrechnung an (-finales-angebot.tsx, #4047) */
+  const schlussAngeboten = async (quoteId: string) => finalAbschlaege((await invoices.getQuote(quoteId))!.billing).length > 0;
+
+  describe("Schlussrechnung aus dem Plan (#4047)", () => {
+    beforeEach(() => setup());
+
+    it("wird erst mit einem festgeschriebenen Abschlag angeboten und lässt sich dann festschreiben, vorher nicht", async () => {
+      const quote = await finalQuote();
+      expect(await schlussAngeboten(quote.id)).toBe(false);
+      const zuFrueh = await quotes.quoteToInvoice(actor, quote.id, "2026-10-10", "schluss");
+      await expect(invoices.finalizeInvoice(actor, zuFrueh.id, kleinunternehmerStand)).rejects.toThrow(/Abschlag/);
+      await invoices.deleteDraft(actor, zuFrueh.id);
+
+      const abschlag = await plan.abschlagFromPlan(actor, quote.id, "2026-10-10", 0, null);
+      expect(await schlussAngeboten(quote.id)).toBe(false);
+      await invoices.finalizeInvoice(actor, abschlag.id, kleinunternehmerStand);
+      expect(await schlussAngeboten(quote.id)).toBe(true);
+      const schluss = await quotes.quoteToInvoice(actor, quote.id, "2026-12-01", "schluss");
+      // 11.540,00 € − 3.462,00 € Abschlag
+      expect(await invoices.finalizeInvoice(actor, schluss.id, kleinunternehmerStand)).toMatchObject({ status: "final", gross: 807_800 });
+    }, 30_000);
+  });
+
   describe("Storno eines Abschlags", () => {
     beforeEach(() => setup());
 
-    it("öffnet die Zeile wieder: Status offen, nichts abgerechnet, ein neuer Abschlag geht", async () => {
+    it("öffnet die Zeile wieder: Status offen, nichts abgerechnet, keine Schlussrechnung (#4047), ein neuer Abschlag geht", async () => {
       const quote = await finalQuote();
       const first = await plan.abschlagFromPlan(actor, quote.id, "2026-10-10", 0, null);
       await invoices.finalizeInvoice(actor, first.id, kleinunternehmerStand);
@@ -242,6 +265,7 @@ describe.skipIf(!testDatabaseUrl)("Angebot mit Wahlpositionen und Zahlungsplan (
         ["offen", null],
       ]);
       expect(overview!.progress).toMatchObject({ billed: 0, percent: 0 });
+      expect(await schlussAngeboten(quote.id)).toBe(false);
       expect(await plan.abschlagFromPlan(actor, quote.id, "2026-10-12", 0, null)).toMatchObject({ paymentPlanRow: 0, status: "draft" });
     }, 30_000);
   });

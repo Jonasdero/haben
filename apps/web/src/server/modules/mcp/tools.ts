@@ -48,8 +48,8 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Schätzung des Kontostands der nächsten Wochen oder Monate wie die Seite Liquiditätsvorschau: Start, Tiefpunkt mit Tag, Ende, " +
       "Warnung vor dem Mindestbestand, Hinweise, Zeiträume je Woche oder Monat, Kontostände je Konto und die einzelnen Posten mit Sicherheit " +
-      "(fest, erwartet, geschätzt) und Link zur Quelle, auch Abschläge aus Zahlungsplänen und Nachzahlungen der Vorjahre; wahlweise Verbindlichkeiten zum Skonto-Termin " +
-      "und ein Szenario, in dem ein Kunde oder alle später zahlen. " +
+      "(fest, erwartet, geschätzt) und Link zur Quelle, auch Abschläge aus Zahlungsplänen, Nachzahlungen der Vorjahre und von Hand eingetragene Planposten; wahlweise Verbindlichkeiten zum Skonto-Termin " +
+      "und ein Szenario, in dem ein Kunde oder alle später zahlen oder Planposten fehlen. " +
       "Eine Prognose, keine Buchung.",
     scope: "haben:lesen",
     input: liquiditaetInput,

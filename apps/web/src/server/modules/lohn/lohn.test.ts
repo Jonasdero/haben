@@ -1,9 +1,16 @@
 import { lohnabrechnung } from "@haben/core";
 import type postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
+import type { LeseAnfrage } from "../../lese-route.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import type { EmployeeInput } from "./employees.ts";
 import { loadFile } from "../../storage.ts";
+
+// Der Test zu den Kopfzeilen ruft die Routen als Inhaber auf
+vi.mock("../../rollen.ts", async (original) => ({
+  ...(await original<typeof import("../../rollen.ts")>()),
+  requireUser: async () => ({ id: "test-user", name: "Inhaber", email: "inhaber@example.de", role: "inhaber" }),
+}));
 
 /*
  * Lohnabrechnung mit Postgres: Entwürfe aus den Stammdaten, Festschreiben mit PDF, Sperre und Siegel, Storno mit neuer
@@ -291,6 +298,50 @@ describe.skipIf(!testDatabaseUrl)("Lohnabrechnung (Postgres)", () => {
     await lohn.festschreiben(actor, { id: p!.id }, heute);
     expect((await lohn.abrechnungDatei(p!.id, heute))!.filename).toBe("Entgeltabrechnung-2026-03-t-Hooft-Jan-Nordlicht-Software-GmbH.pdf");
     expect((await lohn.lohnkontoDatei(id, 2026, "csv", heute))!.filename).toBe("Lohnkonto-2026-t-Hooft-Jan-Nordlicht-Software-GmbH.csv");
+  });
+
+  it("zerlegte Umlaute im Namen bleiben in Lohnkonto und Entgeltabrechnung ganz (#2535)", async () => {
+    const id = await lohn.saveEmployee(actor, null, { ...GGF, vorname: "Ka\u0308the", nachname: "Mu\u0308ller" });
+    await lohn.abrechnen(actor, { year: 2026, month: 3, zahltag: "2026-03-27" });
+    const [p] = await payslipsOf(id);
+    expect((await lohn.abrechnungDatei(p!.id, heute))!.filename).toBe("Entgeltabrechnung-2026-03-M\u00fcller-K\u00e4the-Entwurf.pdf");
+    await lohn.festschreiben(actor, { id: p!.id }, heute);
+    expect((await lohn.abrechnungDatei(p!.id, heute))!.filename).toBe("Entgeltabrechnung-2026-03-M\u00fcller-K\u00e4the-Nordlicht-Software-GmbH.pdf");
+    expect((await lohn.lohnkontoDatei(id, 2026, "csv", heute))!.filename).toBe("Lohnkonto-2026-M\u00fcller-K\u00e4the-Nordlicht-Software-GmbH.csv");
+  });
+
+  it("Zeilenumbruch, Anführungszeichen und Pfad im Namen des Mitarbeiters kommen nicht in den Header (#2535)", async () => {
+    const konto = (await import("../../../routes/api/lohn/lohnkonto.$id.$jahr.$format.ts")).Route.options.server as unknown as {
+      handlers: { GET: (args: LeseAnfrage<"id" | "jahr" | "format">) => Promise<Response> };
+    };
+    const abrechnung = (await import("../../../routes/api/lohn/abrechnung.$id.ts")).Route.options.server as unknown as {
+      handlers: { GET: (args: LeseAnfrage<"id">) => Promise<Response> };
+    };
+    const dateiname = (antwort: Response) => {
+      expect(antwort.status).toBe(200);
+      expect(antwort.headers.get("Set-Cookie")).toBeNull();
+      return decodeURIComponent(/^attachment; filename\*=UTF-8''([A-Za-z0-9\-._~!%]+)$/.exec(antwort.headers.get("Content-Disposition")!)![1]!);
+    };
+    const id = await lohn.saveEmployee(actor, null, { ...GGF, vorname: 'Max"; filename="../x.exe', nachname: "Muster\r\nSet-Cookie: a=1" });
+    await lohn.abrechnen(actor, { year: 2026, month: 3, zahltag: "2026-03-27" });
+    const [p] = await payslipsOf(id);
+    const person = "Muster-Set-Cookie-a-1-Max-filename-x-exe";
+    const abrechnungAbrufen = () =>
+      abrechnung.handlers.GET({ request: new Request(`http://localhost/api/lohn/abrechnung/${p!.id}?download`), params: { id: p!.id } });
+    expect(dateiname(await abrechnungAbrufen())).toBe(`Entgeltabrechnung-2026-03-${person}-Entwurf.pdf`);
+    await lohn.festschreiben(actor, { id: p!.id }, heute);
+    expect(dateiname(await abrechnungAbrufen())).toBe(`Entgeltabrechnung-2026-03-${person}-Nordlicht-Software-GmbH.pdf`);
+    const kontoAbrufen = (jahr: string, format: string) =>
+      konto.handlers.GET({ request: new Request("http://localhost/api/lohn/lohnkonto"), params: { id, jahr, format } });
+    for (const format of ["csv", "pdf"])
+      expect(dateiname(await kontoAbrufen("2026", format))).toBe(`Lohnkonto-2026-${person}-Nordlicht-Software-GmbH.${format}`);
+    for (const [jahr, format] of [
+      ["2026", "exe"],
+      ["../2026", "pdf"],
+    ] as const) {
+      const antwort = await kontoAbrufen(jahr, format);
+      expect([antwort.status, antwort.headers.get("Content-Disposition")]).toEqual([404, null]);
+    }
   });
 
   it("lässt auch per UPDATE an der App vorbei keine zweite aktive Abrechnung im Monat zu", async () => {

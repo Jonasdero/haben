@@ -1,0 +1,5 @@
+ALTER TABLE "document_settlements" ALTER COLUMN "counter_document_id" DROP NOT NULL;--> statement-breakpoint
+ALTER TABLE "document_settlements" ADD COLUMN "counter_allocation_id" uuid;--> statement-breakpoint
+ALTER TABLE "document_settlements" ADD CONSTRAINT "document_settlements_counter_allocation_id_allocations_id_fk" FOREIGN KEY ("counter_allocation_id") REFERENCES "public"."allocations"("id") ON DELETE no action ON UPDATE no action;--> statement-breakpoint
+CREATE INDEX "document_settlements_counter_allocation" ON "document_settlements" USING btree ("counter_allocation_id");--> statement-breakpoint
+ALTER TABLE "document_settlements" ADD CONSTRAINT "document_settlements_one_counter" CHECK (num_nonnulls("document_settlements"."counter_document_id", "document_settlements"."counter_allocation_id") = 1);

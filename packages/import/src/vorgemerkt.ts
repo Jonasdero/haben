@@ -1,6 +1,8 @@
 import type { Cents } from "@haben/core";
 import type { EbTransaction } from "./enablebanking/client.ts";
 import { enableBankingInhalt, enableBankingTag } from "./enablebanking/map.ts";
+import { fintsBookingDay, fintsInhalt } from "./fints/map.ts";
+import type { FintsAuszug } from "./fints/sitzung.ts";
 import { parseDate } from "./text.ts";
 import { mapVividTransaction } from "./vivid/batch.ts";
 import type { VividTransaction } from "./vivid/client.ts";
@@ -50,4 +52,14 @@ export function vividVormerkungen(transactions: VividTransaction[]): Vormerkung[
     const tx = t.state === "pending" ? mapVividTransaction(t, index) : null;
     return tx?.currency === "EUR" ? [vormerkung(tx.bookingDate, tx)] : [];
   });
+}
+
+/** Vorgemerkte Umsätze eines Abrufs über FinTS, soweit die Bank CAMT schickt (camt-berichte.ts); MT940 liest Haben nur gebucht */
+export function fintsVormerkungen(statements: FintsAuszug[]): Vormerkung[] {
+  return statements
+    .flatMap((s) => s.vorgemerkt ?? [])
+    .flatMap((t) => {
+      const inhalt = fintsInhalt(t);
+      return inhalt ? [vormerkung(fintsBookingDay(t.entryDate, t.valueDate), inhalt)] : [];
+    });
 }

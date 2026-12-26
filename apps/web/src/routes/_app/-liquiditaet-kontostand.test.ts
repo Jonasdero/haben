@@ -24,6 +24,7 @@ vi.mock("@tanstack/react-router", () => ({
       vorschau: liquiditaetsVorschau({ heute: "2026-12-01", horizont: "13w", start: 1000_00, posten: [] }),
       szenario: null,
       kunden: [],
+      planposten: [],
       konten: { konten: [], bestandIds: [], bestand: 1000_00, ruecklage: 0, bekannt: daten.bekannt },
       mindestbestand: daten.mindestbestand,
       hinweise: [],

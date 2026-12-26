@@ -1,4 +1,4 @@
-import type { EbTransaction, EnableBankingClient } from "@haben/import";
+import type { EbTransaction, EnableBankingClient, VividClient } from "@haben/import";
 import { unzipSync } from "fflate";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
@@ -56,7 +56,9 @@ describe.skipIf(!testDatabaseUrl)("Vorgemerkte Umsätze (#1394, Postgres)", () =
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate bank_pending_transactions, import_sources, bank_connections, bank_transactions, bank_imports, bank_accounts, company cascade`;
+    await leeren(
+      sql,
+    )`truncate bank_pending_transactions, import_sources, bank_connections, vivid_connections, fints_connections, bank_transactions, bank_imports, bank_accounts, company cascade`;
     await sql`insert into company (id, name, strasse, plz, ort, steuernummer, bundesland, versteuerung, kontenrahmen)
       values (1, 'Testfirma', 'Musterstraße 1', '93047', 'Regensburg', '198/113/10010', 'BY', 'ist', 'SKR03')`;
     kontoA = (await bank.createAccount(ACTOR, { name: "Geschäftskonto", iban: IBAN_A, purpose: "geschaeft" })).id;
@@ -285,6 +287,16 @@ describe.skipIf(!testDatabaseUrl)("Vorgemerkte Umsätze (#1394, Postgres)", () =
       expect(await gespeichert()).toEqual([]);
     });
 
+    it("nach dem Trennen von FinTS, bis dahin schon", async () => {
+      const konten = JSON.stringify([{ uid: IBAN_A, iban: IBAN_A, name: "Konto", bankAccountId: kontoA, syncedTo: HEUTE }]);
+      const [fints] = await sql`insert into fints_connections (bank_name, bank_code, url, login, ciphertext, accounts)
+        values ('Testbank', '50010517', 'https://bank.example', 'max', ${Buffer.from("x")}, ${konten}::jsonb) returning id`;
+      await bank.removeConnection(ACTOR, verbindung);
+      expect(await gespeichert()).toEqual([kontoA]);
+      await bank.removeFintsConnection(ACTOR, fints!.id);
+      expect(await gespeichert()).toEqual([]);
+    });
+
     it("nach dem Stilllegen und Ausschließen, das andere Konto behält seine", async () => {
       await bank.closeAccount(ACTOR, { id: kontoA, closedOn: HEUTE });
       expect(await gespeichert()).toEqual([kontoB]);
@@ -306,6 +318,39 @@ describe.skipIf(!testDatabaseUrl)("Vorgemerkte Umsätze (#1394, Postgres)", () =
       expect(await gespeichert()).toEqual([kontoB]);
     });
 
+    it("nach dem Wechsel von FinTS zu Enable Banking, auch wenn der erste Abruf ausbleibt; ein Konto, das dort schon war, behält seine", async () => {
+      const konten = [
+        { uid: "a", iban: IBAN_A, identificationHash: "hash-a", name: "Geschäftskonto" },
+        { uid: "b", iban: IBAN_B, identificationHash: null, name: "Rücklagen" },
+      ];
+      await sql`update bank_connections set released_accounts = ${JSON.stringify(konten)}::jsonb, accounts = accounts - 0`;
+      const ausFints = JSON.stringify([{ uid: IBAN_A, iban: IBAN_A, name: "Konto", bankAccountId: kontoA, syncedTo: HEUTE }]);
+      await sql`insert into fints_connections (bank_name, bank_code, url, login, ciphertext, accounts)
+        values ('Testbank', '50010517', 'https://bank.example', 'max', ${Buffer.from("x")}, ${ausFints}::jsonb)`;
+      bank.setEnableBankingClientFactory(() => {
+        throw new Error("Zugang fehlt");
+      });
+      await expect(bank.chooseConnectionAccounts(ACTOR, verbindung, ["a", "b"])).rejects.toThrow("Zugang fehlt");
+      bank.setEnableBankingClientFactory(ebClient);
+      expect(await gespeichert()).toEqual([kontoB]);
+    });
+
+    it("nach dem Wechsel zu Vivid, auch wenn der erste Abruf scheitert; ein neuer Schlüssel lässt sie stehen", async () => {
+      const konto = { id: "v", name: "Konto", currency: "EUR", state: "active", account_details: [{ iban: IBAN_A, bic: null, type: "local" }] };
+      // Die Probe vor der Übernahme gelingt, der Abruf danach nicht
+      const transactions = () => vi.fn().mockResolvedValueOnce([]).mockRejectedValue(new Error("Ausfall"));
+      const verbinden = async () => {
+        const client = { ping: async () => undefined, accounts: async () => [konto], transactions: transactions() };
+        bank.setVividClientFactory(() => client as unknown as VividClient);
+        expect(await bank.vividVerbinden(ACTOR, { apiKey: "vivid_sk_v1_test" })).toMatchObject({ ok: false });
+      };
+      await verbinden();
+      expect(await gespeichert()).toEqual([kontoB]);
+      await sql`insert into bank_pending_transactions (bank_account_id, amount) values (${kontoA}, -9900)`;
+      await verbinden();
+      expect(await gespeichert()).toEqual([kontoA, kontoB]);
+    });
+
     it("nach Ablauf der Zustimmung, sonst stünde sie neben dem Umsatz aus einer Datei; der nächste Abruf bringt sie wieder", async () => {
       await sql`update bank_connections set valid_until = '2026-10-19'`;
       expect((await abrufen()).error).toBeTruthy();
@@ -323,6 +368,24 @@ describe.skipIf(!testDatabaseUrl)("Vorgemerkte Umsätze (#1394, Postgres)", () =
         },
       };
       expect((await abrufen()).error).toBeTruthy();
+      expect(await gespeichert()).toEqual([]);
+    });
+
+    it("auch keine aus einem Abruf, der beim Aufräumen noch speichert", async () => {
+      await sql`delete from bank_connections`;
+      const { withActor } = await import("../../db/actor.ts");
+      const { verwaisteVormerkungenLoeschen } = await import("./vormerkungen.ts");
+      let abruf: Promise<unknown> = Promise.resolve();
+      await new Promise<void>((geschrieben) => {
+        abruf = sql.begin(async (tx) => {
+          await tx`insert into bank_pending_transactions (bank_account_id, booking_date, amount, pending_counterparty_name, pending_purpose)
+            values (${kontoA}, ${HEUTE}, -100, 'Laden', 'Noch nicht gespeichert')`;
+          geschrieben();
+          await new Promise((weiter) => setTimeout(weiter, 500));
+        });
+      });
+      await withActor(ACTOR, verwaisteVormerkungenLoeschen);
+      await abruf;
       expect(await gespeichert()).toEqual([]);
     });
 

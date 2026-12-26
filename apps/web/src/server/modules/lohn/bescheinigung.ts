@@ -1,5 +1,5 @@
 import { lstbKmId, toElsterSteuernummer, type LstbWerte, kalenderjahrZeitraum } from "@haben/core";
-import { buildLstbAusdruckPdf, companyFilename } from "@haben/dokumente";
+import { buildLstbAusdruckPdf, companyFilename, namePart } from "@haben/dokumente";
 import { buildLStBStornoXml, buildLStBXml, lstbOhneSchnittstelle, type ElsterClient, type ElsterResult, type LStBAnweisung } from "@haben/elster";
 import { and, eq, isNotNull, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -277,18 +277,20 @@ export async function vermerkeLstb(actor: string, input: z.input<typeof lstbVerm
   await underSendLock(SPERRE.lstb(v.employeeId, v.year), "send", () => withActor(actor, vermerken));
 }
 
-const dateiname = (name: string) => name.replace(/[^\p{L}\p{N}]+/gu, "-").replace(/^-|-$/g, "");
+const uebermitteltePerson = ({ vorname, nachname }: LstbAngaben["arbeitnehmer"]) => namePart([vorname, nachname].filter(Boolean).join(" "));
 
 /**
- * Ausdruck für den Arbeitnehmer nach amtlichem Muster (§ 41b Abs. 1 Satz 3 EStG) als PDF, oder sein Entwurf. Den Betrieb
- * nennt nur der Dateiname der übermittelten Bescheinigung (#2535), mit dem Namen, der bei ihr gespeichert ist.
+ * Ausdruck für den Arbeitnehmer nach amtlichem Muster (§ 41b Abs. 1 Satz 3 EStG) als PDF, oder sein Entwurf. Der Dateiname
+ * der übermittelten Bescheinigung nennt Person und Betrieb, wie sie bei ihr gespeichert sind und im Ausdruck stehen
+ * (#2535); der Entwurf nennt nur die Person, mit dem heutigen Namen.
  */
 export async function lstbAusdruck(employeeId: string, year: number, heute: string): Promise<{ pdf: Uint8Array; filename: string } | null> {
   const m = (await lstbMitarbeiter(year, heute)).find((x) => x.id === employeeId);
   const quelle = m && ausdruckQuelle(m);
   if (!m || !quelle) return null;
   const doc = { ...quelle, angaben: quelle.angaben ?? (await angaben(employeeId, year, db)), heute };
-  const stem = `Lohnsteuerbescheinigung-${year}-${dateiname(m.name)}`;
+  const person = (doc.uebermittlung && uebermitteltePerson(doc.angaben.arbeitnehmer)) || namePart(m.name);
+  const stem = `Lohnsteuerbescheinigung-${year}-${person}`;
   const filename = doc.uebermittlung ? companyFilename(stem, doc.angaben.arbeitgeber.name, "pdf") : `${stem}-Entwurf.pdf`;
   return { pdf: buildLstbAusdruckPdf(doc), filename };
 }

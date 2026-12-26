@@ -86,7 +86,7 @@ test("GbR einrichten, Schlüssel speichern und eine Einlage in der Feststellung 
   const wait = page.waitForEvent("download");
   await page.getByRole("button", { name: "CSV herunterladen" }).click();
   const download = await wait;
-  expect(download.suggestedFilename()).toBe(`Feststellung-${year}.csv`);
+  expect(download.suggestedFilename()).toBe(`Feststellung-${year}-Testgesellschaft-GbR.csv`);
   expect(await readFile((await download.path())!, "utf8")).toContain(`${year};2;Testperson B;2;3;0,00;50,00;0,00;0,00;0,00;0,00;0,00`);
 
   // Sonderbetrieb (#2541): eine Sondervergütung kommt in der Feststellung zum Anteil, nicht in die Anlage EÜR
@@ -203,13 +203,13 @@ test("GbR einrichten, Schlüssel speichern und eine Einlage in der Feststellung 
   const csvWarten = page.waitForEvent("download");
   await gewst.getByRole("button", { name: "Gewerbesteuer als CSV herunterladen" }).click();
   const gewstCsv = await csvWarten;
-  expect(gewstCsv.suggestedFilename()).toBe(`Gewerbesteuer-${year}.csv`);
+  expect(gewstCsv.suggestedFilename()).toBe(`Gewerbesteuer-${year}-Testgesellschaft-GbR.csv`);
   expect(await readFile((await gewstCsv.path())!, "utf8")).toContain(`${year};Gewerbesteuer;4900,00;`);
 
   const feststellungWarten = page.waitForEvent("download");
   await feststellung.getByRole("button", { name: "CSV herunterladen" }).click();
   const feststellungCsv = await feststellungWarten;
-  expect(feststellungCsv.suggestedFilename()).toBe(`Feststellung-${year}.csv`);
+  expect(feststellungCsv.suggestedFilename()).toBe(`Feststellung-${year}-Testgesellschaft-GbR.csv`);
   expect(await readFile((await feststellungCsv.path())!, "utf8")).toContain(";1225,00;33,33;408,33;5000,00;1666,67;Bescheid");
 
   // Privat bezahlter Beleg (#2540): „Buchen“ erst mit Gesellschafter, die Einlage steht dann bei ihm

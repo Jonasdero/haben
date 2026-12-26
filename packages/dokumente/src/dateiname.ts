@@ -36,6 +36,13 @@ const companyPart = (company: string) =>
     .replace(/^-+|[-.]+$/g, "");
 
 /**
+ * Name einer Person oder eines einzelnen Betriebs mitten im Dateinamen (#2535): nur Buchstaben und Ziffern, dazwischen
+ * „-“, etwa „Groß-Müller-Jörg-jun“. Steht ein Akzent als eigenes Zeichen hinter dem Buchstaben (zerlegtes „ä“), bleibt er
+ * bei ihm; wo es ein fertiges Zeichen gibt, wird es daraus.
+ */
+export const namePart = (name: string) => (name.normalize("NFC").match(/(?:[\p{L}\p{N}]\p{M}*)+/gu) ?? []).join("-");
+
+/**
  * Dateiname einer Datei, die das Haus verlässt, mit dem Betrieb hinten (#2535): „Angebot-AN-2026-1-Muster-GmbH.pdf“,
  * „EÜR-2026-Erika-Muster-IT.csv“. `company` ist der Name, wie er auf dem Beleg steht, sonst der aus den Firmendaten, mit
  * Rechtsform und Umlauten; ohne ihn endet der Name mit `stem`. Ist der ganze Name länger als MAX_BYTES, wird der

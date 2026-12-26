@@ -1,31 +1,34 @@
-import { amountError, formatDecimal, formatEuro, germanDay, parseEuro } from "@haben/core";
+import { formatEuro, germanDay } from "@haben/core";
+import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useCallback, useEffect, useState } from "react";
-import { formatDate } from "../lib/format.ts";
-import { useAction } from "../lib/use-action.ts";
-import { useSubmitCheck } from "../lib/use-submit-check.ts";
-import { getDocumentSettlements, reverseSettlementFn, settleDocumentsFn } from "../server/functions/documents.ts";
+import { useCallback, useEffect, useId, useRef, useState } from "react";
+import { flushSync } from "react-dom";
+import { type Notice, useAction } from "../lib/use-action.ts";
+import { useErstesFeld } from "../lib/use-erstes-feld.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
+import { datumFehler, useSubmitCheck } from "../lib/use-submit-check.ts";
+import { getDocumentSettlements, reverseSettlementFn } from "../server/functions/documents.ts";
+import { BelegVerrechnenFormular, tag, type Verrechnungen, worte } from "./BelegVerrechnenFormular.tsx";
+import { DatumFeld } from "./DatumFeld.tsx";
 import { Field } from "./Field.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { DatumFeld } from "./DatumFeld.tsx";
 
-type Daten = Awaited<ReturnType<typeof getDocumentSettlements>>;
-type Aktion = ReturnType<typeof useAction>;
-
-/** Datum als Text; Belegdaten sind optional, ein leerer Wert bleibt leer statt „Invalid Date“ */
-const tag = (wert: string | null | undefined) => (wert ? formatDate(wert) : "ohne Datum");
+type Zeile = Verrechnungen["settlements"][number];
 
 /**
- * Verrechnung zweier Eingangsbelege ohne Zahlung (#274): eine Gutschrift des Lieferanten gleicht eine
- * oder mehrere Rechnungen aus. Beide Belege bleiben erhalten, es entsteht kein Bankumsatz. Der Betrag
+ * Verrechnung eines Eingangsbelegs ohne Zahlung: Eine Gutschrift des Lieferanten gleicht eine oder mehrere Rechnungen aus
+ * (#274), oder die Rechnung verbraucht das Guthaben einer Aufladung (#1908). Es entsteht kein Bankumsatz. Der Betrag
  * darf den offenen Rest keiner der beiden Seiten überschreiten; bei Teilverrechnung bleibt der Rest offen.
  */
 export function BelegVerrechnung({ documentId, supplier, readOnly }: { documentId: string; supplier: string | null; readOnly: boolean }) {
   const laden = useServerFn(getDocumentSettlements);
-  const [daten, setDaten] = useState<Daten | null>(null);
-  const [offen, setOffen] = useState(false);
+  const router = useRouter();
+  const [daten, setDaten] = useState<Verrechnungen | null>(null);
   const [ladefehler, setLadefehler] = useState<string | null>(null);
-  const action = useAction();
+  const [notice, setNotice] = useState<Notice>(null);
+  // Höchstens ein Formular ist offen: das für eine neue Verrechnung oder das zum Aufheben einer Zeile (deren id)
+  const [offen, setOffen] = useState<string | null>(null);
+  const knopf = useRef<HTMLButtonElement>(null);
 
   const holen = useCallback(async () => {
     try {
@@ -39,226 +42,170 @@ export function BelegVerrechnung({ documentId, supplier, readOnly }: { documentI
     void holen();
   }, [holen]);
 
-  const verrechnen = useVerrechnen({ documentId, daten, action, holen, schliessen: () => setOffen(false) });
-  const aufheben = useAufheben({ daten, action, holen });
-
   if (ladefehler) return <p className="banner banner-danger">{ladefehler}</p>;
   if (!daten) return null;
   // Eine aufgehobene Verrechnung steht als Gegenzeile in der Liste; die Originalzeile selbst hat reversesId null und
-  // bliebe sonst mit einem zweiten "aufheben"-Knopf stehen. Beide Seiten ausblenden, wie in document-allocations.ts
+  // bliebe sonst mit einem zweiten "Aufheben"-Knopf stehen. Beide Seiten ausblenden, wie in document-allocations.ts
   const aufgehoben = new Set(daten.settlements.map((s) => s.reversesId).filter((id): id is string => id !== null));
   const sichtbar = daten.settlements.filter((s) => !s.reversesId && !aufgehoben.has(s.id));
-  const kannVerrechnen = !readOnly && daten.open !== 0 && daten.candidates.length > 0;
+  const kannVerrechnen = !readOnly && daten.open !== 0 && daten.candidates.length + daten.topUps.length > 0;
   if (!kannVerrechnen && sichtbar.length === 0) return null;
+
+  const zuSehen = worte(
+    daten.candidates.length > 0 || sichtbar.some((s) => s.counterDocumentId),
+    daten.topUps.length > 0 || sichtbar.some((s) => s.counterAllocationId),
+  );
+  const oeffnen = (formular: string) => {
+    setNotice(null);
+    setOffen(formular);
+  };
+  /** Nach dem Speichern: auch die Seite neu laden, sonst verlangte ihr GiroCode weiter den verrechneten Betrag */
+  const fertig = (text: string) => {
+    setOffen(null);
+    setNotice({ tone: "ok", text, fokus: true });
+    void holen();
+    void router.invalidate();
+  };
 
   return (
     <section className="card" aria-labelledby="verrechnung-titel">
       <h2 id="verrechnung-titel">Verrechnung</h2>
-      <p className="small muted">
-        Gutschrift und Rechnung desselben Lieferanten gleichen sich ohne Zahlung aus. Offen: <span className="amount">{formatEuro(daten.open)}</span>
+      <p className="small muted" style={{ margin: 0 }}>
+        {zuSehen.satz} Offen: <span className="amount">{formatEuro(daten.open)}</span>
       </p>
       {sichtbar.length > 0 && (
         <ul className="plain-list">
           {sichtbar.map((s) => (
-            <VerrechnungZeile key={s.id} s={s} supplier={supplier} readOnly={readOnly} aufheben={aufheben} busy={action.busy} />
+            <VerrechnungZeile
+              key={s.id}
+              s={s}
+              supplier={supplier}
+              readOnly={readOnly}
+              offen={offen === s.id}
+              oeffnen={() => oeffnen(s.id)}
+              schliessen={() => setOffen(null)}
+              fertig={fertig}
+            />
           ))}
         </ul>
       )}
-      {kannVerrechnen && !offen && (
-        <button type="button" className="btn" onClick={() => setOffen(true)}>
-          Mit einem Beleg verrechnen
-        </button>
+      {kannVerrechnen && offen !== "neu" && (
+        <div className="actions">
+          <button ref={knopf} type="button" className="btn" onClick={() => oeffnen("neu")}>
+            {worte(daten.candidates.length > 0, daten.topUps.length > 0).knopf}
+          </button>
+        </div>
       )}
-      {offen && <VerrechnenFormular daten={daten} v={verrechnen} action={action} abbrechen={() => setOffen(false)} />}
-      {!offen && <NoticeBanner notice={action.notice} />}
+      {offen === "neu" && (
+        <BelegVerrechnenFormular
+          documentId={documentId}
+          daten={daten}
+          fertig={fertig}
+          abbrechen={() => {
+            flushSync(() => setOffen(null));
+            knopf.current?.focus();
+          }}
+        />
+      )}
+      <NoticeBanner notice={notice} />
     </section>
   );
 }
 
-/** Eingaben und Prüfung einer neuen Verrechnung; nach dem Speichern leer bis auf den Tag */
-function useVerrechnen({
-  documentId,
-  daten,
-  action,
-  holen,
-  schliessen,
-}: {
-  documentId: string;
-  daten: Daten | null;
-  action: Aktion;
-  holen: () => Promise<void>;
-  schliessen: () => void;
-}) {
-  const verrechnen = useServerFn(settleDocumentsFn);
-  const [counterId, setCounterId] = useState("");
-  const [betrag, setBetrag] = useState("");
-  const [grund, setGrund] = useState("");
-  const [datum, setDatum] = useState(germanDay);
-  const kandidat = daten?.candidates.find((c) => c.id === counterId);
-  const moeglich = daten && kandidat ? Math.min(Math.abs(daten.open), Math.abs(kandidat.rest)) : 0;
-  const cents = parseEuro(betrag);
-  const pruefung = useSubmitCheck({
-    counter: counterId ? null : "Wähle den Gegenbeleg.",
-    betrag: cents !== null && cents > 0 ? null : amountError("einen Betrag über 0", 4_990),
-    datum: datum ? null : "Wähle den Tag der Aufrechnung.",
-    grund: grund.trim() ? null : "Trag den Grund der Verrechnung ein, etwa „Gutschrift Rechnung 12345“.",
-  });
-
-  const speichern = () =>
-    action
-      .run(async () => {
-        if (cents === null) return;
-        await verrechnen({ data: { documentId, counterDocumentId: counterId, amount: cents, date: datum, note: grund.trim() } });
-        schliessen();
-        setCounterId("");
-        setBetrag("");
-        setGrund("");
-      }, `Verrechnet: ${betrag} EUR`)
-      .then((ok) => {
-        if (ok) void holen();
-      });
-
-  return { counterId, setCounterId, betrag, setBetrag, grund, setGrund, datum, setDatum, moeglich, pruefung, speichern };
+/** Womit verrechnet ist, etwa „30,00 € mit der Aufladung über 90,00 € vom 10.11.2026 · Funknetz Mobil“ */
+function gegenseite(s: Zeile, supplier: string | null): string {
+  const [was, betrag, datum, wer] = s.counterAllocationId
+    ? ["der Aufladung", Math.abs(s.topUpAmount ?? 0), s.topUpDate, s.topUpCounterparty || s.topUpPurpose]
+    : ["dem Beleg", s.counterGross ?? 0, s.counterDate, s.counterSupplier ?? supplier];
+  return [`mit ${was} über ${formatEuro(betrag)} vom ${tag(datum)}`, wer].filter(Boolean).join(" · ");
 }
 
-/** Aufheben einer Verrechnung; es wirkt am Tag der Aufhebung, deshalb fragt es ein eigenes Datum ab (heute vorbelegt) */
-function useAufheben({ daten, action, holen }: { daten: Daten | null; action: Aktion; holen: () => Promise<void> }) {
-  const aufheben = useServerFn(reverseSettlementFn);
-  const [id, setId] = useState<string | null>(null);
-  const [datum, setDatum] = useState(germanDay);
-  const [grund, setGrund] = useState("");
-  // Die Aufhebung wirkt frühestens am Tag der Verrechnung
-  const ab = daten?.settlements.find((s) => s.id === id)?.date ?? "";
-  const pruefung = useSubmitCheck({
-    datum: !datum ? "Wähle den Tag der Aufhebung." : datum < ab ? `Wähle einen Tag ab dem ${tag(ab)}, dem Tag der Verrechnung.` : null,
-  });
-
-  const oeffnen = (settlementId: string) => {
-    setId(settlementId);
-    setDatum(germanDay());
-    setGrund("");
-  };
-
-  const ausfuehren = (settlementId: string) =>
-    action
-      .run(async () => {
-        await aufheben({ data: { id: settlementId, date: datum, ...(grund.trim() ? { note: grund.trim() } : {}) } });
-        setId(null);
-        setGrund("");
-      }, "Verrechnung aufgehoben")
-      .then((ok) => {
-        if (ok) void holen();
-      });
-
-  return { id, setId, datum, setDatum, grund, setGrund, pruefung, oeffnen, ausfuehren };
-}
-
-/** Eine Verrechnung in der Liste, mit „aufheben“ und dem Formular dafür */
+/** Eine Verrechnung in der Liste, mit „Aufheben“ und dem Formular dafür */
 function VerrechnungZeile({
   s,
   supplier,
   readOnly,
-  aufheben,
-  busy,
+  offen,
+  oeffnen,
+  schliessen,
+  fertig,
 }: {
-  s: Daten["settlements"][number];
+  s: Zeile;
   supplier: string | null;
   readOnly: boolean;
-  aufheben: ReturnType<typeof useAufheben>;
-  busy: boolean;
+  offen: boolean;
+  oeffnen: () => void;
+  schliessen: () => void;
+  fertig: (text: string) => void;
 }) {
+  const text = useId();
+  const knopf = useRef<HTMLButtonElement>(null);
   return (
-    <li style={{ display: "flex", gap: 10, alignItems: "center", flexWrap: "wrap" }}>
-      <span className="mono">{tag(s.date)}</span>
-      <span>
-        mit Beleg vom {tag(s.counterDate)} · {s.counterSupplier ?? supplier ?? ""} · {formatEuro(s.counterGross ?? 0)}
+    <li style={{ display: "flex", gap: "8px 12px", alignItems: "center", flexWrap: "wrap" }}>
+      <span id={text} style={{ minWidth: 0, overflowWrap: "anywhere" }}>
+        {tag(s.date)}: <span className="amount">{formatEuro(Math.abs(s.amount))}</span> {gegenseite(s, supplier)}
       </span>
-      <span className="amount">{formatEuro(s.amount)}</span>
       {s.note && <span className="small muted">{s.note}</span>}
-      {!readOnly && aufheben.id !== s.id && (
-        <button type="button" className="link-button" onClick={() => aufheben.oeffnen(s.id)} disabled={busy}>
-          aufheben
+      {!readOnly && !offen && (
+        <button ref={knopf} type="button" className="btn btn-sm" aria-describedby={text} onClick={oeffnen}>
+          Aufheben
         </button>
       )}
-      {!readOnly && aufheben.id === s.id && (
-        <form
-          ref={aufheben.pruefung.form}
-          noValidate
-          onSubmit={(e) => {
-            e.preventDefault();
-            if (aufheben.pruefung.check()) void aufheben.ausfuehren(s.id);
+      {offen && (
+        <AufhebenFormular
+          s={s}
+          fertig={fertig}
+          abbrechen={() => {
+            flushSync(schliessen);
+            knopf.current?.focus();
           }}
-          style={{ display: "flex", gap: 8, alignItems: "flex-end", flexWrap: "wrap", flexBasis: "100%" }}
-        >
-          <Field label="Tag der Aufhebung" hint="die Aufhebung wirkt an diesem Tag, nicht rückwirkend" error={aufheben.pruefung.error("datum")}>
-            {(control) => <DatumFeld {...control} required min={s.date} value={aufheben.datum} onChange={(wert) => aufheben.setDatum(wert)} />}
-          </Field>
-          <Field label="Grund (optional)">
-            {(control) => <input {...control} value={aufheben.grund} onChange={(e) => aufheben.setGrund(e.target.value)} />}
-          </Field>
-          <button type="submit" className="btn btn-primary" disabled={busy}>
-            Aufheben
-          </button>
-          <button type="button" className="btn" onClick={() => aufheben.setId(null)} disabled={busy}>
-            Abbrechen
-          </button>
-        </form>
+        />
       )}
     </li>
   );
 }
 
-/** Formular einer neuen Verrechnung: Gegenbeleg, Betrag (vorbelegt mit dem Möglichen), Tag und Grund */
-function VerrechnenFormular({ daten, v, action, abbrechen }: { daten: Daten; v: ReturnType<typeof useVerrechnen>; action: Aktion; abbrechen: () => void }) {
+/** Aufheben einer Verrechnung; es wirkt am Tag der Aufhebung, deshalb fragt es ein eigenes Datum ab (heute vorbelegt) */
+function AufhebenFormular({ s, fertig, abbrechen }: { s: Zeile; fertig: (text: string) => void; abbrechen: () => void }) {
+  const aufheben = useServerFn(reverseSettlementFn);
+  const action = useAction();
+  useFokusNachSperre(action.busy);
+  const felder = useErstesFeld<HTMLDivElement>();
+  const [datum, setDatum] = useState(germanDay);
+  const [grund, setGrund] = useState("");
+  // Die Aufhebung wirkt frühestens am Tag der Verrechnung
+  const pruefung = useSubmitCheck({ datum: datumFehler(datum, s.date, germanDay()) });
+  const speichern = () =>
+    action.run(async () => {
+      await aufheben({ data: { id: s.id, date: datum, ...(grund.trim() ? { note: grund.trim() } : {}) } });
+      fertig("Verrechnung aufgehoben");
+    });
   return (
     <form
-      ref={v.pruefung.form}
+      ref={pruefung.form}
       noValidate
       onSubmit={(e) => {
         e.preventDefault();
-        if (v.pruefung.check()) void v.speichern();
+        if (pruefung.check()) void speichern();
       }}
-      style={{ display: "grid", gap: 12, marginTop: 12 }}
+      style={{ flexBasis: "100%", minWidth: 0 }}
     >
-      <Field label="Gegenbeleg" hint="Offene Belege desselben Lieferanten mit umgekehrtem Vorzeichen" error={v.pruefung.error("counter")}>
-        {(control) => (
-          <select
-            {...control}
-            value={v.counterId}
-            onChange={(e) => {
-              v.setCounterId(e.target.value);
-              const c = daten.candidates.find((x) => x.id === e.target.value);
-              if (c) v.setBetrag(formatDecimal(Math.min(Math.abs(daten.open), Math.abs(c.rest))));
-            }}
-          >
-            <option value="">bitte wählen</option>
-            {daten.candidates.map((c) => (
-              <option key={c.id} value={c.id}>
-                {tag(c.date)} · {formatEuro(c.gross)} · offen {formatEuro(c.rest)}
-              </option>
-            ))}
-          </select>
-        )}
-      </Field>
-      <Field label="Betrag" hint={v.moeglich > 0 ? `höchstens ${formatEuro(v.moeglich)}` : undefined} error={v.pruefung.error("betrag")}>
-        {(control) => (
-          <input {...control} className="amount" inputMode="decimal" value={v.betrag} onChange={(e) => v.setBetrag(e.target.value)} placeholder="0,00" />
-        )}
-      </Field>
-      <Field label="Tag der Aufrechnung" hint="verrechnet wird an diesem Tag, nicht rückwirkend" error={v.pruefung.error("datum")}>
-        {(control) => <DatumFeld {...control} required value={v.datum} onChange={(wert) => v.setDatum(wert)} />}
-      </Field>
-      <Field label="Grund" hint="etwa „Gutschrift Rechnung 12345“" error={v.pruefung.error("grund")}>
-        {(control) => <input {...control} required value={v.grund} onChange={(e) => v.setGrund(e.target.value)} />}
-      </Field>
-      <NoticeBanner notice={action.notice} />
-      <div style={{ display: "flex", gap: 8 }}>
-        <button type="submit" className="btn btn-primary" disabled={action.busy}>
-          Verrechnen
-        </button>
-        <button type="button" className="btn" onClick={abbrechen} disabled={action.busy}>
-          Abbrechen
-        </button>
+      <div ref={felder} className="stack">
+        <div className="form-row cols-2">
+          <Field label="Tag der Aufhebung" hint="Wirkt an diesem Tag, nicht rückwirkend." error={pruefung.error("datum")}>
+            {(control) => <DatumFeld {...control} required min={s.date} max={germanDay()} value={datum} onChange={setDatum} />}
+          </Field>
+          <Field label="Grund (optional)">{(control) => <input {...control} value={grund} onChange={(e) => setGrund(e.target.value)} />}</Field>
+        </div>
+        <NoticeBanner notice={action.notice} />
+        <div className="actions">
+          <button type="button" className="btn" onClick={abbrechen} disabled={action.busy}>
+            Abbrechen
+          </button>
+          <button type="submit" className="btn btn-primary" disabled={action.busy}>
+            Aufheben
+          </button>
+        </div>
       </div>
     </form>
   );

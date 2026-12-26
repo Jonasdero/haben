@@ -7,7 +7,7 @@ import { BankError } from "./bank-error.ts";
 import { zustimmungenBeenden } from "./eb-verbindungen.ts";
 import { accountFetchFrom, fremdwaehrung, kontenUebernehmen, neuAngelegt, verbindungenSperren } from "./konto-uebernahme.ts";
 import { type VividErgebnis, vividAbrufen, vividClientFor } from "./vivid-abruf.ts";
-import { verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
+import { uebernommeneVormerkungenLoeschen, verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
 import { encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
@@ -67,17 +67,13 @@ export async function vividVerbinden(actor: string, input: z.input<typeof vividV
   const neu: string[] = [];
   const { id, beenden } = await withActor(actor, async (tx) => {
     await verbindungenSperren(tx);
-    const vorherige = [
-      ...(await tx.select({ accounts: schema.vividConnections.accounts }).from(schema.vividConnections)),
-      ...(await tx.select({ accounts: schema.fintsConnections.accounts }).from(schema.fintsConnections)),
-      ...(await tx.select({ accounts: schema.bankConnections.accounts }).from(schema.bankConnections)),
-    ].flatMap((c) => c.accounts);
+    // Nur frühere Vivid-Verbindungen: Enable Banking und FinTS schreiben andere Tage und Zwecke
+    const vorherige = (await tx.select({ accounts: schema.vividConnections.accounts }).from(schema.vividConnections)).flatMap((c) => c.accounts);
     const accounts: BankConnectionAccount[] = [];
     for (const { konto, iban } of abrufbar) {
       const [bekannt] = await tx.select({ id: schema.bankAccounts.id }).from(schema.bankAccounts).where(eq(schema.bankAccounts.iban, iban));
       const bankAccount = await accountForIban(tx, iban, `Vivid${konto.name ? ` ${konto.name}` : ""} …${iban.slice(-4)}`.slice(0, 100));
       if (!bekannt) neu.push(bankAccount.name);
-      // Abrufstand nur aus einer früheren Vivid-Verbindung: Enable Banking und FinTS schreiben andere Tage und Zwecke
       const vorher = vorherige.find((a) => a.bankAccountId === bankAccount.id && a.uid === konto.id);
       accounts.push({
         uid: konto.id,
@@ -93,6 +89,7 @@ export async function vividVerbinden(actor: string, input: z.input<typeof vividV
       .insert(schema.vividConnections)
       .values({ ciphertext: encrypt(Buffer.from(data.apiKey, "utf8")), accounts })
       .returning({ id: schema.vividConnections.id });
+    await uebernommeneVormerkungenLoeschen(tx, accounts, vorherige);
     return { id: row!.id, beenden };
   });
   await zustimmungenBeenden(beenden);

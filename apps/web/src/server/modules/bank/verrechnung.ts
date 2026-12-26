@@ -3,7 +3,7 @@ import { formatEuro, verrechnungPosting, type Kontenrahmen, type PostingLine, in
 import { and, asc, eq, inArray, isNull } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
-import { schema, type Tx } from "../../db/index.ts";
+import { schema, type Db, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { today } from "../../today.ts";
 import { openBooks, post, reverseLinesIn } from "../buchhaltung/index.ts";
@@ -60,9 +60,9 @@ export type SettlementInput = z.input<typeof settlementSchema>;
 
 export class SettlementError extends UserError {}
 
-/** Ein Beleg, wie ihn Verrechnung und Aufhebung brauchen; `sperren` nimmt die Zeilensperre der Transaktion */
-async function beleg(tx: Tx, id: string, sperren = false) {
-  const abfrage = tx
+/** Ein Beleg, wie ihn die Verrechnung braucht, mit der Zeilensperre der Transaktion */
+export async function gesperrterBeleg(tx: Tx, id: string) {
+  const [row] = await tx
     .select({
       id: schema.documents.id,
       documentDate: schema.documents.documentDate,
@@ -78,17 +78,23 @@ async function beleg(tx: Tx, id: string, sperren = false) {
       erstattetBezahltes: schema.documents.erstattetBezahltes,
     })
     .from(schema.documents)
-    .where(eq(schema.documents.id, id));
-  const [row] = sperren ? await abfrage.for("update") : await abfrage;
+    .where(eq(schema.documents.id, id))
+    .for("update");
   if (!row) throw new SettlementError("Beleg nicht gefunden.");
   return row;
 }
 
+/** Das Jahr, in das der Tag fällt, wenn es abgeschlossen ist, sonst null */
+export async function abgeschlossenesJahr(q: Db | Tx, date: string): Promise<number | null> {
+  const jahr = await jahrDesTages(date, q);
+  const [closed] = await q.select({ year: schema.yearClosings.year }).from(schema.yearClosings).where(eq(schema.yearClosings.year, jahr));
+  return closed ? jahr : null;
+}
+
 /** Abgeschlossene Jahre nehmen keine Verrechnung mehr an, so wie das Hauptbuch keine Buchung mehr (ledger.post) */
-async function pruefeJahrOffen(tx: Tx, date: string) {
-  const jahr = await jahrDesTages(date, tx);
-  const [closed] = await tx.select({ year: schema.yearClosings.year }).from(schema.yearClosings).where(eq(schema.yearClosings.year, jahr));
-  if (closed) throw new SettlementError(`Das Jahr ${jahr} ist abgeschlossen; Verrechnungen mit Datum darin sind nicht mehr möglich.`);
+export async function pruefeJahrOffen(tx: Tx, date: string) {
+  const jahr = await abgeschlossenesJahr(tx, date);
+  if (jahr !== null) throw new SettlementError(`Das Jahr ${jahr} ist abgeschlossen; Verrechnungen mit Datum darin sind nicht mehr möglich.`);
 }
 
 /**
@@ -97,8 +103,8 @@ async function pruefeJahrOffen(tx: Tx, date: string) {
  */
 async function pruefeVerrechnung(
   tx: Tx,
-  a: Awaited<ReturnType<typeof beleg>>,
-  b: Awaited<ReturnType<typeof beleg>>,
+  a: Awaited<ReturnType<typeof gesperrterBeleg>>,
+  b: Awaited<ReturnType<typeof gesperrterBeleg>>,
   parsed: z.output<typeof settlementSchema>,
 ): Promise<{ restA: number; restB: number }> {
   for (const d of [a, b]) {
@@ -157,8 +163,8 @@ export async function settleDocuments(actor: string, input: SettlementInput) {
   return withActor(actor, async (tx) => {
     // Sperre wie beim Bankabgleich: Zwei gleichzeitige Verrechnungen könnten denselben Rest sonst zweimal verbrauchen.
     // Beide Belege in fester Reihenfolge sperren, sonst blockieren sich zwei Aufrufe mit vertauschten Rollen gegenseitig.
-    const gesperrt = new Map<string, Awaited<ReturnType<typeof beleg>>>();
-    for (const id of [parsed.documentId, parsed.counterDocumentId].sort()) gesperrt.set(id, await beleg(tx, id, true));
+    const gesperrt = new Map<string, Awaited<ReturnType<typeof gesperrterBeleg>>>();
+    for (const id of [parsed.documentId, parsed.counterDocumentId].sort()) gesperrt.set(id, await gesperrterBeleg(tx, id));
     const a = gesperrt.get(parsed.documentId)!;
     const b = gesperrt.get(parsed.counterDocumentId)!;
     const { restA, restB } = await pruefeVerrechnung(tx, a, b, parsed);
@@ -251,7 +257,7 @@ async function storniereVerrechnung(
 }
 
 /**
- * Hebt eine Verrechnung auf: je Zeile eine Gegenzeile, wie bei den Ausbuchungen. Die Gegenzeilen tragen den Tag der
+ * Hebt eine Verrechnung auf, mit einem Gegenbeleg oder einer Aufladung (#1908): je Zeile eine Gegenzeile, wie bei den Ausbuchungen. Die Gegenzeilen tragen den Tag der
  * Aufhebung, nicht den der Verrechnung: Eine Aufhebung wirkt wie jede Storno-Buchung an dem Tag, an dem sie erklärt wird.
  * Sonst änderte sie die EÜR eines Jahres nachträglich, das schon gemeldet oder festgeschrieben ist.
  */
@@ -275,7 +281,7 @@ export async function reverseSettlement(actor: string, id: string, date: string,
     if (!row) throw new SettlementError("Verrechnung nicht gefunden.");
     if (row.reversesId) throw new SettlementError("Diese Zeile ist bereits eine Gegenzeile.");
     const partner = paar.find((r) => r.id !== row.id && r.reversesId === null);
-    if (!partner) throw new SettlementError("Zu dieser Verrechnung fehlt die zweite Zeile; sie lässt sich nicht aufheben.");
+    if (!partner && !row.counterAllocationId) throw new SettlementError("Zu dieser Verrechnung fehlt die zweite Zeile; sie lässt sich nicht aufheben.");
     const [already] = await tx
       .select({ id: schema.documentSettlements.id })
       .from(schema.documentSettlements)
@@ -289,41 +295,33 @@ export async function reverseSettlement(actor: string, id: string, date: string,
     }
     if (parsed.date > today()) throw new SettlementError("Das Datum der Aufhebung liegt in der Zukunft.");
     await pruefeJahrOffen(tx, parsed.date);
-    /** Notiz der Gegenzeile: sie nennt die Aufhebung und, wenn angegeben, den Grund */
-    const aufhebung = (alt: string) => (parsed.note ? `Aufhebung: ${alt} (${parsed.note})` : `Aufhebung: ${alt}`);
-    // Die Gegenzeilen sind selbst ein Paar: beide mit derselben, neuen Kennung
+    /** Notiz der Gegenzeile: die Aufhebung, der Grund der Verrechnung (mit einer Aufladung optional) und der der Aufhebung */
+    const aufhebung = (alt: string) => `Aufhebung${alt ? `: ${alt}` : ""}${parsed.note ? ` (${parsed.note})` : ""}`;
+    // Die Gegenzeilen sind selbst ein Paar: beide mit derselben, neuen Kennung. Mit einer Aufladung ist es nur die des Belegs
+    const seiten = partner ? [row, partner] : [row];
     const settlementId = randomUUID();
     const gegen = await tx
       .insert(schema.documentSettlements)
-      .values([
-        {
-          documentId: row.documentId,
-          counterDocumentId: row.counterDocumentId,
+      .values(
+        seiten.map((seite) => ({
+          documentId: seite.documentId,
+          counterDocumentId: seite.counterDocumentId,
+          counterAllocationId: seite.counterAllocationId,
           settlementId,
           date: parsed.date,
-          amount: -row.amount,
-          note: aufhebung(row.note),
-          reversesId: row.id,
+          amount: -seite.amount,
+          note: aufhebung(seite.note),
+          reversesId: seite.id,
           createdBy: actor,
-        },
-        {
-          documentId: partner.documentId,
-          counterDocumentId: partner.counterDocumentId,
-          settlementId,
-          date: parsed.date,
-          amount: -partner.amount,
-          note: aufhebung(partner.note),
-          reversesId: partner.id,
-          createdBy: actor,
-        },
-      ])
+        })),
+      )
       .returning({ id: schema.documentSettlements.id });
     // Die Buchungen beider Seiten (#786) fallen mit der Aufhebung: je Seite eine Gegenbuchung am Tag der Aufhebung,
     // nicht rückwirkend. Ältere Verrechnungen ohne Buchung bleiben ohne Gegenbuchung.
     const company = await openBooks(tx);
-    for (const [i, verrechnung] of [row, partner].entries()) await storniereVerrechnung(tx, company, verrechnung.id, gegen[i]!.id, parsed.date);
+    for (const [i, verrechnung] of seiten.entries()) await storniereVerrechnung(tx, company, verrechnung.id, gegen[i]!.id, parsed.date);
     // Aufhebung vor der Ausführung (#693): Der zurückgelegte Anteil gehört wieder zur Freigabe zum Ausführungsdatum
-    for (const id of [row.documentId, partner.documentId]) await freigabeNachziehen(tx, id, company, parsed.date);
+    for (const { documentId } of seiten) await freigabeNachziehen(tx, documentId, company, parsed.date);
     return { ok: true as const, date: parsed.date };
   });
 }

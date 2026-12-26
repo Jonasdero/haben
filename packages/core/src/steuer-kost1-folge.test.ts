@@ -143,6 +143,25 @@ describe.each(["SKR03", "SKR04"] as const)("Zahlung mit KOST1 (%s)", (kr) => {
     ]);
   });
 
+  it("0 % nur umgehängt: je KOST1 die Bemessungsgrundlage, ohne KOST1 keine Meldung", () => {
+    const shares = [{ rate: 0, base: 0, tax: 0 }];
+    const umgehaengt = new Map([
+      [
+        0,
+        [
+          { kost1: null, base: -100_00, tax: 0 },
+          { kost1: "A", base: 100_00, tax: 0 },
+        ],
+      ],
+    ]);
+    const ust0 = (kost1?: typeof umgehaengt) => invoicePaymentPosting(totals, gesamt, kr, "ist", shares, "regulaer", kost1).filter((l) => l.taxCode === "USt0");
+    expect(ust0(umgehaengt).map((l) => [l.kost1 ?? null, l.debit, l.credit, l.basis])).toEqual([
+      [null, 0, gesamt, -100_00],
+      ["A", 0, 0, 100_00],
+    ]);
+    expect(ust0()).toEqual([]);
+  });
+
   it("Rücklastschrift: der Zuwachs rückwärts spiegelt die Zahlung je KOST1", () => {
     const betraege = [3_333_33, 4_444_44];
     const stand: TaxShare[] = [];

@@ -2,8 +2,8 @@ import { eq, asc, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 
 /*
- * Lesende Abfragen zur Verrechnung zweier Eingangsbelege (#274, verrechnung.ts): Verrechnungen eines Belegs, mögliche
- * Gegenbelege und der offene Rest.
+ * Lesende Abfragen zur Verrechnung eines Eingangsbelegs (#274, verrechnung.ts): seine Verrechnungen, mögliche Gegenbelege und
+ * der offene Rest. Mögliche Aufladungen (#1908) stehen in guthaben-verrechnung.ts.
  */
 
 /** Lieferantenname für den Vergleich: ohne Rand- und Mehrfach-Leerzeichen, klein geschrieben (wie die Kandidatenliste) */
@@ -11,7 +11,7 @@ export function lieferant(name: string | null): string {
   return (name ?? "").trim().replace(/\s+/g, " ").toLowerCase();
 }
 
-/** Verrechnungen eines Belegs, beide Richtungen, älteste zuerst */
+/** Verrechnungen eines Belegs, mit einem Gegenbeleg in beide Richtungen oder mit einer Aufladung, älteste zuerst */
 export async function listSettlements(documentId: string, q: Db | Tx = db) {
   return q
     .select({
@@ -24,9 +24,16 @@ export async function listSettlements(documentId: string, q: Db | Tx = db) {
       counterDate: schema.documents.documentDate,
       counterSupplier: schema.documents.supplierName,
       counterGross: schema.documents.gross,
+      counterAllocationId: schema.documentSettlements.counterAllocationId,
+      topUpDate: schema.bankTransactions.bookingDate,
+      topUpCounterparty: schema.bankTransactions.counterpartyName,
+      topUpPurpose: schema.bankTransactions.purpose,
+      topUpAmount: schema.allocations.amount,
     })
     .from(schema.documentSettlements)
-    .innerJoin(schema.documents, eq(schema.documents.id, schema.documentSettlements.counterDocumentId))
+    .leftJoin(schema.documents, eq(schema.documents.id, schema.documentSettlements.counterDocumentId))
+    .leftJoin(schema.allocations, eq(schema.allocations.id, schema.documentSettlements.counterAllocationId))
+    .leftJoin(schema.bankTransactions, eq(schema.bankTransactions.id, schema.allocations.transactionId))
     .where(eq(schema.documentSettlements.documentId, documentId))
     .orderBy(asc(schema.documentSettlements.date), asc(schema.documentSettlements.createdAt));
 }

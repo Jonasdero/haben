@@ -48,6 +48,23 @@ describe.skipIf(!testDatabaseUrl)("Dateiname der EÜR als CSV (Postgres, #2535)"
     );
   });
 
+  it("zerlegte Umlaute im Namen des Betriebs bleiben ganz", async () => {
+    await sql`insert into betriebe (name, einkunftsart, is_fallback, created_by) values (${"Ka\u0308thes Hof"}, 'gewerbe', false, 'test')`;
+    expect(dateiname(await abruf(`?betrieb=${encodeURIComponent("Ka\u0308thes Hof")}`))).toBe("EÜR-2026-K\u00e4thes-Hof-Käthe-Groß-IT-Beratung-e.K.csv");
+  });
+
+  it("Zeilenumbruch, Anführungszeichen und Pfad im Namen des Betriebs kommen nicht in den Header", async () => {
+    const betrieb = 'Hof"; filename="../x.exe\r\nSet-Cookie: a=1';
+    await sql`insert into betriebe (name, einkunftsart, is_fallback, created_by) values (${betrieb}, 'gewerbe', false, 'test')`;
+    const antwort = await abruf(`?betrieb=${encodeURIComponent(betrieb)}`);
+    expect(antwort.headers.get("Set-Cookie")).toBeNull();
+    expect(dateiname(antwort)).toBe("EÜR-2026-Hof-filename-x-exe-Set-Cookie-a-1-Käthe-Groß-IT-Beratung-e.K.csv");
+    // Ein unbekannter Betrieb gibt eine Meldung ohne Dateinamen, andere Angaben der Adresse zählen nicht
+    const unbekannt = await abruf(`?betrieb=${encodeURIComponent('x"; filename="e.exe')}`);
+    expect([unbekannt.status, unbekannt.headers.get("Content-Disposition")]).toEqual([404, null]);
+    expect(dateiname(await abruf("?filename=e.exe"))).toBe("EÜR-2026-Käthe-Groß-IT-Beratung-e.K.csv");
+  });
+
   it("bleibt ohne Namen in den Firmendaten bei EÜR-<Jahr>.csv", async () => {
     await sql`update company set name = '' where id = 1`;
     expect(dateiname(await abruf())).toBe("EÜR-2026.csv");

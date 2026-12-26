@@ -115,8 +115,8 @@ describe.skipIf(!testDatabaseUrl)("Was „vertrieb“ nicht erfährt (Postgres, 
     expect(JSON.stringify(neu.kontext.contactPersons)).not.toContain("Lisa Liefer");
   }, 60_000);
 
-  it("zeigt in der Vorschau nicht die Anschrift eines Lieferanten", async () => {
-    const lieferant = await contacts.createContact(actor, {
+  const lieferantAnlegen = () =>
+    contacts.createContact(actor, {
       ...basisKontakt,
       kundennummer: "",
       name: "Geheimlieferant AG",
@@ -124,6 +124,8 @@ describe.skipIf(!testDatabaseUrl)("Was „vertrieb“ nicht erfährt (Postgres, 
       isCustomer: false,
       isSupplier: true,
     });
+  /** Text der Blattvorschau, wie „vertrieb“ sie im Editor abruft */
+  const vorschau = async (eingabe: { contactId: string; draftId?: string; corrects?: { number: string; issueDate: string } }) => {
     const { documentPreviewSchema } = await import("../modules/rechnungen/document-preview.ts");
     const data = documentPreviewSchema.parse({
       kind: "rechnung",
@@ -134,7 +136,9 @@ describe.skipIf(!testDatabaseUrl)("Was „vertrieb“ nicht erfährt (Postgres, 
       serviceFrom: null,
       serviceTo: null,
       paymentTermDays: 14,
-      contactId: lieferant.id,
+      buyerOrderReference: "",
+      sellerOrderReference: "",
+      despatchAdviceReference: "",
       lines: [],
       plan: [],
       intro: "",
@@ -150,8 +154,39 @@ describe.skipIf(!testDatabaseUrl)("Was „vertrieb“ nicht erfährt (Postgres, 
       skonto: [],
       sepaMandateId: null,
       design: {},
+      ...eingabe,
     });
-    const blatt = await (fns.renderDocumentPreview as unknown as Fn)({ data, context }).catch((e: Error) => e.message);
-    expect(JSON.stringify(blatt.text ?? blatt)).not.toContain("Lieferweg 9");
+    const blatt: { text: { lines: string[] }[] } = await (fns.renderDocumentPreview as unknown as Fn)({ data, context });
+    return blatt.text.flatMap((teil) => teil.lines).join("\n");
+  };
+  /** Entwurf einer Teilkorrektur zu einer Rechnung, deren Kunde danach umgezogen ist */
+  const korrekturNachUmzug = async () => {
+    const rechnung = await fest();
+    await contacts.updateContact(actor, contactId, { ...basisKontakt, kundennummer: "10001", name: "Nordwerk GmbH", strasse: "Neue Straße 9" });
+    return entwurf(-5_000, rechnung);
+  };
+
+  it("zeigt in der Vorschau nicht die Anschrift eines Lieferanten", async () => {
+    const lieferant = await lieferantAnlegen();
+    const text = await vorschau({ contactId: lieferant.id });
+    expect(text).toContain("[Kunde wählen]");
+    expect(text).not.toContain("Lieferweg 9");
+  }, 60_000);
+
+  it("zeigt in der Vorschau einer Korrektur die Anschrift der ursprünglichen Rechnung, die auch der Entwurf nennt (#4048)", async () => {
+    const korrektur = await korrekturNachUmzug();
+    expect((await hole(korrektur.id)).corrects.buyer.strasse).toBe("Hafenstraße 5");
+    const text = await vorschau({ contactId, draftId: korrektur.id });
+    expect(text).toContain("Hafenstraße 5");
+    expect(text).not.toContain("Neue Straße 9");
+  }, 60_000);
+
+  it("liefert über die Vorschau keinen Käufer einer festgeschriebenen Korrektur und keinen zu einem Lieferanten (#4048)", async () => {
+    const korrektur = await korrekturNachUmzug();
+    expect(await vorschau({ contactId: (await lieferantAnlegen()).id, draftId: korrektur.id })).toContain("[Kunde wählen]");
+    await invoices.finalizeInvoice(actor, korrektur.id, kleinunternehmerStand);
+    const text = await vorschau({ contactId, draftId: korrektur.id });
+    expect(text).toContain("Neue Straße 9");
+    expect(text).not.toContain("Hafenstraße 5");
   }, 60_000);
 });

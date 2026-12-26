@@ -10,11 +10,13 @@ import type { Detail } from "./-beleg-vorschau.tsx";
 export function BelegZahlungen({
   documentId,
   payments,
+  ausgeglichen,
   rolle,
   zahlungVonHand,
 }: {
   documentId: string;
   payments: Detail["payments"];
+  ausgeglichen: boolean;
   rolle: string;
   zahlungVonHand: boolean;
 }) {
@@ -22,7 +24,7 @@ export function BelegZahlungen({
   return (
     <section className="card" aria-labelledby="beleg-zahlungen-heading">
       <h2 id="beleg-zahlungen-heading">Zahlungen</h2>
-      {payments.length === 0 && <KeineZahlung rolle={rolle} />}
+      {payments.length === 0 && <KeineZahlung rolle={rolle} ausgeglichen={ausgeglichen} />}
       <ZahlungZeilen zahlungen={payments} rolle={rolle} />
       {zahlungVonHand && (
         <div className="actions">

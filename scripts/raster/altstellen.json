@@ -8,9 +8,6 @@
   "apps/web/src/components/BelegeFilter.tsx": {
     "margin: \"6px 0 0\"": 1
   },
-  "apps/web/src/components/BelegVerrechnung.tsx": {
-    "gap: 10": 1
-  },
   "apps/web/src/components/EigeneSeitenCard.tsx": {
     "gap: 2": 1
   },

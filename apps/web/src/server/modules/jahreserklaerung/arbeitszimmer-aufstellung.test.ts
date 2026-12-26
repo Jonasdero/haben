@@ -415,7 +415,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresaufstellung Arbeitszimmer (Postgres)", 
   it("erzeugt das PDF mit den Summen im Text, und ein Jahr ohne Daten hat keines", async () => {
     await arbeitszimmerBeleg("2025-02-10", 33_340, "privat");
     const datei = (await aufstellung.arbeitszimmerAufstellungDatei(2025, "2025-12-31"))!;
-    expect(datei.filename).toBe("Jahresaufstellung-Arbeitszimmer-2025.pdf");
+    expect(datei.filename).toBe("Jahresaufstellung-Arbeitszimmer-2025-Testfirma.pdf");
     expect(new TextDecoder().decode(datei.pdf.slice(0, 5))).toBe("%PDF-");
     const text = pdfText(datei.pdf);
     const blatt = text.replace(/\s+/g, " ");

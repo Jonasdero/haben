@@ -295,18 +295,3 @@ export function buyerIssues(format: string, contact: Contact | null, corrects: {
   }
   return issues;
 }
-
-/**
- * Käufer für das Festschreiben: bei Storno und Korrektur der festgeschriebene des Originals. {KUNDENNR} im gemeinsamen
- * Kreis nimmt die Kundennummer des Originals, solange sie taugt, sonst die heutige des Kontakts; im Kundenkreis gehört
- * die Nummer zum Kreis und trägt immer die heutige des Kontakts (#1426).
- */
-export function numberedBuyer(original: Buyer | null, contact: Contact, ansprechpartner: Buyer["ansprechpartner"], format: string, kundenkreis = false): Buyer {
-  const buyer = original ?? buyerFrom(contact, ansprechpartner);
-  const kundennummer = usesCustomerNumber(format)
-    ? kundenkreis
-      ? (contact.kundennummer ?? undefined)
-      : effectiveCustomerNumber(original, contact)
-    : buyer.kundennummer;
-  return kundennummer && kundennummer !== buyer.kundennummer ? { ...buyer, kundennummer } : buyer;
-}

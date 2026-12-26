@@ -1,22 +1,25 @@
 import { type FocusEvent, useEffect, useId, useRef, type ReactNode } from "react";
 import { createPortal } from "react-dom";
 
+type FormDialogProps = {
+  title: string;
+  onClose: () => void;
+  /** Escape schließt nicht, solange das Formular speichert: Sonst sähe niemand einen Fehler, und „Abbrechen“ ist auch gesperrt */
+  gesperrt?: boolean;
+  children: ReactNode;
+};
+
 /**
  * Formular in einem modalen <dialog>, ohne das Formular zu verlassen, in dem die Eingabe gebraucht wird. Er hält den
  * Fokus und schließt mit Escape; er hängt am body, weil sein Formular sonst in einem anderen Formular stünde. Geschlossen
  * steht er gar nicht im Dokument, damit sein Name kein Feld der Seite überdeckt.
  */
-export function FormDialog({ open, title, onClose, children }: { open: boolean; title: string; onClose: () => void; children: ReactNode }) {
+export function FormDialog({ open, ...props }: FormDialogProps & { open: boolean }) {
   if (!open || typeof document === "undefined") return null;
-  return createPortal(
-    <OpenFormDialog title={title} onClose={onClose}>
-      {children}
-    </OpenFormDialog>,
-    document.body,
-  );
+  return createPortal(<OpenFormDialog {...props} />, document.body);
 }
 
-function OpenFormDialog({ title, onClose, children }: { title: string; onClose: () => void; children: ReactNode }) {
+function OpenFormDialog({ title, onClose, gesperrt = false, children }: FormDialogProps) {
   const ref = useRef<HTMLDialogElement>(null);
   // Eigene ID je Dialog: Öffnet ein Dialog einen zweiten (Nachricht aus „Alle Nachrichten“), nennt sonst der Name des
   // ersten auch den zweiten
@@ -38,6 +41,11 @@ function OpenFormDialog({ title, onClose, children }: { title: string; onClose: 
       ref={ref}
       className="form-dialog"
       aria-labelledby={titleId}
+      closedby={gesperrt ? "none" : undefined}
+      // Für Browser ohne `closedby`; allein genügt es nicht, Chrome schließt beim zweiten Escape trotzdem
+      onCancel={(event) => {
+        if (gesperrt && event.target === event.currentTarget) event.preventDefault();
+      }}
       // React reicht `close` über das Portal an einen Dialog weiter, in dem dieser im Baum steht (Nachricht aus „Alle n
       // Nachrichten“); nur das eigene Schließen zählt, sonst ginge der äußere mit zu
       onClose={(event) => {

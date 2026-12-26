@@ -78,7 +78,7 @@ describe.skipIf(!testDatabaseUrl)("GbR: Gewerbesteuer der gewerblichen GbR (Post
     await saveGbrGewerbesteuerAngaben(actor, 2025, angaben);
     const vor = await gewerbesteuerCsv(2025);
     expect(new TextDecoder().decode(vor.bytes)).toContain("2025;Hebesatz;;400,00");
-    expect(vor.filename).toBe("Gewerbesteuer-2025.csv");
+    expect(vor.filename).toBe("Gewerbesteuer-2025-Testgesellschaft-GbR.csv");
     const text = (inhalt: Uint8Array) => new TextDecoder().decode(inhalt);
     expect(text(vor.bytes)).toContain("2025;Gewerbesteuer;4760,00;");
     const gespeichert = await abgeben();
@@ -92,6 +92,10 @@ describe.skipIf(!testDatabaseUrl)("GbR: Gewerbesteuer der gewerblichen GbR (Post
     const archiv = await gewerbesteuerArchiv(2025);
     expect(archiv?.path).toBe("steuer/gewerbesteuer.csv");
     expect(text(archiv!.content)).toBe(text(vor.bytes));
+    // Der Download zeigt auch nach dem Vermerk die aktuellen Werte und heißt deshalb nach dem heutigen Betrieb (#2535)
+    await sql`update company set name = 'Müller & Söhne · Bau GbR' where id = 1`;
+    expect((await gewerbesteuerCsv(2025)).filename).toBe("Gewerbesteuer-2025-Müller-&-Söhne-Bau-GbR.csv");
+    expect((await gewerbesteuerArchiv(2025))?.path).toBe("steuer/gewerbesteuer.csv");
   }, 60_000);
 
   it("ein Vermerk mit Messbetrag auf den Cent (vor #3816) weicht nicht ab, das Archiv behält seine Zahlen", async () => {
@@ -121,7 +125,7 @@ describe.skipIf(!testDatabaseUrl)("GbR: Gewerbesteuer der gewerblichen GbR (Post
     await jahreserklaerung.saveGbrGewerbesteuerAngaben(actor, 2025, angaben);
     expect(await jahreserklaerung.gbrGewstPflicht(2025)).toBe(true);
     const datei = await feststellungCsv(2025);
-    expect(datei.filename).toBe("Feststellung-2025.csv");
+    expect(datei.filename).toBe("Feststellung-2025-Testgesellschaft-GbR.csv");
     const csv = new TextDecoder().decode(datei.bytes);
     expect(csv).toContain("Anteil am Messbetrag Prozent");
     expect(csv).toContain(";1190,00;50,00;595,00;4000,00;2000,00;Bescheid");
@@ -130,7 +134,29 @@ describe.skipIf(!testDatabaseUrl)("GbR: Gewerbesteuer der gewerblichen GbR (Post
     expect(await jahreserklaerung.gbrGewstPflicht(2025)).toBe(false);
     const abgegeben = await jahreserklaerung.abgegebeneFeststellung(2025);
     expect(abgegeben?.feststellung.gewst?.anteile[0]).toMatchObject({ number: 1, prozent: 5000, messbetrag: 59_500, gewst: 200_000 });
+    // Der Download zeigt auch nach dem Vermerk die aktuellen Werte und heißt deshalb nach dem heutigen Betrieb (#2535)
+    await sql`update company set name = 'Müller & Söhne · Bau GbR' where id = 1`;
+    expect((await feststellungCsv(2025)).filename).toBe("Feststellung-2025-Müller-&-Söhne-Bau-GbR.csv");
   }, 60_000);
+
+  it.each([
+    ["Zeilenumbruch, Anführungszeichen und Pfad", 'A/B "Bau"\r\nX: 1; ../GbR.', "-A-B-Bau-X-1;-..-GbR"],
+    // 200 Byte − „Gewerbesteuer-2025-“ bzw. „Feststellung-2025-“ − „.csv“, je Umlaut zwei
+    ["sehr langer Name", "ü".repeat(200), { gewst: `-${"ü".repeat(88)}`, feststellung: `-${"ü".repeat(89)}` }],
+    ["ohne Namen", "", ""],
+  ])(
+    "Dateinamen von Gewerbesteuer und Feststellung mit ungewöhnlichem Namen der GbR (#2535): %s",
+    async (_, name, ende) => {
+      await gbr("SKR04", "soll");
+      await jahreserklaerung.saveGbrGewerbesteuerAngaben(actor, 2025, { hebesatz: 400, verlustvortrag: 0, kuerzungen: 0 });
+      await sql`update company set name = ${name} where id = 1`;
+      const { feststellungCsv, gewerbesteuerCsv } = await import("../archiv/index.ts");
+      const { gewst, feststellung } = typeof ende === "string" ? { gewst: ende, feststellung: ende } : ende;
+      expect((await gewerbesteuerCsv(2025)).filename).toBe(`Gewerbesteuer-2025${gewst}.csv`);
+      expect((await feststellungCsv(2025)).filename).toBe(`Feststellung-2025${feststellung}.csv`);
+    },
+    60_000,
+  );
 
   it("ein vermerktes Verlustjahr ohne Buchungen ist als Archivjahr wählbar", async () => {
     await gbr("SKR04", "ist");

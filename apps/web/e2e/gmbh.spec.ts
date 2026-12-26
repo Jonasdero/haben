@@ -424,7 +424,7 @@ test("Hinterlegung: Registerangaben in den Firmendaten, Bilanz des Vorjahres als
   expect(await axe(), `/abschluss/${year - 1} Hinterlegung`).toEqual([]);
 
   const [download] = await Promise.all([page.waitForEvent("download"), form.getByRole("button", { name: "Bilanz als PDF herunterladen" }).click()]);
-  expect(download.suggestedFilename()).toBe(`Bilanz-${year - 1}-Hinterlegung.pdf`);
+  expect(download.suggestedFilename()).toBe(`Bilanz-${year - 1}-Hinterlegung-Nordlicht-Software-GmbH.pdf`);
   const stream = await download.createReadStream();
   const chunks: Buffer[] = [];
   for await (const chunk of stream) chunks.push(chunk as Buffer);

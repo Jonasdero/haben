@@ -80,7 +80,7 @@ function BelegAngaben({ doc, kontenrahmen, rolle }: { doc: Beleg; kontenrahmen: 
       {daten?.payments && (
         <section className="card" aria-label="Zahlungen">
           <h3>Zahlungen</h3>
-          {daten.payments.length === 0 && <KeineZahlung rolle={rolle} />}
+          {daten.payments.length === 0 && <KeineZahlung rolle={rolle} ausgeglichen={daten.ausgeglichen} />}
           <ZahlungZeilen zahlungen={daten.payments} rolle={rolle} />
         </section>
       )}

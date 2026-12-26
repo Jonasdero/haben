@@ -1,14 +1,24 @@
-import { ALLE_KUNDEN, HORIZONT_KEYS, inCents, MINDESTBESTAND_MAX, SZENARIO_TAGE_MAX } from "@haben/core";
+import { ALLE_KUNDEN, ALLE_PLANPOSTEN, HORIZONT_KEYS, inCents, MINDESTBESTAND_MAX, SZENARIO_TAGE_MAX } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { liquiditaetsRueckblick, liquiditaetsvorschau, mindestbestandWarnung, steuerRuecklageBericht } from "../modules/liquiditaet/index.ts";
+import {
+  deletePlanposten,
+  liquiditaetsRueckblick,
+  liquiditaetsvorschau,
+  mindestbestandWarnung,
+  planpostenSchema,
+  planpostenVersionSchema,
+  savePlanposten,
+  steuerRuecklageBericht,
+} from "../modules/liquiditaet/index.ts";
 import { ruecklageSatzSchema, setLiquiditaetLohn, setLiquiditaetZahlungsverhalten, setMindestbestand, setRuecklageSatz } from "../modules/stammdaten/index.ts";
 import { authMiddleware, readMiddleware } from "../middleware.ts";
 import { today } from "../today.ts";
 
 /**
  * Liquiditätsvorschau für die Seite „Auswertungen › Liquidität“ (#1381); `ueberfaellige: false` lässt überfällige Forderungen
- * weg, `skonto: true` nimmt Verbindlichkeiten zum Skonto-Termin (#2538), `szenario` rechnet daneben „Kunde zahlt N Tage später“ (#2539)
+ * weg, `skonto: true` nimmt Verbindlichkeiten zum Skonto-Termin (#2538), `szenario` rechnet daneben „Kunde zahlt N Tage später“ (#2539),
+ * `ohnePlanposten` daneben ohne einen oder alle Planposten (#2760)
  */
 export const getLiquiditaet = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
@@ -18,6 +28,7 @@ export const getLiquiditaet = createServerFn({ method: "GET" })
       ueberfaellige: z.boolean(),
       skonto: z.boolean(),
       szenario: z.object({ kunde: z.union([z.literal(ALLE_KUNDEN), z.uuid()]), tage: z.number().int().min(1).max(SZENARIO_TAGE_MAX) }).optional(),
+      ohnePlanposten: z.union([z.literal(ALLE_PLANPOSTEN), z.uuid()]).optional(),
     }),
   )
   .handler(({ data: { horizont, ...optionen } }) => liquiditaetsvorschau(today(), horizont, optionen));
@@ -58,6 +69,17 @@ export const saveLiquiditaetZahlungsverhalten = createServerFn({ method: "POST" 
   .middleware([authMiddleware])
   .validator(z.object({ zahlungsverhalten: z.boolean() }))
   .handler(({ data, context }) => setLiquiditaetZahlungsverhalten(context.user.email, data.zahlungsverhalten));
+
+/** Planposten (#2760) anlegen (`bestehend: null`) oder ändern; nur der Inhaber */
+export const savePlanpostenFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(planpostenSchema)
+  .handler(async ({ data, context }) => ({ id: await savePlanposten(context.user.id, data) }));
+
+export const deletePlanpostenFn = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(planpostenVersionSchema)
+  .handler(({ data, context }) => deletePlanposten(context.user.id, data));
 
 /** Steuer-Rücklage (#1629); null außerhalb des Einzelunternehmens. Die Steuerberatung sieht sie lesend */
 export const getSteuerRuecklage = createServerFn({ method: "GET" })

@@ -205,7 +205,8 @@ function datum(tag: string): Date {
 }
 
 /**
- * Gebuchte Umsätze eines Kontos von bis einschließlich (CAMT, wenn die Bank es für das Konto anbietet, sonst MT940).
+ * Umsätze eines Kontos von bis einschließlich (CAMT, wenn die Bank es für das Konto anbietet, sonst MT940): die gebuchten, bei
+ * CAMT daneben die vorgemerkten.
  * Kann lib-fints die Umsätze nicht lesen, wirft Haben (fehlerWerfen). Verlangt die Bank entgegen HIPINS einen
  * TAN-Schritt (9075), fragt sie Haben einmal mit TAN-Schritt neu (tan-schritt.ts), auch nach einer Fortsetzung: Brauchte
  * schon die Anmeldung des Abrufs eine TAN, geht HKKAZ im selben Dialog danach ohne HKTAN hinaus.

@@ -9,7 +9,7 @@ import {
   type AufstellungZeile,
   type Cents,
 } from "@haben/core";
-import { buildArbeitszimmerAufstellungPdf } from "@haben/dokumente";
+import { buildArbeitszimmerAufstellungPdf, companyFilename } from "@haben/dokumente";
 import { euerFigurenFuerXml } from "@haben/elster";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
@@ -212,7 +212,7 @@ export interface ArbeitszimmerAufstellungDatei {
   filename: string;
 }
 
-/** Die Aufstellung als PDF/A-3b; `stand` ist das Datum der Fußzeile und des Zeitstempels */
+/** Die Aufstellung als PDF/A-3b; `stand` ist das Datum der Fußzeile und des Zeitstempels. PDF und Dateiname nennen den heutigen Betrieb (#2535) */
 export async function arbeitszimmerAufstellungDatei(year: number, stand: string, q: Db | Tx = db): Promise<ArbeitszimmerAufstellungDatei | null> {
   const aufstellung = await arbeitszimmerAufstellungJahr(year, q);
   if (!aufstellung) return null;
@@ -225,6 +225,6 @@ export async function arbeitszimmerAufstellungDatei(year: number, stand: string,
   };
   return {
     pdf: buildArbeitszimmerAufstellungPdf(aufstellung, ansprechpartner, stand),
-    filename: `Jahresaufstellung-Arbeitszimmer-${year}.pdf`,
+    filename: companyFilename(`Jahresaufstellung-Arbeitszimmer-${year}`, firma.name, "pdf"),
   };
 }

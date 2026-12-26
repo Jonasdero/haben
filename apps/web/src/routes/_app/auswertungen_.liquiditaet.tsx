@@ -1,8 +1,10 @@
 import { tabTitel } from "../../lib/tab-titel.ts";
 import {
   ALLE_KUNDEN,
+  ALLE_PLANPOSTEN,
   HORIZONTE,
   HORIZONT_KEYS,
+  NEUER_PLANPOSTEN,
   STANDARD_HORIZONT,
   SZENARIO_TAGE_MAX,
   SZENARIO_TAGE_STANDARD,
@@ -16,11 +18,12 @@ import { BalanceChart } from "../../components/BalanceChart.tsx";
 import { Field } from "../../components/Field.tsx";
 import { LiquiditaetHinweise } from "../../components/LiquiditaetHinweise.tsx";
 import { LiquiditaetKennzahlen, MindestbestandHinweis } from "../../components/LiquiditaetKennzahlen.tsx";
-import { SzenarioHinweis, SzenarioWahl, szenarioKunde } from "../../components/LiquiditaetSzenario.tsx";
+import { ohnePlanpostenText, PlanpostenWeglassen, SzenarioHinweis, SzenarioWahl, szenarioKunde } from "../../components/LiquiditaetSzenario.tsx";
 import { LiquiditaetVerlauf } from "../../components/LiquiditaetVerlauf.tsx";
 import { LohnVorschauKarte } from "../../components/LohnVorschauKarte.tsx";
 import { ZahlungsverhaltenKarte } from "../../components/ZahlungsverhaltenKarte.tsx";
 import { MindestbestandKarte } from "../../components/MindestbestandKarte.tsx";
+import { PlanpostenAbgelaufen, PlanpostenKarte, suchePlanpostenZu } from "../../components/PlanpostenKarte.tsx";
 import { SteuerRuecklageKarte } from "../../components/SteuerRuecklageKarte.tsx";
 import { darf } from "../../lib/rollen.ts";
 import { getLiquiditaet, getSteuerRuecklage } from "../../server/functions/liquiditaet.ts";
@@ -42,6 +45,10 @@ const search = z.object({
   /** Szenario „Kunde zahlt später“ (#2539): ID des Kontakts oder alle Kunden */
   szenario: z.optional(z.union([z.literal(ALLE_KUNDEN), z.uuid()])),
   tage: z.optional(z.int().check(z.gte(1), z.lte(SZENARIO_TAGE_MAX))),
+  /** Szenario ohne einen oder alle Planposten (#2760) */
+  ohnePlanposten: z.optional(z.union([z.literal(ALLE_PLANPOSTEN), z.uuid()])),
+  /** Planposten im Dialog: seine ID oder „neu“ */
+  planposten: z.optional(z.union([z.literal(NEUER_PLANPOSTEN), z.uuid()])),
   /** Erster Tag des aufgeklappten Zeitraums */
   zeitraum: z.optional(z.string().check(z.regex(/^\d{4}-\d{2}-\d{2}$/))),
 });
@@ -49,10 +56,10 @@ type Suche = z.infer<typeof search>;
 
 export const Route = createFileRoute("/_app/auswertungen_/liquiditaet")({
   validateSearch: search,
-  loaderDeps: ({ search: { zeitraum: _, ...ansicht } }) => ansicht,
-  loader: async ({ deps: { horizont = STANDARD_HORIZONT, ueberfaellige = true, skonto = false, szenario, tage = SZENARIO_TAGE_STANDARD } }) => {
+  loaderDeps: ({ search: { zeitraum: _, planposten: __, ...ansicht } }) => ansicht,
+  loader: async ({ deps: { horizont = STANDARD_HORIZONT, ueberfaellige = true, skonto = false, szenario, tage = SZENARIO_TAGE_STANDARD, ohnePlanposten } }) => {
     const [liquiditaet, ruecklage] = await Promise.all([
-      getLiquiditaet({ data: { horizont, ueberfaellige, skonto, szenario: szenario ? { kunde: szenario, tage } : undefined } }),
+      getLiquiditaet({ data: { horizont, ueberfaellige, skonto, szenario: szenario ? { kunde: szenario, tage } : undefined, ohnePlanposten } }),
       getSteuerRuecklage(),
     ]);
     return { ...liquiditaet, ruecklage };
@@ -62,7 +69,7 @@ export const Route = createFileRoute("/_app/auswertungen_/liquiditaet")({
 });
 
 function LiquiditaetPage() {
-  const { vorschau, szenario, kunden, konten, mindestbestand, hinweise, lohn, zahlungsverhalten, ruecklage } = Route.useLoaderData();
+  const { vorschau, szenario, kunden, konten, mindestbestand, hinweise, lohn, zahlungsverhalten, ruecklage, planposten } = Route.useLoaderData();
   // Ohne bekannten Kontostand startet die Vorschau bei 0 €; dann warnt sie nicht (wie berichtUnterschreitung am Server)
   const warnenUnter = konten.bekannt ? mindestbestand : null;
   const { user } = Route.useRouteContext();
@@ -73,6 +80,12 @@ function LiquiditaetPage() {
   const skonto = suche.skonto ?? false;
   const tage = suche.tage ?? SZENARIO_TAGE_STANDARD;
   const mit = szenario?.vorschau ?? null;
+  const inhaber = darf(user.role, "inhaber");
+  // Eine ID aus einem alten Link gibt es vielleicht nicht mehr; der Server rechnet dann auch kein Szenario
+  const ohnePlan = planposten.some((p) => suche.ohnePlanposten === ALLE_PLANPOSTEN || p.id === suche.ohnePlanposten) ? suche.ohnePlanposten : undefined;
+  // replace beim Öffnen und Schließen: Sonst täte das erste „Zurück“ nach dem Dialog nichts
+  const planpostenOeffnen = (id: string) => navigate({ search: (s) => ({ ...s, planposten: id as Suche["planposten"] }), replace: true, resetScroll: false });
+  const planpostenSchliessen = (id: string) => navigate({ search: (s) => suchePlanpostenZu(s, id), replace: true, resetScroll: false });
   const neu = (s: Partial<Suche>) => navigate({ search: { ...suche, zeitraum: undefined, ...s }, resetScroll: false });
 
   return (
@@ -111,16 +124,27 @@ function LiquiditaetPage() {
       </div>
 
       <LiquiditaetHinweise konten={konten} weitere={hinweise} rolle={user.role} />
+      {inhaber && <PlanpostenAbgelaufen planposten={planposten} onOeffnen={(id) => void planpostenOeffnen(id)} />}
       {warnenUnter !== null && <MindestbestandHinweis vorschau={vorschau} szenario={mit} mindestbestand={warnenUnter} />}
       <LiquiditaetKennzahlen vorschau={vorschau} szenario={mit} konten={konten} />
 
       <section className="card liq-kurve" aria-labelledby="liq-kurve-titel">
         <h2 id="liq-kurve-titel">Kontostand je Tag</h2>
-        <SzenarioWahl kunden={kunden} kunde={suche.szenario} tage={tage} onChange={(s) => neu({ szenario: s?.kunde, tage: s?.tage })} />
+        <div className="liq-szenarien">
+          <SzenarioWahl kunden={kunden} kunde={suche.szenario} tage={tage} onChange={(s) => neu({ szenario: s?.kunde, tage: s?.tage })} />
+          {planposten.length > 0 && (
+            <PlanpostenWeglassen planposten={planposten} wert={ohnePlan} onChange={(id) => neu({ ohnePlanposten: id as Suche["ohnePlanposten"] })} />
+          )}
+        </div>
         {/* Steht immer da: Eine Live-Region sagt nur an, was sich in ihr ändert; aria-atomic: den ganzen Satz, nicht nur die neue Zahl */}
         <div aria-live="polite" aria-atomic="true">
-          {szenario && suche.szenario && (
-            <SzenarioHinweis name={szenarioKunde(kunden, suche.szenario)} tage={tage} bis={vorschau.bis} nachDemEnde={szenario.nachDemEnde} />
+          {szenario && (
+            <SzenarioHinweis
+              kunde={suche.szenario ? { name: szenarioKunde(kunden, suche.szenario), tage } : undefined}
+              ohne={ohnePlan && ohnePlanpostenText(planposten, ohnePlan)}
+              bis={vorschau.bis}
+              nachDemEnde={szenario.nachDemEnde}
+            />
           )}
         </div>
         <BalanceChart
@@ -138,9 +162,9 @@ function LiquiditaetPage() {
         <h2 id="liq-verlauf-titel">{mit ? "Verlauf im Szenario" : "Verlauf"}</h2>
         <p className="small muted">
           Eigene Vorschau aus Kontoständen, offenen Posten, Abschlägen aus Zahlungsplänen, Dauerbelegen, wiederkehrenden Rechnungen, Umsatzsteuer,
-          Vorauszahlungen, Nachzahlungen der Vorjahre, Darlehensraten und Löhnen samt Lohnsteuer und Beiträgen; sie bucht nichts. Sicherheit: fest heißt Betrag
-          und Termin stehen, erwartet heißt der Betrag kommt aus Rechnung, Voranmeldung, Vorlage, Abrechnung oder letzter Zahlung, ob und wann er fließt, ist
-          offen, geschätzt heißt Haben hat ihn gerechnet. Ein Zeitraum öffnet seine Posten.
+          Vorauszahlungen, Nachzahlungen der Vorjahre, Darlehensraten, Löhnen samt Lohnsteuer und Beiträgen und deinen Planposten; sie bucht nichts. Sicherheit:
+          fest heißt Betrag und Termin stehen, erwartet heißt der Betrag kommt aus Rechnung, Voranmeldung, Vorlage, Abrechnung oder letzter Zahlung, ob und wann
+          er fließt, ist offen, geschätzt heißt Haben hat ihn gerechnet; bei Planposten wählst du sie selbst. Ein Zeitraum öffnet seine Posten.
         </p>
         <LiquiditaetVerlauf
           vorschau={mit ?? vorschau}
@@ -151,16 +175,24 @@ function LiquiditaetPage() {
         />
       </section>
 
+      <PlanpostenKarte
+        planposten={planposten}
+        bis={vorschau.bis}
+        offen={suche.planposten}
+        onOeffnen={planpostenOeffnen}
+        onSchliessen={planpostenSchliessen}
+        aendern={inhaber}
+      />
       {ruecklage && <SteuerRuecklageKarte bericht={ruecklage} heute={vorschau.heute} rolle={user.role} />}
       {/* Neu je Ansicht: Die Meldung nach dem Speichern gilt für den Horizont, in dem gespeichert wurde */}
       <MindestbestandKarte
         key={`${horizont}:${ueberfaellige}:${skonto}`}
         mindestbestand={mindestbestand}
         vorschau={konten.bekannt ? vorschau : null}
-        aendern={darf(user.role, "inhaber")}
+        aendern={inhaber}
       />
-      <LohnVorschauKarte schalter={lohn} aendern={darf(user.role, "inhaber")} />
-      <ZahlungsverhaltenKarte aktiv={zahlungsverhalten} aendern={darf(user.role, "inhaber")} />
+      <LohnVorschauKarte schalter={lohn} aendern={inhaber} />
+      <ZahlungsverhaltenKarte aktiv={zahlungsverhalten} aendern={inhaber} />
     </>
   );
 }

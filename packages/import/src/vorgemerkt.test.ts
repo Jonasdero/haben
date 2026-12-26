@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { EbTransaction } from "./enablebanking/client.ts";
 import type { VividTransaction } from "./vivid/client.ts";
-import { enableBankingVormerkungen, vividVormerkungen } from "./vorgemerkt.ts";
+import { enableBankingVormerkungen, fintsVormerkungen, vividVormerkungen } from "./vorgemerkt.ts";
 
 describe("enableBankingVormerkungen", () => {
   const karte: EbTransaction = {
@@ -64,6 +64,20 @@ describe("vividVormerkungen", () => {
     const uebrige = ["completed", "declined", "unbekannt"].map((state) => ({ ...karte, id: state, state }));
     expect(vividVormerkungen([karte, ...uebrige, { ...karte, id: "usd", currency: "USD" }, karte])).toEqual([
       { date: "2026-10-20", amount: -800, counterpartyName: "Kaffee Beispiel", purpose: "Kartenzahlung, Karte …4242, Leipzig, DE" },
+    ]);
+  });
+});
+
+describe("fintsVormerkungen", () => {
+  const umsatz = { amount: -49.99, remoteName: "Telekom", purpose: "Telefon", bookingText: "Lastschrift" };
+
+  it("nimmt aus den Auszügen nur, was als vorgemerkt dasteht", () => {
+    const vorgemerkt = [{ ...umsatz, valueDate: new Date("2026-10-19T12:00:00") }, umsatz];
+    const statements = [{ transactions: [{ ...umsatz, amount: 1, entryDate: new Date("2026-10-18T12:00:00") }], vorgemerkt }, { transactions: [] }];
+    const zeile = { amount: -4999, counterpartyName: "Telekom", purpose: "Telefon" };
+    expect(fintsVormerkungen(statements as unknown as Parameters<typeof fintsVormerkungen>[0])).toEqual([
+      { date: "2026-10-19", ...zeile },
+      { date: null, ...zeile },
     ]);
   });
 });

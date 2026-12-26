@@ -141,6 +141,8 @@ Vorlage, Abschlusszahlen und hochgeladene Dateien bleiben unverändert gespeiche
 
 Haben prüft beim Ablegen auch die Abschlusszahlen einschließlich Vorträgen. Haben sie sich seit der Vorlage geändert, musst du den Abschluss erneut prüfen und eine neue Vorlage erstellen und unterschrieben ablegen. Gespeicherte Vorlagen und Dateien bleiben abrufbar.
 
+Die Vorlage heißt `Gesellschafterbeschluss-<Jahr>-<Firma>.pdf`, mit dem Firmennamen, der in ihr steht. Bei einem abweichenden Wirtschaftsjahr ist `<Jahr>` das Jahr, in dem es endet. Vorlagen aus früheren Versionen von Haben behalten ihren Dateinamen ohne die Firma, das unterschriebene Protokoll den, unter dem du es hochgeladen hast.
+
 Die Vorlage umfasst weder Ausschüttung noch Rücklagenbildung oder -auflösung, gilt nicht für eine UG oder mehrere Gesellschafter und enthält keine Geschäftsführerentlastung: Über die eigene Entlastung darf ein Gesellschafter nicht abstimmen ([§ 47 Abs. 4 GmbHG](https://www.gesetze-im-internet.de/gmbhg/__47.html)). Erstellen und Ablegen lösen keine Buchung oder Übermittlung aus.
 
 ## Hinterlegung beim Unternehmensregister (GmbH und UG)
@@ -161,7 +163,7 @@ Auf der Seite **Jahresabschluss** eines vergangenen Jahres erstellt Haben dafür
 
 Ist ein unterschriebenes [Gesellschafterprotokoll](#gesellschafterprotokoll-einpersonen-gmbh) abgelegt, übernimmt Haben den Tag der Feststellung von dort; sonst gibst du ihn ein.
 
-Die GuV gehört nicht zur Hinterlegung. Die Angaben unter der Bilanz und ein eingegebener Tag der Feststellung werden nicht gespeichert; das PDF entsteht beim Herunterladen.
+Die GuV gehört nicht zur Hinterlegung. Die Angaben unter der Bilanz und ein eingegebener Tag der Feststellung werden nicht gespeichert; das PDF entsteht beim Herunterladen. Die Datei heißt `Bilanz-<Jahr>-Hinterlegung-<Firma>.pdf`, mit dem heutigen Namen aus den Firmendaten und bei einem abweichenden Wirtschaftsjahr mit dem Jahr, in dem es endet.
 
 **Einreichen:** Das PDF lädst du auf der [Publikations-Plattform](https://www.publikations-plattform.de) als Hinterlegungsauftrag an das Unternehmensregister hoch. Es gelten die [Allgemeinen Nutzungsbedingungen für das Unternehmensregister](https://www.publikations-plattform.de/order/D088.pdf).
 

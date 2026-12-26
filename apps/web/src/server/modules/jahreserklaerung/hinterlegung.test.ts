@@ -1,6 +1,15 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import type { LeseAnfrage } from "../../lese-route.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { pdfText } from "../rechnungen/test-pdf-text.ts";
+
+// Die Tests zum Dateinamen rufen die Route als Inhaber auf
+vi.mock("../../rollen.ts", async (original) => ({
+  ...(await original<typeof import("../../rollen.ts")>()),
+  requireUser: async () => ({ id: "test-user", name: "Inhaber", email: "inhaber@example.de", role: "inhaber" }),
+}));
+vi.mock("../../today.ts", () => ({ today: () => "2027-02-10" }));
 
 describe.skipIf(!testDatabaseUrl)("Bilanz zur Hinterlegung beim Unternehmensregister (Postgres)", () => {
   let sql: postgres.Sql;
@@ -50,12 +59,12 @@ describe.skipIf(!testDatabaseUrl)("Bilanz zur Hinterlegung beim Unternehmensregi
     );
   }
 
-  async function eroeffnung(bank: string, kapital: string) {
+  async function eroeffnung(bank: string, kapital: string, date = "2026-01-01") {
     await manual.createManualEntry(
       actor,
       {
         kind: "eroeffnung",
-        date: "2026-01-01",
+        date,
         description: "Eröffnungsbilanz",
         lines: [
           { account: bank, debit: 2_500_000, credit: 0 },
@@ -100,7 +109,7 @@ describe.skipIf(!testDatabaseUrl)("Bilanz zur Hinterlegung beim Unternehmensregi
       expect(bilanz.summeAktiva.betrag).toBe(bilanz.summePassiva.betrag);
 
       const { filename, pdf } = await hinterlegung.hinterlegungPdf(2026, KEINE, today);
-      expect(filename).toBe("Bilanz-2026-Hinterlegung.pdf");
+      expect(filename).toBe("Bilanz-2026-Hinterlegung-Nordlicht-GmbH.pdf");
       expect(Buffer.from(pdf.subarray(0, 5)).toString("latin1")).toBe("%PDF-");
     });
 
@@ -162,6 +171,49 @@ describe.skipIf(!testDatabaseUrl)("Bilanz zur Hinterlegung beim Unternehmensregi
       expect(stand?.maengel).toEqual(["Das Registergericht fehlt in den Firmendaten.", "Die Handelsregisternummer fehlt in den Firmendaten."]);
       await expect(hinterlegung.hinterlegungPdf(2026, KEINE, today)).rejects.toThrow("Das Registergericht fehlt");
     });
+  });
+
+  it("Dateiname: der heutige Name der Gesellschaft, den auch das PDF nennt (#2535)", async () => {
+    await setup("gmbh", "SKR04", "soll");
+    await eroeffnung("1800", "2900");
+    const { Route } = await import("../../../routes/api/hinterlegung/$jahr.ts");
+    const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"jahr">) => Promise<Response> } };
+    const abruf = (jahr: string, angaben: Record<string, string> = {}) =>
+      handlers.GET({ request: new Request(`http://localhost/api/hinterlegung?${new URLSearchParams({ ...KEINE, ...angaben })}`), params: { jahr } });
+    const dateiname = async (firma: string, angaben?: Record<string, string>) => {
+      await sql`update company set name = ${firma} where id = 1`;
+      const antwort = await abruf("2026", angaben);
+      expect(antwort.status).toBe(200);
+      // Ohne pdftotext (null) nur der Dateiname
+      if (firma.endsWith(" GmbH")) expect(pdfText(new Uint8Array(await antwort.arrayBuffer())) ?? firma).toContain(firma);
+      const header = antwort.headers.get("Content-Disposition")!;
+      expect(header).toMatch(/^attachment; filename\*=UTF-8''[A-Za-z0-9\-._~!%]+$/);
+      return decodeURIComponent(header.split("''")[1]!);
+    };
+    // Haben speichert die Bilanz nicht: Nach einer Umfirmierung nennen PDF und Dateiname den neuen Namen
+    expect(await dateiname("Neue Firma GmbH")).toBe("Bilanz-2026-Hinterlegung-Neue-Firma-GmbH.pdf");
+    expect(await dateiname("Müller & Söhne · Bau GmbH")).toBe("Bilanz-2026-Hinterlegung-Müller-&-Söhne-Bau-GmbH.pdf");
+    expect(await dateiname('Evil"\r\nBcc: x@example.com; filename="../x.exe')).toBe("Bilanz-2026-Hinterlegung-Evil-Bcc-x@example.com;-filename=-..-x.exe.pdf");
+    // 200 Byte − 24 − „-“ − „.pdf“ = 171: 85 Umlaute
+    expect(await dateiname("ü".repeat(200))).toBe(`Bilanz-2026-Hinterlegung-${"ü".repeat(85)}.pdf`);
+    // Angaben aus der Adresse kommen nicht in den Header, eine unpassende gibt keinen Dateinamen
+    const angaben = { haftungsverhaeltnisse: 'x"; filename="e.exe\r\nSet-Cookie: a=1', organkredite: "../../e", filename: "e.exe" };
+    expect(await dateiname("Nordlicht GmbH", angaben)).toBe("Bilanz-2026-Hinterlegung-Nordlicht-GmbH.pdf");
+    for (const jahr of ["abc", "2026\r\nSet-Cookie: a=1", "../2026", "2026.5"]) {
+      const unpassend = await abruf(jahr);
+      expect([jahr, unpassend.status, unpassend.headers.get("Content-Disposition")]).toEqual([jahr, 404, null]);
+    }
+  });
+
+  it("Dateiname bei abweichendem Wirtschaftsjahr: das Jahr, in dem es endet (#2535)", async () => {
+    await setup("gmbh", "SKR03", "ist");
+    // Das Wirtschaftsjahr 2025 läuft vom 01.10.2024 bis 30.09.2025
+    await sql`update company set wirtschaftsjahr_beginn = 10 where id = 1`;
+    await eroeffnung("1200", "0800", "2024-10-01");
+    const { filename, pdf } = await hinterlegung.hinterlegungPdf(2025, { ...KEINE, festgestelltAm: "2026-02-01" }, today);
+    expect(filename).toBe("Bilanz-2025-Hinterlegung-Nordlicht-GmbH.pdf");
+    // Ohne pdftotext (null) nur der Dateiname
+    expect(pdfText(pdf) ?? "30.09.2025").toContain("30.09.2025");
   });
 
   it("nur GmbH und UG, nur vergangene Jahre, Feststellung nach dem Stichtag", async () => {

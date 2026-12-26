@@ -1,5 +1,5 @@
 import { bilanzsumme, beschlussErgebnis, type Gesellschafterbeschluss, type Abschluss, type Kontenrahmen } from "@haben/core";
-import { buildGesellschafterbeschlussPdf } from "@haben/dokumente";
+import { buildGesellschafterbeschlussPdf, companyFilename } from "@haben/dokumente";
 import { asc, desc, eq, sql } from "drizzle-orm";
 import { z } from "zod";
 import { ABSCHLUSS_NICHT_BESTAETIGT } from "../../../lib/jahresabschluss.ts";
@@ -121,7 +121,9 @@ export async function erstelleBeschluss(actor: string, raw: z.input<typeof besch
     };
     if (Object.values(snapshot.firma).some((s) => !s.trim()))
       throw new BeschlussError("Bitte Firma, Sitz, Registergericht und Registernummer in den Firmendaten ergänzen.");
-    const stored = await storeAttachmentFile(tx, { bytes: buildGesellschafterbeschlussPdf(snapshot), filename: `Gesellschafterbeschluss-${input.year}.pdf` });
+    // Der Name wird mit der Vorlage gespeichert und bleibt; frühere Vorlagen heißen weiter ohne Betrieb (#2535)
+    const filename = companyFilename(`Gesellschafterbeschluss-${input.year}`, snapshot.firma.name, "pdf");
+    const stored = await storeAttachmentFile(tx, { bytes: buildGesellschafterbeschlussPdf(snapshot), filename });
     const [row] = await tx
       .insert(schema.shareholderResolutions)
       .values({ year: input.year, snapshot, ...stored })

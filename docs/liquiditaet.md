@@ -1,8 +1,8 @@
 ---
 title: "Liquiditätsvorschau: Kontostand der nächsten Wochen und Monate"
 description: >-
-  Erwarteter Kontostand aus offenen Posten, Dauerbelegen, Steuern, Darlehen und Löhnen, mit Tiefpunkt, Szenario „Kunde
-  zahlt später“, Steuer-Rücklage und Rückblick.
+  Erwarteter Kontostand aus offenen Posten, Dauerbelegen, Steuern, Darlehen, Löhnen und eigenen Planposten, mit Tiefpunkt,
+  Szenario, Steuer-Rücklage und Rückblick.
 ---
 
 # Liquiditätsvorschau
@@ -40,12 +40,31 @@ Ein Klick auf einen Zeitraum zeigt seine Posten mit Sicherheit und Link zur Quel
 | Auszahlung der [Löhne](lohn.md), je Zahltag eine Summe ohne Namen | Zahltag der Abrechnung, sonst wie bei den letzten Läufen | festgeschrieben fest, Entwurf und aus den Stammdaten gerechnet erwartet, fortgeschrieben geschätzt |
 | Lohnsteuer mit Soli und Kirchensteuer, je [Anmeldungszeitraum](lohn.md#anmeldungszeitraum) eine Summe | Frist der Lohnsteuer-Anmeldung | wie die Löhne |
 | Beiträge zur Sozialversicherung, je Monat und Einzugsstelle eine Summe | drittletzter Bankarbeitstag des Monats, wie im [SV-Meldeportal](lohn.md#beitragsnachweis) | wie die Löhne |
+| Eigene [Planposten](#planposten), etwa Privatentnahmen oder eine Anschaffung | die eingetragenen Tage, auch am Wochenende | wählst du selbst |
 
 ## Sicherheit und Termine
 
-**Fest** heißt, Betrag und Termin stehen; **erwartet**, der Betrag steht, aber ob und wann er fließt, ist offen; **geschätzt**, Haben hat den Betrag gerechnet. Steuertermine verschieben sich wie unter [Fristen](fristen.md#welche-fristen) auf den nächsten Werktag.
+**Fest** heißt, Betrag und Termin stehen; **erwartet**, der Betrag steht, aber ob und wann er fließt, ist offen; **geschätzt**, der Betrag ist gerechnet oder bei einem [Planposten](#planposten) von dir geschätzt. Steuertermine verschieben sich wie unter [Fristen](fristen.md#welche-fristen) auf den nächsten Werktag.
 
 Was überfällig ist, steht heute, Forderungen am nächsten Werktag, mit dem Status „Überfällig“ und dem eigentlichen Termin.
+
+## Planposten
+
+Zahlungen, die du erwartest, zu denen es aber noch keine Rechnung, keinen Beleg und keinen Vertrag in Haben gibt, trägst du unter dem Verlauf auf der Karte **Planposten** ein: Privatentnahmen, eine Anschaffung, eine Kaution, eine Förderung.
+
+1. **Planposten hinzufügen** wählen und Text, Richtung und Betrag eingeben, brutto, wie er auf dem Konto steht.
+2. **Rhythmus** wählen: einmalig, monatlich, vierteljährlich oder jährlich. Mit einem Rhythmus kannst du ein Ende eintragen; ohne läuft er weiter. Ein erster Termin am 29., 30. oder 31. rückt in kürzeren Monaten auf den letzten Tag.
+3. **Sicherheit** wählen; vorgeschlagen ist „erwartet“.
+
+Im Verlauf steht der Posten mit der Quelle „Von Hand“; ein Klick darauf öffnet ihn zum Ändern oder Löschen. Eintragen, ändern und löschen darf nur der Inhaber, die Steuerberatung sieht die Planposten. Dabei gilt:
+
+- Ein Planposten bucht nichts und ändert weder EÜR noch Umsatzsteuer. Enthält die Anschaffung Vorsteuer, fehlt deren Erstattung in der Vorschau.
+- Kommt später eine Rechnung, ein Beleg oder ein Dauerbeleg für dieselbe Zahlung, lösch den Planposten, sonst zählt sie doppelt.
+- Der Text bleibt nach dem Löschen im [Änderungsprotokoll](architektur.md#unveränderbarkeit-und-manipulationserkennung) stehen, das auch im Jahresarchiv liegt.
+- Es zählen nur Termine ab heute. Ob eine vergangene Zahlung kam, prüft Haben nicht.
+- Nach dem letzten Termin sieht der Inhaber oben auf der Seite einen Hinweis, bis er den Planposten verschiebt oder löscht.
+
+Wie es ohne einen Planposten aussähe, zeigt das [Szenario ohne Planposten](#szenario-ohne-planposten).
 
 ## Zahlungsverhalten
 
@@ -60,6 +79,10 @@ Unter **Szenario: Kunde zahlt später** wählst du über der Kurve einen Kunden 
 Die Kurve zeigt beide Verläufe, Tiefpunkt und Stand am Ende stehen ohne und mit Szenario untereinander, die Tabelle zeigt den Verlauf im Szenario. Rutscht ein Eingang über das Ende des Horizonts hinaus, steht die Summe über der Kurve. Der Stand am Ende sinkt um weniger, wenn mit dem Eingang auch Umsatzsteuer hinter das Ende rutscht.
 
 Haben speichert das Szenario nicht: Es steht in der Adresse, ein Link öffnet dieselbe Ansicht. Die Warnung vor dem [Mindestbestand](#mindestbestand) in der Übersicht und der Fristen-Mail rechnet immer ohne Szenario.
+
+## Szenario ohne Planposten
+
+Unter **Szenario: ohne Planposten** lässt du über der Kurve einen [Planposten](#planposten) weg oder alle: „Was, wenn ich den Laptop nicht kaufe?“ Die Auswahl steht da, sobald ein Planposten im gewählten Horizont einen Termin hat. Sie lässt sich mit „Kunde zahlt später“ verbinden, zeigt beide Verläufe ebenso und steht auch nur in der Adresse; der Planposten bleibt eingetragen.
 
 ## Abschläge aus Zahlungsplänen
 
@@ -192,9 +215,10 @@ Unten auf der Seite trägst du ein, wie viel mindestens auf den Konten bleiben s
 - Die Kurve zeigt ihn als gestrichelte Linie.
 - Fällt der erwartete Stand im gewählten Horizont darunter, nennt ein Hinweis über den Kennzahlen den ersten solchen Tag mit Stand und Fehlbetrag. In der Tabelle steht nur beim Zeitraum dieses Tages „Unter Mindestbestand erstmals am …“, mit einem Szenario für den Stand im Szenario.
 - Liegt der Stand in den nächsten 13 Wochen an einem Tag darunter, steht unter **Zu erledigen** in der [Übersicht](einrichtung.md#die-übersicht) „Kontostand unterschreitet Mindestbestand am …“, und jede [Fristen-Mail](fristen.md#erinnerungen-per-e-mail) nennt es.
+- [Planposten](#planposten) zählen mit, auch geschätzte: Eine eingetragene Förderung kann die Warnung verhindern.
 - Kennt Haben außer für Kreditkarten für kein Konto einen Kontostand, warnt er nirgends.
 
-Ein KI-Assistent liest dieselbe Vorschau samt Warnung über das Werkzeug `liquiditaet` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
+Ein KI-Assistent liest dieselbe Vorschau samt Warnung und Planposten über das Werkzeug `liquiditaet` ([KI-Assistenten](ki-assistenten.md#werkzeuge)).
 
 ## Rückblick
 
@@ -213,11 +237,11 @@ Unter **Rückblick** im Kopf der Seite siehst du, wie gut eine frühere Vorschau
 | Steuern | Umsatzsteuer, Vorauszahlungen und Nachzahlungen |
 | Lohn und Beiträge | Löhne, Lohnsteuer und Sozialversicherung |
 | Darlehen | Raten; eine Auszahlung kennt die Vorschau nicht |
-| Nicht in der Vorschau | etwa Privatentnahmen, Gebühren, Direktbuchungen, Übertrag auf ein anderes Konto und Umsätze eines seitdem privaten Kontos |
+| Planposten und Sonstiges | [Planposten](#planposten) und was die Vorschau nicht kennt, etwa Privatentnahmen ohne Planposten, Gebühren, Direktbuchungen, Übertrag auf ein anderes Konto und Umsätze eines seitdem privaten Kontos |
 | Noch nicht zugeordnet | Umsätze ohne Zuordnung |
 | Startstand | Der Stand vor der Aufnahme hat sich nachträglich geändert, etwa durch später importierte Umsätze oder einen Anfangsbestand |
 
-Ob eine Zahlung nur später kommt oder ausbleibt, zeigt erst die Zeit danach. Ansehen ändert nichts; die Steuerberatung sieht den Rückblick auch.
+Bezahlst du einen Planposten über eine Rechnung oder einen Beleg, steht die Zahlung in deren Gruppe; die beiden Abweichungen heben sich auf. Ob eine Zahlung nur später kommt oder ausbleibt, zeigt erst die Zeit danach. Ansehen ändert nichts; die Steuerberatung sieht den Rückblick auch.
 
 ## Momentaufnahmen
 
@@ -230,7 +254,7 @@ Einmal je Woche, ab Montag, speichert Haben, was die Vorschau für die nächsten
 
 ## Grenzen
 
-- Beiträge zur Berufsgenossenschaft, Erstattungen aus U1 und U2, Privatentnahmen und angenommene Angebote ohne Zahlungsplan fehlen.
+- Beiträge zur Berufsgenossenschaft, Erstattungen aus U1 und U2 und angenommene Angebote ohne Zahlungsplan fehlen; trag sie bei Bedarf als [Planposten](#planposten) ein.
 - Skonto kennt Haben nur aus der E-Rechnung (BT-20); bei einem Beleg aus PDF oder Foto bleibt die Fälligkeit.
 - Vorauszahlungen zu Einkommen-, Gewerbe- und Körperschaftsteuer ohne frühere Zahlung fehlen; ihre Höhe schätzt Haben nicht.
 - Im Einzelunternehmen und in der GbR fehlen Nachzahlungen zur Einkommen- und Gewerbesteuer: Die Einkommensteuer rechnet Haben nicht, die Gewerbesteuer aus der Jahreserklärung übernimmt die Vorschau nicht.

@@ -62,8 +62,9 @@ interface Posten {
 
 /**
  * Was einen offenen Posten ausgleicht: eine Zahlung, Ausbuchung oder Bareinnahme nach ihrer Buchung oder eine Verrechnung
- * zweier Belege (#274), die ohne Buchung auskommt. `betrag` trägt das Vorzeichen wie die Buchung bzw. die gespeicherte
- * Zeile: negativ beim Beleg, positiv bei der Gutschrift. Ausgeglichen ist damit `-betrag`, gerundet wie eine Zahlung.
+ * eines Belegs (#274, #1908) nach ihrer Zeile in `document_settlements`. `betrag` trägt das Vorzeichen wie die Buchung bzw.
+ * die gespeicherte Zeile: negativ beim Beleg, positiv bei der Gutschrift. Ausgeglichen ist damit `-betrag`, gerundet wie
+ * eine Zahlung.
  */
 interface Ausgleich {
   id: string;
@@ -230,8 +231,8 @@ export async function gewinnNachDatevFormel(year: number, nichtAbziehbar: Cents,
         betrag: -b.zeilen.filter((z) => offenerPosten(b.kontenrahmen, z)).reduce((s, z) => s + z.debit - z.credit, 0),
       });
   }
-  // Verrechnungen zweier Belege (#274): jede Zeile der Tabelle gleicht den einen Beleg aus, ohne Buchung. Das Vorzeichen
-  // bringt sie auf die richtige Seite; eine aufgehobene Verrechnung ist eine Gegenzeile mit umgekehrtem Betrag.
+  // Verrechnungen mit einem Beleg (#274) oder einer Aufladung (#1908): jede Zeile der Tabelle gleicht ihren Beleg aus. Das
+  // Vorzeichen bringt sie auf die richtige Seite; eine aufgehobene Verrechnung ist eine Gegenzeile mit umgekehrtem Betrag.
   if (belege.length > 0) {
     const s = schema.documentSettlements;
     for (const r of await q

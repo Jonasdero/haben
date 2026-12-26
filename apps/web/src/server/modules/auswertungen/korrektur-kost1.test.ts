@@ -2,7 +2,7 @@ import { parseDatevBuchungsstapel } from "@haben/import";
 import { describe, expect, it } from "vitest";
 import { testDatabaseUrl } from "../../test-db.ts";
 import { tamper } from "./test-anhaengbar.ts";
-import { FAELLE, kost1Korrektur, LEHRE, minus, PV } from "./test-kost1-korrektur.ts";
+import { FAELLE, kost1Korrektur, LEHRE, minus, NACHGETRAGEN, OHNE, PV, SIEBEN } from "./test-kost1-korrektur.ts";
 import { umgebung } from "./test-korrektur-ausbuchung.ts";
 
 /*
@@ -219,15 +219,14 @@ describe.skipIf(!testDatabaseUrl)("Korrektur einer Kostenstelle: Zahlung und Ers
   );
 
   // Zu 19 % hebt sich die Korrektur auf; die Zahlung folgt trotzdem der neuen Kostenstelle
-  it.each(FAELLE.filter((f) => f.versteuerung === "ist"))(
+  it.each(FAELLE)(
     "$kontenrahmen/$versteuerung, Leistung $leistung: Kostenstelle zu 19 % nachgetragen, zu 7 % gemindert",
     async (fall) => {
       await firma(fall);
-      const ohne = { netto: 10_000, satz: 1900 as const };
-      const sieben = { netto: 10_000, satz: 700 as const, kost1: "PV" as const };
-      const id = await rechnung([PV, ohne, sieben]);
-      await verrechne(id, await korrektur(id, [minus(ohne), LEHRE, { ...sieben, netto: -5_000 }]), 5_350);
+      const id = await rechnung([PV, OHNE, SIEBEN]);
+      await verrechne(id, await korrektur(id, NACHGETRAGEN), 5_350);
       await zahle(id, 136_250, "2026-10-05");
+      expect(await steuer()).toEqual({ faellig: { PV: 19_350, LEHRE: 1_900 }, nichtFaellig: {} });
       expect(await kennzahlen()).toEqual({ PV: [105_000, 19_350], LEHRE: [10_000, 1_900], zusammen: [115_000, 21_250] });
     },
     60_000,
@@ -237,11 +236,9 @@ describe.skipIf(!testDatabaseUrl)("Korrektur einer Kostenstelle: Zahlung und Ers
     "$versteuerung, Leistung $leistung: Kostenstelle nachgetragen, danach Storno und Erstattung",
     async (fall) => {
       await firma(fall);
-      const ohne = { netto: 10_000, satz: 1900 as const };
-      const sieben = { netto: 10_000, satz: 700 as const, kost1: "PV" as const };
-      const id = await rechnung([PV, ohne, sieben]);
+      const id = await rechnung([PV, OHNE, SIEBEN]);
       await zahle(id, 141_600, "2026-09-05");
-      const korrekturId = await korrektur(id, [minus(ohne), LEHRE, { ...sieben, netto: -5_000 }]);
+      const korrekturId = await korrektur(id, NACHGETRAGEN);
       await zahle(korrekturId, -5_350, "2026-09-20");
       await u.invoices.cancelInvoice("test-user", id, "2026-10-10");
       const stornos = await u.sql<{ id: string; gross: number }[]>`select id, gross::int from invoices where kind = 'storno' order by number`;
@@ -324,7 +321,7 @@ describe.skipIf(!testDatabaseUrl)("Korrektur einer Kostenstelle: Zahlung und Ers
       const ersetzt = await rechnung();
       await zahle(ersetzt, 59_500, "2026-09-05");
       await u.invoices.cancelInvoice("test-user", ersetzt, "2026-09-06");
-      const id = await beleg([PV, LEHRE], "2026-09-07", undefined, ersetzt);
+      const id = await beleg([PV, LEHRE], "2026-09-07", undefined, { replacesInvoiceId: ersetzt });
       await verrechne(id, await korrektur(id), 11_900);
       await zahle(id, 59_500, "2026-10-05");
       expect(await steuer()).toEqual(NUR_PV);

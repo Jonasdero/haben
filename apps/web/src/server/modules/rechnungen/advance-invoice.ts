@@ -6,6 +6,7 @@ import {
   type InvoiceRevenuePosition,
   type InvoiceTotals,
   type Kontenrahmen,
+  type SteuerDerKorrektur,
 } from "@haben/core";
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
@@ -54,6 +55,7 @@ export async function advanceInvoicePosting(
   assetDisposal = false,
   positionen?: readonly InvoiceRevenuePosition[],
   waehrung?: Erloeswaehrung,
+  steuer?: SteuerDerKorrektur,
 ) {
   const original = await invoiceTaxReader(tx).original(invoice);
   if (original.variant === null) {
@@ -70,11 +72,14 @@ export async function advanceInvoicePosting(
     // nur die Steuerfälligkeit übernimmt derselbe Plan (§ 11 EStG, § 13 UStG).
     if (gewinnermittlungAmTag(company!, original.issueDate) === "bilanz") return [];
     return [
-      { date: await invoiceVatDate(invoice, tx), lines: invoicePosting(totals, frame, "ist", invoice.taxTreatment, assetDisposal, positionen, waehrung) },
+      {
+        date: await invoiceVatDate(invoice, tx),
+        lines: invoicePosting(totals, frame, "ist", invoice.taxTreatment, assetDisposal, positionen, waehrung, steuer),
+      },
     ];
   }
   if (original.advanceType === "anzahlung" || invoice.replacesInvoiceId || (invoice.kind === "storno" && original.variant === "schluss")) return [];
-  const lines = invoicePosting(totals, frame, await invoicePostingMode(invoice, tx), invoice.taxTreatment, assetDisposal, positionen, waehrung);
+  const lines = invoicePosting(totals, frame, await invoicePostingMode(invoice, tx), invoice.taxTreatment, assetDisposal, positionen, waehrung, steuer);
   if (!lines.length) return [];
   const date = invoice.kind === "rechnung" ? (invoice.serviceTo ?? invoice.serviceFrom ?? invoice.issueDate) : invoice.issueDate;
   const reporting = advanceReportingPosting(totals.taxes, frame, invoice.taxTreatment);
