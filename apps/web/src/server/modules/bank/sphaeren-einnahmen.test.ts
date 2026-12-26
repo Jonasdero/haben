@@ -155,12 +155,16 @@ describe.skipIf(!testDatabaseUrl)("Spende und Zuschuss in Bank und Kasse (Postgr
     await keineAbweichung();
   });
 
-  it("nennt die Art auch im gekürzten Buchungstext des DATEV-Exports", async () => {
+  it("nennt die Art auch im gekürzten Buchungstext des DATEV-Exports, bei der Kasse auch im Storno", async () => {
     const lang = "Förderkreis Beispiel für Musik, Sport und Begegnung im Stadtteil Hafen";
     await zuordnen(await eingang("250,00", lang), 250_00, "spendeErhalten");
     await bank.createCashIncome(actor, { date: heute, amount: 15_00, text: lang, steuer: { behandlung: "zuschuss", steuersatz: 0 }, kost1Id: ideell }, heute);
+    const [zeile] = await sql<{ id: string }[]>`select id from cash_entries`;
+    await bank.reverseCashEntry(actor, zeile!.id, heute);
     const texte = parseDatevBuchungsstapel((await datev.datevExport(jahr)).bytes).bookings.map((b) => b.text);
-    expect(texte).toEqual(expect.arrayContaining([expect.stringContaining(SPENDE), expect.stringContaining(ZUSCHUSS)]));
+    expect(texte).toHaveLength(3);
+    expect(texte.filter((text) => text?.includes(SPENDE))).toHaveLength(1);
+    expect(texte.filter((text) => text?.includes(ZUSCHUSS))).toHaveLength(2);
   });
 
   it("lehnt beide Arten ohne Sphären ab, im Einzelunternehmen auch mit gesetztem Schalter, und bucht nichts", async () => {
