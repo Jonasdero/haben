@@ -29,6 +29,7 @@ import { BelegFeld, bewegungMitBeleg } from "./-kasse-beleg.tsx";
 import { kindHint, type Mode } from "./-kasse-hinweis.ts";
 import { KassenListe } from "./-kasse-liste.tsx";
 import { NotizFeld } from "./-kasse-notiz.tsx";
+import { LetzteZaehlung, Zaehlungen } from "./-kasse-zaehlungen.tsx";
 import { createCashEntryFn, createCashIncomeFn, createCashInvoiceEntryFn, getCashBook } from "../../server/functions/cash.ts";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
 import { Field } from "../../components/Field.tsx";
@@ -40,6 +41,7 @@ import { kasseDateiAdresse, kasseWahl, kasseZeitraumFelder, type KasseWahl } fro
 import { menueGruppe } from "../../lib/menue-gruppe.ts";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
+import styles from "../../styles/kasse.css?url";
 
 export const Route = createFileRoute("/_app/kasse")({
   validateSearch: z.object({
@@ -49,7 +51,7 @@ export const Route = createFileRoute("/_app/kasse")({
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr, zeitraum: search.zeitraum }),
   loader: ({ deps, context }) => getCashBook({ data: kasseWahl(deps, context.wirtschaftsjahrBeginn).zeitraum }),
-  head: () => ({ meta: [{ title: tabTitel("Kasse") }] }),
+  head: () => ({ meta: [{ title: tabTitel("Kasse") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: CashPage,
 });
 
@@ -121,6 +123,7 @@ function CashPage() {
           <div className="kpi-label">Bestand heute</div>
           <div className="kpi-value">{formatEuro(data.current)}</div>
           <UngebuchteBelege {...data.unbookedDocuments} />
+          <LetzteZaehlung zaehlung={data.latestCount} />
         </div>
         <div className="card">
           <div className="kpi-label">Bestand {zeitraum}</div>
@@ -144,6 +147,7 @@ function CashPage() {
         <CashForm data={data} onNotice={setNotice} />
         <NoticeBanner notice={notice} />
         <KassenListe data={data} onNotice={setNotice} />
+        <Zaehlungen zaehlungen={data.counts} />
       </div>
     </>
   );

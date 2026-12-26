@@ -14,7 +14,11 @@ const KASSE = `kasse/kassenbuch.csv     Nur wenn vorhanden: Kassenbuch des Jahre
                          („nein“: keine Datei, Papier ist möglich).
 kasse/kassenbuch.pdf     Dasselbe Kassenbuch als Bericht mit Summen und Endbestand.
 kasse/belege/<Nr.>/      Nur wenn vorhanden: Dateien zu Einlagen, Entnahmen und Geld von
-                         oder zur Bank, je Nummer im Kassenbuch ein Ordner.`;
+                         oder zur Bank, je Nummer im Kassenbuch ein Ordner.
+kasse/zaehlprotokolle.pdf
+                         Nur wenn vorhanden: Zählprotokolle der Kasse, je Zählung eine
+                         Seite mit Scheinen und Münzen, Bestand laut Kassenbuch
+                         und Differenz.`;
 
 export function readme(year: number, now: Date, company: typeof schema.company.$inferSelect | undefined): string {
   const created = new Intl.DateTimeFormat("de-DE", { dateStyle: "long", timeStyle: "medium", timeZone: "Europe/Berlin" }).format(now);
@@ -181,7 +185,8 @@ pruefsummen.sha256       SHA-256 jeder Datei in diesem Archiv.
 ORIGINALE
 
 PDF-, XML- und Bilddateien sind byte-genau die gespeicherten Originale, unverändert.
-Ausgenommen ist kasse/kassenbuch.pdf, das beim Erstellen des Archivs entsteht.
+Ausgenommen sind kasse/kassenbuch.pdf und kasse/zaehlprotokolle.pdf, die beim
+Erstellen des Archivs entstehen.
 Die SHA-256-Werte in rechnungen.csv und belege.csv wurden beim Festschreiben bzw.
 Hochladen berechnet und müssen zu den Dateien passen.
 

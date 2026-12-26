@@ -78,6 +78,7 @@ import {
   type LstaKennzahlen,
   type SvBeitraege,
   type BasisPoints,
+  type CashPieces,
   type Cents,
   type KirchensteuerSatz,
   type Millis,
@@ -1355,6 +1356,25 @@ export const cashEntryFiles = pgTable(
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [uniqueIndex("cash_entry_files_unique").on(t.cashEntryId, t.sha256), index("cash_entry_files_sha256").on(t.sha256)],
+);
+
+/** Gezählte Kasse (#3364) mit dem Bestand laut Kassenbuch in diesem Moment. Nur anhängen; die Differenz ergibt sich und wird nicht gebucht. */
+export const cashCounts = pgTable(
+  "cash_counts",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Uhrzeit beim Schreiben, nicht der Beginn der Transaktion: Die wartet womöglich auf die Sperre der Kasse */
+    countedAt: timestamp("counted_at", { withTimezone: true }).notNull().default(sql`clock_timestamp()`),
+    createdBy: text("created_by").notNull(),
+    /** Anzahl je Schein und Münze, nur was in der Kasse lag */
+    pieces: jsonb("pieces").$type<CashPieces[]>().notNull(),
+    counted: bigint("counted", { mode: "number" }).$type<Cents>().notNull(),
+    expected: bigint("expected", { mode: "number" }).$type<Cents>().notNull(),
+    /** Höchste laufende Nummer im Kassenbuch beim Zählen; null, solange es keine Zeile hat */
+    lastCashNumber: integer("last_cash_number"),
+    note: text("note").notNull().default(""),
+  },
+  (t) => [check("cash_counts_counted", sql`${t.counted} >= 0`)],
 );
 
 /**

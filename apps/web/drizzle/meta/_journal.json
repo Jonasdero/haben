@@ -4446,6 +4446,20 @@
       "when": 1798281479791,
       "tag": "0634_leistungen_artikel_sperre",
       "breakpoints": true
+    },
+    {
+      "idx": 635,
+      "version": "7",
+      "when": 1798293905480,
+      "tag": "0635_good_shinko_yamashiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 636,
+      "version": "7",
+      "when": 1798293919359,
+      "tag": "0636_kasse_zaehlungen_trigger",
+      "breakpoints": true
     }
   ]
 }

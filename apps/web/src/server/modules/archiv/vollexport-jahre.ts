@@ -28,6 +28,7 @@ export async function jahreMitDaten(now: Date): Promise<number[]> {
       union select date from legacy_voucher_payments
       union select date from pauschalen
       union select date from cash_entries
+      union select (counted_at at time zone 'Europe/Berlin')::date from cash_counts
       union select date from write_offs
       union select date from document_settlements
       union select date from invoice_settlements

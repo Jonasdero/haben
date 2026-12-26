@@ -829,8 +829,52 @@ test("Rechnungsdatum vor der letzten festgeschriebenen Rechnung: Warnung beim Fe
   await expect(page.locator('tr[aria-current="true"]')).toBeFocused();
 });
 
+test("Kasse zählen: Summe und Differenz, geänderter Bestand wird abgelehnt, Protokoll als PDF (#3364)", async () => {
+  await go("/kasse");
+  await page.getByRole("link", { name: "Kasse zählen" }).click();
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("Kasse zählen");
+  await warteAufSeite(page);
+  const form = page.getByRole("form", { name: "Kasse zählen" });
+  const speichern = form.getByRole("button", { name: "Zählung speichern" });
+  const fuenfhundert = form.getByLabel("Anzahl 500 €", { exact: true });
+
+  await speichern.click();
+  await expect(fuenfhundert).toBeFocused();
+  await expect(fuenfhundert).toHaveAccessibleDescription("Trage mindestens eine Anzahl ein, bei leerer Kasse eine 0.");
+  await fuenfhundert.fill("1,5");
+  await speichern.click();
+  await expect(fuenfhundert).toHaveAccessibleDescription("Trage eine ganze Zahl bis 99999 ein.");
+  await fuenfhundert.fill("1000");
+  await form.getByLabel("Anzahl 50 ct", { exact: true }).fill("3");
+  await expect(form).toContainText(/Gezählt500\.001,50\s€/);
+  await expect(form).toContainText("Differenz (Überschuss)");
+
+  // Eine Buchung in einem anderen Fenster ändert den Bestand: nichts gespeichert, der neue steht da
+  const daneben = await page.context().newPage();
+  await gehe(daneben, "/kasse");
+  const eintragen = daneben.getByRole("form", { name: "Kassenbuchung eintragen" });
+  await eintragen.getByLabel("Betrag (€)").fill("600000");
+  await eintragen.getByRole("button", { name: "Buchen" }).click();
+  await expect(daneben.getByRole("status").filter({ hasText: "gebucht" })).toBeVisible();
+  await daneben.close();
+  await speichern.click();
+  await expect(form.getByRole("alert")).toContainText("Der Bestand laut Kassenbuch hat sich geändert");
+  await expect(form).toContainText("Differenz (Fehlbetrag)");
+  await expect(fuenfhundert).toHaveValue("1000");
+
+  await form.getByLabel("Bemerkung (optional)").fill("Wechselgeld fehlt");
+  await speichern.click();
+  await page.waitForURL(/\/kasse$/);
+  await expect(page.getByText(/^Zuletzt gezählt am .*, Fehlbetrag /)).toBeVisible();
+  const zeile = page.getByRole("region", { name: "Zählungen" }).locator(".table-row").filter({ hasText: "Wechselgeld fehlt" });
+  await expect(zeile).toContainText("500.001,50");
+  const [download] = await Promise.all([page.waitForEvent("download"), zeile.getByRole("link", { name: /^PDF der Zählung vom / }).click()]);
+  expect(download.suggestedFilename()).toMatch(/^Zaehlprotokoll-Kasse-\d{4}-\d{2}-\d{2}-.*\.pdf$/);
+  expect((await page.request.get("/api/zaehlprotokoll/keine-id")).status()).toBe(404);
+});
+
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
-  await ohneAxeVerstoesse(page, ["/kasse"]);
+  await ohneAxeVerstoesse(page, ["/kasse", "/kasse/zaehlen"]);
 });
 
 test("Keine Fehler im Browser", async () => {

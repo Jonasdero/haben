@@ -64,6 +64,7 @@ export { buildLohnkontoPdf, lohnkontoPdfData, type LohnkontoDocument } from "./l
 export { arbeitszimmerAufstellungPdfData, buildArbeitszimmerAufstellungPdf } from "./arbeitszimmer-aufstellung.ts";
 export { buildBwaPdf, bwaPdfData } from "./bwa.ts";
 export { buildCashVoucherPdf, type CashVoucher } from "./cash-voucher.ts";
+export { buildCashCountPdf, type CashCountReport } from "./cash-count.ts";
 export { buildCashBookPdf, cashBookPdfData } from "./cash-book.ts";
 export { buildKostenstellenPdf, kostenstellenPdfData } from "./kostenstellen.ts";
 export { buildLstbAusdruckPdf, lstbAusdruckPdfData, type LstbAusdruckDocument } from "./lohnsteuerbescheinigung.ts";

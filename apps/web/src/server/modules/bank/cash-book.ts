@@ -67,7 +67,7 @@ export async function cashBook(periode: number | Zeitraum) {
  * Kontenrahmen, in dem das Wirtschaftsjahr des Tages gebucht ist (#2880): je Jahr genau einer, auch wenn der Betrieb danach
  * umgestellt hat (post)
  */
-async function kontenrahmenOfYear(datum: string, einstellung: WirtschaftsjahrEinstellung) {
+export async function kontenrahmenOfYear(datum: string, einstellung: WirtschaftsjahrEinstellung) {
   const { von, bis } = wirtschaftsjahrZu(datum, einstellung);
   const { kontenrahmen, date } = schema.journalEntries;
   const [entry] = await db
