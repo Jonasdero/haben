@@ -33,7 +33,7 @@ Oben stehen alle Konten als Kacheln mit Name, Zeitpunkt des letzten Stands, Sald
 
 ### Verbindungen
 
-Die Verbindungen unter **Einstellungen › Bank** zeigen nur vorhandene Konten und eingerichtete Dienste; ohne Verbindungen bleibt die Liste leer. Unter **Konten hinzufügen › Bank hinzufügen** findest du auch Vivid Business. Google Play, App Store, Etsy und Amazon stehen unter **Zahlungsdienstleister hinzufügen**.
+Die Verbindungen unter **Einstellungen › Bank** zeigen vorhandene Konten und eingerichtete Dienste, dazu Banken, deren Freigabe fehlschlug oder deren Konten du noch nicht gewählt hast; ohne Verbindungen bleibt die Liste leer. Unter **Konten hinzufügen › Bank hinzufügen** findest du auch Vivid Business. Google Play, App Store, Etsy und Amazon stehen unter **Zahlungsdienstleister hinzufügen**.
 
 **Alle abrufen** ruft die Verbindungen mit Abruf am Konto nacheinander ab. Solange der Abruf läuft, sind die Aktionen für FinTS auf der Seite gesperrt. Wartet eine FinTS-Bank auf dich, etwa auf eine TAN, hält **Alle abrufen** dort an. Nach der Freigabe oder **Abbrechen** nennt Haben die FinTS-Banken, die noch fehlen, außer denen mit **Fehlgeschlagen**; du holst sie mit **Jetzt abrufen**. Solange du einen Zugang zu FinTS einrichtest oder änderst oder eine Freigabe offen ist, ist **Alle abrufen** gesperrt. Berichte von Google Play und dem App Store holst du unter **Stores und Marktplätze**.
 
@@ -87,7 +87,7 @@ Die Freigabe gilt nach PSD2 höchstens 180 Tage, bei manchen Banken weniger; das
 - **Neues Konto:** ab dem 1. Januar des laufenden Jahres oder ab dem Tag unter **Umsätze abrufen ab**. Manche Banken geben nur etwa 90 Tage zurück; dann holt Haben die letzten 89 Tage, nie aber Tage vor dem gewählten. Ältere Umsätze importierst du als Datei.
 - **Konto schon per Datei importiert:** Der erste Abruf beginnt am Tag nach dem letzten vorhandenen Umsatz, höchstens aber heute ([Datei und Abruf mischen](#datei-und-abruf-mischen)); Umsätze mit einem Datum nach heute meldet der Dateiimport als Hinweis. Lehnt die Bank diesen Zeitraum ab, meldet Haben einen Fehler, statt eine Lücke zu lassen.
 - **Folgeabrufe** beginnen sieben Tage vor dem letzten Abruf, damit spät gebuchte Umsätze ankommen; schon abgerufene erkennt Haben wieder. Eine Datei verschiebt den Beginn nur, wenn sie lückenlos an den letzten Abruf anschließt ([Datei und Abruf mischen](#datei-und-abruf-mischen)).
-- **Zustimmung erneuert:** Der Abruf macht dort weiter, wo er aufgehört hat; **Umsätze abrufen ab** gilt nur für Konten, die noch nie abgerufen wurden.
+- **Zustimmung erneuert:** Der Abruf macht dort weiter, wo er aufgehört hat. Ein Konto, das noch nie abgerufen wurde, beginnt an dem Tag, den du beim Verbinden unter **Umsätze abrufen ab** gewählt hast; einen anderen wählst du über **Bank hinzufügen**.
 - **Vorgemerkte Umsätze** stehen grau über der Liste, soweit die Bank sie nennt, mit dem Stand des letzten Abrufs. Du kannst sie suchen und nach Zeitraum filtern, aber nicht zuordnen; in Kontostand, Auswertungen und Bankdateien des Exports fehlen sie. Jeder Abruf ersetzt sie: Was die Bank bucht, wird ein normaler Umsatz, was sie verwirft, verschwindet.
 - **Vorgemerktes kann fehlen:** Über FinTS nennt es nur eine Bank, die CAMT schickt. Läuft die Zustimmung ab oder lehnt die Bank den Zugang ab, entfernt Haben es bis zum nächsten gelungenen Abruf. Bei FinTS genügt dafür ein abgelehnter Abruf oder eine TAN beim Abruf im Hintergrund oder durch den KI-Assistenten. Wechselst du den Anbieter des Abrufs, fehlt es bis zum ersten gelungenen Abruf. Eine ältere Vormerkung kann bis zur Buchung fehlen, wenn die Bank auch Vorgemerktes auf den abgefragten Zeitraum beschränkt.
 - **Vorgemerktes und Dateien:** Importierst du bei bestehender Verbindung eine Datei mit dem gebuchten Umsatz, steht er bis zum nächsten Abruf doppelt da, gebucht und vorgemerkt.
@@ -116,7 +116,7 @@ Danach übernimmt der nächste Abruf das Konto wieder.
 | Fehler an der Verbindung, nur ein Konto steht | Die Bank lehnt den Zeitraum für dieses Konto ab, etwa weil er zu lang ist. Fehlende Tage als Datei importieren und in der Meldung **Trotzdem übernehmen** wählen ([Datei nach dem Stichtag](#datei-und-abruf-mischen)); der nächste Abruf beginnt nach dem letzten Umsatz der Datei. |
 | Meldung nach dem Abruf, Bank nicht erreichbar | Nichts: Der nächste planmäßige Abruf versucht es wieder. |
 | **Abgelaufen** | Zustimmung abgelaufen oder widerrufen: **Neu anmelden**. |
-| **Fehlgeschlagen** an einer Zeile „kein Konto in Haben“ | Das Verbinden hat nicht geklappt, der Grund steht dabei: **Neu anmelden**. Hattest du unter **Umsätze abrufen ab** einen anderen Tag gewählt, verbinde stattdessen über **Bank hinzufügen** und trage ihn wieder ein. Die Zeile verschwindet, sobald ein neuer Versuch bei derselben Bank mit derselben Kontoart gelingt; scheitert er wieder, ersetzt er sie. |
+| **Fehlgeschlagen** an einer Zeile „kein Konto in Haben“ | Das Verbinden hat nicht geklappt, der Grund steht dabei: **Neu anmelden**. Die Zeile verschwindet, sobald ein neuer Versuch bei derselben Bank mit derselben Kontoart gelingt; scheitert er wieder, ersetzt er sie. |
 
 ### FinTS und Vivid
 

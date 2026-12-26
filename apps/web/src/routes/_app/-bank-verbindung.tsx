@@ -79,7 +79,7 @@ export function useEnableBankingAbruf({
 
   const erneuern = (c: Verbindung) =>
     run(`renew-${c.id}`, async () => {
-      const { url } = await connectFn({ data: { aspspName: c.aspspName, psuType: c.psuType } });
+      const { url } = await connectFn({ data: { aspspName: c.aspspName, psuType: c.psuType, renewedConnectionId: c.id } });
       window.location.assign(url);
       await router.invalidate();
     });

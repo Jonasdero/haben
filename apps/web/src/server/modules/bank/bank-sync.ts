@@ -59,15 +59,31 @@ export function callbackUrl(): string {
   return `${env().BETTER_AUTH_URL.replace(/\/+$/, "")}/api/bank/callback`;
 }
 
+/** „Umsätze abrufen ab“ der Verbindung, die „Neu anmelden“ erneuert (#4119) */
+async function abruftagVon(id: string): Promise<string | null> {
+  const [verbindung] = await db.select({ fetchFrom: schema.bankConnections.fetchFrom }).from(schema.bankConnections).where(eq(schema.bankConnections.id, id));
+  // Nicht still ohne den Tag weiter: Der Abruf holte dann Umsätze ab Jahresbeginn, und löschen lassen sie sich nicht
+  if (!verbindung) throw new BankError("Verbindung nicht gefunden.");
+  return verbindung.fetchFrom;
+}
+
 /**
  * Startet die Verbindung: Enable Banking liefert die Adresse der Bank, dort meldet sich der Nutzer an
  * und gibt die Konten frei. Danach leitet die Bank auf /api/bank/callback zurück.
  */
 export async function startConnection(
   actor: string,
-  input: { aspspName: string; country: string; psuType: "personal" | "business"; fetchFrom?: string | null },
+  input: {
+    aspspName: string;
+    country: string;
+    psuType: "personal" | "business";
+    fetchFrom?: string | null;
+    /** Die Verbindung, die „Neu anmelden“ erneuert; ohne `fetchFrom` gilt ihr Tag weiter */
+    renewedConnectionId?: string;
+  },
 ): Promise<{ url: string }> {
   if (input.fetchFrom && input.fetchFrom > todayInGermany()) throw new BankError("Der Abruf kann nicht in der Zukunft beginnen.");
+  const fetchFrom = input.fetchFrom ?? (input.renewedConnectionId ? await abruftagVon(input.renewedConnectionId) : null);
   const bank = (await listBanks(input.country)).find((b) => b.name === input.aspspName);
   if (!bank) throw new BankError("Diese Bank bietet Enable Banking nicht an.");
   const psuType = bank.psuTypes.includes(input.psuType) ? input.psuType : (bank.psuTypes[0] as "personal" | "business");
@@ -90,9 +106,7 @@ export async function startConnection(
     const { id, status } = schema.bankConnections;
     const wartend = await tx.select({ id }).from(schema.bankConnections).where(eq(status, "wartet")).orderBy(id).for("update");
     for (const w of wartend) await tx.delete(schema.bankConnections).where(eq(id, w.id));
-    await tx
-      .insert(schema.bankConnections)
-      .values({ aspspName: bank.name, aspspCountry: bank.country, psuType, state, validUntil, fetchFrom: input.fetchFrom ?? null });
+    await tx.insert(schema.bankConnections).values({ aspspName: bank.name, aspspCountry: bank.country, psuType, state, validUntil, fetchFrom });
   });
   return { url };
 }
