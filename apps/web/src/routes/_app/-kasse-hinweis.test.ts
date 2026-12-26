@@ -9,6 +9,15 @@ describe("kindHint", () => {
     }
   });
 
+  it("nennt bei Spende und Zuschuss weder Verkauf noch fällige Umsatzsteuer (#3769)", () => {
+    for (const behandlung of ["spendeErhalten", "zuschuss"] as const) {
+      const text = kindHint("einnahme", "gmbh", behandlung);
+      expect(text).toContain("Kasse an Sonstige betriebliche Erträge, ohne Umsatzsteuer");
+      expect(text).not.toContain("Verkäufe");
+    }
+    expect(kindHint("einnahme", "gmbh", "steuerfrei")).toContain("Kasse an Erlöse");
+  });
+
   it("bucht Abhebung und Einzahlung über Geldtransit, auch bei der GmbH", () => {
     for (const kind of ["abhebung", "einzahlung"] as const) {
       expect(kindHint(kind, "einzelunternehmen")).toContain("Geldtransit");

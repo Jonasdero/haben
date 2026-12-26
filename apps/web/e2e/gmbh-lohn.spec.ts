@@ -1,14 +1,16 @@
 import { filePickerPruefen } from "./dateiauswahl.ts";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, test, type Page, type Route } from "@playwright/test";
-import { alleFristenZeigen, bestaetigen, faktenZeigen, ueberSchnellsuche } from "./einrichtung.ts";
+import { alleFristenZeigen, bestaetigen, dkb, faktenZeigen, ueberSchnellsuche } from "./einrichtung.ts";
 import { currentDay } from "./daten.ts";
 import { anzahlungsbilanzPruefen } from "./anzahlung-bilanz.ts";
 import { ericSenden } from "./elster-senden.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 import { pickOption } from "./pick-option.ts";
 import { abzugEinspielen } from "./abzug.ts";
-import { wegWaehlen } from "./bank-panel.ts";
+import { direktBuchen, umsatzWaehlen, wegWaehlen } from "./bank-panel.ts";
+import { dkbCsv } from "./bank-bestaetigen-schritte.ts";
+import { waehleKategorie } from "./kategorie.ts";
 import type { Durchlauf } from "./durchlaeufe.ts";
 import { durchlaufSeite } from "./einrichtung.ts";
 
@@ -531,6 +533,66 @@ test("Mitarbeiter: Beim Wechsel ohne Neuladen bleiben „Stammdaten gespeichert.
 test("Anzahlungsbilanz: Anforderungen getrennt und verdiente Forderung nach Papierstorno sichtbar (#750)", async () => {
   test.setTimeout(120_000);
   await anzahlungsbilanzPruefen(page);
+});
+
+test("Spende und Zuschuss: nur mit Sphären, in Kasse und Bank ohne Umsatzsteuer gebucht (#3769)", async () => {
+  const kasse = page.getByRole("form", { name: "Kassenbuchung eintragen" });
+  const steuer = kasse.getByLabel("Umsatzsteuer");
+  const bareinnahme = async () => {
+    await go("/kasse");
+    await pickOption(kasse.getByRole("combobox", { name: "Art" }), "Bareinnahme ohne Rechnung");
+  };
+  await bareinnahme();
+  await expect(steuer.getByRole("option", { name: /Spende|Zuschuss/ })).toHaveCount(0);
+
+  await go("/einstellungen?bereich=konten");
+  const karte = page.getByRole("region", { name: "Kostenstellen", exact: true });
+  await karte.getByRole("checkbox", { name: /Sphären erfassen/ }).check();
+  await expect(karte.getByText("Sphären eingeschaltet.")).toBeVisible();
+  const neu = karte.getByRole("form", { name: "Neue Kostenstelle" });
+  await pickOption(neu.getByRole("combobox", { name: "Sphäre" }), "Ideeller Bereich");
+  await neu.getByLabel("Kennung").fill("JUGEND");
+  await neu.getByLabel("Name", { exact: true }).fill("Jugendarbeit");
+  await neu.getByRole("button", { name: "Kostenstelle anlegen" }).click();
+  await expect(karte.getByText("KOST1 · JUGEND")).toBeVisible();
+
+  await bareinnahme();
+  await kasse.getByLabel("Betrag (€)").fill("35,00");
+  await steuer.selectOption("spendeErhalten:0");
+  await expect(steuer).toHaveAccessibleDescription(/Sponsoring mit Gegenleistung/);
+  await expect(kasse.getByText(/Kasse an Sonstige betriebliche Erträge, ohne Umsatzsteuer/)).toBeVisible();
+  await pickOption(kasse.getByRole("combobox", { name: "KOST1" }), "JUGEND Jugendarbeit");
+  await kasse.getByLabel("Notiz").fill("Sammlung Sommerfest");
+  expect(await axe(), "/kasse mit Spende").toEqual([]);
+  await kasse.getByRole("button", { name: "Buchen" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Bareinnahme über 35,00 €, Spende (erhalten)" })).toBeVisible();
+  await expect(page.getByRole("region", { name: "Kassenbuch" })).toContainText("Spende (erhalten)");
+
+  const auszug = dkbCsv([[dkb(currentDay()), "Stadt Beispiel", "Förderung Jugendarbeit", "500,00"]]);
+  await go("/bank");
+  await page
+    .locator('input[type=file][aria-label="Kontoauszugsdateien"]')
+    .setInputFiles([{ name: "zuschuss.csv", mimeType: "text/csv", buffer: Buffer.from(auszug.bytes) }]);
+  await expect(page.getByText(/1 neue Umsätze/)).toBeVisible({ timeout: 30_000 });
+  await umsatzWaehlen(page.getByRole("region", { name: "Umsätze", exact: true }).getByRole("link", { name: /Förderung Jugendarbeit/ }));
+  const panel = page.getByRole("complementary", { name: "Zuordnung" });
+  await direktBuchen(panel);
+  await panel.getByLabel("Buchen als").selectOption("kategorie");
+  await waehleKategorie(panel.getByRole("combobox", { name: "Kategorie", exact: true }), "zuschuss");
+  await expect(panel.getByRole("combobox", { name: "Steuersatz", exact: true })).toHaveCount(0);
+  await expect(panel.getByText(/Nicht für Investitionszuschüsse, rückzahlbare Mittel/)).toBeVisible();
+  await pickOption(panel.getByRole("combobox", { name: "KOST1" }), "JUGEND Jugendarbeit");
+  expect(await axe(), "/bank mit Zuschuss").toEqual([]);
+  await mitServerAufrufen(page, () => panel.getByRole("button", { name: "Buchen", exact: true }).click());
+
+  // Die Aufstellung zum Gesamtumsatz nennt beide Arten für sich
+  await go("/auswertungen");
+  const einordnung = page.getByLabel("Einordnung", { exact: true });
+  // Mit ungeklärten Quellen steht der Abschnitt schon offen
+  if (!(await einordnung.isVisible())) await page.getByRole("button", { name: /Berechnungsgrundlage/ }).click();
+  await einordnung.selectOption("all");
+  await expect(page.getByText("Sammlung Sommerfest · Spende (erhalten)")).toBeVisible();
+  await expect(page.getByText("Zuschuss (ohne Gegenleistung)", { exact: true })).toBeVisible();
 });
 
 test("Keine Fehler im Browser", async () => {

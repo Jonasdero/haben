@@ -201,7 +201,7 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
   const date = eigenesDatum ?? [data.zeitraum.bis, data.today].sort()[0]!;
   // Stand am Ende des Monats der Bareinnahme, wie ihn der Server prüft; nach dem Ende von § 19 gilt er für Monate davor weiter
   const kleinunternehmer = kleinunternehmerImMonat(data.kleinunternehmer, date || data.today);
-  const steuer = bareinnahmeWahl(gewaehlt, kleinunternehmer);
+  const steuer = bareinnahmeWahl(gewaehlt, kleinunternehmer, data.mitSphaeren);
   /** Neu aufbauen nach dem Buchen: Die bar kassierte Rechnung ist danach womöglich nicht mehr offen */
   const [round, setRound] = useState(0);
 
@@ -288,16 +288,17 @@ function CashForm({ data, onNotice }: { data: Data; onNotice: (n: Notice) => voi
             preselected={rechnung}
             date={date}
             kleinunternehmer={kleinunternehmer}
+            mitSphaeren={data.mitSphaeren}
             extraKostenstellen={kostenstellen}
           />
         ) : (
           <Field label="Betrag (€)">{(control) => <input {...control} name="amount" inputMode="decimal" placeholder="0,00" required />}</Field>
         )}
         {data.gbrPartners && (kind === "einlage" || kind === "entnahme") && <GbrPartnerSelect partners={data.gbrPartners} />}
-        {kind === "einnahme" && <BareinnahmeFelder kleinunternehmer={kleinunternehmer} value={steuer} onChange={setSteuer} />}
+        {kind === "einnahme" && <BareinnahmeFelder kleinunternehmer={kleinunternehmer} mitSphaeren={data.mitSphaeren} value={steuer} onChange={setSteuer} />}
         {kind === "einnahme" && kostenstellen}
         <p id={hintId} className="small muted" style={{ margin: 0, gridColumn: "1 / -1" }}>
-          {kindHint(kind, data.rechtsform)}
+          {kindHint(kind, data.rechtsform, steuer.behandlung)}
         </p>
         <NotizFeld kind={kind} rechtsform={data.rechtsform} key={kind === "einnahme" ? "notiz" : "text"} />
         {kind !== "einnahme" && kind !== "rechnung" && <BelegFeld key={`beleg-${round}`} />}

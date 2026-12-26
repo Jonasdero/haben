@@ -56,11 +56,11 @@ export const EINNAHME_KATEGORIEN = {
   },
   spendeErhalten: {
     label: "Spende (erhalten)",
-    hint: "Geldspende an deine Körperschaft ohne Gegenleistung; Sponsoring mit Gegenleistung gehört zu den Erlösen",
+    hint: "Geldspende ohne Gegenleistung. Sponsoring mit Gegenleistung, etwa Werbung, gehört zu den Erlösen.",
   },
   zuschuss: {
     label: "Zuschuss (ohne Gegenleistung)",
-    hint: "Zuschuss für die laufende Arbeit, z. B. von der Gemeinde; nicht für Investitionszuschüsse und rückzahlbare Mittel",
+    hint: "Geld für die laufende Arbeit, etwa von der Gemeinde. Nicht für Investitionszuschüsse, rückzahlbare Mittel und Zahlungen für eine Leistung.",
   },
   steuerfrei: {
     label: "Steuerfreie Erlöse (§ 4 Nr. 8–29 UStG)",

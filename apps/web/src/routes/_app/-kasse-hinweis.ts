@@ -1,10 +1,12 @@
-import { type CashBooking, isKapitalgesellschaft, type Rechtsform } from "@haben/core";
+import { type BareinnahmeBehandlung, type CashBooking, isKapitalgesellschaft, istSphaerenEinnahme, type Rechtsform } from "@haben/core";
 
 /** Kassenbuchung ohne Beleg, Bareinnahme auf eine Rechnung oder ohne Rechnung */
 export type Mode = CashBooking | "rechnung" | "einnahme";
 
 /** Was eine Buchung der gewählten Art bucht und wofür sie gedacht ist (Formular in kasse.tsx) */
-export function kindHint(kind: Mode, rechtsform: Rechtsform): string {
+export function kindHint(kind: Mode, rechtsform: Rechtsform, behandlung?: BareinnahmeBehandlung): string {
+  if (kind === "einnahme" && istSphaerenEinnahme(behandlung))
+    return "Gebucht am Tag der Bareinnahme: Kasse an Sonstige betriebliche Erträge, ohne Umsatzsteuer und nicht in der Voranmeldung.";
   if (kind === "einnahme")
     return "Für Verkäufe an Privatkunden ohne Rechnung, auch als Tagessumme. Gebucht am Tag der Bareinnahme: Kasse an Erlöse, die Umsatzsteuer ist im selben Monat fällig, bei Ist- wie bei Soll-Versteuerung.";
   if (kind === "rechnung")
