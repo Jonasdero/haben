@@ -29,7 +29,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/leistungen (Postgres, #417)"
 
   beforeEach(async () => {
     mcpServer.resetRateLimitForTests();
-    await leeren(sql)`truncate mcp_calls, mcp_tokens, service_entries, contact_versions, contacts, company cascade`;
+    await leeren(sql)`truncate mcp_calls, mcp_tokens, service_entries, articles, contact_versions, contacts, company cascade`;
     await sql`insert into company (id, name) values (1, 'Testfirma')`;
     [{ id: contactId }] = (await sql`insert into contacts (name, hourly_rate_cents) values ('Nordwerk Software GmbH', 9500) returning id`) as unknown as [
       { id: string },
@@ -120,6 +120,21 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/leistungen (Postgres, #417)"
     expect([first.status, second.status]).toEqual([201, 200]);
     expect(second.json).toMatchObject({ id: first.json!.id, minutes: 100, source: "kimai", externalId: "4711" });
     expect((await call(t, "GET", "/leistungen")).json!.total).toBe(1);
+  });
+
+  it("mit articleId: Satz aus dem Artikel, Filter danach; mit eigenem Satz oder unbekanntem Artikel 422 (#2920)", async () => {
+    const t = await token(["leistungen:schreiben"]);
+    const [{ id: articleId }] =
+      (await sql`insert into articles (description, unit, unit_price, tax_rate) values ('Beratung', 'Std.', 12000, 1900) returning id`) as unknown as [
+        { id: string },
+      ];
+    const created = await call(t, "POST", "/leistungen", eintrag({ articleId }));
+    expect(created.status).toBe(201);
+    expect(created.json).toMatchObject({ articleId, hourlyRateCents: 12000 });
+    await call(t, "POST", "/leistungen", eintrag());
+    expect((await call(t, "GET", `/leistungen?articleId=${articleId}`)).json).toMatchObject({ total: 1, data: [{ id: created.json!.id }] });
+    expect((await call(t, "POST", "/leistungen", eintrag({ articleId, hourlyRateCents: 9000 }))).status).toBe(422);
+    expect((await call(t, "POST", "/leistungen", eintrag({ articleId: "00000000-0000-4000-8000-000000000000" }))).status).toBe(422);
   });
 
   it("lehnt Quelle ohne Kennung, unbekannte Felder und einen fremden Kunden ab", async () => {

@@ -20,7 +20,7 @@ Den Menüpunkt **Artikel** blendest du unter [Einstellungen › Bereiche](einric
 - Unten in der Liste legst du mit **Neuen Artikel anlegen** bzw. **„…“ als neuen Artikel anlegen** einen Artikel an, ohne den Entwurf zu verlassen.
 - **Als Artikel speichern** im Menü `⋯` einer Position legt sie im Katalog an.
 - **Einstellungen › Import** übernimmt Artikel aus einer Datei (**Was importieren?** „Artikel“), etwa aus Lexware Office ([CSV-Import](csv-import.md#artikel)).
-- Änderungen am Katalog wirken nur auf neue Positionen. Nicht mehr gebrauchte Artikel archivierst du. Über der Liste suchst du nach Bezeichnung, Nummer oder Text. **Archiviert** zeigt die abgelegten Artikel.
+- Änderungen am Katalog wirken nur auf neue Positionen; offene [Zeiteinträge mit Artikel](leistungen.md#sätze-aus-artikeln) rechnen mit dem aktuellen Stand ab. Nicht mehr gebrauchte Artikel archivierst du. Über der Liste suchst du nach Bezeichnung, Nummer oder Text. **Archiviert** zeigt die abgelegten Artikel.
 
 In der Vorlage einer [wiederkehrenden Rechnung](rechnungen.md#wiederkehrende-rechnungen) wählst du Artikel genauso. Neue Artikel legst du dort nicht an.
 
@@ -28,7 +28,7 @@ In der Vorlage einer [wiederkehrenden Rechnung](rechnungen.md#wiederkehrende-rec
 
 Öffne den Artikel und wähle unter **Rabatte je Kunde** den Knopf **Rabatt hinzufügen**. Wähle den Kunden und trage z. B. `10 %` oder `5,00` ein. Mit dem Papierkorb neben dem Rabatt entfernst du ihn. Bei inaktiven Kunden siehst du Namen und Rabatt. Den Rabatt kannst du nur entfernen. Speichere den Artikel.
 
-Beim Einfügen in eine Rechnung, ein Angebot oder eine direkte Auftragsbestätigung übernimmt Haben den [Positionsrabatt](rechnungen.md#rabatte) für den gewählten Kunden. Ein fester Rabatt gilt je Einheit, netto oder brutto wie der Artikel. Er darf den Einzelpreis auch nach einer Preissenkung nicht übersteigen. Für drei Stunden mit 5 € Rabatt je Stunde stehen bei gleicher Preisart 15 € an der Position. Änderst du die Menge, passt Haben den Betrag an, bis du den Rabatt überschreibst oder löschst. Öffnest du einen gespeicherten Entwurf erneut, gilt der gespeicherte Betrag für die ganze Position.
+Beim Einfügen in eine Rechnung, ein Angebot oder eine direkte Auftragsbestätigung übernimmt Haben den [Positionsrabatt](rechnungen.md#rabatte) für den gewählten Kunden, ebenso beim [Abrechnen von Zeiteinträgen](leistungen.md#abrechnen). Ein fester Rabatt gilt je Einheit, netto oder brutto wie der Artikel. Er darf den Einzelpreis auch nach einer Preissenkung nicht übersteigen. Für drei Stunden mit 5 € Rabatt je Stunde stehen bei gleicher Preisart 15 € an der Position. Änderst du die Menge, passt Haben den Betrag an, bis du den Rabatt überschreibst oder löschst. Öffnest du einen gespeicherten Entwurf erneut, gilt der gespeicherte Betrag für die ganze Position.
 
 Wechselst du im Entwurf den Kunden, behalten eingefügte Positionen ihren Rabatt.
 

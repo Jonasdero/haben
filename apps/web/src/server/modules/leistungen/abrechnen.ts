@@ -1,18 +1,31 @@
-import { type BillingPreview, billingPreview, kontaktSteuerFelder, mitFestemSatz, type OffeneLeistung, SERVICE_UNIT, zahlungsVorgabe } from "@haben/core";
-import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import {
+  arbeitskostenFelder,
+  type BillingPreview,
+  billingPreview,
+  convertArbeitsanteil,
+  kontaktSteuerFelder,
+  mitFestemSatz,
+  type OffeneLeistung,
+  SERVICE_LINE_TITLE,
+  SERVICE_UNIT,
+  zahlungsVorgabe,
+} from "@haben/core";
+import { and, asc, eq, getTableColumns, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
+import { articleTexts } from "../../../lib/editor-lines.ts";
 import { lieferVorgabe, vorgewaehlterAnsprechpartner } from "../../../lib/invoice.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { assertCustomer, type DraftInput, insertDraft, newDraftDefaults } from "../rechnungen/index.ts";
 import { UserError } from "../../errors.ts";
-import { kontaktMarkenprofil } from "../stammdaten/index.ts";
+import { kontaktMarkenprofil, loadCompany } from "../stammdaten/index.ts";
+import { type ArticlePriceMode, articleHourPrice, articlePreisart, assertStillHourly, contactPriceMode, hourDiscount, priceModeFor } from "./artikel.ts";
 import { onActiveInvoice, ServiceEntryError } from "./service-entries.ts";
 
 /*
  * Leistungen abrechnen (#417, #1933): Die gewählten offenen, abrechenbaren Einträge eines Kunden werden ein Rechnungsentwurf.
- * Je Stundensatz entsteht eine Position „Leistungen“ („Services“) in Std. (billingPreview in packages/core), Leistungszeitraum ist der
- * erste bis letzte Arbeitstag. Jeder Eintrag trägt danach die Nummer des Entwurfs (service_entries.invoice_id) und ist
+ * Je Artikel entsteht eine Position mit seinen Texten (#2920), ohne Artikel je Stundensatz eine Position „Leistungen“
+ * („Services“), jeweils in Std. (billingPreview in packages/core). Leistungszeitraum ist der erste bis letzte Arbeitstag. Jeder Eintrag trägt danach die Nummer des Entwurfs (service_entries.invoice_id) und ist
  * nicht noch einmal abrechenbar. Löscht man den Entwurf, löst die Datenbank die Verknüpfung (on delete set null); nach
  * dem Storno gilt der Eintrag wieder als offen, die Auswertung steht in onActiveInvoice. Eine Buchung entsteht hier
  * nicht, die macht das Festschreiben der Rechnung.
@@ -28,7 +41,8 @@ export const billingSchema = z.object({
 
 export type BillingInput = z.input<typeof billingSchema>;
 
-type OpenEntry = OffeneLeistung & { id: string };
+type Article = typeof schema.articles.$inferSelect;
+type OpenEntry = OffeneLeistung & { id: string; article: Article | null };
 
 export type { BillingLine, BillingPreview } from "@haben/core";
 
@@ -42,8 +56,19 @@ async function openEntries(q: typeof db | Tx, input: z.infer<typeof billingSchem
       nonBillable: schema.serviceEntries.nonBillable,
       hourlyRateCents: schema.serviceEntries.hourlyRateCents,
       project: schema.serviceEntries.project,
+      article: getTableColumns(schema.articles),
+      discountPercent: schema.articleDiscounts.discountPercent,
+      discountAmount: schema.articleDiscounts.discountAmount,
+      taxTreatment: schema.contacts.taxTreatment,
+      taxExemption: schema.contacts.taxExemption,
     })
     .from(schema.serviceEntries)
+    .innerJoin(schema.contacts, eq(schema.contacts.id, schema.serviceEntries.contactId))
+    .leftJoin(schema.articles, eq(schema.articles.id, schema.serviceEntries.articleId))
+    .leftJoin(
+      schema.articleDiscounts,
+      and(eq(schema.articleDiscounts.articleId, schema.serviceEntries.articleId), eq(schema.articleDiscounts.contactId, schema.serviceEntries.contactId)),
+    )
     .where(
       and(
         inArray(schema.serviceEntries.id, input.entryIds),
@@ -54,14 +79,34 @@ async function openEntries(q: typeof db | Tx, input: z.infer<typeof billingSchem
     )
     .orderBy(asc(schema.serviceEntries.workedOn), asc(schema.serviceEntries.startMinute), asc(schema.serviceEntries.createdAt));
   // Gesperrt, damit zwei gleichzeitige Abrechnungen dieselben Einträge nicht beide nehmen: die zweite sieht sie danach als abgerechnet
-  const entries = await (lock ? query.for("update") : query);
+  const entries = await (lock ? query.for("update", { of: schema.serviceEntries }) : query);
   // Nichts abrechnen, wenn ein gewählter Eintrag fehlt: anderer Kunde, schon abgerechnet, nicht abrechenbar oder gelöscht
   if (entries.length !== input.entryIds.length) {
     throw new ServiceEntryError(
       "Mindestens ein gewählter Eintrag ist nicht mehr offen und abrechenbar oder gehört zu einem anderen Kunden. Lade die Liste neu.",
     );
   }
-  return entries;
+  await assertStillHourly(
+    q,
+    entries.flatMap((e) => e.article ?? []),
+  );
+  const { kleinunternehmer } = await loadCompany();
+  return entries.map(({ taxTreatment, taxExemption, ...entry }) => withArticlePrice(entry, contactPriceMode({ taxTreatment, taxExemption }, kleinunternehmer)));
+}
+
+/** Mit Artikel gelten sein Preis in der Preisart des Belegs und der Rabatt des Kunden */
+function withArticlePrice<T extends { article: Article | null; discountPercent: number | null; discountAmount: number | null; hourlyRateCents: number | null }>(
+  { discountPercent, discountAmount, ...entry }: T,
+  mode: ArticlePriceMode,
+) {
+  const { article } = entry;
+  if (!article) return entry;
+  return {
+    ...entry,
+    articleId: article.id,
+    hourlyRateCents: articleHourPrice(article, mode),
+    discount: hourDiscount(article, discountPercent, discountAmount, mode),
+  };
 }
 
 /** Was „Abrechnen“ für diese Einträge anlegen würde, ohne etwas zu ändern */
@@ -112,22 +157,63 @@ async function customerDefaults(tx: Tx, contactId: string) {
  * Beschreibung der Position, im PDF und im XML (BT-154); ändert man ihn im Entwurf, gilt der geänderte.
  */
 const LINE_TEXT = {
-  de: { description: "Leistungen", project: "Projekt", timesheet: "Einzelaufstellung im Stundennachweis zu dieser Rechnung (Anlage)" },
-  en: { description: "Services", project: "Project", timesheet: "Itemised in the timesheet attached to this invoice" },
+  de: { description: SERVICE_LINE_TITLE.de, project: "Projekt", timesheet: "Einzelaufstellung im Stundennachweis zu dieser Rechnung (Anlage)" },
+  en: { description: SERVICE_LINE_TITLE.en, project: "Project", timesheet: "Itemised in the timesheet attached to this invoice" },
 } as const;
 
-/** Eine Position je Stundensatz, darunter die Projekte und der Verweis auf den Stundennachweis */
-function billingLines(preview: BillingPreview, language: keyof typeof LINE_TEXT, taxRate: DraftInput["lines"][number]["taxRate"]) {
+type TaxRate = DraftInput["lines"][number]["taxRate"];
+
+/**
+ * Je Artikel eine Position mit seinen Texten, Steuersatz und Rabatt, ohne Artikel je Stundensatz „Leistungen“; darunter
+ * die Projekte und der Verweis auf den Stundennachweis
+ */
+function billingLines(preview: BillingPreview, articles: Map<string, Article>, language: keyof typeof LINE_TEXT, taxRate: TaxRate, mode: ArticlePriceMode) {
   const text = LINE_TEXT[language];
-  return preview.lines.map((line) => ({
-    description: text.description,
-    detail: [...(line.projects.length > 0 ? [`${text.project}: ${line.projects.join(", ")}`] : []), text.timesheet].join("\n"),
-    quantity: line.quantity,
-    unit: SERVICE_UNIT,
-    unitPrice: line.rateCents,
-    taxRate,
-    discount: null,
-  }));
+  return preview.lines.map((line) => {
+    const article = line.articleId ? articles.get(line.articleId)! : null;
+    const texts = article ? articleTexts(article, language) : { description: text.description, detail: "" };
+    const below = [...(line.projects.length > 0 ? [`${text.project}: ${line.projects.join(", ")}`] : []), text.timesheet];
+    return {
+      description: texts.description,
+      detail: [...(texts.detail ? [texts.detail] : []), ...below].join("\n"),
+      itemNumber: article?.number ?? "",
+      ...(article ? articleArbeitskosten(article, mode) : { arbeitskosten: false }),
+      quantity: line.quantity,
+      unit: SERVICE_UNIT,
+      unitPrice: line.rateCents,
+      taxRate: article ? (article.taxRate as TaxRate) : taxRate,
+      discount: line.discount ?? null,
+    };
+  });
+}
+
+/** Kennzeichen und Arbeitsanteil des Artikels, ein fester Betrag in der Preisart des Belegs */
+function articleArbeitskosten(article: Article, mode: ArticlePriceMode) {
+  const { arbeitskosten, arbeitsanteil } = arbeitskostenFelder(article);
+  const from = articlePreisart(article);
+  return { arbeitskosten, arbeitsanteil: convertArbeitsanteil(arbeitsanteil, article.taxRate, from, mode ?? from) };
+}
+
+/** Merkt am Eintrag, zu welchem Preis und Positionstext er abgerechnet ist: Daran prüft das Festschreiben den Stundennachweis */
+async function linkEntries(tx: Tx, invoiceId: string, entries: OpenEntry[], language: keyof typeof LINE_TEXT): Promise<void> {
+  for (const article of new Set(entries.map((e) => e.article?.id ?? null))) {
+    const group = entries.filter((e) => (e.article?.id ?? null) === article);
+    const { article: data } = group[0]!;
+    await tx
+      .update(schema.serviceEntries)
+      .set({
+        invoiceId,
+        billedRateCents: article ? group[0]!.hourlyRateCents : null,
+        billedDescription: data ? articleTexts(data, language).description : null,
+        updatedAt: sql`now()`,
+      })
+      .where(
+        inArray(
+          schema.serviceEntries.id,
+          group.map((e) => e.id),
+        ),
+      );
+  }
 }
 
 /** Legt aus den gewählten, offenen und abrechenbaren Einträgen einen Rechnungsentwurf an und verknüpft sie damit */
@@ -146,6 +232,8 @@ export async function billServiceEntries(actor: string, input: BillingInput, tod
     const { contact, contactPersonId } = await customerDefaults(tx, data.contactId);
     const language = contact?.language ?? defaults.language;
     const steuer = kontaktSteuerFelder(contact, defaults.taxTreatment === "kleinunternehmer");
+    const treatment = steuer?.taxTreatment ?? defaults.taxTreatment;
+    const articles = new Map(entries.flatMap((e) => (e.article ? [[e.article.id, e.article] as const] : [])));
     const draft: DraftInput = {
       ...defaults,
       contactId: data.contactId,
@@ -158,18 +246,10 @@ export async function billServiceEntries(actor: string, input: BillingInput, tod
       serviceFrom: preview.from,
       serviceTo: preview.to,
       ...steuer,
-      lines: mitFestemSatz(billingLines(preview, language, defaults.lines[0]!.taxRate), steuer?.taxTreatment ?? defaults.taxTreatment),
+      lines: mitFestemSatz(billingLines(preview, articles, language, defaults.lines[0]!.taxRate, priceModeFor(treatment)), treatment),
     };
     const invoice = await insertDraft(tx, draft);
-    await tx
-      .update(schema.serviceEntries)
-      .set({ invoiceId: invoice.id, updatedAt: sql`now()` })
-      .where(
-        sql`${schema.serviceEntries.id} in (${sql.join(
-          entries.map((e) => sql`${e.id}`),
-          sql`, `,
-        )})`,
-      );
+    await linkEntries(tx, invoice.id, entries, language);
     return { invoiceId: invoice.id, entries: entries.length };
   });
 }
@@ -209,7 +289,7 @@ export async function serviceEntriesOfInvoice(invoiceId: string) {
       nonBillable: schema.serviceEntries.nonBillable,
       description: schema.serviceEntries.description,
       project: schema.serviceEntries.project,
-      hourlyRateCents: schema.serviceEntries.hourlyRateCents,
+      hourlyRateCents: sql<number | null>`coalesce(${schema.serviceEntries.billedRateCents}, ${schema.serviceEntries.hourlyRateCents})`.mapWith(Number),
     })
     .from(schema.serviceEntries)
     .where(eq(schema.serviceEntries.invoiceId, invoiceId))

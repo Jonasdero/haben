@@ -2559,6 +2559,7 @@ p.filter-zip { margin: 0; font-size: 13px; color: var(--muted); }
   .filter-leiste > .zeitraum-picker { flex-basis: 100%; width: auto; }
   /* Kostenstellen (#3669): je eine Zeile, sonst ist der gewählte Name abgeschnitten */
   .filter-leiste > .field.filter-kost, .filter-leiste > .field.filter-lastschrift { flex-basis: 100%; }
+  .filter-leiste > .field.filter-halb { flex-basis: 40%; }
   .filter-zaehler { flex-basis: 100%; text-align: right; white-space: normal; }
   .filter-ende { flex-basis: 100%; }
   .filter-ende > .filter-zaehler:not(:only-child) { flex-basis: auto; margin: 0 auto 0 0; text-align: left; }

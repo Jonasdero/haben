@@ -270,3 +270,31 @@ describe("Uhrzeiten im Stundennachweis (#2572)", () => {
     expect(ueberlappendeWoerter(pdfWords(pdf))).toEqual([]);
   });
 });
+
+describe("Summen je Position bei Artikeln (#2920)", () => {
+  const eintrag = (position: string | null, minutes: number, extra: Partial<TimesheetEntry> = {}): TimesheetEntry => ({
+    workedOn: "2026-10-01",
+    minutes,
+    description: "",
+    project: "",
+    hourlyRateCents: 9500,
+    position,
+    ...extra,
+  });
+
+  it("nennt je Artikel seine Summe, ohne Artikel die je Satz", () => {
+    const data = timesheetPdfData(doc({ entries: [eintrag("Beratung", 60), eintrag("Entwicklung", 120), eintrag(null, 30)] }));
+    expect(data.totals.map((t) => t.label.replace(/\s/g, " "))).toEqual([
+      "Beratung: Stunden zu 95,00 €",
+      "Entwicklung: Stunden zu 95,00 €",
+      "Stunden zu 95,00 €",
+      "Stunden gesamt",
+    ]);
+  });
+
+  it("zwei gleich benannte Artikel zum selben Satz bleiben zwei Positionen, gerundet wie auf der Rechnung", () => {
+    const data = timesheetPdfData(doc({ entries: [eintrag("Beratung", 20, { articleId: "a" }), eintrag("Beratung", 20, { articleId: "b" })] }));
+    // 2 × 0,333 Std. auf der Rechnung, nicht 0,667
+    expect(data.totals.at(-1)!.value).toContain("0,666");
+  });
+});

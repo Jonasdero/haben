@@ -24,9 +24,11 @@ export function Abrechnen({
   search,
   entries,
   customers,
+  articles,
   filter,
   schliessen,
 }: {
+  articles: Awaited<ReturnType<typeof getServiceEntries>>["articles"];
   auswahl: ReturnType<typeof useAbrechnenAuswahl>;
   search: ServiceEntrySearch;
   entries: ServiceEntryRow[];
@@ -36,7 +38,15 @@ export function Abrechnen({
 }) {
   if (search.kunde) {
     const { kunde, kandidaten, gewaehlt } = auswahl;
-    return <ServiceBillingForm customer={kunde ?? null} candidates={kandidaten.length} entryIds={gewaehlt.map((e) => e.id)} onClose={schliessen} />;
+    return (
+      <ServiceBillingForm
+        customer={kunde ?? null}
+        candidates={kandidaten.length}
+        entryIds={gewaehlt.map((e) => e.id)}
+        articles={articles}
+        onClose={schliessen}
+      />
+    );
   }
   // Nur offene, abrechenbare: Die Adresse verliert „stand=offen“ etwa, wenn die Schnellsuche auf die Seite führt
   const offen = entries.filter((e) => !e.nonBillable && e.invoiceId === null);

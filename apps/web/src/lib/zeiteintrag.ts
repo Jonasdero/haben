@@ -54,6 +54,8 @@ export function readServiceEntry(form: FormData) {
       ...time,
       billableMinutes,
       hourlyRateCents,
+      // Ohne Auswahlfeld (keine Artikel in Stunden) bleibt der Artikel, wie er ist
+      ...(form.has("articleId") ? { articleId: text("articleId") || null } : {}),
       nonBillable: form.get("nonBillable") === "on",
       description: text("description"),
       project: text("project"),
@@ -61,9 +63,9 @@ export function readServiceEntry(form: FormData) {
   };
 }
 
-/** Hinweiszeile unter Kunde und Tätigkeit in der Liste der Zeiteinträge: Projekt · nicht abrechenbar */
-export function serviceEntryNote(entry: { project: string; nonBillable: boolean }): string {
-  return [entry.project, entry.nonBillable && "nicht abrechenbar"].filter(Boolean).join(" · ");
+/** Hinweiszeile unter Kunde und Tätigkeit in der Liste der Zeiteinträge: Artikel · Projekt · nicht abrechenbar */
+export function serviceEntryNote(entry: { project: string; nonBillable: boolean; articleName?: string | null }): string {
+  return [entry.articleName, entry.project, entry.nonBillable && "nicht abrechenbar"].filter(Boolean).join(" · ");
 }
 
 // Quellen, aus denen ein Umzug Zeiteinträge übernimmt (#1522). Nur sie bekommen den Namen des Programms: Über die API

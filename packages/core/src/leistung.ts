@@ -1,5 +1,6 @@
 import { lineAmount, type Millis, type UnitLabel } from "./invoice.ts";
 import { roundHalfAwayFromZero, type Cents } from "./money.ts";
+import { type Discount, discountedLineAmount } from "./rabatt.ts";
 
 /*
  * Abrechenbare Leistungen (#417): Dauer in Minuten lesen und zeigen, Betrag eines Eintrags. Die Dauer eines Eintrags
@@ -89,11 +90,18 @@ export interface OffeneLeistung extends Abrechenbar {
   workedOn: string;
   hourlyRateCents: Cents | null;
   project: string;
+  /** Artikel des Eintrags (#2920); hourlyRateCents ist dann sein Preis in der Preisart des Belegs */
+  articleId?: string | null;
+  /** Rabatt des Kunden auf den Artikel, ein fester Betrag je Stunde */
+  discount?: Discount | null;
 }
 
-/** Position je Stundensatz */
+/** Position je Artikel, ohne Artikel je Stundensatz */
 export interface BillingLine {
+  articleId?: string;
   rateCents: Cents;
+  /** Rabatt der Position; ein fester Betrag gilt für die ganze Zeile */
+  discount?: Discount;
   /** Abrechenbare Minuten */
   minutes: number;
   /** Menge der Position in Tausendstel Stunden */
@@ -113,26 +121,45 @@ export interface BillingPreview {
   to: string | null;
 }
 
+/** Einträge ohne Artikel und je Artikel getrennt, darin je Stundensatz */
+const groupKey = (articleId: string | null | undefined, rateCents: Cents) => `${articleId ?? ""} ${rateCents}`;
+
+/** Ein fester Rabatt je Stunde gilt in der Position für die ganze Zeile, wie beim Einfügen aus dem Katalog */
+function positionDiscount(discount: Discount | null | undefined, quantity: Millis): Discount | null {
+  if (!discount) return null;
+  if (discount.kind === "prozent") return discount;
+  const value = lineAmount(quantity, discount.value);
+  return value > 0 ? { kind: "betrag", value } : null;
+}
+
 /**
- * Fasst offene Einträge (nach Arbeitstag sortiert) je Stundensatz zu einer Position in Std. zusammen: Menge die Summe der
- * abrechenbaren Minuten, einmal je Position auf Tausendstel gerundet (100 Minuten sind 1,667 Std.), Netto wie jede
- * Rechnungszeile (lineAmount). Zeitraum ist der erste bis letzte Arbeitstag, auch von Einträgen ohne Stundensatz.
+ * Fasst offene Einträge (nach Arbeitstag sortiert) je Artikel, ohne Artikel je Stundensatz, zu einer Position in Std.
+ * zusammen: Menge die Summe der abrechenbaren Minuten, einmal je Position auf Tausendstel gerundet (100 Minuten sind
+ * 1,667 Std.), Netto wie jede Rechnungszeile. Zeitraum ist der erste bis letzte Arbeitstag, auch von Einträgen ohne
+ * Stundensatz.
  */
 export function billingPreview(entries: OffeneLeistung[]): BillingPreview {
-  const byRate = new Map<Cents, OffeneLeistung[]>();
+  const groups = new Map<string, { rateCents: Cents; entries: OffeneLeistung[] }>();
   for (const entry of entries) {
-    if (entry.hourlyRateCents !== null) byRate.set(entry.hourlyRateCents, [...(byRate.get(entry.hourlyRateCents) ?? []), entry]);
+    if (entry.hourlyRateCents === null) continue;
+    const key = groupKey(entry.articleId, entry.hourlyRateCents);
+    const group = groups.get(key) ?? { rateCents: entry.hourlyRateCents, entries: [] };
+    group.entries.push(entry);
+    groups.set(key, group);
   }
-  const lines = [...byRate.entries()]
-    .sort(([a], [b]) => a - b)
-    .map(([rateCents, group]): BillingLine => {
+  const lines = [...groups.values()]
+    .sort((a, b) => a.rateCents - b.rateCents)
+    .map(({ rateCents, entries: group }): BillingLine => {
       const minutes = group.reduce((sum, e) => sum + billableMinutes(e), 0);
       const quantity = minutesToMillis(minutes);
+      const discount = positionDiscount(group[0]!.discount, quantity);
       return {
+        ...(group[0]!.articleId ? { articleId: group[0]!.articleId } : {}),
         rateCents,
+        ...(discount ? { discount } : {}),
         minutes,
         quantity,
-        net: lineAmount(quantity, rateCents),
+        net: discountedLineAmount({ quantity, unitPrice: rateCents, discount }),
         projects: [...new Set(group.map((e) => e.project).filter((p) => p !== ""))],
       };
     });
@@ -153,33 +180,58 @@ export interface InvoicedHours {
   unit: string;
   unitPrice: Cents;
   quantity: Millis;
+  description?: string;
 }
 
-/** Je Stundensatz: Menge aus den Einträgen und Menge der Positionen in Std. zu diesem Einzelpreis */
+/** Bezeichnung der Position für Einträge ohne Artikel, je Belegsprache */
+export const SERVICE_LINE_TITLE = { de: "Leistungen", en: "Services" } as const;
+
+/** Je Stundensatz (mit description: je Artikel darin): Menge aus den Einträgen und Menge der Positionen in Std. */
 export interface TimesheetMismatch {
   rateCents: Cents;
+  description?: string;
   entries: Millis;
   invoiced: Millis;
 }
 
 /**
  * Passt der Stundennachweis zur Rechnung? Einträge auf einem Entwurf lassen sich nicht ändern, die Positionen schon: Wer
- * Stunden oder Satz in der Position ändert, bekäme einen Nachweis, der der Rechnung widerspricht. Je Stundensatz der
- * Einträge (abrechenbare Minuten) wird die Menge wie in billingPreview einmal gerundet und mit der Summe der Positionen
- * in Std. zu diesem Einzelpreis verglichen. Weitere Positionen, etwa Reisekosten, stören nicht.
+ * Stunden oder Satz in der Position ändert, bekäme einen Nachweis, der der Rechnung widerspricht. Die Einträge
+ * (abrechenbare Minuten) werden wie in billingPreview je Artikel (articleId) bzw. Satz einmal gerundet und je Satz mit der Summe der
+ * Positionen in Std. zu diesem Einzelpreis verglichen. Teilen sich mehrere Artikel einen Preis, muss zusätzlich jeder
+ * mindestens seine Menge in Positionen mit seiner Bezeichnung haben (billedDescription), gleich benannte zusammen. Weitere
+ * Positionen, etwa Reisekosten, stören nicht.
  */
 export function timesheetMismatches(
-  entries: readonly { minutes: number; hourlyRateCents: Cents | null }[],
+  entries: readonly { minutes: number; hourlyRateCents: Cents | null; articleId?: string | null; billedDescription?: string | null }[],
   lines: readonly InvoicedHours[],
 ): TimesheetMismatch[] {
-  const byRate = new Map<Cents, number>();
-  for (const e of entries) if (e.hourlyRateCents !== null) byRate.set(e.hourlyRateCents, (byRate.get(e.hourlyRateCents) ?? 0) + e.minutes);
-  return [...byRate.entries()]
+  const rates = new Map<Cents, Map<string | null, { description: string | null; minutes: number }>>();
+  for (const e of entries) {
+    if (e.hourlyRateCents === null) continue;
+    const groups = rates.get(e.hourlyRateCents) ?? new Map<string | null, { description: string | null; minutes: number }>();
+    const description = e.billedDescription ?? null;
+    const key = e.articleId ?? description;
+    rates.set(e.hourlyRateCents, groups.set(key, { description, minutes: (groups.get(key)?.minutes ?? 0) + e.minutes }));
+  }
+  return [...rates.entries()]
     .sort(([a], [b]) => a - b)
-    .map(([rateCents, minutes]) => ({
-      rateCents,
-      entries: minutesToMillis(minutes),
-      invoiced: lines.filter((l) => l.unit === SERVICE_UNIT && l.unitPrice === rateCents).reduce((sum, l) => sum + l.quantity, 0),
-    }))
-    .filter((m) => m.entries !== m.invoiced);
+    .flatMap(([rateCents, groups]): TimesheetMismatch[] => {
+      const atRate = lines.filter((l) => l.unit === SERVICE_UNIT && l.unitPrice === rateCents);
+      const sum = (list: readonly InvoicedHours[]) => list.reduce((total, l) => total + l.quantity, 0);
+      const millis = (list: { minutes: number }[]) => list.reduce((total, g) => total + minutesToMillis(g.minutes), 0);
+      const expected = millis([...groups.values()]);
+      if (sum(atRate) !== expected) return [{ rateCents, entries: expected, invoiced: sum(atRate) }];
+      if (groups.size === 1) return [];
+      const named = [...new Set([...groups.values()].map((g) => g.description))].flatMap((description) => {
+        if (description === null) return [];
+        const invoiced = sum(atRate.filter((l) => l.description === description));
+        const quantity = millis([...groups.values()].filter((g) => g.description === description));
+        return [{ rateCents, description, entries: quantity, invoiced }];
+      });
+      // Mehr als erfasst darf nur unter einem Artikel stehen, der wie die Position ohne Artikel heißt: Dort stehen auch deren Stunden
+      const unnamed = [...groups.values()].some((g) => g.description === null);
+      const titles: readonly string[] = Object.values(SERVICE_LINE_TITLE);
+      return named.filter((n) => n.invoiced < n.entries || (n.invoiced > n.entries && !(unnamed && titles.includes(n.description))));
+    });
 }

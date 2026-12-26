@@ -1,18 +1,22 @@
 import { inCents, TIME_ORDER_MESSAGE } from "@haben/core";
-import { and, asc, count, desc, eq, gte, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
+import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
-import { UserError } from "../../errors.ts";
+import { assertHourArticle } from "./artikel.ts";
+import { ServiceEntryError } from "./fehler.ts";
+import { onActiveInvoice, withInvoice } from "./lesen.ts";
+
+export { ServiceEntryError };
+export * from "./lesen.ts";
 
 /**
  * Abrechenbare Leistungen (#417): Zeiteinträge je Kunde. Die Dauer steht in Minuten (höchstens ein Tag), der
  * Stundensatz in Cent als Kopie vom Anlegen: Er kommt vom Kunden, ein eigener Satz am Eintrag geht vor, und eine
- * spätere Änderung am Kunden berührt bestehende Einträge nicht. Von außen (Kimai, Toggl) angelegte Einträge tragen
+ * spätere Änderung am Kunden berührt bestehende Einträge nicht. Ein Eintrag mit Artikel (#2920) hat keinen eigenen Satz:
+ * Offen gilt der Preis des Artikels, auf einer Rechnung der beim Abrechnen. Von außen (Kimai, Toggl) angelegte Einträge tragen
  * Quelle und Kennung; derselbe Aufruf zweimal ergibt einen Eintrag.
  */
-
-export class ServiceEntryError extends UserError {}
 
 export const isRealDate = (v: string) => {
   const d = new Date(`${v}T00:00:00Z`);
@@ -41,6 +45,8 @@ export const serviceEntrySchema = z.object({
   description: z.string().trim().max(2000).default(""),
   /** Stundensatz in Cent; fehlt = der Satz des Kunden (beim Anlegen) bzw. unverändert (beim Ändern) */
   hourlyRateCents: inCents(z.number().int("Stundensatz in ganzen Cent").min(0, "Stundensatz nicht negativ").max(100_000_00, "Stundensatz zu hoch")).optional(),
+  /** Artikel mit Stunden-Einheit; null = keiner, fehlt = keiner (beim Anlegen) bzw. unverändert (beim Ändern) */
+  articleId: z.uuid("Artikel ungültig").nullable().optional(),
   /** Erfasst, aber nie in einem Rechnungsentwurf; fehlt = nein (beim Anlegen) bzw. unverändert (beim Ändern) */
   nonBillable: z.boolean().optional(),
   /** Abrechenbare Dauer in Minuten; null = die erfasste, fehlt = unverändert */
@@ -74,10 +80,13 @@ export function timeProblem({ minutes, startMinute, endMinute }: TimeInput): { f
   return null;
 }
 
+const ARTICLE_RATE_MESSAGE = "Mit Artikel kommt der Satz aus dem Artikel. Ohne eigenen Stundensatz senden oder den Artikel entfernen.";
+
 /** Eingabe des Moduls: wie das Schema, Dauer und Uhrzeiten geprüft, die Dauer ausgerechnet */
 function withDuration<T extends z.output<typeof serviceEntrySchema>>(data: T): T & { minutes: number } {
   const problem = timeProblem(data);
   if (problem) throw new ServiceEntryError(problem.message);
+  if (data.articleId && data.hourlyRateCents !== undefined) throw new ServiceEntryError(ARTICLE_RATE_MESSAGE);
   const { startMinute, endMinute } = data;
   return { ...data, minutes: startMinute != null && endMinute != null ? endMinute - startMinute : data.minutes! };
 }
@@ -102,137 +111,13 @@ const externalSchema = serviceEntrySchema.extend({
 
 export type ExternalServiceEntryInput = z.input<typeof externalSchema>;
 
-export interface ServiceEntry {
-  id: string;
-  contactId: string;
-  workedOn: string;
-  minutes: number;
-  startMinute: number | null;
-  endMinute: number | null;
-  description: string;
-  hourlyRateCents: number | null;
-  nonBillable: boolean;
-  billableMinutes: number | null;
-  project: string;
-  source: string | null;
-  externalId: string | null;
-  /** Rechnung, auf der der Eintrag steht (Entwurf oder festgeschrieben); null = offen, auch nach dem Storno der Rechnung */
-  invoiceId: string | null;
-  invoiceNumber: string | null;
-  invoiceStatus: "draft" | "final" | null;
-}
-
-/** Rechnungen, die durch eine festgeschriebene Stornorechnung aufgehoben sind (wie bei der Abrechnung von Angeboten) */
-const cancelledInvoices = sql`select corrects_id from invoices where kind = 'storno' and status = 'final' and corrects_id is not null`;
-
-/** Der Eintrag steht auf einer Rechnung, die gilt: Entwurf oder festgeschrieben und nicht storniert */
-export const onActiveInvoice = sql<boolean>`(${schema.serviceEntries.invoiceId} is not null and ${schema.serviceEntries.invoiceId} not in (${cancelledInvoices}))`;
-
-const columns = {
-  id: schema.serviceEntries.id,
-  contactId: schema.serviceEntries.contactId,
-  workedOn: schema.serviceEntries.workedOn,
-  minutes: schema.serviceEntries.minutes,
-  startMinute: schema.serviceEntries.startMinute,
-  endMinute: schema.serviceEntries.endMinute,
-  description: schema.serviceEntries.description,
-  hourlyRateCents: schema.serviceEntries.hourlyRateCents,
-  nonBillable: schema.serviceEntries.nonBillable,
-  billableMinutes: schema.serviceEntries.billableMinutes,
-  project: schema.serviceEntries.project,
-  source: schema.serviceEntries.externalSource,
-  externalId: schema.serviceEntries.externalId,
-  invoiceId: sql<string | null>`case when ${onActiveInvoice} then ${schema.serviceEntries.invoiceId} end`,
-  invoiceNumber: sql<string | null>`case when ${onActiveInvoice} then ${schema.invoices.number} end`,
-  invoiceStatus: sql<"draft" | "final" | null>`case when ${onActiveInvoice} then ${schema.invoices.status} end`,
-};
-
-const withInvoice = eq(schema.invoices.id, schema.serviceEntries.invoiceId);
-
-export interface ServiceEntryFilter {
-  contactId?: string;
-  /** Arbeitstage von bis einschließlich, JJJJ-MM-TT */
-  from?: string;
-  to?: string;
-  /** offen = abrechenbar und auf keiner Rechnung; abgerechnet = auf einer Rechnung (Entwurf oder festgeschrieben); nicht abrechenbar */
-  status?: "offen" | "abgerechnet" | "nicht-abrechenbar";
-  /** Teil des Projekts oder der Tätigkeit, ohne Rücksicht auf Groß- und Kleinschreibung (#1933) */
-  project?: string;
-  description?: string;
-}
-
-/** Suchmuster „enthält“ für ilike; %, _ und \ aus der Eingabe zählen als Zeichen */
-const containing = (text: string) => `%${text.replace(/[\\%_]/g, "\\$&")}%`;
-
-/** Einträge, die neuesten Arbeitstage zuerst */
-export async function listServiceEntries(filter: ServiceEntryFilter = {}): Promise<ServiceEntry[]> {
-  return db
-    .select(columns)
-    .from(schema.serviceEntries)
-    .leftJoin(schema.invoices, withInvoice)
-    .where(
-      and(
-        filter.status === "offen" ? and(eq(schema.serviceEntries.nonBillable, false), sql`not ${onActiveInvoice}`) : undefined,
-        filter.status === "abgerechnet" ? onActiveInvoice : undefined,
-        filter.status === "nicht-abrechenbar" ? eq(schema.serviceEntries.nonBillable, true) : undefined,
-        filter.contactId ? eq(schema.serviceEntries.contactId, filter.contactId) : undefined,
-        filter.from ? gte(schema.serviceEntries.workedOn, filter.from) : undefined,
-        filter.to ? lte(schema.serviceEntries.workedOn, filter.to) : undefined,
-        filter.project ? ilike(schema.serviceEntries.project, containing(filter.project)) : undefined,
-        filter.description ? ilike(schema.serviceEntries.description, containing(filter.description)) : undefined,
-      ),
-    )
-    .orderBy(desc(schema.serviceEntries.workedOn), sql`${schema.serviceEntries.startMinute} desc nulls last`, desc(schema.serviceEntries.createdAt));
-}
-
-/** Für die Kontaktseite (#1557): Zahl aller Einträge des Kunden und die offene, abrechenbare Zeit (wie billableMinutes in @haben/core) */
-export async function serviceSummaryOfContact(contactId: string): Promise<{ entries: number; openMinutes: number }> {
-  const e = schema.serviceEntries;
-  const [row] = await db
-    .select({
-      entries: sql<number>`count(*)::int`,
-      openMinutes: sql<number>`coalesce(sum(coalesce(${e.billableMinutes}, ${e.minutes})) filter (where not ${e.nonBillable} and not ${onActiveInvoice}), 0)::int`,
-    })
-    .from(e)
-    .where(eq(e.contactId, contactId));
-  return row ?? { entries: 0, openMinutes: 0 };
-}
-
-export interface EntryCustomer {
-  eintraege: number;
-  id: string;
-  name: string;
-  hourlyRateCents: number | null;
-  /** Archiviert oder kein Kunde mehr, aber mit Einträgen: steht in der Liste und im Filter, wird für neue Einträge nicht angeboten */
-  inactive: boolean;
-}
-
-/** Die Kunden der Seite: alle aktiven und die archivierten oder nicht mehr als Kunde geführten, bei denen noch Einträge liegen; nach Name */
-export async function listEntryCustomers(): Promise<EntryCustomer[]> {
-  const c = schema.contacts;
-  const eintraege = count(schema.serviceEntries.id);
-  const rows = await db
-    .select({ eintraege, id: c.id, name: c.name, hourlyRateCents: c.hourlyRateCents, archivedAt: c.archivedAt, isCustomer: c.isCustomer })
-    .from(c)
-    .leftJoin(schema.serviceEntries, eq(schema.serviceEntries.contactId, c.id))
-    .groupBy(c.id)
-    .having(or(and(eq(c.isCustomer, true), isNull(c.archivedAt)), sql`${eintraege} > 0`))
-    .orderBy(asc(c.name));
-  return rows.map(({ archivedAt, isCustomer, ...rest }) => ({ ...rest, inactive: archivedAt !== null || !isCustomer }));
-}
-
-/** Ein Eintrag; null, wenn es ihn nicht gibt */
-export async function getServiceEntry(id: string): Promise<ServiceEntry | null> {
-  const [row] = await db.select(columns).from(schema.serviceEntries).leftJoin(schema.invoices, withInvoice).where(eq(schema.serviceEntries.id, id));
-  return row ?? null;
-}
-
 /** Sperrt den Eintrag und lehnt ab, wenn er auf einer Rechnung steht, die gilt: erst den Entwurf löschen bzw. die Rechnung stornieren */
-async function lockOpenEntry(tx: Tx, id: string): Promise<{ id: string; contactId: string }> {
+async function lockOpenEntry(tx: Tx, id: string): Promise<{ id: string; contactId: string; articleId: string | null }> {
   const [entry] = await tx
     .select({
       id: schema.serviceEntries.id,
       contactId: schema.serviceEntries.contactId,
+      articleId: schema.serviceEntries.articleId,
       number: schema.invoices.number,
       status: schema.invoices.status,
       billed: onActiveInvoice,
@@ -271,11 +156,30 @@ const vorgaben = (data: { nonBillable?: boolean; billableMinutes?: number | null
   project: data.project ?? "",
 });
 
+/** Satz beim Ändern: mit Artikel keiner, ohne der genannte, nach dem Entfernen des Artikels der des Kunden; sonst unverändert */
+async function changedRate(
+  tx: Tx,
+  entry: { articleId: string | null },
+  data: { contactId: string; articleId?: string | null | undefined; hourlyRateCents?: number | undefined },
+): Promise<number | null | undefined> {
+  const articleId = data.articleId === undefined ? entry.articleId : data.articleId;
+  if (articleId !== null) {
+    // Ein Satz ohne articleId zählt hier nicht (ein wiederholter Umzug sendet ihn mit); beide zusammen lehnt withDuration ab
+    // Der Artikel, den der Eintrag schon hat, darf inzwischen archiviert sein
+    if (articleId !== entry.articleId) await assertHourArticle(tx, articleId);
+    return null;
+  }
+  if (data.hourlyRateCents !== undefined || entry.articleId === null) return data.hourlyRateCents;
+  const [contact] = await tx.select({ rate: schema.contacts.hourlyRateCents }).from(schema.contacts).where(eq(schema.contacts.id, data.contactId));
+  return contact?.rate ?? null;
+}
+
 export async function createServiceEntry(actor: string, input: ServiceEntryInput): Promise<string> {
   const data = withDuration(serviceEntrySchema.parse(input));
   return withActor(actor, async (tx) => {
     const contactDefault = await contactRate(tx, data.contactId);
-    const rate = data.hourlyRateCents ?? contactDefault;
+    if (data.articleId) await assertHourArticle(tx, data.articleId);
+    const rate = data.articleId ? null : (data.hourlyRateCents ?? contactDefault);
     const [created] = await tx
       .insert(schema.serviceEntries)
       .values({ ...data, ...vorgaben(data), hourlyRateCents: rate, createdBy: actor })
@@ -292,7 +196,7 @@ export async function updateServiceEntry(actor: string, id: string, input: Servi
     if (entry.contactId !== data.contactId) await contactRate(tx, data.contactId);
     await tx
       .update(schema.serviceEntries)
-      .set({ ...data, ...timeValues(data), hourlyRateCents: data.hourlyRateCents, updatedAt: sql`now()` })
+      .set({ ...data, ...timeValues(data), hourlyRateCents: await changedRate(tx, entry, data), updatedAt: sql`now()` })
       .where(eq(schema.serviceEntries.id, id));
   });
 }
@@ -313,13 +217,19 @@ export async function upsertExternalServiceEntry(actor: string, input: ExternalS
   return withActor(actor, async (tx) => {
     // Ein schon abgerechneter Eintrag bleibt, wie er ist: ein erneuter Abruf aus dem Zeiterfassungsprogramm ändert ihn nicht, meldet aber keinen Fehler
     const [existing] = await tx
-      .select({ id: schema.serviceEntries.id, billed: onActiveInvoice })
+      .select({ id: schema.serviceEntries.id, articleId: schema.serviceEntries.articleId, billed: onActiveInvoice })
       .from(schema.serviceEntries)
       .where(and(eq(schema.serviceEntries.externalSource, source), eq(schema.serviceEntries.externalId, externalId)))
       .for("update");
     if (existing?.billed) return { id: existing.id, created: false };
     const contactDefault = await contactRate(tx, rest.contactId);
-    const rate = rest.hourlyRateCents ?? contactDefault;
+    // Ein genannter Artikel muss auch beim wiederholten Senden wählbar sein (#2920)
+    if (rest.articleId) await assertHourArticle(tx, rest.articleId);
+    // Behält der Eintrag seinen Artikel, zählt ein mitgesendeter Satz nicht
+    const keepsArticle = rest.articleId === undefined && Boolean(existing?.articleId);
+    const rate = rest.articleId ? null : (rest.hourlyRateCents ?? contactDefault);
+    // Satz eines vorhandenen Eintrags: mit Artikel keiner, nach dem Entfernen der genannte oder der des Kunden, sonst nur der genannte
+    const changedRateValue = rest.articleId ? null : rest.articleId === null && existing?.articleId ? rate : keepsArticle ? undefined : rest.hourlyRateCents;
     const [row] = await tx
       .insert(schema.serviceEntries)
       .values({ ...rest, ...vorgaben(rest), hourlyRateCents: rate, externalSource: source, externalId, createdBy: actor })
@@ -331,7 +241,8 @@ export async function upsertExternalServiceEntry(actor: string, input: ExternalS
           minutes: rest.minutes,
           ...timeValues(rest),
           description: rest.description,
-          ...(rest.hourlyRateCents === undefined ? {} : { hourlyRateCents: rest.hourlyRateCents }),
+          ...(changedRateValue === undefined ? {} : { hourlyRateCents: changedRateValue }),
+          ...(rest.articleId === undefined ? {} : { articleId: rest.articleId }),
           ...(rest.nonBillable === undefined ? {} : { nonBillable: rest.nonBillable }),
           ...(rest.billableMinutes === undefined ? {} : { billableMinutes: rest.billableMinutes }),
           ...(rest.project === undefined ? {} : { project: rest.project }),

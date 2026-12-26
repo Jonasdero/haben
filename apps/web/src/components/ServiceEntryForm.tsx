@@ -44,6 +44,58 @@ function useSpeichern(entry: ServiceEntryRow | null, onDone: (notice: Notice) =>
   return { busy, error, setError, speichern };
 }
 
+/** Artikel (#2920) und Stundensatz; mit Artikel ist der Satz gesperrt und zeigt dessen Preis für diesen Kunden */
+function ArticleAndRate({
+  entry,
+  articles,
+  customer,
+}: {
+  entry: ServiceEntryRow | null;
+  articles: Data["articles"];
+  customer: Data["customers"][number] | undefined;
+}) {
+  const [articleId, setArticleId] = useState(entry?.articleId ?? "");
+  const offered = articles.filter((a) => !a.archived || a.id === entry?.articleId);
+  const article = offered.find((a) => a.id === articleId);
+  // Nach dem Entfernen des Artikels zählt nicht sein Preis als eigener Satz, sondern leer der des Kunden
+  const ownRate = entry && !entry.articleId ? entry.hourlyRateCents : null;
+  const hint = article ? "Der Satz kommt aus dem Artikel." : entry && !entry.articleId ? "Leer: bleibt, wie er ist." : rateHint(customer);
+  return (
+    <>
+      {offered.length > 0 && (
+        <Field label="Artikel (optional)" hint="Gibt Satz und Text der Position beim Abrechnen.">
+          {(control) => (
+            <select {...control} name="articleId" value={articleId} onChange={(e) => setArticleId(e.target.value)}>
+              <option value="">Ohne Artikel</option>
+              {offered.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.number ? `${a.number} · ${a.description}` : a.description}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      <Field label="Stundensatz (€, optional)" hint={hint} announceHint>
+        {(control) =>
+          article ? (
+            <input
+              {...control}
+              key="artikel"
+              name="rate"
+              value={formatDecimal(customer?.ohneUmsatzsteuer ? article.unitPriceCents : article.rateCents)}
+              disabled
+              readOnly
+            />
+          ) : (
+            <input {...control} key="eigen" name="rate" inputMode="decimal" defaultValue={ownRate == null ? "" : formatDecimal(ownRate)} placeholder="95,00" />
+          )
+        }
+      </Field>
+    </>
+  );
+}
+
 /** Die Felder des Eintrags; Kunde ist gesteuert, weil der Hinweis zum Stundensatz von ihm abhängt */
 function ServiceEntryFields({
   entry,
@@ -53,7 +105,9 @@ function ServiceEntryFields({
   onContactChange,
   time,
   timeError,
+  articles,
 }: {
+  articles: Data["articles"];
   entry: ServiceEntryRow | null;
   today: string;
   offered: Data["customers"];
@@ -80,17 +134,7 @@ function ServiceEntryFields({
       </Field>
       <Field label="Arbeitstag">{(control) => <DatumFeld {...control} name="workedOn" defaultValue={entry?.workedOn ?? today} required />}</Field>
       <ServiceEntryTime time={time} error={timeError} />
-      <Field label="Stundensatz (€, optional)" hint={entry ? "Leer: bleibt, wie er ist." : rateHint(offered.find((c) => c.id === contactId))} announceHint>
-        {(control) => (
-          <input
-            {...control}
-            name="rate"
-            inputMode="decimal"
-            defaultValue={entry?.hourlyRateCents == null ? "" : formatDecimal(entry.hourlyRateCents)}
-            placeholder="95,00"
-          />
-        )}
-      </Field>
+      <ArticleAndRate entry={entry} articles={articles} customer={offered.find((c) => c.id === contactId)} />
       <Field label="Abrechenbare Dauer (optional)" hint="Leer: wie erfasst. Eine andere Dauer, wenn du nur einen Teil berechnest.">
         {(control) => (
           <input {...control} name="billable" defaultValue={entry?.billableMinutes == null ? "" : formatDuration(entry.billableMinutes)} placeholder="1:00" />
@@ -110,11 +154,13 @@ function ServiceEntryFields({
 export function ServiceEntryForm({
   entry,
   customers,
+  articles,
   today,
   defaultContactId,
   onDone,
 }: {
   entry: ServiceEntryRow | null;
+  articles: Data["articles"];
   customers: Data["customers"];
   today: string;
   defaultContactId?: string;
@@ -156,6 +202,7 @@ export function ServiceEntryForm({
         onContactChange={setContactId}
         time={time}
         timeError={check.error}
+        articles={articles}
       />
       <label className="checkbox">
         <input type="checkbox" name="nonBillable" defaultChecked={entry?.nonBillable ?? false} />

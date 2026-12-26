@@ -4432,6 +4432,20 @@
       "when": 1798271225606,
       "tag": "0632_dauerbeleg_vorschlag_trigger",
       "breakpoints": true
+    },
+    {
+      "idx": 633,
+      "version": "7",
+      "when": 1798281473943,
+      "tag": "0633_leistungen_artikel",
+      "breakpoints": true
+    },
+    {
+      "idx": 634,
+      "version": "7",
+      "when": 1798281479791,
+      "tag": "0634_leistungen_artikel_sperre",
+      "breakpoints": true
     }
   ]
 }

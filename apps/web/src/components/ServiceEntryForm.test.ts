@@ -9,8 +9,22 @@ vi.mock("../server/functions/leistungen.ts", () => ({ saveServiceEntry: () => {}
 
 import { ServiceEntryForm } from "./ServiceEntryForm.tsx";
 
-const aktiv = { id: "00000000-0000-4000-8000-000000000001", name: "Rheinpixel GmbH", hourlyRateCents: 9500, eintraege: 0, inactive: false };
-const archiviert = { id: "00000000-0000-4000-8000-000000000002", name: "Altkunde GmbH", hourlyRateCents: 8000, eintraege: 1, inactive: true };
+const aktiv = {
+  id: "00000000-0000-4000-8000-000000000001",
+  name: "Rheinpixel GmbH",
+  hourlyRateCents: 9500,
+  eintraege: 0,
+  ohneUmsatzsteuer: false,
+  inactive: false,
+};
+const archiviert = {
+  id: "00000000-0000-4000-8000-000000000002",
+  name: "Altkunde GmbH",
+  hourlyRateCents: 8000,
+  eintraege: 1,
+  ohneUmsatzsteuer: false,
+  inactive: true,
+};
 const ohneSatz = { ...aktiv, id: "00000000-0000-4000-8000-000000000003", name: "Nordwerk GmbH", hourlyRateCents: null };
 const customers = [aktiv, archiviert, ohneSatz];
 
@@ -21,7 +35,7 @@ function gewaehlt(html: string): string | null {
 }
 
 const eintrag = (defaultContactId: string) =>
-  renderToStaticMarkup(createElement(ServiceEntryForm, { entry: null, customers, today: "2026-11-20", defaultContactId, onDone: () => {} }));
+  renderToStaticMarkup(createElement(ServiceEntryForm, { entry: null, articles: [], customers, today: "2026-11-20", defaultContactId, onDone: () => {} }));
 
 describe("Vorauswahl des Kunden aus ?kunde= (#1557)", () => {
   it("ein aktiver Kunde ist in „Neuer Eintrag“ gewählt", () => {
@@ -49,5 +63,31 @@ describe("Hinweis am Stundensatz nach der Wahl des Kunden (#3156)", () => {
 
   it("nennt den Satz des Kunden so, dass er ohne den Feldnamen verständlich ist", () => {
     expect(hinweis(eintrag(aktiv.id))).toBe("Ohne Angabe gilt der Stundensatz des Kunden: 95,00 €.");
+  });
+});
+
+describe("Gesperrter Satz eines Artikels (#2920)", () => {
+  it.each([
+    [false, "100,00"],
+    [true, "119,00"],
+  ])("ohne Umsatzsteuer %s: %s €", (ohneUmsatzsteuer, satz) => {
+    const artikel = { id: "a", number: "", description: "Schulung", rateCents: 10_000, unitPriceCents: 11_900, archived: false };
+    const entry = {
+      id: "e",
+      contactId: aktiv.id,
+      articleId: "a",
+      workedOn: "2026-03-02",
+      minutes: 60,
+      billableMinutes: null,
+      description: "",
+      project: "",
+      nonBillable: false,
+      startMinute: null,
+      endMinute: null,
+    } as never;
+    const html = renderToStaticMarkup(
+      createElement(ServiceEntryForm, { entry, articles: [artikel], customers: [{ ...aktiv, ohneUmsatzsteuer }], today: "2026-11-20", onDone: () => {} }),
+    );
+    expect(html).toContain(`value="${satz}"`);
   });
 });
