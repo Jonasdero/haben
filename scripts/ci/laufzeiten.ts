@@ -10,7 +10,7 @@
  * Budget bleibt. Nur Läufe mit dem Zuschnitt von main nehmen: Ein Lauf, in dem Abschnitte neben anderen Servern liefen,
  * misst sie zu langsam (e2e/zuschnitt.ts).
  *
- * Braucht `gh` ab 2.98 mit Lesezugriff auf das Repository: Ohne `--allow-escape-sequences` bricht es bei den Farbcodes
+ * Braucht `gh` ab 2.97 mit Lesezugriff auf das Repository: Ohne `--allow-escape-sequences` bricht es bei den Farbcodes
  * der Logs ab. Die Logs reichen: Playwright (Reporter „list“) schreibt jede Zeile mit Projekt, Datei und Dauer, GitHub
  * stellt jeder Zeile die Uhrzeit voran; Vitest schreibt je Datei die Dauer.
  */

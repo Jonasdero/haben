@@ -190,8 +190,8 @@ const gruppen = gruppiere(laufzeiten);
 const projekte = [
   // Legt über die Server-Module in Sekunden an, was „mit-daten“ liest, und speichert die Sitzung (e2e/grundbestand)
   { name: "grundbestand", testMatch: "grundbestand.setup.ts", use: chromium },
-  // Lesen, was „grundbestand“ angelegt hat, mit dessen Sitzung (e2e/daten.ts). Drei Gruppen ähnlicher Dauer für drei
-  // CI-Teile; Playwright startet „grundbestand“ auch mit, wenn nur eine dieser Dateien laufen soll
+  // Lesen, was „grundbestand“ angelegt hat, mit dessen Sitzung (e2e/daten.ts), jede Gruppe in einem eigenen
+  // CI-Teil; Playwright startet „grundbestand“ auch mit, wenn nur eine dieser Dateien laufen soll
   ...MIT_DATEN.map((name) => ({ name, testMatch: gruppen[name], dependencies: ["grundbestand"], use: chromium })),
   // Das Blatt am Handy auch in WebKit, der Engine von Safari am iPhone (Tastatur über visualViewport, Fokus, Top Layer);
   // läuft im Nacht- und Release-Workflow (ci-voll.yml) sowie im PR bei passenden Änderungen (e2e-webkit)
