@@ -537,13 +537,14 @@ test("Anzahlungsbilanz: Anforderungen getrennt und verdiente Forderung nach Papi
 
 test("Spende und Zuschuss: nur mit Sphären, in Kasse und Bank ohne Umsatzsteuer gebucht (#3769)", async () => {
   const kasse = page.getByRole("form", { name: "Kassenbuchung eintragen" });
-  const steuer = kasse.getByLabel("Umsatzsteuer");
   const bareinnahme = async () => {
     await go("/kasse");
     await pickOption(kasse.getByRole("combobox", { name: "Art" }), "Bareinnahme ohne Rechnung");
   };
   await bareinnahme();
-  await expect(steuer.getByRole("option", { name: /Spende|Zuschuss/ })).toHaveCount(0);
+  const ohneSphaeren = kasse.getByLabel("Umsatzsteuer", { exact: true });
+  await expect(ohneSphaeren).toBeVisible();
+  await expect(ohneSphaeren.getByRole("option", { name: /Spende|Zuschuss/ })).toHaveCount(0);
 
   await go("/einstellungen?bereich=konten");
   const karte = page.getByRole("region", { name: "Kostenstellen", exact: true });
@@ -558,6 +559,7 @@ test("Spende und Zuschuss: nur mit Sphären, in Kasse und Bank ohne Umsatzsteuer
 
   await bareinnahme();
   await kasse.getByLabel("Betrag (€)").fill("35,00");
+  const steuer = kasse.getByLabel("Einnahme und Umsatzsteuer", { exact: true });
   await steuer.selectOption("spendeErhalten:0");
   await expect(steuer).toHaveAccessibleDescription(/Sponsoring mit Gegenleistung/);
   await expect(kasse.getByText(/Kasse an Sonstige betriebliche Erträge, ohne Umsatzsteuer/)).toBeVisible();

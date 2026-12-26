@@ -41,7 +41,11 @@ export function BareinnahmeFelder({
 }) {
   const optionen = passend(kleinunternehmer, mitSphaeren);
   return (
-    <Field label="Umsatzsteuer" hint={istSphaerenEinnahme(value.behandlung) && SPHAEREN_EINNAHMEN[value.behandlung].hint} announceHint>
+    <Field
+      label={mitSphaeren ? "Einnahme und Umsatzsteuer" : "Umsatzsteuer"}
+      hint={istSphaerenEinnahme(value.behandlung) && SPHAEREN_EINNAHMEN[value.behandlung].hint}
+      announceHint
+    >
       {(control) => (
         <select
           {...control}

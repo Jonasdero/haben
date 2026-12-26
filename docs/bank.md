@@ -715,7 +715,7 @@ Kategorie, Steuersatz und eigenes Aufwandskonto stehen an der Zuordnung, gesperr
 
 ### Spende und Zuschuss
 
-Für eine steuerbegünstigte GmbH oder UG mit eingeschalteten [Sphären](buchhaltung.md#sphären) stehen unter **Einnahme oder Ausgabe (Kategorie, Steuersatz)** zwei weitere Kategorien, jeweils mit einer KOST1 mit Sphäre:
+Für eine steuerbegünstigte GmbH oder UG mit eingeschalteten [Sphären](buchhaltung.md#sphären) stehen unter **Einnahme oder Ausgabe (Kategorie, Steuersatz)** zwei weitere Kategorien:
 
 - **Spende (erhalten):** Geld ohne Gegenleistung. Beispiel: Eine Nachbarin überweist 50,00 € für die Jugendarbeit.
 - **Zuschuss (ohne Gegenleistung):** Geld für die laufende Arbeit. Beispiel: Die Stadt überweist 500,00 € für das laufende Jahr und bekommt dafür keine Leistung.
@@ -725,7 +725,7 @@ Beides ist kein Umsatz und steht weder in der Voranmeldung noch im Gesamtumsatz 
 Nicht hierher gehören:
 
 - **Sponsoring mit Gegenleistung**, etwa Werbung auf dem Plakat: Schreibe eine [Rechnung](rechnungen.md) oder buche Erlöse.
-- **Zuschüsse als Bezahlung** für eine Leistung an den Geldgeber: ebenso.
+- **Zuschüsse als Bezahlung** für eine Leistung an den Geldgeber oder an andere, etwa ein Betrag je Teilnehmer, der den Kurspreis senkt ([UStAE 10.2 Abs. 2 bis 6](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile&v=57#page=443)): ebenso.
 - **Investitionszuschüsse** für eine Anschaffung: Kläre die Buchung mit der Steuerberatung.
 - **Rückzahlbare Mittel:** Sie sind ein [Darlehen](bank-steuern-darlehen.md#darlehen).
 
