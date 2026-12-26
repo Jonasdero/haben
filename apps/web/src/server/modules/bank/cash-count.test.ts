@@ -1,8 +1,21 @@
 import type postgres from "postgres";
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 /* Kasse zählen (#3364) */
+
+/** Angaben, aus denen zuletzt ein Protokoll entstand; das PDF selbst baut weiter die echte Funktion */
+const pdf = vi.hoisted(() => ({ notes: [] as string[] }));
+vi.mock("@haben/dokumente", async (original) => {
+  const echt = await original<typeof import("@haben/dokumente")>();
+  return {
+    ...echt,
+    buildCashCountPdf: (report: Parameters<typeof echt.buildCashCountPdf>[0]) => {
+      pdf.notes = report.counts.map((row) => row.note);
+      return echt.buildCashCountPdf(report);
+    },
+  };
+});
 
 describe.skipIf(!testDatabaseUrl)("Kasse zählen (Postgres, #3364)", () => {
   let cash: typeof import("./index.ts");
@@ -26,6 +39,16 @@ describe.skipIf(!testDatabaseUrl)("Kasse zählen (Postgres, #3364)", () => {
     });
     return row!.id as string;
   }
+
+  /** Eröffnung im SKR03 mit 70 € in der Kasse */
+  const eroeffnung = (date: string) =>
+    sql.begin(async (tx) => {
+      await tx`select set_config('haben.actor', ${actor}, true)`;
+      const [entry] = await tx`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
+        values (${date}, 'Eröffnung', 'eroeffnung', gen_random_uuid(), 'SKR03') returning id`;
+      await tx`insert into journal_lines (entry_id, account, debit, credit) values (${entry!.id}, '1000', 7000, 0), (${entry!.id}, '9000', 0, 7000)`;
+      await tx`update journal_entries set locked_at = now() where id = ${entry!.id}`;
+    });
 
   beforeAll(async () => {
     sql = await setupTestDb();
@@ -69,13 +92,7 @@ describe.skipIf(!testDatabaseUrl)("Kasse zählen (Postgres, #3364)", () => {
   });
 
   it("zählt den Kassenbestand aus einer Eröffnung mit", async () => {
-    await sql.begin(async (tx) => {
-      await tx`select set_config('haben.actor', ${actor}, true)`;
-      const [entry] = await tx`insert into journal_entries (date, description, source_type, source_id, kontenrahmen)
-        values ('2026-01-01', 'Eröffnung', 'eroeffnung', gen_random_uuid(), 'SKR03') returning id`;
-      await tx`insert into journal_lines (entry_id, account, debit, credit) values (${entry!.id}, '1000', 7000, 0), (${entry!.id}, '9000', 0, 7000)`;
-      await tx`update journal_entries set locked_at = now() where id = ${entry!.id}`;
-    });
+    await eroeffnung("2026-01-01");
     await einlage(3_000);
     expect((await cash.cashBook(2026)).current).toBe(10_000);
     await cash.createCashCount(actor, { pieces, expected: 10_000 });
@@ -138,6 +155,21 @@ describe.skipIf(!testDatabaseUrl)("Kasse zählen (Postgres, #3364)", () => {
     await zaehlungAm("2026-06-01T10:00:00Z");
     expect(await pfade(2026)).toEqual(["kasse/zaehlprotokolle.pdf"]);
     expect(await pfade(2025)).toEqual([]);
+  });
+
+  it("Jahresarchiv: die Protokolle in der Reihenfolge der Zählung, das älteste zuerst", async () => {
+    await zaehlungAm("2026-06-01T10:00:00Z", "Juni");
+    await zaehlungAm("2026-03-01T10:00:00Z", "März");
+    (await count.cashCountsPdf(2026, "2026-12-31"))!();
+    expect(pdf.notes).toEqual(["März", "Juni"]);
+  });
+
+  it("nennt nach einem Wechsel des Kontenrahmens das Kassenkonto, mit dem das Jahr gebucht ist", async () => {
+    await eroeffnung("2025-01-01");
+    await sql`update company set kontenrahmen = 'SKR04'`;
+    await zaehlungAm("2025-06-01T10:00:00Z");
+    const report = await count.cashCountReport(await cash.cashCounts({ von: "2025-01-01", bis: "2025-12-31" }), "2026-01-10");
+    expect(report.counts.map((row) => row.account)).toEqual(["1000 (SKR03)"]);
   });
 
   it.each([

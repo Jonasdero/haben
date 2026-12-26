@@ -31,7 +31,7 @@ export const cashCountInputSchema = z.object({
   note: z.string().trim().max(300).default(""),
 });
 
-export type CashCountInput = z.input<typeof cashCountInputSchema>;
+type CashCountInput = z.input<typeof cashCountInputSchema>;
 
 /**
  * Zählung mit dem Bestand von jetzt speichern. Hat ihn seit dem Öffnen der Seite eine Buchung geändert, lehnt Haben ab:

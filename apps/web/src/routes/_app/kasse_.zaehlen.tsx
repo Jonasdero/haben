@@ -9,6 +9,7 @@ import {
   type Cents,
   formatCurrency,
   formatEuro,
+  MAX_CASH_PIECES,
 } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
@@ -35,7 +36,7 @@ type Eingaben = Record<Cents, string>;
 function anzahl(text = ""): number | null {
   const wert = text.trim();
   if (wert === "") return 0;
-  return /^\d{1,5}$/.test(wert) ? Number(wert) : null;
+  return /^\d+$/.test(wert) && Number(wert) <= MAX_CASH_PIECES ? Number(wert) : null;
 }
 
 /** Summe der eingetragenen Anzahlen; null, solange eine davon keine Anzahl ist */
@@ -56,7 +57,7 @@ function zaehlFehler(eingaben: Eingaben): FieldErrors<string> {
   return Object.fromEntries(
     CASH_VALUES.map((value, i) => {
       if (leer && i === 0) return [value, "Trage mindestens eine Anzahl ein, bei leerer Kasse eine 0."];
-      return [value, anzahl(eingaben[value]) === null ? "Trage eine ganze Zahl bis 99999 ein." : null];
+      return [value, anzahl(eingaben[value]) === null ? `Trage eine ganze Zahl bis ${MAX_CASH_PIECES} ein.` : null];
     }),
   );
 }
