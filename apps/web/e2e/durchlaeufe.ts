@@ -214,12 +214,12 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
 /** Die Spec eines Durchlaufs; „ablauf“ heißt app.spec.ts */
 export const specDatei = (durchlauf: Durchlauf) => (durchlauf === "ablauf" ? "app.spec.ts" : `${durchlauf}.spec.ts`);
 
-/** Projekte in playwright.config.ts, die den Hauptserver auf PORT nutzen; „mit-daten“ in vier Gruppen (MIT_DATEN) */
-export const HAUPTPROJEKTE = ["grundbestand", "mit-daten", "mit-daten-2", "mit-daten-3", "mit-daten-4", "handy-webkit", "ohne-daten"] as const;
+/** Projekte in playwright.config.ts, die den Hauptserver auf PORT nutzen; „mit-daten“ in fünf Gruppen (MIT_DATEN) */
+export const HAUPTPROJEKTE = ["grundbestand", "mit-daten", "mit-daten-2", "mit-daten-3", "mit-daten-4", "mit-daten-5", "handy-webkit", "ohne-daten"] as const;
 export type Projekt = (typeof HAUPTPROJEKTE)[number] | Durchlauf;
 
 /** Die Gruppen, die nach „grundbestand“ mit dessen Daten und Sitzung laufen; jede in einem eigenen CI-Teil */
-export const MIT_DATEN = ["mit-daten", "mit-daten-2", "mit-daten-3", "mit-daten-4"] as const satisfies readonly Projekt[];
+export const MIT_DATEN = ["mit-daten", "mit-daten-2", "mit-daten-3", "mit-daten-4", "mit-daten-5"] as const satisfies readonly Projekt[];
 
 /**
  * Die Dateien, die nach „grundbestand“ mit dessen Daten und Sitzung laufen. e2e/zuschnitt.ts verteilt sie nach ihrer

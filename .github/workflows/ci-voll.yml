@@ -121,7 +121,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        teil: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, sso]
+        teil: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, sso]
     services:
       postgres:
         image: postgres:19
@@ -170,7 +170,7 @@ jobs:
       - name: Ende-zu-Ende-Tests, Teil ${{ matrix.teil }}
         run: bun run e2e ${{ matrix.teil == 'sso' && '--config playwright.sso-only.config.ts' || '' }}
         env:
-          E2E_TEIL: ${{ matrix.teil != 'sso' && format('{0}/12', matrix.teil) || '' }}
+          E2E_TEIL: ${{ matrix.teil != 'sso' && format('{0}/13', matrix.teil) || '' }}
           E2E_DATABASE_URL: postgres://haben:haben@${{ env.DB_HOST }}:5432/haben_e2e
           E2E_APP_DATABASE_URL: postgres://haben_e2e_app:erfundenes-e2e-passwort@${{ env.DB_HOST }}:5432/haben_e2e
           E2E_SERVER_COMMAND: bun --aot-program-file .output/haben-server.aot

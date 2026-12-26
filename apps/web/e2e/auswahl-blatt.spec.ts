@@ -9,7 +9,7 @@ import { gehe } from "./warten.ts";
 
 /**
  * Die aufgeklappte Liste von Auswahl und Combobox (Optionsliste, OptionSheet; DESIGN.md: Felder, Blätter am Handy): am
- * Handy ein Blatt von unten, am Desktop ein Popover, das nach links ausweicht. Läuft in „mit-daten-3“ (Chromium) und in
+ * Handy ein Blatt von unten, am Desktop ein Popover, das nach links ausweicht. Läuft in einer Gruppe von „mit-daten“ (Chromium) und in
  * „handy-webkit“ (WebKit wie Safari am iPhone, nur die Tests am Handy). Nur lesend: Kein Test speichert die Rechnung.
  */
 
