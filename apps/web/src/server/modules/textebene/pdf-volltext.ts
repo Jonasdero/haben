@@ -12,21 +12,16 @@ export interface PdfVolltext {
   /** null: keine Textebene (Scan), beschädigt oder geschützt */
   text: string | null;
   gekuerzt: boolean;
-  /** Keine Seite hat für sich brauchbaren Text wie ihn die Auslesung nähme (pdf-seitentext.ts), etwa ein Scan mit Stempeln */
-  nurReste?: true;
 }
 
 /** Bei einem Ausfall des Lesers bleibt die Datei für den nächsten Lauf offen. */
 export type PdfZuVolltext = (pdf: Uint8Array) => Promise<PdfVolltext | "datei-offen" | "leser-nicht-verfuegbar">;
 
-const woerter = (seite: PageText) => seite.lines.flatMap((zeile) => zeile.words.map((wort) => wort.text));
-
 /** Die Suche braucht nur die Wörter. PostgreSQL speichert kein NUL in text. */
 function seitentext(seite: PageText): string {
-  return [...woerter(seite), ...(seite.diagonalLines ?? [])].join(" ").replaceAll("\0", "").replace(/\s+/g, " ").trim();
+  const woerter = seite.lines.flatMap((zeile) => zeile.words.map((wort) => wort.text));
+  return [...woerter, ...(seite.diagonalLines ?? [])].join(" ").replaceAll("\0", "").replace(/\s+/g, " ").trim();
 }
-
-const brauchbar = (text: string) => (text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) >= MIN_ZEICHEN;
 
 const OHNE_TEXT: PdfVolltext = { text: null, gekuerzt: false };
 
@@ -35,14 +30,12 @@ interface Stand {
   teile: string[];
   seiten: number;
   gekuerzt: boolean;
-  /** Eine Seite hat ohne schräge Zeilen wie ein Wasserzeichen brauchbaren Text */
-  brauchbareSeite: boolean;
 }
 
-function ergebnis({ teile, gekuerzt, brauchbareSeite }: Stand): PdfVolltext {
+function ergebnis({ teile, gekuerzt }: Stand): PdfVolltext {
   const text = teile.join("");
-  if (!brauchbar(text)) return { text: null, gekuerzt };
-  return { text, gekuerzt, ...(brauchbareSeite ? {} : { nurReste: true }) };
+  if ((text.match(/[\p{L}\p{N}]/gu)?.length ?? 0) < MIN_ZEICHEN) return { text: null, gekuerzt };
+  return { text, gekuerzt };
 }
 
 async function lesen(leser: PdfReader, quelle: PdfSource, signal: AbortSignal, stand: Stand): Promise<PdfVolltext> {
@@ -56,7 +49,6 @@ async function lesen(leser: PdfReader, quelle: PdfSource, signal: AbortSignal, s
     stand.seiten++;
     // Auch eine einzelne Seite kann die Wortgrenze des Lesers erreichen.
     stand.gekuerzt ||= seite.truncated;
-    stand.brauchbareSeite ||= brauchbar(woerter(seite).join(" "));
     const inhalt = seitentext(seite);
     if (!inhalt) continue;
     const teil = stand.teile.length ? ` ${inhalt}` : inhalt;
@@ -76,7 +68,7 @@ async function lesen(leser: PdfReader, quelle: PdfSource, signal: AbortSignal, s
 }
 
 export const pdfVolltext: PdfZuVolltext = async (pdf) => {
-  const stand: Stand = { teile: [], seiten: 0, gekuerzt: false, brauchbareSeite: false };
+  const stand: Stand = { teile: [], seiten: 0, gekuerzt: false };
   try {
     return await mitPdf(pdf, TIMEOUT_MS, (leser, quelle, signal) =>
       lesen(leser, quelle, signal, stand).catch((fehler: unknown) => {

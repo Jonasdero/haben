@@ -3,11 +3,11 @@ import { db, schema, type Tx } from "../../db/index.ts";
 
 /*
  * OCR-Text, den ein Dokumentenarchiv beim Beleg-Upload über die API mitschickt (#1685). Er kommt von außen, nicht aus der
- * Datei; die eigene Herkunft hält ihn von der Textebene getrennt, die ihm vorgeht (textebene.ts).
+ * Datei; die eigene Herkunft hält ihn von der Textebene getrennt.
  */
 
 /** Herkunft in `file_texts.source` */
-export const HERKUNFT_API_OCR = "api-ocr";
+export const HERKUNFT_API_OCR = "api_ocr";
 
 /** Legt den Text zum neuen Beleg ab, in derselben Transaktion: Die Auslesung danach findet ihn sicher vor. */
 export async function ocrTextSpeichern(tx: Tx, documentId: string, ocrText: string): Promise<void> {

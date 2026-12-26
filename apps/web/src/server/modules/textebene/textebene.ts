@@ -47,9 +47,8 @@ const QUELLWERT: Record<TextQuelle, (id: string) => Partial<typeof ft.$inferInse
 /**
  * Speichert die Textebene einer Datei. Ein vorhandener Eintrag einer anderen Herkunft weicht nur, wenn die Textebene
  * Text hat: Text aus der Textebene geht vor, ein Scan ohne Text überschreibt nie, was eine andere Herkunft gefunden hat.
- * Den mitgeschickten OCR-Text (#1685) ersetzt sie nur, wenn auch die Auslesung sie nähme, nicht für Stempel auf einem Scan.
- * shortcut: Fällt der Leser beim Upload aus, bleibt bei einem PDF mit Textebene der OCR-Text in der Suche, der Nachlauf
- * liest nur Dateien ohne Eintrag; ändern, wenn Treffer daran scheitern.
+ * Nur der mitgeschickte OCR-Text (#1685) bleibt immer stehen: Er lässt sich nicht neu erzeugen, und die Textebene eines
+ * Scans kann bloß aus Stempeln bestehen. Die Auslesung nimmt trotzdem zuerst den Text der Datei (extraction-openai.ts).
  */
 async function textebeneSpeichern(ziel: TextZiel, ergebnis: PdfVolltext): Promise<void> {
   try {
@@ -62,7 +61,7 @@ async function textebeneSpeichern(ziel: TextZiel, ergebnis: PdfVolltext): Promis
   }
 }
 
-async function eintragen({ quelle, id, actor = AKTEUR }: TextZiel, { text, gekuerzt, nurReste }: PdfVolltext): Promise<void> {
+async function eintragen({ quelle, id, actor = AKTEUR }: TextZiel, { text, gekuerzt }: PdfVolltext): Promise<void> {
   await withActor(actor, (tx) =>
     tx
       .insert(ft)
@@ -70,7 +69,7 @@ async function eintragen({ quelle, id, actor = AKTEUR }: TextZiel, { text, gekue
       .onConflictDoUpdate({
         target: QUELLSPALTE[quelle],
         set: { source: HERKUNFT_TEXTEBENE, text, truncated: gekuerzt, updatedAt: new Date() },
-        setWhere: and(sql`excluded.text is not null`, notInArray(ft.source, [HERKUNFT_TEXTEBENE, ...(nurReste ? [HERKUNFT_API_OCR] : [])])),
+        setWhere: and(sql`excluded.text is not null`, notInArray(ft.source, [HERKUNFT_TEXTEBENE, HERKUNFT_API_OCR])),
       }),
   );
 }

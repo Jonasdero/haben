@@ -100,7 +100,7 @@ describe.skipIf(!testDatabaseUrl)("OCR-Text beim Beleg-Upload über die API (Pos
     });
     expect(await sql`select 1 from journal_entries`).toHaveLength(0);
     // Die Herkunft steht am Text, das Token im Audit-Log
-    expect(await texte()).toEqual([{ source: "api-ocr", text: OCR }]);
+    expect(await texte()).toEqual([{ source: "api_ocr", text: OCR }]);
     const [audit] = await sql`select actor from audit_log where table_name = 'file_texts' order by seq desc limit 1`;
     expect(audit!.actor).toMatch(/^api:.*:Dokumentenarchiv$/);
     const { hits } = (await belege.searchBelege("Lindenhof Mobilfunk", ["documents"])).documents!;
@@ -117,19 +117,19 @@ describe.skipIf(!testDatabaseUrl)("OCR-Text beim Beleg-Upload über die API (Pos
     expect(await texte()).toEqual([{ source: "pdf-textebene", text: null }]);
   });
 
-  it("die Textebene der Datei geht dem mitgeschickten Text vor, in Auslesung und Suche", async () => {
+  it("die Auslesung nimmt zuerst die Textebene der Datei; der mitgeschickte Text bleibt für die Suche", async () => {
     const created = await upload(textPdf([EIGEN]), "rechnung.pdf", { ocrText: OCR });
     expect(gesendet()).toContain("R0018834512");
     expect(gesendet()).not.toContain("Lindenhof");
     expect((await beleg(created.json.id)).extractionError ?? "").not.toContain(HINWEIS);
-    expect(await texte()).toEqual([{ source: "pdf-textebene", text: EIGEN }]);
+    expect(await texte()).toEqual([{ source: "api_ocr", text: OCR }]);
   });
 
   it("ein Stempel auf jeder gescannten Seite verdrängt den mitgeschickten Text nicht", async () => {
     // Zusammen mehr als 40 Zeichen, aber keine Seite mit brauchbarem Text
     const created = await upload(textPdf(["Eingang 01.10.2026 Nr. 1", "Eingang 01.10.2026 Nr. 2", "Eingang 01.10.2026 Nr. 3"]), "scan.pdf", { ocrText: OCR });
     expect(gesendet()).toContain("Mobilfunk Lindenhof");
-    expect(await texte()).toEqual([{ source: "api-ocr", text: OCR }]);
+    expect(await texte()).toEqual([{ source: "api_ocr", text: OCR }]);
     // Auch beim erneuten Auslesen ist er noch da
     service.requests.length = 0;
     await (await belege.reextractQueued(actor, created.json.id)).work;
@@ -145,7 +145,7 @@ describe.skipIf(!testDatabaseUrl)("OCR-Text beim Beleg-Upload über die API (Pos
     const andereReferenz = await upload(scanPdf(), "scan.pdf", { ...ref, externalId: "4712", ocrText: "Ein anderer Text" });
     expect([gleicheReferenz.status, ohneReferenz.status, andereReferenz.status]).toEqual([200, 200, 409]);
     expect(gleicheReferenz.json.id).toBe(erster.json.id);
-    expect(await texte()).toEqual([{ source: "api-ocr", text: OCR }]);
+    expect(await texte()).toEqual([{ source: "api_ocr", text: OCR }]);
     expect(service.requests).toHaveLength(anfragen);
   });
 
