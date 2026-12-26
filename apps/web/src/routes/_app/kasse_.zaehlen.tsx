@@ -13,12 +13,14 @@ import {
 } from "@haben/core";
 import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useState } from "react";
+import { type FormEvent, type KeyboardEvent, useState } from "react";
 import { Field } from "../../components/Field.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
+import { VerlassenNachfragen } from "../../components/VerlassenNachfragen.tsx";
 import { formatDate } from "../../lib/format.ts";
 import { tabTitel } from "../../lib/tab-titel.ts";
 import { useAction } from "../../lib/use-action.ts";
+import { useFokusNachSperre } from "../../lib/use-fokus-nach-sperre.ts";
 import { type FieldErrors, useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { createCashCountFn, getCashCountForm } from "../../server/functions/cash.ts";
 import styles from "../../styles/kasse.css?url";
@@ -62,6 +64,14 @@ function zaehlFehler(eingaben: Eingaben): FieldErrors<string> {
   );
 }
 
+/** Enter geht wie am Ziffernblock gewohnt ins nächste Feld, statt eine halbe Zählung unveränderbar zu speichern */
+function weiterMitEnter(event: KeyboardEvent<HTMLInputElement>) {
+  if (event.key !== "Enter") return;
+  event.preventDefault();
+  const felder = [...(event.currentTarget.form?.querySelectorAll("input") ?? [])];
+  felder[felder.indexOf(event.currentTarget) + 1]?.focus();
+}
+
 const betrag = (cents: Cents | null) => (cents === null ? "–" : formatEuro(cents));
 
 function KasseZaehlen() {
@@ -70,6 +80,7 @@ function KasseZaehlen() {
   const navigate = useNavigate();
   const create = useServerFn(createCashCountFn);
   const { busy, notice, run } = useAction();
+  useFokusNachSperre(busy);
   const [eingaben, setEingaben] = useState<Eingaben>({});
   const [bemerkung, setBemerkung] = useState("");
   const pruefung = useSubmitCheck(zaehlFehler(eingaben));
@@ -79,7 +90,7 @@ function KasseZaehlen() {
     if (!pruefung.check()) return;
     const pieces = CASH_VALUES.map((value) => ({ value, count: anzahl(eingaben[value]) ?? 0 })).filter((p) => p.count > 0);
     const gespeichert = await run(() => create({ data: { pieces, expected, note: bemerkung } }));
-    if (gespeichert) await navigate({ to: "/kasse" });
+    if (gespeichert) await navigate({ to: "/kasse", ignoreBlocker: true });
     // Hat eine Buchung den Bestand geändert, zeigt der Vergleich danach den neuen
     else await router.invalidate();
   }
@@ -96,6 +107,7 @@ function KasseZaehlen() {
 
   return (
     <>
+      <VerlassenNachfragen geaendert={!nichtsEingetragen(eingaben) || bemerkung.trim() !== ""} />
       <div className="page-head">
         <div>
           <div className="eyebrow">
@@ -143,7 +155,7 @@ function KasseZaehlen() {
               <Link to="/kasse" className="btn">
                 Abbrechen
               </Link>
-              <button type="submit" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary" aria-describedby="zaehlen-ergebnis">
                 Zählung speichern
               </button>
             </div>
@@ -191,10 +203,12 @@ function Gruppe({
               id={id}
               className="zeilen-feld num"
               inputMode="numeric"
+              enterKeyHint="next"
               autoComplete="off"
               placeholder="0"
               value={text}
               onChange={(e) => onAnzahl(value, e.target.value)}
+              onKeyDown={weiterMitEnter}
               aria-invalid={meldung ? true : undefined}
               aria-describedby={meldung ? `${id}-fehler` : undefined}
             />
@@ -218,7 +232,7 @@ function Gruppe({
 function Vergleich({ gezaehlt, bestand }: { gezaehlt: Cents | null; bestand: Cents }) {
   const differenz = gezaehlt === null ? null : gezaehlt - bestand;
   return (
-    <dl className="facts zaehlen-ergebnis">
+    <dl id="zaehlen-ergebnis" className="facts zaehlen-ergebnis">
       <dt>Gezählt</dt>
       <dd className="kpi-value">{betrag(gezaehlt)}</dd>
       <dt>Bestand laut Kassenbuch</dt>
@@ -237,7 +251,7 @@ function FehlendeBelege({ anzahl, belege }: { anzahl: number; belege: Form["miss
   return (
     <div className="banner banner-info">
       <div>
-        <strong>{anzahl === 1 ? "1 bar bezahlter Beleg fehlt im Kassenbuch" : `${anzahl} bar bezahlte Belege fehlen im Kassenbuch`}</strong>
+        <strong>{anzahl === 1 ? "1 bar bezahlter Beleg ist noch nicht gebucht" : `${anzahl} bar bezahlte Belege sind noch nicht gebucht`}</strong>
         {belege.map((b) => (
           <div key={b.id} style={{ overflowWrap: "anywhere" }}>
             <Link to="/belege/$id" params={{ id: b.id }}>
@@ -249,7 +263,12 @@ function FehlendeBelege({ anzahl, belege }: { anzahl: number; belege: Form["miss
           </div>
         ))}
         {weitere > 0 && <div>und {weitere} weitere</div>}
-        <div className="small">{anzahl === 1 ? "Er kann" : "Sie können"} die Differenz erklären. Buche zuerst und zähle danach.</div>
+        <div className="small">
+          {anzahl === 1
+            ? "Er fehlt im Kassenbuch und kann die Differenz erklären. Buche ihn zuerst und zähle danach."
+            : "Sie fehlen im Kassenbuch und können die Differenz erklären. Buche sie zuerst und zähle danach."}
+          {belege.some((b) => b.status === "wartend") && " In Fremdwährung geht das, sobald der Umrechnungskurs da ist."}
+        </div>
       </div>
     </div>
   );

@@ -148,7 +148,7 @@ test("Kasse: nennt bar bezahlte Belege, die noch nicht gebucht sind, und führt 
     await expect(page.getByText("Parkhaus Altstadt").first()).toBeVisible();
     // Beim Zählen erklärt er die Differenz (#3364)
     await go("/kasse/zaehlen");
-    await expect(page.getByText("1 bar bezahlter Beleg fehlt im Kassenbuch")).toBeVisible();
+    await expect(page.getByText("1 bar bezahlter Beleg ist noch nicht gebucht")).toBeVisible();
     await expect(page.getByRole("link", { name: "Parkhaus Altstadt" })).toBeVisible();
   } finally {
     await sql`delete from documents where sha256 = 'e2e-kasse-ungebucht'`;
@@ -865,6 +865,7 @@ test("Kasse zählen: Summe und Differenz, geänderter Bestand wird abgelehnt, Pr
   await expect(form.getByRole("alert")).toContainText("Der Bestand laut Kassenbuch hat sich geändert");
   await expect(form).toContainText("Differenz (Fehlbetrag)");
   await expect(fuenfhundert).toHaveValue("1000");
+  await expect(speichern).toBeFocused();
 
   await form.getByLabel("Bemerkung (optional)").fill("Wechselgeld fehlt");
   await speichern.click();
@@ -875,6 +876,43 @@ test("Kasse zählen: Summe und Differenz, geänderter Bestand wird abgelehnt, Pr
   const [download] = await Promise.all([page.waitForEvent("download"), zeile.getByRole("link", { name: /^PDF der Zählung vom / }).click()]);
   expect(download.suggestedFilename()).toMatch(/^Zaehlprotokoll-Kasse-\d{4}-\d{2}-\d{2}-.*\.pdf$/);
   expect((await page.request.get("/api/zaehlprotokoll/keine-id")).status()).toBe(404);
+});
+
+test("Kasse zählen: Enter geht ins nächste Feld, Verlassen fragt nach, Liste und Formular passen in schmale Fenster (#3364)", async () => {
+  await go("/kasse/zaehlen");
+  const form = page.getByRole("form", { name: "Kasse zählen" });
+  const einCent = form.getByLabel("Anzahl 1 ct", { exact: true });
+  await form.getByLabel("Anzahl 500 €", { exact: true }).fill("2");
+  await page.keyboard.press("Enter");
+  await expect.soft(form.getByLabel("Anzahl 200 €", { exact: true })).toBeFocused();
+  await einCent.press("Enter");
+  await expect.soft(form.getByLabel("Bemerkung (optional)")).toBeFocused();
+  await expect.soft(page).toHaveURL(/\/kasse\/zaehlen$/);
+
+  await form.getByRole("link", { name: "Abbrechen" }).click();
+  const rueckfrage = page.getByRole("dialog", { name: "Ohne Speichern verlassen?" });
+  await expect(rueckfrage).toBeVisible();
+  await rueckfrage.getByRole("button", { name: "Ohne Speichern verlassen" }).click();
+  await page.waitForURL(/\/kasse$/);
+
+  // Neben der Seitenleiste (ab 861 px) ist weniger Platz als am Handy
+  const fenster = page.viewportSize()!;
+  const ragtHinaus = (bereich: Locator) =>
+    bereich.evaluate((el) => {
+      const rand = el.getBoundingClientRect().right + 1;
+      return [...el.querySelectorAll("*:not(.visually-hidden)")].some((kind) => kind.getBoundingClientRect().right > rand);
+    });
+  const zaehlungen = page.getByRole("region", { name: "Zählungen" });
+  const name = zaehlungen.locator(".table-row:not(.head) > :nth-child(2)").first();
+  for (const width of [761, 861, 1000]) {
+    await page.setViewportSize({ width, height: fenster.height });
+    expect.soft((await name.boundingBox())!.width, `Spalte „Gezählt von“ bei ${width} px`).toBeGreaterThanOrEqual(160);
+    expect.soft(await ragtHinaus(zaehlungen), `Zählungen bei ${width} px in der Karte`).toBe(false);
+  }
+  await page.setViewportSize({ width: 1101, height: fenster.height });
+  await go("/kasse/zaehlen");
+  expect.soft(await ragtHinaus(page.locator(".zaehlen-gruppen")), "Scheine und Münzen bei 1101 px in der Karte").toBe(false);
+  await page.setViewportSize(fenster);
 });
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {

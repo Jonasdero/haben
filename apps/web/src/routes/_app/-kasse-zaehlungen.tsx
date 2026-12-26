@@ -29,7 +29,7 @@ export function LetzteZaehlung({ zaehlung }: { zaehlung: Data["latestCount"] }) 
 export function Zaehlungen({ zaehlungen }: { zaehlungen: Data["counts"] }) {
   if (zaehlungen.length === 0) return null;
   return (
-    <section className="card" aria-labelledby="zaehlungen">
+    <section className="card zaehlungen-karte" aria-labelledby="zaehlungen">
       <h2 id="zaehlungen" style={{ margin: 0, fontSize: 16 }}>
         Zählungen
       </h2>
@@ -72,7 +72,12 @@ export function Zaehlungen({ zaehlungen }: { zaehlungen: Data["counts"] }) {
                 </span>
               </div>
               <div style={{ justifySelf: "end" }}>
-                <a className="btn btn-sm" href={`/api/zaehlprotokoll/${z.id}`} download aria-label={`PDF der Zählung vom ${zeitpunkt}`}>
+                <a
+                  className="btn btn-sm"
+                  href={`/api/zaehlprotokoll/${z.id}`}
+                  download
+                  aria-label={`PDF der Zählung vom ${zeitpunkt}, ${formatEuro(z.counted)}`}
+                >
                   PDF
                 </a>
               </div>
