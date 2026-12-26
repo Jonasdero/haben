@@ -806,7 +806,7 @@ curl -s -X POST "$HABEN/belege" -H "Authorization: Bearer $TOKEN" -F datei=@scan
 - **Länge:** höchstens 100.000 Zeichen, sonst `400`, und es wird nichts angelegt. In die Auslesung gehen die ersten 40.000.
 - **Beleg schon vorhanden:** Er bleibt unverändert, auch sein Text. Für einen besseren Text löschst du den ungebuchten Beleg in Haben und schickst ihn neu.
 
-Die Webhook-Aktion von Paperless-ngx hat [keinen Platzhalter](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#workflow-placeholders) für den Text. Dort schickt ihn ein eigenes Skript statt des Webhooks; es liest ihn im Feld `content` von [`GET /api/documents/{id}/`](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/api.md).
+Die Webhook-Aktion von Paperless-ngx hat [keinen Platzhalter](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#workflow-placeholders) für den Text. Dort schickt ihn ein eigenes Skript statt des Webhooks; es liest ihn im Feld `content` von [`GET /api/documents/{id}/`](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/api.md) und lädt die Datei mit `/api/documents/{id}/download/?original=true`, sonst liefert Paperless-ngx statt des Originals seine Archivfassung.
 
 ### Paperless-ngx
 
@@ -835,16 +835,15 @@ Für Paperless-ngx, mit der Quelle `paperless` wie oben:
 offset=0
 antwort=$(mktemp)
 while
-  belege=$(curl -sSf "$HABEN/belege?externalSource=paperless&status=gebucht&limit=500&offset=$offset" -H "Authorization: Bearer $TOKEN" |
-    jq -r '.data[] | select(.externalId | test("^[0-9]+$")) | "\(.externalId) \(.sha256)"')
-  [ -n "$belege" ]
+  seite=$(curl -sSf "$HABEN/belege?externalSource=paperless&status=gebucht&limit=500&offset=$offset" -H "Authorization: Bearer $TOKEN") || exit 1
+  [ "$(printf '%s' "$seite" | jq '.data | length')" -gt 0 ]
 do
-  printf '%s\n' "$belege" | while read -r id sha256; do
+  printf '%s' "$seite" | jq -r '.data[] | select(.externalId | test("^[0-9]+$")) | "\(.externalId) \(.sha256)"' | while read -r id sha256; do
     dokument="$PAPERLESS/api/documents/$id"
     code=$(curl -s -o "$antwort" -w '%{http_code}' "$dokument/metadata/" -H "Authorization: Token $PAPERLESS_TOKEN")
     [ "$code" = 404 ] && continue
     if [ "$code" = 200 ] && [ "$(jq -r .original_checksum "$antwort")" = "$sha256" ]; then
-      curl -sSf -X DELETE "$dokument/" -H "Authorization: Token $PAPERLESS_TOKEN"
+      curl -sSf -X DELETE "$dokument/" -H "Authorization: Token $PAPERLESS_TOKEN" || echo "Dokument $id nicht gelöscht" >&2
     else
       echo "Dokument $id nicht gelöscht: HTTP $code oder andere Datei als in Haben" >&2
     fi
@@ -854,7 +853,7 @@ done
 rm "$antwort"
 ```
 
-Paperless-ngx verschiebt das Dokument in den [Papierkorb](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#document-trash) und löscht es dort standardmäßig nach 30 Tagen (`PAPERLESS_EMPTY_TRASH_DELAY`). Schon gelöschte Dokumente (`404`) überspringt das Skript.
+Paperless-ngx verschiebt das Dokument mit allen seinen Versionen in den [Papierkorb](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#document-trash) und löscht es dort standardmäßig nach 30 Tagen (`PAPERLESS_EMPTY_TRASH_DELAY`). Schon gelöschte Dokumente (`404`) überspringt das Skript.
 
 Ohne Skript geht es mit der Workflow-Aktion [„In den Papierkorb“](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#move-to-trash-workflow-action-move-to-trash) neben dem Webhook. Paperless-ngx prüft dabei nicht, ob Haben die Datei gespeichert hat: Schlägt der [Webhook](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/src/documents/workflows/webhooks.py) fehl oder kennt Haben die Kennung schon, bleibt nur die Frist des Papierkorbs, um das Dokument wiederherzustellen. Sicherer ist das Skript.
 
