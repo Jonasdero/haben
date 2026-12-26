@@ -1,4 +1,5 @@
-import { AUFLADUNG, direktKategorienFuer, sphaerenEinnahmeFehler } from "./direkt-kategorie.ts";
+import { AUFLADUNG, direktKategorienFuer } from "./direkt-kategorie.ts";
+import { sphaerenEinnahmeFehler } from "./sphaeren-einnahmen.ts";
 import type { AccountPurpose } from "./matching.ts";
 import { directBookingsFor, type DirectBooking } from "./posting.ts";
 import { isKapitalgesellschaft, type Rechtsform } from "./rechtsform.ts";

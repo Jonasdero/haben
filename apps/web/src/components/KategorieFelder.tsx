@@ -1,10 +1,10 @@
 import {
   AUFLADUNG,
-  EINNAHME_KATEGORIEN,
   formatEuro,
   istDirekteinnahmeMitSteuersatz,
   istNichtSteuerbareDirekteinnahme,
   istSphaerenEinnahme,
+  SPHAEREN_EINNAHMEN,
   kalenderjahr,
   kategorieAnteil,
   kategorieArt,
@@ -176,7 +176,7 @@ export function KategorieFelder(props: KategorieFelderProps) {
             Gebucht brutto als Ausgabe, ohne Vorsteuer: Die gibt es nur mit Rechnung. Mit Rechnung den Beleg unter <Link to="/belege">Belege</Link> buchen.
           </>
         ) : istSphaerenEinnahme(value.kategorie) ? (
-          `Gebucht als Einnahme ohne Umsatzsteuer, nicht in der Voranmeldung. ${EINNAHME_KATEGORIEN[value.kategorie].hint}`
+          `Gebucht als Einnahme ohne Umsatzsteuer, nicht in der Voranmeldung. ${SPHAEREN_EINNAHMEN[value.kategorie].hint}`
         ) : nichtSteuerbar ? (
           "Gebucht als Einnahme ohne Umsatzsteuer, nicht in der Voranmeldung. Prüfe anhand der Abrechnung, ob die Gutschrift ohne Leistungsaustausch erfolgt."
         ) : steuerfrei ? (

@@ -39,6 +39,7 @@ export * from "./kontakt-historie.ts";
 export * from "./betriebe.ts";
 export * from "./rechtsform.ts";
 export * from "./sphaeren.ts";
+export * from "./sphaeren-einnahmen.ts";
 export * from "./gewinnermittlung.ts";
 export * from "./inhaberkapital.ts";
 export * from "./gbr.ts";

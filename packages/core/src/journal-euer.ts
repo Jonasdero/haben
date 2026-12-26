@@ -2,7 +2,7 @@ import { ASSET_ACCOUNTS } from "./afa.ts";
 import { istAnlagenabgangKonto, istRechnungsErloesKonto } from "./anlagenverkauf.ts";
 import { kostenartOf } from "./bwa-kostenart.ts";
 import { DARLEHEN_KONTEN } from "./darlehen.ts";
-import { istSphaerenEinnahme, type SphaerenEinnahme } from "./direkt-kategorie.ts";
+import { istSphaerenEinnahme, type SphaerenEinnahme } from "./sphaeren-einnahmen.ts";
 import { euerKostenanteile, saldierteKostenanteile, type EuerKostenanteil } from "./euer-kostenanteile.ts";
 import { istErgebnisverwendung } from "./ergebnisverwendung.ts";
 import { EUER_LABELS, type EuerLineKey } from "./euer.ts";

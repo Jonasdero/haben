@@ -1,4 +1,4 @@
-import { EINNAHME_KATEGORIEN, istSphaerenEinnahme } from "./direkt-kategorie.ts";
+import { istSphaerenEinnahme, SPHAEREN_EINNAHMEN } from "./sphaeren-einnahmen.ts";
 import type { InvoiceTotals } from "./invoice.ts";
 import { taxIncluded, type BasisPoints, type Cents } from "./money.ts";
 import { ACCOUNTS, side, type Kontenrahmen, type PostingLine } from "./posting.ts";
@@ -16,15 +16,15 @@ import { ACCOUNTS, side, type Kontenrahmen, type PostingLine } from "./posting.t
  *   bei einer Rechnung mit der Behandlung „steuerfrei“. Innergemeinschaftliche Lieferungen und Ausfuhren (§ 4 Nr. 1 UStG)
  *   brauchen Rechnung und Nachweise und bleiben bei den Rechnungen.
  * - Spende und Zuschuss ohne Gegenleistung (#3769): kein Umsatz, wie die gleichnamigen Kategorien der Bank
- *   (SPHAEREN_EINNAHMEN in direkt-kategorie.ts). Ohne Kennzahl und nur mit eingeschalteten Sphären.
+ *   (sphaeren-einnahmen.ts). Ohne Kennzahl und nur mit eingeschalteten Sphären.
  */
 
 export const BAREINNAHME_BEHANDLUNGEN = {
   regulaer: "Regulär besteuert (19 % oder 7 %)",
   kleinunternehmer: "Kleinunternehmer (§ 19 UStG)",
   steuerfrei: "Steuerfrei nach § 4 Nr. 8 bis 29 UStG",
-  spendeErhalten: EINNAHME_KATEGORIEN.spendeErhalten.label,
-  zuschuss: EINNAHME_KATEGORIEN.zuschuss.label,
+  spendeErhalten: SPHAEREN_EINNAHMEN.spendeErhalten.label,
+  zuschuss: SPHAEREN_EINNAHMEN.zuschuss.label,
 } as const;
 
 export type BareinnahmeBehandlung = keyof typeof BAREINNAHME_BEHANDLUNGEN;

@@ -1,4 +1,4 @@
-import { bareinnahmeText, EINNAHME_KATEGORIEN, istSphaerenEinnahme, type BareinnahmeAngabe } from "@haben/core";
+import { bareinnahmeText, istSphaerenEinnahme, SPHAEREN_EINNAHMEN, type BareinnahmeAngabe } from "@haben/core";
 import { Field } from "./Field.tsx";
 
 /** Steuer einer Bareinnahme ohne Rechnung (#276); Kleinunternehmer ohne Umsatzsteuer, sonst 19 % oder 7 % */
@@ -41,7 +41,7 @@ export function BareinnahmeFelder({
 }) {
   const optionen = passend(kleinunternehmer, mitSphaeren);
   return (
-    <Field label="Umsatzsteuer" hint={istSphaerenEinnahme(value.behandlung) && EINNAHME_KATEGORIEN[value.behandlung].hint} announceHint>
+    <Field label="Umsatzsteuer" hint={istSphaerenEinnahme(value.behandlung) && SPHAEREN_EINNAHMEN[value.behandlung].hint} announceHint>
       {(control) => (
         <select
           {...control}

@@ -16,6 +16,7 @@ import {
   type Kontenrahmen,
   type PostingLine,
 } from "./posting.ts";
+import { istSphaerenEinnahme, SPHAEREN_EINNAHMEN, type SphaerenEinnahme } from "./sphaeren-einnahmen.ts";
 
 /*
  * Direkt buchen mit Kategorie und Steuersatz (Roadmap Platz 1, #324): Ein Bankumsatz ohne Beleg geht auf eine Einnahme-
@@ -37,9 +38,7 @@ import {
  *   der EÜR „nicht umsatzsteuerbare Betriebseinnahmen“ und bei Kleinunternehmern Zeile 12 sowie nachrichtlich Zeile 13.
  *   https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Einkommensteuer/2026-09-01-anlage-EUER-2026.pdf?__blob=publicationFile&v=4 (S. 15–16)
  *   Ob eine Einnahme ohne Leistungsaustausch vorliegt, entscheidet der Nutzer anhand des Belegs.
- * - Spende und Zuschuss ohne Gegenleistung (#3769): echter Zuschuss, kein Leistungsaustausch (UStAE 10.2 Abs. 7), auch in
- *   der Kasse (bareinnahme.ts). Nur mit eingeschalteten Sphären. SKR03 8603 bzw. SKR04 4830 ist eine Vorgabe von Haben,
- *   beide Kontenrahmen haben dafür kein eigenes Ertragskonto.
+ * - Spende und Zuschuss: sphaeren-einnahmen.ts.
  * - Ausgabe: brutto als Aufwand, ohne Vorsteuer. Den Vorsteuerabzug gibt es nur mit einer Rechnung nach §§ 14, 14a UStG
  *   (§ 15 Abs. 1 Satz 1 Nr. 1 Satz 2 UStG); mit Rechnung gehört die Ausgabe als Beleg unter Belege.
  */
@@ -54,14 +53,7 @@ export const EINNAHME_KATEGORIEN = {
     label: "Karten-Cashback",
     hint: "Eigenständige Cashback-Gutschrift des Kartenanbieters ohne Leistungsaustausch",
   },
-  spendeErhalten: {
-    label: "Spende (erhalten)",
-    hint: "Geldspende ohne Gegenleistung. Sponsoring mit Gegenleistung, etwa Werbung, gehört zu den Erlösen.",
-  },
-  zuschuss: {
-    label: "Zuschuss (ohne Gegenleistung)",
-    hint: "Geld für die laufende Arbeit, etwa von der Gemeinde. Nicht für Investitionszuschüsse, rückzahlbare Mittel und Zahlungen für eine Leistung.",
-  },
+  ...SPHAEREN_EINNAHMEN,
   steuerfrei: {
     label: "Steuerfreie Erlöse (§ 4 Nr. 8–29 UStG)",
     hint: "Inländische steuerfreie Umsätze ohne Vorsteuerabzug, z. B. Heilbehandlung oder Unterricht",
@@ -79,22 +71,7 @@ export function istDirekteinnahmeMitSteuersatz(kategorie: string | null): katego
   return kategorie === "erloese" || kategorie === "sonstigeErtraege";
 }
 
-/** Einnahmen, die es nur mit eingeschalteten Sphären gibt (#3769); in der Kasse sind es die gleichnamigen Behandlungen */
-export const SPHAEREN_EINNAHMEN = ["spendeErhalten", "zuschuss"] as const;
-
-export type SphaerenEinnahme = (typeof SPHAEREN_EINNAHMEN)[number];
-
-export function istSphaerenEinnahme(kategorie: string | null | undefined): kategorie is SphaerenEinnahme {
-  return SPHAEREN_EINNAHMEN.some((eintrag) => eintrag === kategorie);
-}
-
-/** Was eine Spende oder einen Zuschuss ohne Sphären verhindert; null = buchbar. mitSphaeren: sphaerenAktiv(firma) */
-export function sphaerenEinnahmeFehler(kategorie: string, mitSphaeren: boolean): string | null {
-  if (mitSphaeren || !istSphaerenEinnahme(kategorie)) return null;
-  return `„${EINNAHME_KATEGORIEN[kategorie].label}“ gibt es nur mit eingeschalteten Sphären.`;
-}
-
-export const NICHT_STEUERBARE_DIREKTEINNAHMEN = ["nichtSteuerbar", "kartenCashback", ...SPHAEREN_EINNAHMEN] as const;
+export const NICHT_STEUERBARE_DIREKTEINNAHMEN = ["nichtSteuerbar", "kartenCashback", ...(Object.keys(SPHAEREN_EINNAHMEN) as SphaerenEinnahme[])] as const;
 
 export function istNichtSteuerbareDirekteinnahme(kategorie: string | null): boolean {
   return kategorie !== null && NICHT_STEUERBARE_DIREKTEINNAHMEN.some((eintrag) => eintrag === kategorie);
