@@ -20,7 +20,7 @@ Deine Steuerberatung kann mit einem eigenen Zugang direkt in Haben nachsehen, st
 
 Die Steuerberatung sieht:
 
-- **Auswertungen** (EÜR, BWA, Kunden, Liquiditätsvorschau, Kostenstellen, Sphären, Betriebe, offene Posten, Monatsverlauf, Verträge, [Vorprüfung](umsatzsteuer.md#vorprüfung) je Monat) sowie die CSV-Dateien von EÜR, BWA, Kostenstellen und Kunden
+- **Auswertungen** (EÜR, BWA, Kunden, Liquiditätsvorschau, Kostenstellen, Sphären, Betriebe, offene Posten, Monatsverlauf, Verträge, [Vorprüfung](umsatzsteuer.md#vorprüfung) je Monat) sowie die CSV-Dateien von EÜR, BWA, Kostenstellen und Kunden und die PDFs von BWA und Kostenstellen
 - **Buchungen** (Journal) und **Konten** (Saldenliste, Kontenblätter) mit CSV
 - **Belege** mit Originaldatei
 - **Rechnungen**, nur festgeschriebene, mit PDF, XML und Anhängen, dazu ihre Mahnungen

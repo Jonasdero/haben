@@ -66,7 +66,7 @@ function ZeitraumImKopf({ wahl: { jahr, art, zeitraum }, wj, suche, neu }: { wah
 function SchwelleAuswahl({ schwelle, neu }: { schwelle: number; neu: Neu }) {
   const werte = SCHWELLEN.includes(schwelle) ? SCHWELLEN : [...SCHWELLEN, schwelle].sort((a, b) => a - b);
   return (
-    <Field label="Eingeschlafen nach" hideLabel className="bwa-vergleich">
+    <Field label="Eingeschlafen nach" hideLabel className="kopf-auswahl">
       {(control) => (
         <select {...control} value={schwelle} onChange={(e) => neu({ schwelle: Number(e.target.value) })}>
           {werte.map((n) => (

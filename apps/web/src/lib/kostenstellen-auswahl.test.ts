@@ -27,15 +27,19 @@ describe("Auswahl der Kostenstellenauswertung (#3669)", () => {
 
   it("gibt dem Export dieselbe Auswahl mit, auch „Ohne“, und liest sie wieder", () => {
     const suche = { jahr: 2026, zeitraum: "frei" as const, von: "2025-01-01", bis: "2026-12-31", kost1: "100", kost2: "", modus: "euer" as const };
-    const adresse = new URL(kostenstellenExportAdresse(suche), "http://haben.invalid");
-    expect(adresse.pathname).toBe("/api/auswertungen/kostenstellen");
+    const adresse = new URL(kostenstellenExportAdresse("pdf", suche), "http://haben.invalid");
+    expect(adresse.pathname).toBe("/api/auswertungen/kostenstellen/pdf");
     expect(kostenstellenSucheAusAbfrage(adresse.searchParams)).toEqual(suche);
   });
 
-  it.each(["jahr=abc", "jahr=2026&monat=13", "jahr=2026&zeitraum=frei&von=2026-02-30&bis=2026-03-01", `jahr=2026&kost1=${"x".repeat(37)}`, ""])(
-    "lehnt die Abfrage „%s“ ab",
-    (abfrage) => {
-      expect(kostenstellenSucheAusAbfrage(new URLSearchParams(abfrage))).toBeNull();
-    },
-  );
+  it.each([
+    "jahr=abc",
+    "jahr=2026&monat=13",
+    "jahr=2026&modus=zahlung",
+    "jahr=2026&zeitraum=frei&von=2026-02-30&bis=2026-03-01",
+    `jahr=2026&kost1=${"x".repeat(37)}`,
+    "",
+  ])("lehnt die Abfrage „%s“ ab", (abfrage) => {
+    expect(kostenstellenSucheAusAbfrage(new URLSearchParams(abfrage))).toBeNull();
+  });
 });

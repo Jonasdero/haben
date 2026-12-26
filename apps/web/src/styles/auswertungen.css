@@ -304,9 +304,9 @@
 .bwa-warum table { white-space: nowrap; }
 /* Kartenkopf der BWA: Titel links, „Leere Zeilen anzeigen“ rechts, am Handy darunter (#1635) */
 .bwa-kopf { align-items: center; }
-/* Am Handy steht der Vergleich in eigener Zeile, CSV und PDF füllen die Zeile darunter; neben den Knöpfen würde
-   „Vorjahreszeitraum“ abgeschnitten (#1635) */
-@media (max-width: 720px) { .page-head .actions > .field.bwa-vergleich { flex: 1 1 100%; } }
+/* Am Handy steht eine Auswahl neben dem Zeitraum (BWA, Kunden, Kostenstellen) in eigener Zeile, CSV und PDF füllen die
+   Zeile darunter; neben den Knöpfen würde „Vorjahreszeitraum“ oder „Leistungsdatum“ abgeschnitten (#1635, #3669) */
+@media (max-width: 720px) { .page-head .actions > .field.kopf-auswahl { flex: 1 1 100%; } }
 
 /* Gesamtumsatz nach § 19: lange Dateinamen als Quelle (DATEV-Stapel ohne Leerzeichen) brechen um, statt die Spalte so
    breit zu machen, dass die Begründung der Einordnung in einer schmalen Spalte viele Zeilen hoch wird */

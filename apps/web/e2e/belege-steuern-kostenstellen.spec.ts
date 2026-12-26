@@ -817,7 +817,7 @@ test("Dauerbeleg: Eigenes Konto je Position wählen, der gleiche Satz neben der 
   }
 });
 
-test("Kostenstellen auswerten: KOST1 und KOST2 gemeinsam filtern, alle Zeiträume, CSV (#3669)", async () => {
+test("Kostenstellen auswerten: KOST1 und KOST2 gemeinsam filtern, alle Zeiträume, Datumsbezug, CSV und PDF (#3669)", async () => {
   const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
   try {
     await sql.begin(async (tx) => {
@@ -852,9 +852,19 @@ test("Kostenstellen auswerten: KOST1 und KOST2 gemeinsam filtern, alle Zeiträum
   await expect(buchungen.getByRole("row")).toHaveCount(2);
   await expect(buchungen.getByRole("row").nth(1)).toContainText("Werkstattbedarf 2024");
 
+  await pickOption(page.getByLabel("Auswertung nach", { exact: true }), "Leistungsdatum");
+  await expect(page.getByText("Nach dem letzten Tag der Leistung")).toBeVisible();
+  await expect(buchungen.getByRole("row")).toHaveCount(2);
+
+  const pdf = page.waitForEvent("download");
+  await page.getByRole("link", { name: "PDF", exact: true }).click();
+  expect((await pdf).suggestedFilename()).toMatch(/^Kostenstellen-alle.*\.pdf$/);
+  expect((await text(await (await pdf).createReadStream())).slice(0, 5)).toBe("%PDF-");
+
   const download = page.waitForEvent("download");
   await page.getByRole("link", { name: "CSV", exact: true }).click();
   const csv = await text(await (await download).createReadStream());
+  expect(csv).toContain("Auswertung nach;Leistungsdatum");
   expect(csv).toContain("KOST1;AUSW1 · Werkstatt");
   expect(csv).toContain("2024-06-03;Werkstattbedarf 2024");
   expect(csv).not.toContain("Projektmaterial 2024");
@@ -875,7 +885,7 @@ test("Kostenstellen auswerten: KOST1 und KOST2 gemeinsam filtern, alle Zeiträum
 });
 
 test("Seiten mit den Daten dieses Abschnitts ohne axe-Verstöße", async () => {
-  await ohneAxeVerstoesse(page, ["/belege", "/einstellungen?bereich=konten", "/auswertungen?kostenstellen=ja&zeitraum=alle&kost1=AUSW1"]);
+  await ohneAxeVerstoesse(page, ["/belege", "/einstellungen?bereich=konten", "/auswertungen?kostenstellen=ja&zeitraum=alle&kost1=AUSW1&modus=leistung"]);
 });
 
 test("Keine Fehler im Browser", async () => {

@@ -376,9 +376,29 @@ Nimmt eine Korrektur die Position einer KOST1 zurück oder hängt sie um, steht 
 
 Bei Belegen teilen die Umbuchungen vom [Zwischenkonto](umsatzsteuer.md#vorsteuer-kz-66) (zum Leistungsdatum, bei Erstattung oder Verrechnung einer Gutschrift) und die Steuer nach § 13b im Verhältnis des Zwischenkontos je KOST1; das Skonto ebenso, solange dort Vorsteuer steht, sonst im Verhältnis der gebuchten Vorsteuer je KOST1.
 
-Unter **Auswertungen › Kostenstellen** siehst du Erträge und Aufwendungen je Kombination aus KOST1 und KOST2. Die Filter **KOST1** und **KOST2** gelten gemeinsam, jeweils auch als **Ohne Kostenstelle**; sobald einer gesetzt ist, stehen darunter die zugehörigen Buchungen. Den Zeitraum wählst du als Jahr, Monat, **Alle Zeiträume** oder **Von–bis**. **CSV** lädt die gezeigte Auswahl mit den Summen und allen ihren Buchungen im [CSV-Format der Exporte](exporte.md#csv-format) herunter. Hat das Markenprofil Kostenstellen, siehst du hier den [Umsatz je Marke](beleggestaltung.md#umsatz-je-marke).
+Unter **Auswertungen › Kostenstellen** siehst du Erträge und Aufwendungen je Kombination aus KOST1 und KOST2. Die Filter **KOST1** und **KOST2** gelten gemeinsam, jeweils auch als **Ohne Kostenstelle**; sobald einer gesetzt ist, stehen darunter die zugehörigen Buchungen. Den Zeitraum wählst du als Jahr, Monat, **Alle Zeiträume** oder **Von–bis**. **CSV** (im [Format der Exporte](exporte.md#csv-format)) und **PDF** laden die gezeigte Auswahl mit den Summen und allen ihren Buchungen herunter. Hat das Markenprofil Kostenstellen, siehst du hier den [Umsatz je Marke](beleggestaltung.md#umsatz-je-marke).
 
-Mit **EÜR-Datum** siehst du Einnahmen und Ausgaben nach dem in der EÜR wirksamen Datum. Teilzahlungen übernehmen die anteiligen Kostenstellen der gebuchten Rechnung oder des Belegs; Umsatz- und Vorsteuer aus Rechnungen, Belegen, Direktbuchungen und Bareinnahmen erscheinen unter KOST1 bei ihrer Kostenstelle statt unter **Ohne Kostenstelle**, unter KOST2 weiter dort. Jahreswerte ohne Zahlungsdatum erscheinen nur, soweit der Zeitraum ganze Jahre enthält. Ohne Filter entspricht die Summe im ganzen Jahr der EÜR. Enthält der Zeitraum ein Bilanzjahr, steht nur die Auswertung nach Buchungsdatum zur Verfügung.
+Welches Datum einer Buchung über den Zeitraum entscheidet, wählst du unter **Auswertung nach**:
+
+| Auswahl | Es zählt |
+| --- | --- |
+| **Buchungsdatum** | das Datum der Buchung im Journal |
+| **EÜR-Datum** | das in der EÜR wirksame Datum, bei Rechnungen und Belegen das der Zahlung |
+| **Belegdatum** | das Datum der Rechnung oder des Belegs |
+| **Leistungsdatum** | der letzte Tag der Leistung, ohne Angabe das Belegdatum |
+
+Bei Belegdatum und Leistungsdatum gilt:
+
+- Skonto, Kursdifferenzen, Ausbuchungen und Verrechnungen zählen mit ihrer Rechnung oder ihrem Beleg, auch wenn sie später gebucht sind.
+- Storno und Korrektur einer Rechnung zählen beim Leistungsdatum wie die ursprüngliche Rechnung, beim Belegdatum mit ihrem eigenen Datum. Das Storno eines Belegs zählt beim Leistungsdatum immer mit dem Beleg. Beim Belegdatum zählt es ebenfalls mit ihm; hat Haben es an einem anderen Tag gebucht als den Beleg, etwa bei Barzahlung oder in einem schon gemeldeten Zeitraum, zählt es an diesem Tag.
+- Ein Leistungszeitraum wird nicht aufgeteilt: Der ganze Betrag zählt am letzten Tag.
+- Eine Anzahlung zählt beim Leistungsdatum nach ihrem eigenen Leistungs- oder Rechnungsdatum, bei Bilanzierung mit der Leistung der Schlussrechnung.
+- Bei Bilanzierung zählt nur, was gebucht ist: Storno und Ersatz einer Schlussrechnung ändern nichts, und die Korrektur einer noch nicht abgerechneten Anzahlung mindert die Anzahlung, ohne eigenes Datum.
+- Buchungen ohne Rechnung oder Beleg zählen nach Buchungsdatum, etwa Abschreibungen, Löhne, Pauschalen, Direktbuchungen und Buchungen von Hand.
+
+Über **Alle Zeiträume** ergeben Buchungs-, Beleg- und Leistungsdatum dieselben Summen.
+
+Beim **EÜR-Datum** übernehmen Teilzahlungen die anteiligen Kostenstellen der gebuchten Rechnung oder des Belegs; Umsatz- und Vorsteuer aus Rechnungen, Belegen, Direktbuchungen und Bareinnahmen erscheinen unter KOST1 bei ihrer Kostenstelle statt unter **Ohne Kostenstelle**, unter KOST2 weiter dort. Jahreswerte ohne Zahlungsdatum erscheinen nur, soweit der Zeitraum ganze Jahre enthält. Ohne Filter entspricht die Summe im ganzen Jahr der EÜR. Enthält der Zeitraum ein Bilanzjahr, fehlt **EÜR-Datum** in der Auswahl.
 
 Das **Ergebnis** ist die Differenz zwischen Ertrag und Aufwand beziehungsweise zwischen Einnahmen und Ausgaben. Zahlungen der Umsatzsteuer an das Finanzamt, auch für Leistungen nach § 13b UStG, stehen in der EÜR unter **Ohne Kostenstelle**. Eine Kostenstelle an der Gebühr ordnet nur den zugehörigen Aufwand zu.
 

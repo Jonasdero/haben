@@ -65,6 +65,7 @@ export { arbeitszimmerAufstellungPdfData, buildArbeitszimmerAufstellungPdf } fro
 export { buildBwaPdf, bwaPdfData } from "./bwa.ts";
 export { buildCashVoucherPdf, type CashVoucher } from "./cash-voucher.ts";
 export { buildCashBookPdf, cashBookPdfData } from "./cash-book.ts";
+export { buildKostenstellenPdf, kostenstellenPdfData } from "./kostenstellen.ts";
 export { buildLstbAusdruckPdf, lstbAusdruckPdfData, type LstbAusdruckDocument } from "./lohnsteuerbescheinigung.ts";
 export { buildDunningDraftPdf, buildDunningPdf, dunningDraftPdfData, dunningPdfData, type DunningDocument } from "./dunning.ts";
 export { buildHinterlegungPdf, hinterlegungPdfData } from "./hinterlegung.ts";

@@ -1,4 +1,15 @@
-import { formatEuro, kostenstelleText, OHNE_KOSTENSTELLE, type Kostenstelle, type WirtschaftsjahrEinstellung } from "@haben/core";
+import {
+  formatEuro,
+  KOSTENSTELLEN_DATUM,
+  KOSTENSTELLEN_DATUM_ERKLAERUNG,
+  kostenstellenSpalten,
+  kostenstellenSumme,
+  kostenstelleText,
+  OHNE_KOSTENSTELLE,
+  type Kostenstelle,
+  type KostenstellenDatum,
+  type WirtschaftsjahrEinstellung,
+} from "@haben/core";
 import { Link, useNavigate } from "@tanstack/react-router";
 import { Field } from "../../components/Field.tsx";
 import { FreierZeitraum } from "../../components/FreierZeitraum.tsx";
@@ -21,7 +32,7 @@ type Ziel = KostenstellenSuche & { kostenstellen: "ja" };
 export function KostenstellenAnsicht({ data, suche, wj, seite }: { data: Bericht; suche: KostenstellenSuche; wj: WirtschaftsjahrEinstellung; seite: number }) {
   const navigate = useNavigate();
   const { jahr, monat, zeitraum, von, bis, kost1, kost2 } = suche;
-  const ziel: Ziel = { kostenstellen: "ja", jahr, monat, zeitraum, von, bis, kost1, kost2, modus: data.modus === "euer" ? "euer" : undefined };
+  const ziel: Ziel = { kostenstellen: "ja", jahr, monat, zeitraum, von, bis, kost1, kost2, modus: data.modus === "buchung" ? undefined : data.modus };
   const waehle = (neu: Partial<Ziel>) => void navigate({ to: "/auswertungen", search: { ...ziel, ...neu } });
   const gefiltert = kost1 !== undefined || kost2 !== undefined;
   return (
@@ -105,24 +116,23 @@ function Kopfaktionen({ data, ziel, wj, waehle }: { data: Bericht; ziel: Ziel; w
           onWahl={(neu) => waehle({ jahr: neu })}
         />
       </Zeitraumwahl>
-      {data.euerMoeglich && (
-        <Field label="Auswertung nach" hideLabel>
-          {(control) => (
-            <Select
-              {...control}
-              value={data.modus}
-              onChange={(modus) => waehle({ modus: modus === "euer" ? "euer" : undefined })}
-              options={[
-                { value: "buchung", label: "Buchungsdatum" },
-                { value: "euer", label: "EÜR-Datum" },
-              ]}
-            />
-          )}
-        </Field>
-      )}
-      <a className="btn" href={kostenstellenExportAdresse(suche)} download>
-        CSV
-      </a>
+      <Field label="Auswertung nach" hideLabel className="kopf-auswahl">
+        {(control) => (
+          <Select
+            {...control}
+            value={data.modus}
+            onChange={(modus) => waehle({ modus: modus === "buchung" ? undefined : (modus as KostenstellenDatum) })}
+            options={(Object.keys(KOSTENSTELLEN_DATUM) as KostenstellenDatum[])
+              .filter((modus) => modus !== "euer" || data.euerMoeglich)
+              .map((modus) => ({ value: modus, label: KOSTENSTELLEN_DATUM[modus] }))}
+          />
+        )}
+      </Field>
+      {(["csv", "pdf"] as const).map((format) => (
+        <a key={format} className="btn" href={kostenstellenExportAdresse(format, suche)} download>
+          {format.toUpperCase()}
+        </a>
+      ))}
     </div>
   );
 }
@@ -191,19 +201,13 @@ function Betraege({ namen: [einnahmen, ausgaben], ertrag, betrag }: { namen: [st
 function KostenstellenSummen({ data, ziel }: { data: Bericht; ziel: Ziel }) {
   const euer = data.modus === "euer";
   const gefiltert = ziel.kost1 !== undefined || ziel.kost2 !== undefined;
-  const summe = data.gruppen.reduce((stand, { ertrag, betrag }) => ({ ertrag: stand.ertrag + ertrag, betrag: stand.betrag + betrag }), {
-    ertrag: 0,
-    betrag: 0,
-  });
-  const [einnahmen, ausgaben] = euer ? ["Einnahmen", "Ausgaben"] : ["Ertrag", "Aufwand"];
+  const summe = kostenstellenSumme(data.gruppen);
+  const namen = kostenstellenSpalten(data.modus);
+  const [einnahmen, ausgaben] = namen;
   return (
     <section className="card" aria-labelledby="kostenstellen-summen">
       <h2 id="kostenstellen-summen">{euer ? "Einnahmen und Ausgaben" : "Erträge und Aufwendungen"}</h2>
-      <p className="muted small">
-        {euer
-          ? "Nach dem in der EÜR wirksamen Datum. Jahreswerte ohne Zahlungsdatum erscheinen nur bei ganzen Jahren."
-          : "Nach Buchungsdatum, einschließlich Abschreibungen und Gegenbuchungen."}
-      </p>
+      <p className="muted small">{KOSTENSTELLEN_DATUM_ERKLAERUNG[data.modus]}</p>
       {data.gruppen.length === 0 ? (
         <p className="muted">
           {gefiltert ? "Keine Beträge für diese Auswahl." : "Keine Beträge in diesem Zeitraum."}{" "}
@@ -239,7 +243,7 @@ function KostenstellenSummen({ data, ziel }: { data: Bericht; ziel: Ziel }) {
                 <td data-label="KOST2">
                   <Stelle dimension="kost2" code={g.kost2} liste={data.auswahl.kost2} ziel={ziel} />
                 </td>
-                <Betraege namen={[einnahmen!, ausgaben!]} ertrag={g.ertrag} betrag={g.betrag} />
+                <Betraege namen={namen} ertrag={g.ertrag} betrag={g.betrag} />
               </tr>
             ))}
           </tbody>
@@ -248,7 +252,7 @@ function KostenstellenSummen({ data, ziel }: { data: Bericht; ziel: Ziel }) {
               <th scope="row" colSpan={2}>
                 Gesamt
               </th>
-              <Betraege namen={[einnahmen!, ausgaben!]} {...summe} />
+              <Betraege namen={namen} ertrag={summe.ertrag} betrag={summe.aufwand} />
             </tr>
           </tfoot>
         </ScrollTable>
