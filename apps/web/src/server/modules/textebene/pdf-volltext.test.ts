@@ -57,6 +57,13 @@ describe("Textebene eines PDFs für die Suche (#2160)", () => {
     }
   });
 
+  it("kennzeichnet Text, der nur aus Stempeln und Wasserzeichen besteht, damit er keinen OCR-Text verdrängt (#1685)", async () => {
+    const stempel = "Eingang 01.10.2026 Nr. 4711";
+    expect(await pdfVolltext(textPdf([stempel, stempel]))).toEqual({ text: `${stempel} ${stempel}`, gekuerzt: false, nurReste: true });
+    const schraeg = NodeCompiler.create().pdf({ mainFileContent: `#rotate(-45deg)[${seite("Kopie")}]` });
+    expect(await pdfVolltext(schraeg)).toMatchObject({ text: expect.stringContaining("Kopie"), nurReste: true });
+  });
+
   it("liest höchstens 50 Seiten und meldet, dass mehr da war", async () => {
     const seiten = Array.from({ length: MAX_SEITEN + 1 }, (_, i) => seite(`Seite${i + 1}`));
     const info = vi.spyOn(pdfLeser().leser, "info");

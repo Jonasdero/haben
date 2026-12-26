@@ -791,6 +791,23 @@ curl -s -X POST "$HABEN/belege" -H "Authorization: Bearer $TOKEN" -F datei=@tank
 - **Lesen:** `GET /belege/{id}` nennt die Kennungen je Position in `lines[].costCenters` (`kost1`, `kost2`, sonst `null`).
 - **Ändern:** Solange eine Position eine Kostenstelle hat, ersetzt `PATCH /belege/{id}` `lines` nicht; Kategorie und Netto änderst du dann in Haben ([Belege ändern](api-buchen.md)).
 
+### OCR-Text mitschicken
+
+Haben hat keine eigene Texterkennung. Hat das Archiv einen Scan oder ein Foto schon erkannt, schickt es den Text im Feld `ocrText` mit:
+
+```sh
+curl -s -X POST "$HABEN/belege" -H "Authorization: Bearer $TOKEN" -F datei=@scan.pdf -F "ocrText=<scan.txt"
+```
+
+- **Auslesung:** Der Text geht mit dem Beleg an den [OpenAI-kompatiblen Dienst](installation-anbindungen.md#ki-auslesung-über-openai-kompatible-schnittstelle). So liest auch ein reines Textmodell (`EXTRACTION_INPUT=text`) Scans und Fotos aus. Mit `EXTRACTION_INPUT=bild` und bei Anthropic bleibt er außen vor: Diese lesen die Datei selbst.
+- **Vorrang hat die Datei:** E-Rechnungsdaten und eine Textebene im PDF gelten vor `ocrText`. Er zählt nur, wenn keine Seite brauchbaren Text hat.
+- **Suche:** Haben findet den Beleg auch über Wörter aus dem Text.
+- **Prüfen:** Der Beleg bleibt „Zu prüfen“ und trägt den Hinweis, dass er mit dem OCR-Text ausgelesen ist.
+- **Länge:** höchstens 100.000 Zeichen, sonst `400`, und es wird nichts angelegt. In die Auslesung gehen die ersten 40.000.
+- **Beleg schon vorhanden:** Er bleibt unverändert, auch sein Text. Für einen besseren Text löschst du den ungebuchten Beleg in Haben und schickst ihn neu.
+
+Die Webhook-Aktion von Paperless-ngx hat [keinen Platzhalter](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#workflow-placeholders) für den Text. Dort schickt ihn ein eigenes Skript statt des Webhooks; es liest ihn im Feld `content` von [`GET /api/documents/{id}/`](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/api.md).
+
 ### Paperless-ngx
 
 Paperless-ngx schickt neue Dokumente mit einem Workflow ohne eigenen Code an Haben. Die Workflow-Aktion „Webhook“ hängt die Datei im Feld `file` an; Haben nimmt sie dort wie im Feld `datei` an.
@@ -804,6 +821,29 @@ Paperless-ngx schickt neue Dokumente mit einem Workflow ohne eigenen Code an Hab
 Ein endgültig fehlgeschlagener Webhook wird später nicht automatisch nachgeholt. Bei einem abgelaufenen oder widerrufenen Token antwortet Haben mit `401`. Ein Token gilt höchstens ein Jahr; trage vor „gültig bis“ unter **API-Tokens** ein neues in den Header des Workflows ein. Behebe die Ursache und sende die Dokumente erneut, etwa über den Auslöser „Dokument aktualisiert“ mit einem Tag als Filter. [Workflow-Auslöser in Paperless-ngx](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#workflow-trigger-types)
 
 Verwende beim Nachversand dieselben Werte für `externalSource` und `externalId`. So erkennt Haben einen bereits angelegten Beleg (siehe oben). Die Platzhalter im Header ersetzt Paperless nicht; das Token steht dort im Klartext, also nur ein Token mit `belege:anlegen`.
+
+### Im Archiv nur eine Kopie behalten
+
+Nach dem Hochladen liegt der Beleg im Archiv und in Haben. Das Original bleibt in Haben: Es ist aufzubewahren ([§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html)) und mit dem Buchen gesperrt und versiegelt. Die Kopie im Archiv kannst du danach löschen. Haben löscht dort nichts, das übernimmt ein Skript, etwa einmal am Tag:
+
+1. Gebuchte Belege der Quelle abfragen, mit einem Token für `belege:lesen`: `GET /belege?externalSource=archiv&status=gebucht`. Bei mehr als 500 Belegen mit `offset` weiterblättern, bis `total` erreicht ist.
+2. Je Eintrag das Dokument mit der Kennung aus `externalId` im Archiv löschen.
+
+Für Paperless-ngx, mit der Quelle `paperless` wie oben:
+
+```sh
+curl -sf "$HABEN/belege?externalSource=paperless&status=gebucht&limit=500" -H "Authorization: Bearer $TOKEN" |
+  jq -r '.data[].externalId' |
+  while read -r id; do
+    curl -s -o /dev/null -X DELETE "$PAPERLESS/api/documents/$id/" -H "Authorization: Token $PAPERLESS_TOKEN"
+  done
+```
+
+Paperless-ngx verschiebt das Dokument in den [Papierkorb](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#document-trash) und löscht es dort nach 30 Tagen (`PAPERLESS_EMPTY_TRASH_DELAY`). Ein schon gelöschtes Dokument beantwortet es mit `404`; das stört nicht.
+
+Ohne Skript geht es mit der Workflow-Aktion [„In den Papierkorb“](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#workflow-action-move-to-trash) neben dem Webhook. Paperless-ngx prüft dabei nicht, ob Haben den Beleg angenommen hat: Schlägt der [Webhook](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/src/documents/workflows/webhooks.py) fehl, bleiben 30 Tage, um das Dokument wiederherzustellen. Sicherer ist das Skript.
+
+Danach ist die Datei in Haben die einzige: Richte vorher ein [Backup](installation-backup.md) ein.
 
 ## Anlagen
 

@@ -16,6 +16,7 @@ import {
   textebeneTrifft,
   volltextMuster,
 } from "../../db/volltext.ts";
+import { HERKUNFT_API_OCR } from "../textebene/index.ts";
 import { keinBelegSql } from "./kein-beleg.ts";
 import { inVorlageSql, vorlagegrundlageSql, vorlagegrundlageText } from "./vorlagegrundlage.ts";
 import { recurringDocumentsPart } from "./search-recurring.ts";
@@ -95,7 +96,7 @@ function documentFundstelle(query: string) {
     const anfrage = textebeneAnfrage(query);
     if (anfrage === null) return fund;
     const pdf = db
-      .select({ fund: textebeneFund(texte.text, query) })
+      .select({ fund: textebeneFund(texte.text, query, sql`case when ${texte.source} = ${HERKUNFT_API_OCR} then 'ocr' else 'pdf' end`) })
       .from(texte)
       .where(and(eq(texte.documentId, d.id), textebeneTrifft(texte.text, anfrage)));
     return sql<Fundstelle | null>`coalesce(${fund}, (${pdf}))`;

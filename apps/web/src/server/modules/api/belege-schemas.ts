@@ -11,6 +11,9 @@ import { CENTS, isoDate, page, pageQuery, requestSchemas, responseSchemas, times
 /** Formate wie beim Upload unter Belege; Haben erkennt sie am Inhalt, nicht am Namen oder am angegebenen Typ */
 export const DOCUMENT_MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "application/xml", "text/xml"] as const;
 
+/** Rund 40 dicht beschriebene Seiten; ein Beleg hat selten mehr als eine, und der Text bleibt weit unter der Grenze des Suchindex */
+const MAX_OCR_TEXT_CHARS = 100_000;
+
 const kostenstelle = (dimension: "KOST1" | "KOST2") =>
   kennungAngabe(
     `Kennung einer Kostenstelle in ${dimension}, z. B. KFZ_A, Groß- und Kleinschreibung zählt; belegt alle betrieblichen Positionen vor. Unbekannt oder archiviert: 422; leer: keine`,
@@ -39,6 +42,13 @@ export const documentUploadSchema = z
         "Anzeigename des Belegs, wenn die Quelle ihn kennt und die Datei unter einem festen Namen schickt, etwa die Webhook-Aktion von Paperless-ngx mit „document.pdf“ (#1904); ohne Endung ergänzt Haben die des erkannten Dateityps, leer gilt der Name aus dem Upload",
       ),
     note: z.string().max(2000).optional().describe("Notiz am Beleg, z. B. woher er kommt"),
+    ocrText: z
+      .string()
+      .max(MAX_OCR_TEXT_CHARS)
+      .optional()
+      .describe(
+        "Text aus der Texterkennung des Archivs, für Scans ohne Textebene und Fotos: Er geht in die KI-Auslesung (nicht mit Anthropic, das die Datei selbst liest) und in die Suche. Text und E-Rechnungsdaten der Datei gehen vor; an einem vorhandenen Beleg ändert er nichts",
+      ),
     kost1: kostenstelle("KOST1"),
     kost2: kostenstelle("KOST2"),
     externalSource: documentReferenceSchema.shape.externalSource

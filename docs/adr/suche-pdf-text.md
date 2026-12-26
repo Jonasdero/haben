@@ -56,3 +56,7 @@ Die Messung wiederholen: siehe [Tests](../entwicklung.md#tests), `HABEN_SUCHMESS
 ## Ergänzung zu [#3384](https://github.com/Speicherstadt/haben/issues/3384)
 
 Bei Fremdrechnungen gibt es keinen Archivbeleg. Deshalb verweist `file_texts.invoice_id` direkt auf die Rechnung. Haben liest das Original nach der Buchung aus. Der bestehende Job `document_texts` holt ältere Fremdrechnungen nach.
+
+## Ergänzung zu [#1685](https://github.com/Speicherstadt/haben/issues/1685)
+
+Den OCR-Text aus dem API-Upload speichert Haben mit der Herkunft `api-ocr`. Er lässt sich nicht aus der Datei neu erzeugen. Die Textebene ersetzt ihn nur, wenn eine Seite für sich brauchbaren Text hat: Eingangsstempel auf einem mehrseitigen Scan verdrängen ihn nicht.

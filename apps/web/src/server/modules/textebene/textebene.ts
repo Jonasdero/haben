@@ -1,8 +1,9 @@
-import { and, desc, eq, notExists, sql } from "drizzle-orm";
+import { and, desc, eq, notExists, notInArray, sql } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { generatedPdf } from "../../erzeugtes-pdf.ts";
 import { loadFile } from "../../storage.ts";
+import { HERKUNFT_API_OCR } from "./ocr-text.ts";
 import { type PdfVolltext, type PdfZuVolltext, pdfVolltext } from "./pdf-volltext.ts";
 
 /*
@@ -46,6 +47,9 @@ const QUELLWERT: Record<TextQuelle, (id: string) => Partial<typeof ft.$inferInse
 /**
  * Speichert die Textebene einer Datei. Ein vorhandener Eintrag einer anderen Herkunft weicht nur, wenn die Textebene
  * Text hat: Text aus der Textebene geht vor, ein Scan ohne Text überschreibt nie, was eine andere Herkunft gefunden hat.
+ * Den mitgeschickten OCR-Text (#1685) ersetzt sie nur, wenn auch die Auslesung sie nähme, nicht für Stempel auf einem Scan.
+ * shortcut: Fällt der Leser beim Upload aus, bleibt bei einem PDF mit Textebene der OCR-Text in der Suche, der Nachlauf
+ * liest nur Dateien ohne Eintrag; ändern, wenn Treffer daran scheitern.
  */
 async function textebeneSpeichern(ziel: TextZiel, ergebnis: PdfVolltext): Promise<void> {
   try {
@@ -58,7 +62,7 @@ async function textebeneSpeichern(ziel: TextZiel, ergebnis: PdfVolltext): Promis
   }
 }
 
-async function eintragen({ quelle, id, actor = AKTEUR }: TextZiel, { text, gekuerzt }: PdfVolltext): Promise<void> {
+async function eintragen({ quelle, id, actor = AKTEUR }: TextZiel, { text, gekuerzt, nurReste }: PdfVolltext): Promise<void> {
   await withActor(actor, (tx) =>
     tx
       .insert(ft)
@@ -66,7 +70,7 @@ async function eintragen({ quelle, id, actor = AKTEUR }: TextZiel, { text, gekue
       .onConflictDoUpdate({
         target: QUELLSPALTE[quelle],
         set: { source: HERKUNFT_TEXTEBENE, text, truncated: gekuerzt, updatedAt: new Date() },
-        setWhere: sql`excluded.text is not null and ${ft.source} <> ${HERKUNFT_TEXTEBENE}`,
+        setWhere: and(sql`excluded.text is not null`, notInArray(ft.source, [HERKUNFT_TEXTEBENE, ...(nurReste ? [HERKUNFT_API_OCR] : [])])),
       }),
   );
 }

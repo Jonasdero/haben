@@ -90,11 +90,11 @@ export const textebeneTrifft = (spalte: AnyColumn, anfrage: string) =>
     from regexp_split_to_table(btrim(${textebeneWoerter(anfrage)}), '\\s+') wort where wort <> '')`;
 
 /**
- * Fundstelle in der Textebene als JSON `{ art: 'pdf', text }`: ein Stück um die ganze Eingabe oder, wo sie so nicht
+ * Fundstelle in der Textebene als JSON `{ art, text }`: ein Stück um die ganze Eingabe oder, wo sie so nicht
  * steht, um ihr erstes Wort, dort beginnend, damit der Ausschnitt (`ausschnitt`) es zeigt. Läuft nur für die wenigen
  * Treffer der Suche; der ganze Text bleibt in der Datenbank.
  */
-export function textebeneFund(spalte: AnyColumn, query: string): SQL {
+export function textebeneFund(spalte: AnyColumn, query: string, art: SQL = sql`'pdf'`): SQL {
   const erstes = query.match(/[\p{L}\p{N}]+/u)?.[0] ?? query;
   // Ohne Akzent ist der Text oft länger (ß → ss, … → ...): Die Stelle dort rückt um diese Verlängerung davor zurück, höchstens
   // um die der Zeichen bis zur Stelle selbst, also nie hinter den Wortanfang
@@ -106,5 +106,5 @@ export function textebeneFund(spalte: AnyColumn, query: string): SQL {
   // Ab einem Wortanfang, mit „…“, wenn davor Text steht
   const stueck = sql`(select case when ab > 1 then '… ' || regexp_replace(substring(${spalte} from ab for 200), '^\\S*\\s+', '')
     else substring(${spalte} from 1 for 200) end from (select greatest(${stelle} - 30, 1) as ab) stelle)`;
-  return sql`json_build_object('art', 'pdf', 'text', ${stueck})`;
+  return sql`json_build_object('art', ${art}, 'text', ${stueck})`;
 }

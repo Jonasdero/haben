@@ -3831,9 +3831,9 @@ export const documentSplits = pgTable(
 );
 
 /**
- * Ausgelesener Text von Dateien für die Suche (#2160, docs/adr/suche-pdf-text.md). Abgeleitet und neu erzeugbar, deshalb
- * außerhalb jedes Siegels. Je Quelle eine Spalte mit Fremdschlüssel, genau eine gesetzt: Mit der Datei geht auch ihr
- * Text, gefunden wird nichts Verwaistes.
+ * Text von Dateien für die Suche (#2160, docs/adr/suche-pdf-text.md). Abgeleitet und bis auf den OCR-Text aus der API
+ * (#1685) neu erzeugbar, deshalb außerhalb jedes Siegels. Je Quelle eine Spalte mit Fremdschlüssel, genau eine gesetzt:
+ * Mit der Datei geht auch ihr Text, gefunden wird nichts Verwaistes.
  */
 export const fileTexts = pgTable(
   "file_texts",
@@ -3855,8 +3855,8 @@ export const fileTexts = pgTable(
       .unique()
       .references(() => legacyOrderFiles.id, { onDelete: "cascade" }),
     /**
-     * Herkunft des Texts, eine offene Liste (`HERKUNFT_TEXTEBENE`, später etwa die KI-Auslesung): Eine neue Herkunft
-     * braucht keine Migration bestehender Einträge
+     * Herkunft des Texts, eine offene Liste (`HERKUNFT_TEXTEBENE`, `HERKUNFT_API_OCR`): Eine neue Herkunft braucht keine
+     * Migration bestehender Einträge
      */
     source: text("source").notNull(),
     /** Leer bei einem Scan ohne Textebene; eine andere Herkunft darf ihn später füllen, Text aus der Textebene geht vor */
