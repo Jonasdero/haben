@@ -76,6 +76,8 @@ async function neuerBeleg(browser: Browser, dateiname: string, lieferant: string
 async function speichernUndNeuLaden(): Promise<void> {
   // Nicht auf die nächste Antwort warten: Das kann die einer Anfrage von vor dem Klick sein, etwa der Buchungsvorschau
   await mitServerAufrufen(page, () => page.locator(".page-head").getByRole("button", { name: "Speichern" }).click());
+  // Gesperrt bleibt der Knopf nur, wenn gespeichert ist; nach einem Fehler ist das Formular weiter ungespeichert
+  await expect(page.locator(".page-head").getByRole("button", { name: "Speichern" })).toBeDisabled();
   await page.reload();
   await warteAufHydrierung(page);
 }
