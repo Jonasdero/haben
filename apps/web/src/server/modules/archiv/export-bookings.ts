@@ -67,7 +67,7 @@ export async function* bookingFiles(year: number, gbr: boolean, problems: string
   if (zaehlprotokolle) yield* cashPdf("kasse/zaehlprotokolle.pdf", `Zählprotokolle ${year}`, zaehlprotokolle, problems);
 }
 
-/** Ein Bericht, der sich nicht setzen lässt, hält das Archiv nicht auf: Zeilen und Zählungen stehen auch in kassenbuch.csv und im Änderungsprotokoll */
+/** Ein Bericht, der sich nicht setzen lässt, hält das Archiv nicht auf: Kassenzeilen stehen auch in kassenbuch.csv, Zählungen im Änderungsprotokoll */
 function* cashPdf(path: string, title: string, pdf: () => Uint8Array, problems: string[]): Generator<ArchiveFile> {
   try {
     yield { path, content: pdf(), compress: false };

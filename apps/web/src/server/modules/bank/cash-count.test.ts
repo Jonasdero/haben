@@ -49,7 +49,7 @@ describe.skipIf(!testDatabaseUrl)("Kasse zählen (Postgres, #3364)", () => {
     const vorher = await sql`select (select count(*) from cash_entries) as kasse, (select count(*) from journal_entries) as journal`;
     const start = Date.now();
     const { id } = await cash.createCashCount(actor, { pieces, expected: 12_000, note: " Beleg fehlt noch " });
-    const [zeile] = await cash.cashCounts(jahr);
+    const [zeile] = await cash.cashCounts({ von: "2000-01-01", bis: "2099-12-31" });
     expect(await cash.latestCashCount()).toEqual(zeile);
     expect(zeile).toMatchObject({ id, countedBy: "Max Mustermann", pieces, counted: 10_030, expected: 12_000, lastCashNumber: 1, note: "Beleg fehlt noch" });
     expect(Math.abs(zeile!.countedAt.getTime() - start)).toBeLessThan(60_000);

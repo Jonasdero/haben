@@ -120,19 +120,25 @@ const MISSING_DOCUMENTS_SHOWN = 5;
 export const getCashCountForm = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {
-    const missing = [...(await listDocuments({ status: "neu", payment: "kasse" })), ...(await listDocuments({ status: "wartend", payment: "kasse" }))];
+    // Noch nicht gebucht und freigegeben, aber wartend auf den Kurs der Fremdwährung
+    const fehlend = (["neu", "wartend"] as const).map((status) => ({ status, payment: "kasse" as const }));
+    const anzahlen = await Promise.all(fehlend.map((filter) => countDocuments(filter)));
+    const belege = await Promise.all(fehlend.map((filter) => listDocuments(filter, { limit: MISSING_DOCUMENTS_SHOWN, offset: 0 })));
     return {
       expected: await cashBalance(),
-      missingCount: missing.length,
-      missingDocuments: missing.slice(0, MISSING_DOCUMENTS_SHOWN).map(({ id, supplierName, filename, documentDate, gross, currency, status }) => ({
-        id,
-        supplierName,
-        filename,
-        documentDate,
-        gross,
-        currency,
-        status,
-      })),
+      missingCount: anzahlen.reduce((summe, n) => summe + n, 0),
+      missingDocuments: belege
+        .flat()
+        .slice(0, MISSING_DOCUMENTS_SHOWN)
+        .map(({ id, supplierName, filename, documentDate, gross, currency, status }) => ({
+          id,
+          supplierName,
+          filename,
+          documentDate,
+          gross,
+          currency,
+          status,
+        })),
     };
   });
 

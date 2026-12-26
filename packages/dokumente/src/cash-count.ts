@@ -1,4 +1,4 @@
-import { CASH_COINS, CASH_NOTES, cashDenominationText, cashDifferenceText, type CashPieces, type Cents, formatEuro, germanDay } from "@haben/core";
+import { CASH_VALUES, cashDenominationText, cashDifferenceText, type CashPieces, type Cents, formatEuro, germanDay } from "@haben/core";
 import { formatDate } from "./format.ts";
 import { renderLohnPdf } from "./pdf.ts";
 import { printableText } from "./printable-text.ts";
@@ -50,7 +50,7 @@ function countPdfData(count: CashCountReport["counts"][number]) {
       ...(count.note ? [["Bemerkung", printableText(count.note)]] : []),
     ],
     columns: ["Schein oder Münze", "Anzahl", "Betrag"],
-    rows: [...CASH_NOTES, ...CASH_COINS].map((value) => {
+    rows: CASH_VALUES.map((value) => {
       const pieces = countOf.get(value) ?? 0;
       return [cashDenominationText(value), String(pieces), formatEuro(value * pieces)];
     }),

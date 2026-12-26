@@ -5,6 +5,7 @@ import type { Cents } from "./money.ts";
 /** Werte in Cent, vom größten zum kleinsten */
 export const CASH_NOTES: readonly Cents[] = [50_000, 20_000, 10_000, 5_000, 2_000, 1_000, 500];
 export const CASH_COINS: readonly Cents[] = [200, 100, 50, 20, 10, 5, 2, 1];
+export const CASH_VALUES: readonly Cents[] = [...CASH_NOTES, ...CASH_COINS];
 
 /** Höchste Anzahl je Schein oder Münze */
 export const MAX_CASH_PIECES = 99_999;

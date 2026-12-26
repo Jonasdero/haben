@@ -1,6 +1,7 @@
 import {
   CASH_COINS,
   CASH_NOTES,
+  CASH_VALUES,
   cashDenominationText,
   cashDifferenceText,
   type CashPieces,
@@ -27,8 +28,6 @@ export const Route = createFileRoute("/_app/kasse_/zaehlen")({
   component: KasseZaehlen,
 });
 
-const WERTE = [...CASH_NOTES, ...CASH_COINS];
-
 /** Eingetragene Anzahl je Wert, als Text wie im Feld */
 type Eingaben = Record<Cents, string>;
 
@@ -50,12 +49,12 @@ function summe(werte: readonly Cents[], eingaben: Eingaben): Cents | null {
   return cashPiecesTotal(pieces);
 }
 
-const nichtsEingetragen = (eingaben: Eingaben) => WERTE.every((value) => (eingaben[value] ?? "").trim() === "");
+const nichtsEingetragen = (eingaben: Eingaben) => CASH_VALUES.every((value) => (eingaben[value] ?? "").trim() === "");
 
 function zaehlFehler(eingaben: Eingaben): FieldErrors<string> {
   const leer = nichtsEingetragen(eingaben);
   return Object.fromEntries(
-    WERTE.map((value, i) => {
+    CASH_VALUES.map((value, i) => {
       if (leer && i === 0) return [value, "Trage mindestens eine Anzahl ein, bei leerer Kasse eine 0."];
       return [value, anzahl(eingaben[value]) === null ? "Trage eine ganze Zahl bis 99999 ein." : null];
     }),
@@ -77,7 +76,7 @@ function KasseZaehlen() {
   async function speichern(event: FormEvent) {
     event.preventDefault();
     if (!pruefung.check()) return;
-    const pieces = WERTE.map((value) => ({ value, count: anzahl(eingaben[value]) ?? 0 })).filter((p) => p.count > 0);
+    const pieces = CASH_VALUES.map((value) => ({ value, count: anzahl(eingaben[value]) ?? 0 })).filter((p) => p.count > 0);
     const gespeichert = await run(() => create({ data: { pieces, expected, note: bemerkung } }));
     if (gespeichert) await navigate({ to: "/kasse" });
     // Hat eine Buchung den Bestand geändert, zeigt der Vergleich danach den neuen
@@ -122,7 +121,7 @@ function KasseZaehlen() {
             <h2 id="zaehlen-vergleich" style={{ margin: 0, fontSize: 16 }}>
               Vergleich mit dem Kassenbuch
             </h2>
-            <Vergleich gezaehlt={nichtsEingetragen(eingaben) ? null : summe(WERTE, eingaben)} bestand={expected} />
+            <Vergleich gezaehlt={nichtsEingetragen(eingaben) ? null : summe(CASH_VALUES, eingaben)} bestand={expected} />
             {missingCount > 0 && <FehlendeBelege anzahl={missingCount} belege={missingDocuments} />}
             <Field label="Bemerkung (optional)" hint="Steht im Protokoll.">
               {(control) => (

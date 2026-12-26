@@ -1,15 +1,4 @@
-import {
-  ACCOUNTS,
-  CASH_COINS,
-  CASH_NOTES,
-  cashPiecesTotal,
-  type Cents,
-  formatEuro,
-  germanDay,
-  kalenderjahrZeitraum,
-  MAX_CASH_PIECES,
-  type Zeitraum,
-} from "@haben/core";
+import { ACCOUNTS, CASH_VALUES, cashPiecesTotal, formatEuro, germanDay, kalenderjahrZeitraum, MAX_CASH_PIECES, type Zeitraum } from "@haben/core";
 import { buildCashCountPdf, type CashCountReport, companyFilename } from "@haben/dokumente";
 import { and, desc, eq, gte, lt, type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -23,18 +12,16 @@ import { lockCash } from "./cash-lock.ts";
 
 /*
  * Kasse zählen (#3364): Scheine und Münzen mit dem Bestand laut Kassenbuch vergleichen und als Protokoll speichern. Eine
- * Zählung bucht nichts, auch keine Differenz.
+ * Zählung bucht nichts, auch keine Differenz. Nach dem Speichern ist sie unveränderbar (§ 146 Abs. 4 AO).
  */
 
 const c = schema.cashCounts;
-
-const VALUES: readonly Cents[] = [...CASH_NOTES, ...CASH_COINS];
 
 export const cashCountInputSchema = z.object({
   pieces: z
     .array(
       z.object({
-        value: z.number().refine((value) => VALUES.includes(value), "Unbekannter Schein oder unbekannte Münze"),
+        value: z.number().refine((value) => CASH_VALUES.includes(value), "Unbekannter Schein oder unbekannte Münze"),
         count: z.number().int().min(1).max(MAX_CASH_PIECES),
       }),
     )
