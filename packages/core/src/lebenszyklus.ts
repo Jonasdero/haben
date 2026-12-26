@@ -163,6 +163,20 @@ export function quoteRevisionProblem(q: Pick<QuoteFacts, "status" | "invoiceId" 
   return q.replacedBy ? `Das Angebot ist schon ersetzt durch ${q.replacedBy}; die neue Revision geht von dort aus.` : null;
 }
 
+/** Nachfassen per E-Mail (#4052): nur solange der Kunde noch antworten kann. Mit einem Folgebeleg hat er das getan, auch wenn die Annahme zurückgenommen ist */
+export function quoteReminderProblem(q: QuoteFacts, followUps: QuoteFollowUps, today: string): string | null {
+  if (q.status !== "final") return "Das Angebot ist noch ein Entwurf.";
+  if (q.invoiceId || followUps.invoice) return "Zum Angebot gibt es schon eine Rechnung.";
+  if (followUps.orderConfirmation) return "Zum Angebot gibt es schon eine Auftragsbestätigung.";
+  if (q.replacedBy) return replacedProblem(q);
+  if (q.decision) return `Das Angebot ist schon ${q.decision}.`;
+  return q.validUntil < today ? "Das Angebot ist abgelaufen; eine neue Revision nennt ein neues Datum." : null;
+}
+
+/** „Zu erledigen“ erinnert höchstens so viele Tage vor dem Ablauf (Einstellungen › Rechnungen, #4052) */
+export const MAX_QUOTE_REMINDER_DAYS = 90;
+export const DEFAULT_QUOTE_REMINDER_DAYS = 7;
+
 const revisionSuffix = (revision: number | null) => (revision && revision > 1 ? ` Rev. ${revision}` : "");
 
 /** Nummer einer Revision, wie sie gedruckt wird: die erste ohne Zusatz, danach „AN-2026-004 Rev. 2“ (#1570) */

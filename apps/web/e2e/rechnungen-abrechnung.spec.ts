@@ -1,3 +1,4 @@
+import { addDays } from "@haben/core";
 import { expect, type Page, test } from "@playwright/test";
 import { currentDay, day, firstLink, YEAR } from "./daten.ts";
 import type { Durchlauf } from "./durchlaeufe.ts";
@@ -144,11 +145,15 @@ test("Rechnung per E-Mail: Zugang einrichten, Vorlagen mit Auswahl beim Versand 
   await expect(formular.getByLabel("Betreff", { exact: true })).toHaveValue("Wartung Januar");
   await expect(vorlage).toHaveText("Wartung");
   await formular.getByLabel("An", { exact: true }).fill("buchhaltung@nordwerk.example");
-  await formular.getByRole("button", { name: "Jetzt senden" }).click();
-  await expect(formular.getByRole("alert")).toContainText("Nicht gesendet");
-  await page.reload();
-  await warteAufHydrierung(page);
-  await expect(page.getByRole("region", { name: "Per E-Mail" })).toContainText("Fehlgeschlagen");
+  // Jeder Versuch steht gleich im Protokoll, das Getippte bleibt im Formular darunter stehen
+  const fehlversuche = bereich.getByText("Fehlgeschlagen", { exact: true });
+  const vorher = await fehlversuche.count();
+  for (const versuch of [1, 2]) {
+    await formular.getByRole("button", { name: "Jetzt senden" }).click();
+    await expect(fehlversuche).toHaveCount(vorher + versuch);
+    await expect(formular.getByRole("alert")).toContainText("Nicht gesendet");
+    await expect(formular.getByLabel("Betreff", { exact: true })).toHaveValue("Wartung Januar");
+  }
 });
 
 test("Marken im E-Mail-Versand: Absender, Vorlage und Test-Mail je Markenprofil, das Versandformular nennt den Absender (#245)", async () => {
@@ -448,6 +453,76 @@ test("Anhänge am Angebot: PDF im Entwurf hochladen, festschreiben, beim Versand
   await page.waitForURL((url) => /angebote\/[0-9a-f-]{36}$/.test(url.pathname) && url.href !== original);
   await warteAufSeite(page);
   await expect((await editorAbschnittOeffnen(page, "Anhänge")).getByRole("button", { name: "AGB.pdf entfernen" })).toBeVisible();
+});
+
+test("Angebot nachfassen: Hinweis in „Zu erledigen“, eigene Vorlage, Tage einstellbar (#4052)", async () => {
+  await go("/angebote/neu");
+  await kundeWaehlen(page, "Rheinpixel GmbH · Köln");
+  await bezeichnungFeld(page, 1).fill("Relaunch der Website");
+  await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("900,00");
+  await page.getByLabel("Gültig bis").fill(addDays(currentDay(), 5));
+  await page.getByRole("button", { name: "Speichern", exact: true }).click();
+  await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
+  await warteAufSeite(page);
+  await page.getByRole("button", { name: "Festschreiben" }).click();
+  await bestaetigen(page, "Festschreiben");
+  await expect(page.getByRole("region", { name: /Antwort des Kunden/ })).toContainText("Offen", { timeout: 30_000 });
+  const pfad = new URL(page.url()).pathname;
+  const nummer = (await page.getByRole("heading", { level: 1 }).textContent())!.replace("Angebot ", "").trim();
+
+  await go("/");
+  const aufgabe = page.getByRole("region", { name: "Zu erledigen" }).getByRole("link", { name: `Angebot ${nummer} läuft in 5 Tagen ab` });
+  await expect(aufgabe).toContainText("Rheinpixel GmbH · gültig bis");
+  await aufgabe.click();
+  await page.waitForURL((url) => url.pathname === pfad && url.hash === "#mail-heading");
+  await warteAufSeite(page);
+
+  // Abbrechen führt zurück zu den beiden Knöpfen
+  const karte = page.getByRole("region", { name: "Per E-Mail" });
+  await karte.getByRole("button", { name: "Nachfassen" }).click();
+  const formular = karte.getByRole("form", { name: "Zum Angebot nachfassen" });
+  await expect(formular.getByLabel("Betreff")).toHaveValue(new RegExp(`^Angebot ${nummer}: gültig bis `));
+  await expect(formular.getByLabel("An", { exact: true })).toBeFocused();
+  expect(await axeVerstoesse(page)).toEqual([]);
+  await formular.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(karte.getByRole("button", { name: "Angebot senden" })).toBeVisible();
+  await expect(karte.getByRole("button", { name: "Nachfassen" })).toBeFocused();
+
+  // Kein Mailserver: Der Versand scheitert, deshalb bleibt der Hinweis. Den gelungenen prüft quote-reminder.test.ts
+  await karte.getByRole("button", { name: "Nachfassen" }).click();
+  await formular.getByLabel("An", { exact: true }).fill("einkauf@rheinpixel.example");
+  await formular.getByLabel("Text", { exact: true }).fill("Passt das Angebot so?");
+  // Jeder Versuch steht gleich im Protokoll; Text und Meldung bleiben, obwohl es über dem Formular wächst
+  for (const versuche of [1, 2]) {
+    await formular.getByRole("button", { name: "Jetzt senden" }).click();
+    await expect(karte.getByText("Fehlgeschlagen", { exact: true })).toHaveCount(versuche);
+    await expect(formular.getByRole("alert")).toContainText("Nicht gesendet");
+    await expect(formular.getByLabel("Text", { exact: true })).toHaveValue("Passt das Angebot so?");
+  }
+  await formular.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(karte).not.toContainText("Noch nicht per E-Mail versendet");
+  await go("/");
+  await expect(aufgabe).toBeVisible();
+
+  // Drei Tage vorher ist es bei fünf noch zu früh
+  await go("/einstellungen?bereich=rechnungen");
+  const einstellung = page.getByRole("form", { name: "Ablaufende Angebote" });
+  await expect(einstellung.getByLabel("Tage vor dem Ablauf")).toHaveValue("7");
+  await einstellung.getByLabel("Tage vor dem Ablauf").fill("91");
+  await einstellung.getByRole("button", { name: "Speichern" }).click();
+  await expect(einstellung.getByLabel("Tage vor dem Ablauf")).toHaveAttribute("aria-invalid", "true");
+  await einstellung.getByLabel("Tage vor dem Ablauf").fill("3");
+  await einstellung.getByRole("button", { name: "Speichern" }).click();
+  await expect(einstellung.getByRole("status")).toHaveText("Erinnerung an Angebote gespeichert.");
+  await go("/");
+  await expect(page.getByRole("region", { name: "Zu erledigen" })).toBeVisible();
+  await expect(aufgabe).toHaveCount(0);
+
+  // Mit einer Antwort des Kunden geht Nachfassen nicht mehr
+  await go(pfad);
+  await page.getByRole("button", { name: "Abgelehnt", exact: true }).click();
+  await expect(page.getByRole("region", { name: /Antwort des Kunden/ })).toContainText("Abgelehnt");
+  await expect(karte.getByRole("button", { name: "Nachfassen" })).toHaveCount(0);
 });
 
 test("Standardanhänge: AGB in den Einstellungen, jedes neue Angebot hat sie, im Entwurf abwählbar (#415)", async () => {

@@ -431,6 +431,7 @@ Jeder Versand steht mit Zeitpunkt, Empfänger und Anhängen unter **Per E-Mail**
 | Rechnung (allgemein) | alle Rechnungen ohne eigene Vorlage ihrer Art | Standardtext |
 | Abschlagsrechnung, Schlussrechnung, Stornorechnung, Rechnungskorrektur | diese Art | Vorlage Rechnung, sonst Standardtext |
 | Angebot | Angebote | Standardtext |
+| Angebot nachfassen | [Nachfassen](angebote.md#nachfassen) vor dem Ablauf | Standardtext |
 | Mahnung (allgemein) | alle Mahnstufen ohne eigene Vorlage | Standardtext |
 | Zahlungserinnerung, 1. Mahnung, Letzte Mahnung | diese Stufe | Vorlage Mahnung, sonst Standardtext |
 

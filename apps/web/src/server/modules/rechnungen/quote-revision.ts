@@ -4,17 +4,12 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { QuoteError } from "./quote-error.ts";
 import { lockQuote } from "./quote-lock.ts";
 import type { Quote } from "./quote-draft-schema.ts";
-import { quoteBilling } from "./quotes-read.ts";
+import { quoteFollowUpColumns } from "./quotes-read.ts";
 
 /** quoteRevisionProblem mit den Belegen, die auf die Fassung zeigen; stornierte Rechnungen zählen nicht */
 async function revisionProblem(tx: Tx, previous: Awaited<ReturnType<typeof lockQuote>>) {
-  const invoice = (await quoteBilling(previous.id, previous.invoiceId, tx)).some((b) => !b.cancelled);
-  const [confirmation] = await tx
-    .select({ id: schema.orderConfirmations.id })
-    .from(schema.orderConfirmations)
-    .where(eq(schema.orderConfirmations.quoteId, previous.id))
-    .limit(1);
-  return quoteRevisionProblem(previous, { invoice, orderConfirmation: Boolean(confirmation) });
+  const [followUps] = await tx.select(quoteFollowUpColumns).from(schema.quotes).where(eq(schema.quotes.id, previous.id));
+  return quoteRevisionProblem(previous, followUps!);
 }
 
 /**

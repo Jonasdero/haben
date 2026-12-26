@@ -26,6 +26,7 @@ import { CustomerNumberCard } from "../../components/CustomerNumberCard.tsx";
 import { NumberFormatCard } from "../../components/NumberFormatCard.tsx";
 import { NumberingCard } from "../../components/NumberingCard.tsx";
 import { PlanTemplatesCard } from "../../components/PlanTemplatesCard.tsx";
+import { QuoteReminderCard } from "../../components/QuoteReminderCard.tsx";
 import { InvoiceAttachments } from "../../components/InvoiceAttachments.tsx";
 import { getQuoteDefaultAttachments } from "../../server/functions/invoice-attachments.ts";
 import { MailCard } from "../../components/MailCard.tsx";
@@ -303,6 +304,7 @@ function SettingsPage() {
               <NumberFormatCard company={company} date={numbering.invoice.date} />
               <PlanTemplatesCard templates={company.paymentPlanTemplates} />
               <InvoiceAttachments kind="standard" attachments={quoteDefaultAttachments} editable />
+              <QuoteReminderCard days={company.quoteReminderDays} />
               <CustomerNumberCard format={company.customerNumberFormat} next={company.customerNumberNext} date={numbering.invoice.date} />
             </>
           )}

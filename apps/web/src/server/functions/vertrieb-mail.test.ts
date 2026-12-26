@@ -31,4 +31,10 @@ describe("Belegversand durch „vertrieb“ (#607)", () => {
     await expect(call(mail.getMailDraft, { kind, id: "x" })).rejects.toThrow("versendet der Inhaber");
     expect(send).not.toHaveBeenCalled();
   });
+  it.each(["angebot", "nachfassen"])("„vertrieb“ versendet %s, mit der Vorlage dieser Art (#4052)", async (kind) => {
+    await call(mail.getMailDraft, { kind, id: "x" });
+    expect(send).toHaveBeenLastCalledWith("x", "V", kind);
+    await call(mail.sendDocumentMail, { kind, id: "x", mail: {} });
+    expect(send).toHaveBeenLastCalledWith("u", "x", {}, kind);
+  });
 });

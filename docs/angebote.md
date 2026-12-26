@@ -115,6 +115,13 @@ Hast du gerade gegründet und wartest noch auf Steuernummer oder USt-IdNr., kann
 
 **Angebot senden** schickt das PDF über deinen [E-Mail-Zugang](einrichtung-email.md), mit Betreff und Text aus der Vorlage Angebot und den angehakten [Anhängen](#anhänge), [wie bei der Rechnung](rechnungen.md#per-e-mail-versenden). Jeder Versand steht beim Angebot; ✉ in der Liste markiert versendete Angebote. Für Kunden mit Sprache Englisch sind Angebot und E-Mail englisch ([Rechnungen auf Englisch](rechnungen.md#rechnungen-auf-englisch)).
 
+### Nachfassen
+
+Ab sieben Tagen vor „Gültig bis“ ([einstellbar](einrichtung.md#ablaufende-angebote)) steht ein offenes Angebot auf der [Übersicht](einrichtung.md#die-übersicht) unter **Zu erledigen**, mehrere als ein Eintrag. **Nachfassen** am Angebot öffnet das Versandformular mit der Vorlage **Angebot nachfassen** ([ändern](rechnungen.md#per-e-mail-versenden)); das PDF und die angehakten [Anhänge](#anhänge) gehen noch einmal mit. Haben sendet nichts von selbst.
+
+- Der Eintrag verschwindet, sobald du nachgefasst hast, der Kunde angenommen oder abgelehnt hat, eine Rechnung oder Auftragsbestätigung dazu besteht, eine [neue Revision](#neue-revision) das Angebot ersetzt oder es abgelaufen ist. **Erneut senden** zählt nicht als Nachfassen.
+- Unter **Per E-Mail** steht der Versand als **Nachgefasst**. Nachfassen geht auch früher und mehrmals, aber nur, solange das Angebot offen ist.
+
 ## Antwort und Rechnung
 
 Auf der Seite des Angebots hältst du die Antwort des Kunden fest:

@@ -1,7 +1,9 @@
 import {
   ACCENT_PATTERN,
+  DEFAULT_QUOTE_REMINDER_DAYS,
   DUNNING_LEVELS,
   inCents,
+  MAX_QUOTE_REMINDER_DAYS,
   MINDESTBESTAND_MAX,
   numberFormatError,
   PLAN_TEMPLATES_MAX,
@@ -54,6 +56,8 @@ const firmaZusatzSchema = z.object({
   navColor: z.string().regex(ACCENT_PATTERN).nullable(),
   navLogo: z.boolean(),
   archiveSearch: z.boolean(),
+  // Fehlt in Dateien vor Version 51
+  quoteReminderDays: z.number().int().min(0).max(MAX_QUOTE_REMINDER_DAYS).optional(),
   // Fehlt in Dateien von vor #1381
   mindestbestand: inCents(z.number().int().min(0).max(MINDESTBESTAND_MAX)).nullable().optional(),
   // Fehlt in Dateien vor Version 11
@@ -80,6 +84,7 @@ export async function firmaErgaenzen(tx: Tx, company: unknown): Promise<void> {
       navColor: firma.navColor?.toUpperCase() ?? null,
       navLogo: firma.navLogo,
       archiveSearch: firma.archiveSearch,
+      quoteReminderDays: firma.quoteReminderDays ?? DEFAULT_QUOTE_REMINDER_DAYS,
       mindestbestand: firma.mindestbestand ?? null,
       liquiditaetLohn: firma.liquiditaetLohn ?? null,
       liquiditaetZahlungsverhalten: firma.liquiditaetZahlungsverhalten ?? true,

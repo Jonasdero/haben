@@ -12,6 +12,7 @@ vi.mock("../../server/functions/backup.ts", () => ({}));
 vi.mock("../../server/functions/invoices.ts", () => ({}));
 vi.mock("../../server/functions/vat.ts", () => ({}));
 vi.mock("../../server/functions/liquiditaet.ts", () => ({}));
+vi.mock("../../server/functions/quotes.ts", () => ({}));
 vi.mock("../../server/functions/finanzamt.ts", () => ({ markPostfachDocument: () => undefined }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
@@ -55,6 +56,7 @@ function fixture() {
     fristenUeberfaellig: [] as { id: string; titel: string; datum: string; link: string }[],
     /** Offene Belege für die Aufgabe „N Belege zu prüfen“ (getOverview) */
     belegeOffen: 0,
+    angebote: [],
     invoices: {
       openTotal: 0,
       openCount: 0,

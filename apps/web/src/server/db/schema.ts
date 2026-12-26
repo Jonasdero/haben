@@ -61,6 +61,7 @@ import {
   type PrivateUse,
   type PrivateUseRate,
   type AssetWithdrawal,
+  DEFAULT_QUOTE_REMINDER_DAYS,
   E_INVOICE_EXEMPTIONS,
   INVOICE_DOCUMENT_TYPES,
   type MailNamedTemplate,
@@ -300,6 +301,8 @@ export const company = pgTable(
     navLogo: boolean("nav_logo").notNull().default(false),
     /** Archiv aus dem Umzug in der Schnellsuche mitdurchsuchen (#617); Vorgabe an */
     archiveSearch: boolean("archive_search").notNull().default(true),
+    /** „Zu erledigen“ erinnert so viele Tage vor „Gültig bis“ an offene Angebote (#4052); 0 = gar nicht */
+    quoteReminderDays: smallint("quote_reminder_days").notNull().default(DEFAULT_QUOTE_REMINDER_DAYS),
     /** Liquiditätsvorschau (#1381): Fällt der erwartete Kontostand darunter, warnen Übersicht und Fristen-Mail; null = keine Warnung */
     mindestbestand: bigint("mindestbestand", { mode: "number" }).$type<Cents>(),
     /**
@@ -349,6 +352,7 @@ export const company = pgTable(
     check("company_wirtschaftsjahr_beginn", sql`${t.wirtschaftsjahrBeginn} between 1 and 12`),
     check("company_erste_voranmeldung", sql`${t.ersteVoranmeldung} ~ '^20[0-9]{2}-(0[1-9]|1[0-2])$'`),
     check("company_erste_jahreserklaerung", sql`${t.ersteJahreserklaerung} between 2000 and 2099`),
+    check("company_quote_reminder_days", sql`${t.quoteReminderDays} between 0 and 90`),
     check("company_mindestbestand", sql`${t.mindestbestand} >= 0`),
     // Kreditoren 70000 bis 99999: DATEV-Kontenrahmen SKR 03 und SKR 04, gültig für 2026, jeweils S. 36 (PERSONENKONTO_BEREICH)
     check("company_datev_sammelkreditor", sql`${t.datevSammelkreditor} between 70000 and 99999`),
@@ -1229,7 +1233,7 @@ export const inboxOutgoing = pgTable("inbox_outgoing", {
 /** Gesendete E-Mails; Fristen-Erinnerungen merken sich, welche Frist zu welcher Stufe schon erinnert wurde */
 export const mailLog = pgTable("mail_log", {
   id: uuid("id").primaryKey().defaultRandom(),
-  kind: text("kind", { enum: ["test", "fristen", "rechnung", "mahnung", "angebot", "pruefwert"] }).notNull(),
+  kind: text("kind", { enum: ["test", "fristen", "rechnung", "mahnung", "angebot", "nachfassen", "pruefwert"] }).notNull(),
   /** Versandweg dieses Versuchs; ältere Zeilen sind SMTP */
   transport: text("transport", { enum: ["smtp", "graph"] })
     .notNull()

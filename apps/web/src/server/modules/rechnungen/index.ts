@@ -192,6 +192,7 @@ export { setQuoteDecision } from "./quote-decision.ts";
 export { quoteDraftSchema } from "./quote-draft-schema.ts";
 export { createQuoteDraft, createQuoteDraftInTransaction, deleteQuoteDraft, newQuoteDefaults, updateQuoteDraft } from "./quote-drafts.ts";
 export { QuoteError } from "./quote-error.ts";
+export { expiringQuotes, quoteReminderProblemOf } from "./quote-reminder.ts";
 export { findQuoteIdByReference, getQuote, invoiceEditorQuotes, listQuotes, quoteStatus, type QuoteListStatus } from "./quotes-read.ts";
 export { copyQuote, finalizeQuote, loadQuotePdf, quoteIssues, quoteToInvoice } from "./quotes.ts";
 export { LineDetailError } from "./quote-line-details.ts";

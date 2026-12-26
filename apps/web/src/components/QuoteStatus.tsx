@@ -14,7 +14,7 @@ export interface QuoteStatusFacts {
 const LOOK: Record<QuoteListStatus, StatusLook> = {
   entwurf: { text: "Entwurf", draft: true },
   offen: { text: "Offen" },
-  // Nachfassen lohnt sich, eine Frist gibt es nicht
+  // Neu vorlegen lohnt sich, eine Frist gibt es nicht
   abgelaufen: { text: "Abgelaufen", tone: "warn", emphasis: "notice" },
   // Du bist am Zug: die Rechnung schreiben
   angenommen: { text: "Angenommen", tone: "ok", emphasis: "notice" },

@@ -23,14 +23,20 @@ export const MAIL_TEMPLATE_KINDS = {
   storno: { label: "Stornorechnung", group: "rechnung", general: "rechnung", languages: ["de", "en"] },
   korrektur: { label: "Rechnungskorrektur", group: "rechnung", general: "rechnung", languages: ["de", "en"] },
   angebot: { label: "Angebot", group: "angebot", general: null, languages: ["de", "en"] },
+  // Eigene Gruppe (#4052): Text und benannte Vorlagen zum Angebot passen nicht zum Nachfassen
+  nachfassen: { label: "Angebot nachfassen", group: "nachfassen", general: null, languages: ["de", "en"] },
   // Mahnungen gibt es nur auf Deutsch (das PDF der Mahnung ist deutsch)
   mahnung: { label: "Mahnung (allgemein)", group: "mahnung", general: null, languages: ["de"] },
   "mahnung-1": { label: "Zahlungserinnerung", group: "mahnung", general: "mahnung", languages: ["de"] },
   "mahnung-2": { label: "1. Mahnung", group: "mahnung", general: "mahnung", languages: ["de"] },
   "mahnung-3": { label: "Letzte Mahnung", group: "mahnung", general: "mahnung", languages: ["de"] },
-} as const satisfies Record<string, { label: string; group: "rechnung" | "angebot" | "mahnung"; general: string | null; languages: readonly MailLanguage[] }>;
+} as const satisfies Record<
+  string,
+  { label: string; group: "rechnung" | "angebot" | "nachfassen" | "mahnung"; general: string | null; languages: readonly MailLanguage[] }
+>;
 
 export type MailTemplateKind = keyof typeof MAIL_TEMPLATE_KINDS;
+type MailTemplateGroup = (typeof MAIL_TEMPLATE_KINDS)[MailTemplateKind]["group"];
 
 /**
  * Platzhalter in Betreff und Text je Gruppe, wie der Versand sie füllt (invoiceValues, quoteValues und dunningValues in
@@ -59,26 +65,29 @@ const RECHNUNG_MAIL_PLACEHOLDERS = {
   absender: ABSENDER,
 } as const satisfies PlaceholderCatalog;
 
+const ANGEBOT_MAIL_PLACEHOLDERS = {
+  nummer: { label: "Nummer", group: BELEG },
+  datum: { label: "Angebotsdatum", group: BELEG },
+  gueltig: { label: "Gültig bis", group: BELEG },
+  betrag: { label: "Gesamtbetrag", group: BELEG },
+  kunde: BELEG_PLATZHALTER.kunde,
+  ansprechpartner: BELEG_PLATZHALTER.ansprechpartner,
+  firma: { label: "Dein Firmenname", group: PARTEIEN },
+  marke: MARKE,
+  absender: ABSENDER,
+} as const satisfies PlaceholderCatalog;
+
 export const MAIL_PLACEHOLDERS = {
   rechnung: RECHNUNG_MAIL_PLACEHOLDERS,
-  angebot: {
-    nummer: { label: "Nummer", group: BELEG },
-    datum: { label: "Angebotsdatum", group: BELEG },
-    gueltig: { label: "Gültig bis", group: BELEG },
-    betrag: { label: "Gesamtbetrag", group: BELEG },
-    kunde: BELEG_PLATZHALTER.kunde,
-    ansprechpartner: BELEG_PLATZHALTER.ansprechpartner,
-    firma: { label: "Dein Firmenname", group: PARTEIEN },
-    marke: MARKE,
-    absender: ABSENDER,
-  },
+  angebot: ANGEBOT_MAIL_PLACEHOLDERS,
+  nachfassen: ANGEBOT_MAIL_PLACEHOLDERS,
   mahnung: {
     ...RECHNUNG_MAIL_PLACEHOLDERS,
     betrag: { label: "Offener Gesamtbetrag", group: BELEG },
     stufe: { label: "Mahnstufe", group: "Mahnung", description: "Zahlungserinnerung, 1. Mahnung oder Letzte Mahnung" },
     frist: { label: "Neue Zahlungsfrist", group: "Mahnung" },
   },
-} as const satisfies Record<(typeof MAIL_TEMPLATE_KINDS)[MailTemplateKind]["group"], PlaceholderCatalog>;
+} as const satisfies Record<MailTemplateGroup, PlaceholderCatalog>;
 
 export interface MailTemplate {
   subject: string;
@@ -117,7 +126,7 @@ Mit freundlichen Grüßen
 });
 
 /** Eingebaute Standardtexte je Gruppe und Sprache; {art} nennt die genaue Art („Abschlagsrechnung“, „Corrective invoice“) */
-export const DEFAULT_MAIL_TEMPLATES: Record<"rechnung" | "angebot" | "mahnung", Partial<Record<MailLanguage, MailTemplate>>> = {
+export const DEFAULT_MAIL_TEMPLATES: Record<MailTemplateGroup, Partial<Record<MailLanguage, MailTemplate>>> = {
   rechnung: {
     de: {
       subject: "{art} {nummer} von {firma}",
@@ -162,6 +171,30 @@ Kind regards
 {firma}`,
     },
   },
+  nachfassen: {
+    de: {
+      subject: "Angebot {nummer}: gültig bis {gueltig}",
+      body: `Guten Tag,
+
+unser Angebot {nummer} vom {datum} über {betrag} gilt noch bis zum {gueltig}. Im Anhang finden Sie es noch einmal.
+
+Passt es so für Sie, oder sollen wir etwas ändern? Eine kurze Antwort genügt.
+
+Mit freundlichen Grüßen
+{firma}`,
+    },
+    en: {
+      subject: "Quote {nummer}: valid until {gueltig}",
+      body: `Dear Sir or Madam,
+
+our quote {nummer} dated {datum} for {betrag} is valid until {gueltig}. Please find it attached again.
+
+Does it suit you, or would you like us to change anything? A short reply is enough.
+
+Kind regards
+{firma}`,
+    },
+  },
   mahnung: { de: mahnungVorlage("rechnung") },
 };
 
@@ -193,8 +226,8 @@ export const MAX_NAMED_MAIL_TEMPLATES = 50;
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("de") === b.trim().toLocaleLowerCase("de");
 
 /**
- * Fehler am Namen einer benannten Vorlage, null wenn er passt. Je Gruppe (Rechnungen, Angebote, Mahnungen) und Sprache gibt
- * es jeden Namen einmal, denn beim Versand einer Abschlagsrechnung stehen auch die Vorlagen zu „Rechnung“ zur Wahl; und
+ * Fehler am Namen einer benannten Vorlage, null wenn er passt. Je Gruppe (Rechnungen, Angebote, Nachfassen, Mahnungen) und
+ * Sprache gibt es jeden Namen einmal, denn beim Versand einer Abschlagsrechnung stehen auch die Vorlagen zu „Rechnung“ zur Wahl; und
  * keine heißt wie die Vorgabe.
  */
 export function namedMailTemplateProblem(template: MailNamedTemplate, all: readonly MailNamedTemplate[]): string | null {

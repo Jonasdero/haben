@@ -12,6 +12,7 @@ import {
   quoteStatus,
   quoteBaseNumber,
   quoteRevisionNumber,
+  quoteReminderProblem,
   quoteRevisionProblem,
   stornoOpen,
   vatReturnCorrectionProblem,
@@ -152,6 +153,21 @@ describe("Lebenszyklus eines Angebots", () => {
     // Annahme nach Abschlag oder Auftragsbestätigung zurückgenommen: Die Belege zeigen weiter auf diese Fassung
     expect(quoteRevisionProblem({ ...angebot, decision: "abgelehnt" }, { ...ohne, invoice: true })).toMatch(/Rechnung/);
     expect(quoteRevisionProblem(angebot, { ...ohne, orderConfirmation: true })).toMatch(/Auftragsbestätigung/);
+  });
+
+  it("nachfassen: nur beim offenen Angebot, auf das noch nichts folgt (#4052)", () => {
+    const ohne = { invoice: false, orderConfirmation: false };
+    expect(quoteReminderProblem(angebot, ohne, today)).toBeNull();
+    expect(quoteReminderProblem({ ...angebot, validUntil: today }, ohne, today)).toBeNull();
+    expect(quoteReminderProblem({ ...angebot, validUntil: "2026-05-14" }, ohne, today)).toMatch(/abgelaufen/);
+    expect(quoteReminderProblem({ ...angebot, status: "draft" }, ohne, today)).toMatch(/Entwurf/);
+    expect(quoteReminderProblem({ ...angebot, decision: "angenommen" }, ohne, today)).toMatch(/angenommen/);
+    expect(quoteReminderProblem({ ...angebot, decision: "abgelehnt" }, ohne, today)).toMatch(/abgelehnt/);
+    expect(quoteReminderProblem({ ...angebot, invoiceId: "x" }, ohne, today)).toMatch(/Rechnung/);
+    expect(quoteReminderProblem({ ...angebot, replacedBy: "AN-1 Rev. 2" }, ohne, today)).toMatch(/ersetzt durch AN-1 Rev\. 2/);
+    // Annahme zurückgenommen, Abschlag oder Auftragsbestätigung stehen aber noch: Der Kunde hat längst geantwortet
+    expect(quoteReminderProblem(angebot, { ...ohne, invoice: true }, today)).toMatch(/Rechnung/);
+    expect(quoteReminderProblem(angebot, { ...ohne, orderConfirmation: true }, today)).toMatch(/Auftragsbestätigung/);
   });
 
   it("Nummer einer Revision: gleiche Nummer, ab Revision 2 mit Zusatz (#1570)", () => {

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   DEFAULT_MAIL_TEMPLATES,
+  MAIL_PLACEHOLDERS,
   invoiceTemplateKind,
   mailTemplateChoices,
   mailTemplateFallback,
@@ -78,6 +79,35 @@ describe("resolveMailTemplate", () => {
     expect(invoiceTemplateKind({ kind: "rechnung", variant: null })).toBe("rechnung");
     expect(invoiceTemplateKind({ kind: "rechnung", variant: "schluss" })).toBe("schluss");
     expect(invoiceTemplateKind({ kind: "korrektur", variant: null })).toBe("korrektur");
+  });
+});
+
+describe("Angebot nachfassen (#4052)", () => {
+  it("eigene Vorlage auf Deutsch und Englisch, nennt Nummer und Ablauf", () => {
+    for (const language of ["de", "en"] as const) {
+      const vorlage = resolveMailTemplate({}, "nachfassen", language);
+      expect(vorlage).toEqual(DEFAULT_MAIL_TEMPLATES.nachfassen[language]);
+      expect(vorlage.subject).toContain("{nummer}");
+      expect(vorlage.body).toContain("{gueltig}");
+      expect(vorlage.body).not.toBe(resolveMailTemplate({}, "angebot", language).body);
+    }
+  });
+
+  it("die eigene Vorlage zum Angebot gilt nicht beim Nachfassen und umgekehrt", () => {
+    const eigene = { "angebot:de": { subject: "Neues Angebot", body: "Anbei." }, "nachfassen:de": { subject: "Kurze Frage", body: "" } };
+    expect(resolveMailTemplate(eigene, "nachfassen", "de")).toEqual({ subject: "Kurze Frage", body: DEFAULT_MAIL_TEMPLATES.nachfassen.de!.body });
+    expect(resolveMailTemplate(eigene, "angebot", "de")).toEqual({ subject: "Neues Angebot", body: "Anbei." });
+    const benannt = [
+      { id: "a", name: "Webdesign", kind: "angebot" as const, language: "de" as const, subject: "", body: "Webdesign" },
+      { id: "n", name: "Stammkunde", kind: "nachfassen" as const, language: "de" as const, subject: "", body: "Kurz gefragt" },
+    ];
+    expect(mailTemplateChoices(eigene, benannt, "nachfassen", "de").map((c) => c.id)).toEqual([null, "n"]);
+    expect(mailTemplateChoices(eigene, benannt, "angebot", "de").map((c) => c.id)).toEqual([null, "a"]);
+  });
+
+  it("lässt sich speichern und kennt dieselben Platzhalter wie das Angebot", () => {
+    expect(mailTemplateMapSchema.safeParse({ "nachfassen:de": { subject: "x", body: "" }, "nachfassen:en": { subject: "x", body: "" } }).success).toBe(true);
+    expect(Object.keys(MAIL_PLACEHOLDERS.nachfassen)).toEqual(Object.keys(MAIL_PLACEHOLDERS.angebot));
   });
 });
 

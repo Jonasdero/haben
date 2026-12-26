@@ -5,17 +5,18 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { formatDate, formatDateTime, formatDayMonth, formatLongDate } from "../../lib/format.ts";
 
 // Die Aufgaben der Übersicht im Einzelnen: Text, Ziel samt Bereich der Einstellungen und Reihenfolge der Seite
-const state = vi.hoisted(() => ({ data: {} as Record<string, unknown> }));
+const state = vi.hoisted(() => ({ data: {} as Record<string, unknown>, ausgeblendet: [] as string[] }));
 /** Suchangaben der Links zur Bank, in der Reihenfolge der Seite; die Adresse allein zeigt das Konto nicht (#3755) */
 const bankSuchen = vi.hoisted(() => [] as unknown[]);
 vi.mock("../../server/functions/backup.ts", () => ({}));
 vi.mock("../../server/functions/invoices.ts", () => ({}));
 vi.mock("../../server/functions/vat.ts", () => ({}));
 vi.mock("../../server/functions/liquiditaet.ts", () => ({}));
+vi.mock("../../server/functions/quotes.ts", () => ({}));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("../../server/functions/finanzamt.ts", () => ({ markPostfachDocument: () => undefined }));
 vi.mock("@tanstack/react-router", () => ({
-  useRouteContext: () => ({ ausgeblendet: [] }),
+  useRouteContext: () => ({ ausgeblendet: state.ausgeblendet }),
   createFileRoute: () => (options: unknown) => ({
     options,
     useLoaderData: () => state.data,
@@ -24,9 +25,24 @@ vi.mock("@tanstack/react-router", () => ({
   // Die Seite nutzt den Router nur zum Neuladen nach dem Abhaken eines Bescheids
   useRouter: () => ({ invalidate: async () => undefined }),
   // Der Bereich der Einstellungen hängt am Ziel, damit ein Test ihn sieht
-  Link: ({ children, to, search, className }: { children: ReactNode; to: string; search?: { bereich?: string }; className?: string }) => {
+  Link: ({
+    children,
+    to,
+    params,
+    search,
+    hash,
+    className,
+  }: {
+    children: ReactNode;
+    to: string;
+    params?: { id?: string };
+    search?: { bereich?: string };
+    hash?: string;
+    className?: string;
+  }) => {
     if (to === "/bank") bankSuchen.push(search);
-    return createElement("a", { href: search?.bereich ? `${to}?bereich=${search.bereich}` : to, className }, children);
+    const pfad = to.replace("$id", params?.id ?? "$id") + (hash ? `#${hash}` : "");
+    return createElement("a", { href: search?.bereich ? `${pfad}?bereich=${search.bereich}` : pfad, className }, children);
   },
 }));
 import { Route } from "./index.tsx";
@@ -76,6 +92,8 @@ function fixture() {
     /** Überfällige Fristen aus listFristen ohne die Voranmeldung des Zeitraums, das Zertifikat und Einsprüche (getOverview) */
     fristenUeberfaellig: [] as { id: string; titel: string; datum: string; link: string }[],
     mindestbestand: null as { datum: string; stand: number; mindestbestand: number; fehlt: number } | null,
+    /** Offene Angebote vor dem Ablauf, das früheste zuerst (getExpiringQuotes) */
+    angebote: [] as { id: string; number: string; validUntil: string; customer: string }[],
     /** Offene Belege für die Aufgabe „N Belege zu prüfen“ (getOverview) */
     belegeOffen: 0,
     invoices: {
@@ -106,6 +124,48 @@ const aufgabe = (html: string, title: string) => {
 beforeEach(() => {
   data = fixture();
   state.data = data;
+  state.ausgeblendet = [];
+});
+
+describe("Übersicht: Angebote vor dem Ablauf (#4052)", () => {
+  const angebot = (n: number, tage: number) => ({ id: `q${n}`, number: `AN-2026-00${n}`, validUntil: inTagen(tage), customer: "Nordwerk GmbH" });
+
+  it("eines steht mit Nummer, Kunde und Datum da und führt mit „Nachfassen“ zum Angebot; der Tag zählt wie eine Frist", () => {
+    data.invoices.overdueCount = 2;
+    data.angebote = [angebot(2, 7)];
+    const html = render();
+    expect(titel(html)[0]).toBe("Angebot AN-2026-002 läuft in 7 Tagen ab");
+    expect(aufgabe(html, "Angebot AN-2026-002 läuft in 7 Tagen ab")).toEqual({
+      href: "/angebote/q2#mail-heading",
+      detail: `Nordwerk GmbH · gültig bis ${formatDate(inTagen(7))}`,
+    });
+    expect(html).toContain('<span class="todo-action">Nachfassen</span>');
+  });
+
+  it.each([
+    [0, "heute"],
+    [1, "morgen"],
+  ])("nennt %i Tage vorher „%s“", (tage, wort) => {
+    data.angebote = [angebot(1, tage)];
+    expect(titel(render())).toContain(`Angebot AN-2026-001 läuft ${wort} ab`);
+  });
+
+  it("mehrere sind ein Eintrag mit dem frühesten, der zur Liste führt", () => {
+    data.angebote = [angebot(3, 2), angebot(1, 5), angebot(2, 7)];
+    const html = render();
+    expect(titel(html).filter((t) => t?.includes("Angebot"))).toEqual(["3 Angebote laufen bald ab"]);
+    expect(aufgabe(html, "3 Angebote laufen bald ab")).toEqual({
+      href: "/angebote",
+      detail: `Zuerst AN-2026-003 am ${formatDate(inTagen(2))} (Nordwerk GmbH)`,
+    });
+  });
+
+  it("ohne Angebote oder mit ausgeblendetem Bereich keine Aufgabe", () => {
+    expect(render()).not.toContain("Angebot");
+    data.angebote = [angebot(1, 3)];
+    state.ausgeblendet = ["/angebote"];
+    expect(render()).not.toContain("Angebot");
+  });
 });
 
 describe("Übersicht: Mindestbestand (#1381)", () => {

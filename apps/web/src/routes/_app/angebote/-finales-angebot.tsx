@@ -1,7 +1,7 @@
 import { finalAbschlaege, formatCurrency, TAX_TREATMENTS } from "@haben/core";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { Icon } from "../../../components/Icon.tsx";
 import { AttachmentNames } from "../../../components/AttachmentNames.tsx";
 import { InvoiceAttachments } from "../../../components/InvoiceAttachments.tsx";
@@ -125,7 +125,7 @@ export function FinalQuote({ data }: { data: Detail }) {
 
           <InvoiceAttachments kind="angebot" ownerId={quote.id} attachments={data.attachments} editable={false} />
 
-          <MailCard quote={quote} mails={data.mails} />
+          <MailCard quote={quote} mails={data.mails} canRemind={data.canRemind} />
 
           <div className="banner banner-info">
             <Icon name="info" />
@@ -184,11 +184,20 @@ function FactsCard({ quote }: { quote: Detail["quote"] }) {
   );
 }
 
-/** Versandhistorie und Formular zum (erneuten) Versenden des Angebots */
-function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mails"] }) {
+/** Versandhistorie und Formulare: das Angebot (erneut) senden oder nachfassen (#4052) */
+function MailCard({ quote, mails, canRemind }: { quote: Detail["quote"]; mails: Detail["mails"]; canRemind: boolean }) {
   const router = useRouter();
-  const [mailing, setMailing] = useState(false);
+  const [mailing, setMailing] = useState<"angebot" | "nachfassen" | null>(null);
   const [mailNotice, setMailNotice] = useState<string | null>(null);
+  const open = (kind: "angebot" | "nachfassen") => {
+    setMailNotice(null);
+    setMailing(kind);
+  };
+  // Der Fokus kehrt auf den Knopf zurück, der das Formular geöffnet hat
+  const close = () => {
+    setMailing(null);
+    requestAnimationFrame(() => document.getElementById(`mail-${mailing}`)?.focus());
+  };
   return (
     <section className="card" aria-labelledby="mail-heading">
       <h2 id="mail-heading">Per E-Mail</h2>
@@ -203,7 +212,7 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
               </span>
               <AttachmentNames names={m.attachments} />
             </div>
-            <OutcomeStatus ok={m.ok}>{m.ok ? "Gesendet" : "Fehlgeschlagen"}</OutcomeStatus>
+            <OutcomeStatus ok={m.ok}>{m.ok ? (m.kind === "nachfassen" ? "Nachgefasst" : "Gesendet") : "Fehlgeschlagen"}</OutcomeStatus>
           </div>
         ))
       ) : (
@@ -222,27 +231,30 @@ function MailCard({ quote, mails }: { quote: Detail["quote"]; mails: Detail["mai
           {`Ersetzt durch ${quote.replacedBy}; gesendet wird die jüngste Revision.`}
         </p>
       ) : mailing ? (
-        <SendMailForm
-          kind="angebot"
-          id={quote.id}
-          onDone={(message) => {
-            setMailing(false);
-            setMailNotice(message);
-            void router.invalidate();
-          }}
-        />
+        // Redact zählt die Zeilen des Protokolls darüber mit: ohne key entstünde das Formular nach einem Fehlversuch neu, das Getippte wäre weg
+        <Fragment key="mail">
+          {mailing === "nachfassen" && <h3>Nachfassen</h3>}
+          <SendMailForm
+            kind={mailing}
+            id={quote.id}
+            onDone={(message) => {
+              close();
+              setMailNotice(message);
+              void router.invalidate();
+            }}
+            onCancel={close}
+          />
+        </Fragment>
       ) : (
         <div className="actions">
-          <button
-            type="button"
-            className="btn"
-            onClick={() => {
-              setMailNotice(null);
-              setMailing(true);
-            }}
-          >
+          <button type="button" id="mail-angebot" className="btn" onClick={() => open("angebot")}>
             {mails.some((m) => m.ok) ? "Erneut senden" : "Angebot senden"}
           </button>
+          {canRemind && (
+            <button type="button" id="mail-nachfassen" className="btn" onClick={() => open("nachfassen")}>
+              Nachfassen
+            </button>
+          )}
         </div>
       )}
     </section>

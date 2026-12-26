@@ -4404,6 +4404,13 @@
       "when": 1798244193329,
       "tag": "0628_guthaben_verrechnung",
       "breakpoints": true
+    },
+    {
+      "idx": 629,
+      "version": "7",
+      "when": 1798249515421,
+      "tag": "0629_angebot_nachfassen",
+      "breakpoints": true
     }
   ]
 }

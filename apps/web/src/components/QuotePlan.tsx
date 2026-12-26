@@ -98,7 +98,7 @@ function RowAction({ rest, nr, canSchluss, busy, onClick }: { rest: boolean; nr:
   if (rest && !canSchluss) {
     return (
       <span className="small muted" style={{ display: "block" }}>
-        nach der ersten Abschlagsrechnung
+        nach einem festgeschriebenen Abschlag
       </span>
     );
   }

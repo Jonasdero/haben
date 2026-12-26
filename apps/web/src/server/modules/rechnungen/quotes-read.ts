@@ -95,6 +95,15 @@ export async function quoteBilling(quoteId: string, invoiceId: string | null, q:
   return rows.map((r) => ({ ...r, gross: totals.get(r.id)?.gross ?? r.gross, rest: totalsFromTaxes(staende.get(r.id)!.document).gross }));
 }
 
+/**
+ * Folgebelege einer Fassung als Spalten einer Abfrage auf `quotes` (QuoteFollowUps in @haben/core): Rechnungen, auch Abschläge
+ * und Entwürfe, ohne stornierte, und Auftragsbestätigungen. `quotes.id` ausgeschrieben wie bei `replacedBySql`.
+ */
+export const quoteFollowUpColumns = {
+  invoice: sql<boolean>`exists (select 1 from invoices i where i.quote_id = quotes.id and i.kind = 'rechnung' and i.id not in (${cancelledIds}))`,
+  orderConfirmation: sql<boolean>`exists (select 1 from order_confirmations c where c.quote_id = quotes.id)`,
+};
+
 /** Status für die Liste; Regeln in @haben/core (lebenszyklus.ts) */
 export function quoteStatus(
   quote: Pick<Quote, "status" | "decision" | "invoiceId" | "validUntil"> & { replacedBy: string | null },

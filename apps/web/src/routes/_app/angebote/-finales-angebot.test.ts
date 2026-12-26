@@ -8,6 +8,8 @@ import { describe, expect, it, vi } from "vitest";
  */
 
 const leer = vi.hoisted(() => () => null);
+/** Ausgeblendete Bereiche */
+const ausgeblendet = vi.hoisted(() => new Set<string>());
 vi.mock("@tanstack/react-router", () => ({
   useRouter: () => ({}),
   useNavigate: () => () => {},
@@ -16,7 +18,7 @@ vi.mock("@tanstack/react-router", () => ({
 vi.mock("@tanstack/react-start", async (original) => ({ ...(await original<object>()), useServerFn: () => () => {} }));
 vi.mock("../../../server/functions/quotes.ts", () => ({ copyQuoteFn: leer, decideQuote: leer, invoiceFromQuote: leer, reviseQuoteFn: leer }));
 vi.mock("../../../lib/use-action.ts", () => ({ useAction: () => ({ busy: false, notice: null, run: () => {} }) }));
-vi.mock("../../../lib/use-bereich.ts", () => ({ useBereichAktiv: () => true }));
+vi.mock("../../../lib/use-bereich.ts", () => ({ useBereichAktiv: (bereich: string) => !ausgeblendet.has(bereich) }));
 vi.mock("./-angebot-kopf.tsx", () => ({ QuoteHead: leer }));
 vi.mock("./-auftragsbestaetigungen.tsx", () => ({ OrderConfirmationsCard: leer }));
 vi.mock("../../../components/InvoiceAttachments.tsx", () => ({ InvoiceAttachments: leer }));
@@ -56,6 +58,7 @@ function seite(felder: Record<string, unknown>) {
     attachments: [],
     mails: [],
     listStatus: "angenommen",
+    canRemind: false,
     confirmationInvoice: null,
     ...felder,
   };
@@ -97,7 +100,7 @@ describe("Schlussrechnung in Kopf und Zahlungsplan (#4047)", () => {
     const html = seite({ plan, ...felder });
     return { kopf: karte(html, "answer-heading"), zahlungsplan: karte(html, "plan-heading") };
   };
-  const HINWEIS = "nach der ersten Abschlagsrechnung";
+  const HINWEIS = "nach einem festgeschriebenen Abschlag";
 
   it("bietet sie mit einem festgeschriebenen Abschlag an beiden Stellen an", () => {
     const { kopf, zahlungsplan } = beide({ billing: [{ ...abschlag, id: "a1", number: "2026-001" }] });
@@ -128,10 +131,41 @@ describe("Schlussrechnung in Kopf und Zahlungsplan (#4047)", () => {
     expect(zahlungsplan.knoepfe).toEqual([]);
   });
 
+  it("bietet ohne den Bereich Rechnungen schreiben an keiner der beiden Stellen eine Rechnung an", () => {
+    ausgeblendet.add("rechnungserstellung");
+    try {
+      const { kopf, zahlungsplan } = beide({ billing: [{ ...abschlag, id: "a1", number: "2026-001" }] });
+      expect(kopf.knoepfe).toEqual(["Antwort zurücknehmen"]);
+      expect(zahlungsplan.knoepfe).toEqual([]);
+    } finally {
+      ausgeblendet.clear();
+    }
+  });
+
   it("zeigt im Zahlungsplan wie im Kopf keine Knöpfe, wenn die Auftragsbestätigung abgerechnet wird (#2828)", () => {
     const { kopf, zahlungsplan } = beide({ confirmationInvoice: "Abgerechnet wird die Auftragsbestätigung AB-2026-001." });
     expect(kopf.knoepfe).toEqual(["Antwort zurücknehmen"]);
     expect(zahlungsplan.knoepfe).toEqual([]);
     expect(zahlungsplan.text).not.toContain(HINWEIS);
   });
+});
+
+/* Nachfassen (#4052): Ob es geht, sagt der Server (canRemind); der Verlauf unterscheidet es vom Versand des Angebots */
+it("zeigt „Nachfassen“ nur, solange es geht, und nennt nachgefasste Mails im Verlauf", () => {
+  const mail = {
+    id: "m1",
+    kind: "angebot",
+    recipient: "einkauf@nordwerk.example",
+    subject: "Angebot",
+    ok: true,
+    error: null,
+    attachments: [],
+    createdAt: "2026-10-01",
+  };
+  const offen = { quote: { ...angebot, decision: null }, listStatus: "offen", canRemind: true, mails: [mail] };
+  expect(seite(offen)).toMatch(/<button[^>]*>Erneut senden<\/button><button[^>]*>Nachfassen<\/button>/);
+  expect(seite(offen)).not.toContain("Nachgefasst");
+  expect(seite({ ...offen, canRemind: false })).not.toContain("Nachfassen");
+  expect(seite({ ...offen, mails: [{ ...mail, id: "m2", kind: "nachfassen" }, mail] })).toMatch(/Nachgefasst.*Gesendet/s);
+  expect(seite({ ...offen, mails: [{ ...mail, kind: "nachfassen", ok: false, error: "Postfach voll" }] })).toMatch(/Postfach voll.*Fehlgeschlagen/s);
 });

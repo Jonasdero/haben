@@ -15,16 +15,18 @@ import {
   confirmationInvoiceOfQuote,
   quoteWithVersion,
 } from "../modules/rechnungen/index.ts";
-import { verkaufMiddleware } from "../middleware.ts";
+import { authMiddleware, verkaufMiddleware } from "../middleware.ts";
 import {
   copyQuote,
   createQuoteDraft,
   deleteQuoteDraft,
+  expiringQuotes,
   finalizeQuote,
   listQuotes,
   newQuoteDefaults,
   quoteDraftSchema,
   quoteIssues,
+  quoteReminderProblemOf,
   quoteStatus,
   quoteToInvoice,
   setQuoteDecision,
@@ -47,6 +49,11 @@ export const getQuotes = createServerFn({ method: "GET" })
       ...imported.map((quote) => ({ ...quote, imported: true as const })),
     ];
   });
+
+/** Für „Zu erledigen“ in der Übersicht: offene Angebote vor dem Ablauf (#4052) */
+export const getExpiringQuotes = createServerFn({ method: "GET" })
+  .middleware([authMiddleware])
+  .handler(() => expiringQuotes(today()));
 
 /** Angebote, die über Positionen oder Texte zur Suche der Liste passen (#2075) */
 export const getQuoteTextHits = createServerFn({ method: "GET" })
@@ -76,6 +83,7 @@ export const getQuoteDetail = createServerFn({ method: "GET" })
       issues: draft ? await quoteIssues(data) : [],
       assistant: await assistantName(quote),
       mails: draft ? [] : await mailsForQuote(data),
+      canRemind: (await quoteReminderProblemOf(data, today())) === null,
       plan: draft ? null : await quotePlanOverview(data, today(), { ohneZahlungsstand: vertrieb }),
       orderConfirmations: draft || vertrieb ? [] : await orderConfirmationsForQuote(data),
       deliveryNotes: draft || vertrieb ? [] : await listDeliveryNotes({ quoteId: data }),

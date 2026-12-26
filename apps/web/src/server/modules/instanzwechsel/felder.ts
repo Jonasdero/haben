@@ -107,6 +107,7 @@ export const FELDER = {
       "navColor",
       "navLogo",
       "archiveSearch",
+      "quoteReminderDays",
       "mindestbestand",
       "liquiditaetLohn",
       "liquiditaetZahlungsverhalten",

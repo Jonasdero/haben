@@ -161,7 +161,8 @@ function MailKarte({
         </div>
       )}
       {!inhaber ? null : formOffen ? (
-        <SendMailForm kind="rechnung" art={invoice.documentType} id={invoice.id} onDone={onDone} />
+        // Redact zählt die Zeilen des Protokolls darüber mit: ohne key entstünde das Formular nach einem Fehlversuch neu, das Getippte wäre weg
+        <SendMailForm key="mail" kind="rechnung" art={invoice.documentType} id={invoice.id} onDone={onDone} />
       ) : (
         <div className="actions">
           <button type="button" className={primaer ? "btn btn-primary" : "btn"} onClick={onSend}>

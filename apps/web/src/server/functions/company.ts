@@ -1,4 +1,4 @@
-import { PLAN_TEMPLATES_MAX, parseBmfRates, planTemplateSchema } from "@haben/core";
+import { MAX_QUOTE_REMINDER_DAYS, PLAN_TEMPLATES_MAX, parseBmfRates, planTemplateSchema } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { UserError } from "../errors.ts";
@@ -21,6 +21,7 @@ import {
   refreshExchangeRates,
   regelbesteuerungAngaben,
   saveNavMark,
+  setQuoteReminderDays,
   setSphaeren,
   setTageskurs,
   taxNumberIssue,
@@ -142,6 +143,12 @@ export const savePlanTemplateSettings = createServerFn({ method: "POST" })
     await savePlanTemplates(context.user.id, data);
     return { ok: true };
   });
+
+/** Tage vor dem Ablauf eines Angebots, ab denen „Zu erledigen“ erinnert (#4052); 0 = gar nicht */
+export const saveQuoteReminderDays = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.number().int().min(0).max(MAX_QUOTE_REMINDER_DAYS))
+  .handler(({ data, context }) => setQuoteReminderDays(context.user.id, data));
 
 export const getCustomerNumbering = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

@@ -1,7 +1,7 @@
 import { unterschreitungText, type Unterschreitung } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useAction } from "../lib/use-action.ts";
-import { daysUntil, formatLongDate, relativeDays } from "../lib/format.ts";
+import { daysUntil, formatDate, formatLongDate, relativeDays } from "../lib/format.ts";
 import type { SettingsArea } from "../lib/settings-areas.ts";
 import { useBescheidAbhaken } from "../routes/_app/-uebersicht-abhaken.ts";
 import { TrimmedList } from "./TrimmedList.tsx";
@@ -27,11 +27,15 @@ export interface Todo {
     | "/kontakte/$id"
     | "/auswertungen/liquiditaet"
     | "/fristen"
-    | "/belege";
+    | "/belege"
+    | "/angebote"
+    | "/angebote/$id";
   /** Bereich der Einstellungen, wenn to „/einstellungen“ ist */
   bereich?: SettingsArea;
   /** Der Kontakt, wenn to „/kontakte/$id“ ist */
   kontakt?: string;
+  /** Das Angebot, wenn to „/angebote/$id“ ist; der Link führt zur Karte „Per E-Mail“ */
+  angebot?: string;
   /** Das Konto, wenn to „/bank“ ist; ohne Angabe alle, das Standardkonto versteckte sonst offene Umsätze anderer */
   konto?: string;
   /** Pfad einer Seite, den der Server liefert (Link einer Frist, gefilterte Belegliste); geht vor `to` */
@@ -87,6 +91,36 @@ export function fristAufgaben(fristen: { id: string; titel: string; datum: strin
   ];
 }
 
+/**
+ * Offene Angebote vor dem Ablauf (#4052), das früheste zuerst; der letzte Tag zählt wie eine Frist. Eines führt direkt dorthin,
+ * wo man nachfasst, mehrere sind wie die überfälligen Fristen ein Eintrag
+ */
+export function angebotAufgaben(angebote: { id: string; number: string; validUntil: string; customer: string }[]): Todo[] {
+  const [erstes] = angebote;
+  if (!erstes) return [];
+  const gemeinsam = { id: "angebote-ablauf", frist: erstes.validUntil, tone: "info" } as const;
+  if (angebote.length === 1)
+    return [
+      {
+        ...gemeinsam,
+        title: `Angebot ${erstes.number} läuft ${relativeDays(daysUntil(erstes.validUntil))} ab`,
+        detail: `${erstes.customer} · gültig bis ${formatDate(erstes.validUntil)}`,
+        action: "Nachfassen",
+        to: "/angebote/$id",
+        angebot: erstes.id,
+      },
+    ];
+  return [
+    {
+      ...gemeinsam,
+      title: `${angebote.length} Angebote laufen bald ab`,
+      detail: `Zuerst ${erstes.number} am ${formatDate(erstes.validUntil)} (${erstes.customer})`,
+      action: "Ansehen",
+      to: "/angebote",
+    },
+  ];
+}
+
 /** Offene Belege (#3401): „N Belege zu prüfen“ führt zur Belegliste unter „Zu prüfen“ */
 export function belegeAufgaben(offen: number): Todo[] {
   if (offen <= 0) return [];
@@ -133,6 +167,10 @@ function Eintrag({ todo, zeitraum, onErledigen }: { todo: Todo; zeitraum: string
     </a>
   ) : todo.to === "/kontakte/$id" ? (
     <Link to="/kontakte/$id" params={{ id: todo.kontakt ?? "" }} className="todo">
+      {inhalt}
+    </Link>
+  ) : todo.to === "/angebote/$id" ? (
+    <Link to="/angebote/$id" params={{ id: todo.angebot ?? "" }} hash="mail-heading" className="todo">
       {inhalt}
     </Link>
   ) : (

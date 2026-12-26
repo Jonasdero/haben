@@ -1,0 +1,2 @@
+ALTER TABLE "company" ADD COLUMN "quote_reminder_days" smallint DEFAULT 7 NOT NULL;--> statement-breakpoint
+ALTER TABLE "company" ADD CONSTRAINT "company_quote_reminder_days" CHECK ("company"."quote_reminder_days" between 0 and 90);

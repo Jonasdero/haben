@@ -230,6 +230,7 @@ export {
 } from "./personenkonten-vergabe.ts";
 export { lockLedgerAccounts, reservedLedgerAccount, reserveLedgerAccounts } from "./reserved-ledger-accounts.ts";
 export { PlanTemplateError, planTemplatesProblem, savePlanTemplates } from "./plan-templates.ts";
+export { setQuoteReminderDays } from "./quote-reminder-days.ts";
 export {
   addMandateFile,
   createMandate,
