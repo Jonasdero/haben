@@ -799,10 +799,10 @@ Haben hat keine eigene Texterkennung. Hat das Archiv einen Scan oder ein Foto sc
 curl -s -X POST "$HABEN/belege" -H "Authorization: Bearer $TOKEN" -F datei=@scan.pdf -F "ocrText=<scan.txt"
 ```
 
-- **Auslesung:** Der Text geht mit dem Beleg an den [OpenAI-kompatiblen Dienst](installation-anbindungen.md#ki-auslesung-über-openai-kompatible-schnittstelle). So liest auch ein reines Textmodell (`EXTRACTION_INPUT=text`) Scans und Fotos aus. Mit `EXTRACTION_INPUT=bild` und bei Anthropic bleibt er außen vor: Diese lesen die Datei selbst.
+- **Auslesung:** Der Text geht mit dem Beleg an den [OpenAI-kompatiblen Dienst](installation-anbindungen.md#ki-auslesung-über-openai-kompatible-schnittstelle). So liest auch ein reines Textmodell (`EXTRACTION_INPUT=text`) Scans und Fotos aus. Mit `EXTRACTION_INPUT=bild` und bei Anthropic bleibt er außen vor: Diese lesen die Datei selbst. HEIC-Fotos gehen nie an die KI, ihr Text dient nur der Suche.
 - **Vorrang hat die Datei:** Die Auslesung nimmt zuerst E-Rechnungsdaten und die Textebene im PDF. `ocrText` zählt dort nur, wenn keine Seite brauchbaren Text hat.
 - **Suche:** Haben findet den Beleg über Wörter aus dem Text. Bei einem PDF mit Textebene durchsucht es `ocrText` statt der Textebene.
-- **Prüfen:** Der Beleg bleibt „Zu prüfen“ und trägt den Hinweis, dass er mit dem OCR-Text ausgelesen ist.
+- **Prüfen:** Der Beleg bleibt „Zu prüfen“. Nutzt die Auslesung den OCR-Text, steht das als Hinweis am Beleg.
 - **Länge:** höchstens 100.000 Zeichen, sonst `400`, und es wird nichts angelegt. In die Auslesung gehen die ersten 40.000.
 - **Beleg schon vorhanden:** Er bleibt unverändert, auch sein Text. Für einen besseren Text löschst du den ungebuchten Beleg in Haben und schickst ihn neu.
 
@@ -827,28 +827,36 @@ Verwende beim Nachversand dieselben Werte für `externalSource` und `externalId`
 Nach dem Hochladen liegt der Beleg im Archiv und in Haben. Das Original bleibt in Haben: Es ist aufzubewahren ([§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html)) und mit dem Buchen gesperrt und versiegelt. Die Kopie im Archiv kannst du danach löschen. Haben löscht dort nichts, das übernimmt ein Skript, etwa einmal am Tag:
 
 1. Gebuchte Belege der Quelle abfragen, mit einem Token für `belege:lesen`: `GET /belege?externalSource=archiv&status=gebucht`. Bei mehr als 500 Belegen mit `offset` weiterblättern, bis `total` erreicht ist.
-2. Je Eintrag das Dokument mit der Kennung aus `externalId` im Archiv löschen.
+2. Je Eintrag das Dokument mit der Kennung aus `externalId` im Archiv löschen, aber nur, wenn seine Datei denselben `sha256` hat. Die Kennung allein genügt nicht: Eine neue Fassung im Archiv oder ein neu aufgesetztes Archiv, das wieder ab 1 zählt, hat Haben nie gespeichert.
 
 Für Paperless-ngx, mit der Quelle `paperless` wie oben:
 
 ```sh
 offset=0
+antwort=$(mktemp)
 while
-  ids=$(curl -sSf "$HABEN/belege?externalSource=paperless&status=gebucht&limit=500&offset=$offset" -H "Authorization: Bearer $TOKEN" |
-    jq -r '.data[].externalId | select(test("^[0-9]+$"))')
-  [ -n "$ids" ]
+  belege=$(curl -sSf "$HABEN/belege?externalSource=paperless&status=gebucht&limit=500&offset=$offset" -H "Authorization: Bearer $TOKEN" |
+    jq -r '.data[] | select(.externalId | test("^[0-9]+$")) | "\(.externalId) \(.sha256)"')
+  [ -n "$belege" ]
 do
-  printf '%s\n' "$ids" | while read -r id; do
-    code=$(curl -s -o /dev/null -w '%{http_code}' -X DELETE "$PAPERLESS/api/documents/$id/" -H "Authorization: Token $PAPERLESS_TOKEN")
-    case $code in 204 | 404) ;; *) echo "Dokument $id nicht gelöscht: HTTP $code" >&2 ;; esac
+  printf '%s\n' "$belege" | while read -r id sha256; do
+    dokument="$PAPERLESS/api/documents/$id"
+    code=$(curl -s -o "$antwort" -w '%{http_code}' "$dokument/metadata/" -H "Authorization: Token $PAPERLESS_TOKEN")
+    [ "$code" = 404 ] && continue
+    if [ "$code" = 200 ] && [ "$(jq -r .original_checksum "$antwort")" = "$sha256" ]; then
+      curl -sSf -X DELETE "$dokument/" -H "Authorization: Token $PAPERLESS_TOKEN"
+    else
+      echo "Dokument $id nicht gelöscht: HTTP $code oder andere Datei als in Haben" >&2
+    fi
   done
   offset=$((offset + 500))
 done
+rm "$antwort"
 ```
 
-Paperless-ngx verschiebt das Dokument in den [Papierkorb](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#document-trash) und löscht es dort nach 30 Tagen (`PAPERLESS_EMPTY_TRASH_DELAY`). Ein schon gelöschtes Dokument beantwortet es mit `404`; andere Fehler meldet das Skript.
+Paperless-ngx verschiebt das Dokument in den [Papierkorb](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#document-trash) und löscht es dort standardmäßig nach 30 Tagen (`PAPERLESS_EMPTY_TRASH_DELAY`). Schon gelöschte Dokumente (`404`) überspringt das Skript.
 
-Ohne Skript geht es mit der Workflow-Aktion [„In den Papierkorb“](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#move-to-trash-workflow-action-move-to-trash) neben dem Webhook. Paperless-ngx prüft dabei nicht, ob Haben den Beleg angenommen hat: Schlägt der [Webhook](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/src/documents/workflows/webhooks.py) fehl, bleiben 30 Tage, um das Dokument wiederherzustellen. Sicherer ist das Skript.
+Ohne Skript geht es mit der Workflow-Aktion [„In den Papierkorb“](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#move-to-trash-workflow-action-move-to-trash) neben dem Webhook. Paperless-ngx prüft dabei nicht, ob Haben die Datei gespeichert hat: Schlägt der [Webhook](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/src/documents/workflows/webhooks.py) fehl oder kennt Haben die Kennung schon, bleibt nur die Frist des Papierkorbs, um das Dokument wiederherzustellen. Sicherer ist das Skript.
 
 Danach ist die Datei in Haben die einzige: Richte vorher ein [Backup](installation-backup.md) ein.
 
