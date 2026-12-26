@@ -725,7 +725,7 @@ Beides ist kein Umsatz und steht weder in der Voranmeldung noch im Gesamtumsatz 
 Nicht hierher gehören:
 
 - **Sponsoring mit Gegenleistung**, etwa Werbung auf dem Plakat: Schreibe eine [Rechnung](rechnungen.md) oder buche Erlöse.
-- **Zuschüsse als Bezahlung** für eine Leistung an den Geldgeber oder an andere, etwa ein Betrag je Teilnehmer, der den Kurspreis senkt ([UStAE 10.2 Abs. 2 bis 6](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile&v=57#page=443)): ebenso.
+- **Zuschüsse als Bezahlung** für eine Leistung an den Geldgeber oder an andere, etwa ein Betrag je Teilnehmer, der den Kurspreis senkt ([UStAE 10.2 Abs. 2 bis 6](https://www.bundesfinanzministerium.de/Content/DE/Downloads/BMF_Schreiben/Steuerarten/Umsatzsteuer/Umsatzsteuer-Anwendungserlass/Umsatzsteuer-Anwendungserlass-aktuell.pdf?__blob=publicationFile&v=57#page=442)): ebenso.
 - **Investitionszuschüsse** für eine Anschaffung: Kläre die Buchung mit der Steuerberatung.
 - **Rückzahlbare Mittel:** Sie sind ein [Darlehen](bank-steuern-darlehen.md#darlehen).
 
