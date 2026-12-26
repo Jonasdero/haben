@@ -146,6 +146,10 @@ test("Kasse: nennt bar bezahlte Belege, die noch nicht gebucht sind, und führt 
     await hinweis.click();
     await expect(page).toHaveURL(/\/belege\?status=pruefen/);
     await expect(page.getByText("Parkhaus Altstadt").first()).toBeVisible();
+    // Beim Zählen erklärt er die Differenz (#3364)
+    await go("/kasse/zaehlen");
+    await expect(page.getByText("1 bar bezahlter Beleg fehlt im Kassenbuch")).toBeVisible();
+    await expect(page.getByRole("link", { name: "Parkhaus Altstadt" })).toBeVisible();
   } finally {
     await sql`delete from documents where sha256 = 'e2e-kasse-ungebucht'`;
     await sql.end();
