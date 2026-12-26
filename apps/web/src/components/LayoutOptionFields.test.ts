@@ -6,7 +6,13 @@ import { LayoutOptionFields } from "./LayoutOptionFields.tsx";
 // Die Server-Funktion zum Speichern braucht die Umgebung der App; hier wird nur die Wahl geprüft
 vi.mock("../server/functions/logo.ts", () => ({ saveLetterheadDesign: () => undefined }));
 
-type SegmentedProps = { label: string; onChange: (wert: string) => void };
+type SegmentedProps = {
+  label: string;
+  options: { value: string; name: string }[];
+  value: string;
+  disabledValues: string[];
+  onChange: (wert: string) => void;
+};
 
 /** Die Segmented-Gruppen der Optionen aus dem Baum, ohne DOM */
 function gruppen(node: ReactNode): SegmentedProps[] {
@@ -18,6 +24,12 @@ function gruppen(node: ReactNode): SegmentedProps[] {
     ergebnis.push(...gruppen(props.children));
   });
   return ergebnis;
+}
+
+/** Beschriftung, Werte und Gewähltes je Option, wie sie in der Gestaltung stehen */
+function angebot(layoutId: string, layoutOptions: LetterheadDesign["layoutOptions"] = {}) {
+  const props = gruppen(LayoutOptionFields({ layoutId, design: { ...DEFAULT_DESIGN, layoutOptions }, onChange: () => {} }));
+  return props.map((g) => ({ label: g.label, werte: g.options.map((o) => o.name), gewaehlt: g.value, gesperrt: g.disabledValues }));
 }
 
 function waehle(layoutId: string, layoutOptions: LetterheadDesign["layoutOptions"], option: string, wert: string) {
@@ -42,5 +54,36 @@ describe("Optionen eines Layouts in der Gestaltung", () => {
   it("Klar: die Karte bleibt gewählt über die Fassung „Klassisch“ hinweg", () => {
     const klassisch = waehle("klar", { klar: { fassung: "standard", kerndaten: "karte" } }, "Fassung", "klassisch");
     expect(klassisch.klar).toEqual({ fassung: "klassisch", kerndaten: "karte" });
+  });
+
+  it("bietet die Schalter aus #1953 an; ab Werk bleibt das Blatt, wie es war", () => {
+    expect(angebot("modern")).toContainEqual({
+      label: "Gesamtbetrag (Modern)",
+      werte: ["Unter den Positionen", "Neben der Überschrift"],
+      gewaehlt: "unten",
+      gesperrt: [],
+    });
+    expect(angebot("strukturiert")).toContainEqual({
+      label: "Tabelle (Strukturiert)",
+      werte: ["Mit Gitter", "Mit Streifen"],
+      gewaehlt: "gitter",
+      gesperrt: [],
+    });
+    expect(angebot("elegant")).toContainEqual({
+      label: "Gesamtbetrag (Elegant)",
+      werte: ["Schlicht", "Doppelt unterstrichen"],
+      gewaehlt: "schlicht",
+      gesperrt: [],
+    });
+    expect(angebot("klar")).toContainEqual({
+      label: "Kerndaten (Klar)",
+      werte: ["Mit Linie", "Auf Karte", "Als Kacheln"],
+      gewaehlt: "linie",
+      gesperrt: [],
+    });
+  });
+
+  it("Klar: Kacheln gibt es nur in der Fassung „Standard“; „Klassisch“ hat keine Kerndaten zur Wahl", () => {
+    expect(angebot("klar", { klar: { fassung: "klassisch", kerndaten: "kacheln" } }).map((g) => g.label)).toEqual(["Fassung (Klar)"]);
   });
 });

@@ -28,5 +28,6 @@
 #v(8mm)
 #einleitung()
 #positionen(kopf: kopf, stroke: linien, inset: (x: 1.6mm, y: 2.4mm))
-#summen(farbe: ink)
+// Option „Gesamtbetrag“: schlicht oder doppelt unterstrichen
+#summen(farbe: ink, stil: if option("gesamtbetrag", "schlicht") == "doppelt" { "doppellinie" } else { "linie" })
 #abschluss(kopf: kopf, stroke: linien)

@@ -72,7 +72,7 @@ export const EINGEBAUTE_LAYOUTS: readonly EingebautesLayout[] = [
   {
     id: "klar",
     name: "Klar",
-    beschreibung: "Schlicht und serifenlos, Kerndaten an einer feinen Linie oder auf einer Karte in der Akzentfarbe",
+    beschreibung: "Schlicht und serifenlos, Kerndaten an einer feinen Linie, auf einer Karte oder als Kacheln in der Akzentfarbe",
     vorlagen: vorlagen("klar"),
     vorgaben: { font: "inter", accent: DEFAULT_ACCENT },
     logo: ["rechts", "links", "mitte"],
@@ -95,6 +95,7 @@ export const EINGEBAUTE_LAYOUTS: readonly EingebautesLayout[] = [
       kerndaten([
         { id: "linie", name: "Mit Linie", wenn: { fassung: ["standard"] }, vorlagen: vorlagen("klar") },
         { id: "karte", name: "Auf Karte", wenn: { fassung: ["standard"] }, vorlagen: vorlagen("klar-karte") },
+        { id: "kacheln", name: "Als Kacheln", wenn: { fassung: ["standard"] }, vorlagen: vorlagen("klar-karte") },
       ]),
     ],
   },
@@ -122,12 +123,20 @@ export const EINGEBAUTE_LAYOUTS: readonly EingebautesLayout[] = [
           { id: "mit", name: "Mit" },
         ],
       },
+      {
+        id: "gesamtbetrag",
+        name: "Gesamtbetrag",
+        werte: [
+          { id: "unten", name: "Unter den Positionen" },
+          { id: "oben", name: "Neben der Überschrift" },
+        ],
+      },
     ],
   },
   {
     id: "strukturiert",
     name: "Strukturiert",
-    beschreibung: "Tabellen mit Gitter, weitere Referenzen als eigener Block, für viele Angaben",
+    beschreibung: "Tabellen mit Gitter oder Streifen, weitere Referenzen als eigener Block, für viele Angaben",
     vorlagen: vorlagen("strukturiert"),
     vorgaben: { font: "plex-sans", accent: DEFAULT_ACCENT },
     logo: ["rechts", "links", "mitte"],
@@ -138,6 +147,14 @@ export const EINGEBAUTE_LAYOUTS: readonly EingebautesLayout[] = [
         werte: [
           { id: "gitter", name: "Als Tabelle" },
           { id: "kasten", name: "Im Kasten" },
+        ],
+      },
+      {
+        id: "tabelle",
+        name: "Tabelle",
+        werte: [
+          { id: "gitter", name: "Mit Gitter" },
+          { id: "streifen", name: "Mit Streifen" },
         ],
       },
     ],
@@ -162,6 +179,14 @@ export const EINGEBAUTE_LAYOUTS: readonly EingebautesLayout[] = [
         { id: "liste", name: "Liste" },
         { id: "zweispaltig", name: "Zweispaltig", wenn: { fuss: ["unten"] } },
       ]),
+      {
+        id: "gesamtbetrag",
+        name: "Gesamtbetrag",
+        werte: [
+          { id: "schlicht", name: "Schlicht" },
+          { id: "doppelt", name: "Doppelt unterstrichen" },
+        ],
+      },
     ],
   },
   {

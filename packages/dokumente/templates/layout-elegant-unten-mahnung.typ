@@ -26,4 +26,5 @@
   if d.meta.len() > 1 { nummernfeld(d.meta.at(1).value, 35mm) })
 #if d.reference != none { text(fill: muted, zellentext(d.reference)) }
 #v(8mm)
-#mahnung-inhalt(kopf: kopf, stroke: linien)
+// Option „Gesamtbetrag“: schlicht oder doppelt unterstrichen
+#mahnung-inhalt(kopf: kopf, stroke: linien, summen-stil: if option("gesamtbetrag", "schlicht") == "doppelt" { "doppellinie" } else { "linie" })

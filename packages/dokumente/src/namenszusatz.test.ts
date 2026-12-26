@@ -109,6 +109,7 @@ describe("Namenszusatz in der E-Rechnung (#1361)", () => {
 /** Layouts, die den Firmennamen groß in den Briefkopf setzen; mit Logo links steht der Name bei Atelier daneben */
 const MIT_NAMEN: [string, Letterhead][] = [
   ["Klar mit Karte", { layout: { id: "klar", optionen: { kerndaten: "karte" } } }],
+  ["Klar mit Kacheln", { layout: { id: "klar", optionen: { kerndaten: "kacheln" } } }],
   ["Atelier, Fuß unten", { layout: { id: "atelier", optionen: { fuss: "unten" } } }],
   ["Atelier, Fuß in der Randspalte", { layout: { id: "atelier", optionen: { fuss: "rechts" } } }],
   [

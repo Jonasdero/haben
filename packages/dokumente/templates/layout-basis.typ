@@ -6,6 +6,7 @@
 #import "footer-format.typ": footer-wrap, fussspalten, umbrechbar, zellentext, nummernfeld
 #import "text-bloecke.typ": zellenbloecke
 #import "angebot-zeile.typ": angebots-zeile, plan-tabelle
+#import "flaechen.typ": doppelt-unterstrichen, jede-zweite, kachel, neben-ueberschrift, schrift-auf, streifen
 #import "barrierefreiheit.typ": logo-bild, titel-h1
 #import "raender.typ": satzspiegel, schluss-zusammen
 
@@ -229,14 +230,17 @@
 }
 
 // Kerndaten zweispaltig, je Angabe Beschriftung über dem Wert; ein Wert, der nicht in die halbe Breite passt (etwa ein
-// Leistungszeitraum), bekommt die ganze Breite. angabe(m) setzt eine Angabe, breite ist die Breite des Blocks.
-#let info-zweispaltig(zeilen, angabe, breite: spiegel.info-breite, column-gutter: 5mm, row-gutter: 3.4mm) = context {
+// Leistungszeitraum), bekommt die ganze Breite. angabe(m) setzt eine Angabe, breite ist die Breite des Blocks. kachel setzt
+// jede Angabe auf eine eigene Fläche mit dem Abstand innen links und rechts.
+#let info-zweispaltig(zeilen, angabe, breite: spiegel.info-breite, column-gutter: 5mm, row-gutter: 3.4mm, kachel: none, innen: 0mm) = context {
   let halb = (breite - column-gutter) / 2
   let zellen = ()
   let spalte = 0
   for m in zeilen {
     let inhalt = angabe(m)
-    if measure(inhalt).width > halb {
+    let breit = measure(inhalt).width > halb - 2 * innen
+    if kachel != none { inhalt = kachel(inhalt) }
+    if breit {
       // Eine breite Angabe beginnt immer in einer neuen Zeile
       if spalte == 1 { zellen.push([]) }
       zellen.push(grid.cell(colspan: 2, inhalt))
@@ -248,6 +252,16 @@
   }
   grid(columns: (1fr, 1fr), column-gutter: column-gutter, row-gutter: row-gutter, ..zellen)
 }
+
+// Kerndaten als Kacheln: je Angabe eine helle Fläche in der Akzentfarbe, Beschriftung klein über dem Wert
+#let info-kacheln() = box(width: spiegel.info-breite, info-zweispaltig(
+  info-rechts,
+  m => stack(spacing: 1.5mm, text(size: 7pt, fill: accent, m.label), medium(text(size: 8.8pt, nummernfeld(zusammen(m.value), spiegel.info-breite - 5mm)))),
+  column-gutter: 1.6mm,
+  row-gutter: 1.6mm,
+  innen: 2.5mm,
+  kachel: kachel(accent, 2.5mm),
+))
 
 // Weitere Angaben im Fluss vor dem Betreff, zweispaltig; leer ohne
 // rahmen umgibt den ganzen Block, spalte jede der beiden Spalten (etwa eine Linie davor wie beim Infoblock), trenner ist
@@ -309,6 +323,9 @@
   }
   v(5mm)
 }
+
+// Betrag groß, die Beschriftung klein darüber
+#let betrag-gross(betrag, farbe: accent) = stack(spacing: 2.6mm, text(size: 9pt, fill: muted, betrag.label), semibold(text(size: 22pt, fill: farbe, betrag.value)))
 
 #let einleitung() = {
   let intro = d.at("intro", default: none)
@@ -409,14 +426,14 @@
 )
 
 // Ragt der Kasten um den Gesamtbetrag nicht in den Rand, rücken alle Zeilen der Summen so weit ein
-#let kasten-einzug(stil) = if stil == "kasten" { 2mm - ueberstand(2mm) } else { 0mm }
+#let kasten-einzug(stil, innen: 2mm) = if stil == "kasten" { innen - ueberstand(innen) } else { 0mm }
 
 // Summenblock rechts, mindestens 80 mm, sonst so breit wie die längste Zeile. stil: "linie" (Linie über dem Gesamtbetrag),
-// "kasten" (Gesamtbetrag auf einer Fläche) oder "doppellinie"
-#let summen(stil: "linie", farbe: accent, flaeche: accent-soft, kasten-text: ink, gesamt-groesse: 1em) = if d.totals != none { context {
+// "kasten" (Gesamtbetrag auf einer Fläche, kasten-innen ist ihr Innenabstand) oder "doppellinie"
+#let summen(stil: "linie", farbe: accent, flaeche: accent-soft, kasten-text: ink, kasten-innen: 2mm, gesamt-groesse: 1em) = if d.totals != none { context {
   let zeilen = (..d.totals.rows, d.totals.gross)
   let breitest(werte) = calc.max(0pt, ..werte.map(wert => measure(text(wert)).width))
-  let einzug = kasten-einzug(stil)
+  let einzug = kasten-einzug(stil, innen: kasten-innen)
   let inhalt = breitest(zeilen.map(zeile => zeile.label)) + breitest(zeilen.map(zeile => zeile.value)) * (gesamt-groesse / 1em) + 8mm + 2 * einzug
   let breite = calc.min(satzbreite.to-absolute(), calc.max(80mm.to-absolute(), inhalt.to-absolute()))
   align(right, block(width: breite, breakable: false, {
@@ -433,20 +450,15 @@
     )
     if stil == "kasten" {
       // Der Text bleibt bündig mit den Zeilen darüber
-      block(width: 100%, fill: flaeche, inset: (x: einzug, y: 2.6mm), outset: (x: 2mm - einzug), gesamt)
+      block(width: 100%, fill: flaeche, inset: (x: einzug, y: 2.6mm), outset: (x: kasten-innen - einzug), gesamt)
     } else if stil == "doppellinie" {
-      // Wie in der Buchhaltung: Linie über der Summe, nur der Betrag doppelt unterstrichen
       line(length: 100%, stroke: 0.6pt + farbe)
       v(2.2mm)
-      let betrag = semibold(text(size: gesamt-groesse, d.totals.gross.value))
       grid(
         columns: (1fr, auto),
         align: (left + top, right + top),
         semibold(text(size: gesamt-groesse, d.totals.gross.label)),
-        context {
-          let breite = measure(betrag).width
-          stack(spacing: 0pt, betrag, v(1.4mm), line(length: breite, stroke: 0.5pt + farbe), v(0.9mm), line(length: breite, stroke: 0.5pt + farbe))
-        },
+        doppelt-unterstrichen(semibold(text(size: gesamt-groesse, d.totals.gross.value)), farbe),
       )
     } else {
       line(length: 100%, stroke: 0.6pt + farbe)
@@ -472,13 +484,16 @@
 
 // Zahlungsplan (Angebot, Auftragsbestätigung), Pflichthinweis ohne Steuerausweis, Zahlung mit GiroCode, Unterschrift
 // (Lieferschein) und Hinweis
-#let abschluss(kopf: body => medium(text(size: 8pt, fill: accent, body)), stroke: (x, y) => if y == 0 { (bottom: 0.6pt + accent) } else { (bottom: 0.4pt + rule) }) = {
+#let abschluss(kopf: body => medium(text(size: 8pt, fill: accent, body)), stroke: (x, y) => if y == 0 { (bottom: 0.6pt + accent) } else { (bottom: 0.4pt + rule) }, fill: none) = {
   let plan = d.at("plan", default: none)
   if plan != none {
     block(breakable: false, {
       semibold(plan.title)
       v(1mm)
-      plan-tabelle(plan, kopf, zellentext, satz-tabelle, innen: 6 * 1.6mm, stroke: stroke)
+      if fill == none { plan-tabelle(plan, kopf, zellentext, satz-tabelle, innen: 6 * 1.6mm, stroke: stroke) } else {
+        // Mit Flächen ragt der Plan wie die Positionen um den Innenabstand in den Rand
+        plan-tabelle(plan, kopf, zellentext, satz-tabelle.with(haengend: true), innen: 8 * 1.6mm - 2 * ueberstand(1.6mm), stroke: stroke, fill: fill)
+      }
     })
     v(4mm)
   }
@@ -516,6 +531,9 @@
   stroke: (x, y) => if y == 0 { (bottom: 0.6pt + accent) } else { (bottom: 0.4pt + rule) },
   fill: none,
   summen-stil: "linie",
+  summen-flaeche: accent-soft,
+  kasten-text: ink,
+  kasten-innen: 2mm,
   haengend: auto,
 ) = {
   let titel = d.at("invoiceLabels", default: (number: "Rechnung", date: "Rechnungsdatum"))
@@ -535,12 +553,13 @@
   v(3mm)
   align(right, block(width: 95mm, breakable: false, {
     set block(spacing: 0pt)
-    let einzug = kasten-einzug(summen-stil)
+    let einzug = kasten-einzug(summen-stil, innen: kasten-innen)
     pad(x: einzug, zeilen-grid(d.rows))
     v(2.2mm)
-    let gesamt = grid(columns: (1fr, auto), align: (left, right), semibold(d.total.label), semibold(d.total.value))
+    let betrag = semibold(d.total.value)
+    let gesamt = grid(columns: (1fr, auto), align: (left, right), semibold(d.total.label), if summen-stil == "doppellinie" { doppelt-unterstrichen(betrag, ink) } else { betrag })
     if summen-stil == "kasten" {
-      block(width: 100%, fill: accent-soft, inset: (x: einzug, y: 2.6mm), outset: (x: 2mm - einzug), gesamt)
+      block(width: 100%, fill: summen-flaeche, inset: (x: einzug, y: 2.6mm), outset: (x: kasten-innen - einzug), text(fill: kasten-text, gesamt))
     } else {
       line(length: 100%, stroke: 0.6pt + accent)
       v(2.2mm)

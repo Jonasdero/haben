@@ -1,10 +1,11 @@
-import { DEFAULT_OPTIONS, EINGEBAUTE_LAYOUTS, type EingebautesLayout, layoutOptionen, wertErlaubt } from "@haben/core";
+import { DEFAULT_OPTIONS, EINGEBAUTE_LAYOUTS, layoutOptionen, layoutVarianten } from "@haben/core";
 import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
 import { dunningPdfData } from "./dunning.ts";
+import { BEISPIEL_PNG } from "./layout-beispiele.ts";
 import { layoutTemplate, pdfData, templateInputs } from "./pdf.ts";
 import { createRenderClient } from "./render-client.ts";
 import { sampleBuyer, sampleDocument, sampleSeller } from "./samples.ts";
@@ -44,17 +45,6 @@ try {
   vorhanden = false;
 }
 
-function kombinationen(layout: EingebautesLayout): Record<string, string>[] {
-  let ergebnis: Record<string, string>[] = [{}];
-  for (const option of layout.optionen) {
-    ergebnis = ergebnis.flatMap((bisher) => {
-      const erlaubt = option.werte.filter((wert) => wertErlaubt(wert, bisher));
-      return erlaubt.length === 0 ? [bisher] : erlaubt.map((wert) => ({ ...bisher, [option.id]: wert.id }));
-    });
-  }
-  return ergebnis;
-}
-
 /** Sieben Kerndaten, die letzte mit Marke, dahinter zwei Referenzen, die erste mit Marke */
 const mahnung = () =>
   dunningPdfData({
@@ -87,7 +77,7 @@ const lang = (art: "beleg" | "mahnung") => {
   return { ...daten, meta: [...kern, ...referenzen] };
 };
 
-const fassungen = EINGEBAUTE_LAYOUTS.flatMap((layout) => kombinationen(layout).map((k) => ({ id: layout.id, optionen: layoutOptionen(layout, k) })));
+const fassungen = EINGEBAUTE_LAYOUTS.flatMap((layout) => layoutVarianten(layout).map((k) => ({ id: layout.id, optionen: layoutOptionen(layout, k) })));
 
 describe.skipIf(!vorhanden)("Langer Kerndaten-Block in allen eingebauten Layouts", () => {
   for (const { id, optionen } of fassungen)
@@ -102,4 +92,36 @@ describe.skipIf(!vorhanden)("Langer Kerndaten-Block in allen eingebauten Layouts
         expect(ende!.unten).toBeLessThan(anfang!.oben);
       });
     }
+});
+
+// #1953: Reicht der Platz für die Fassung nicht, weicht sie aus, statt einen Text zu trennen
+describe.skipIf(!vorhanden)("Optionen, denen der Platz fehlt", () => {
+  const setzen = async (id: string, optionen: Record<string, string>, data: object, options = {}) => {
+    const letterhead = { options: { ...DEFAULT_OPTIONS, ...options }, background: { data: BEISPIEL_PNG, format: "png" as const }, layout: { id, optionen } };
+    const files = [{ name: "briefpapier.png", base64: Buffer.from(BEISPIEL_PNG).toString("base64") }];
+    const job = { workspace: templates, main: join(templates, layoutTemplate("beleg", letterhead)), data: templateInputs(data, letterhead), files };
+    return woerter(await client.renderPdf(job, "2026-10-02"))!;
+  };
+
+  it("Modern: Der Gesamtbetrag steht unter der Überschrift, wenn er daneben nicht passt", async () => {
+    const daten = pdfData(sampleDocument({ kind: "korrektur" }));
+    const hoehe = async (options: object) => {
+      const liste = await setzen("modern", { gesamtbetrag: "oben" }, daten, options);
+      const titel = liste.find((w) => w.wort === "Rechnungskorrektur");
+      expect(titel, "Überschrift ungetrennt").toBeTruthy();
+      const betrag = daten.totals.gross.value.split(/\s/)[0]!;
+      const gross = liste.filter((w) => w.wort === betrag).sort((a, b) => b.unten - b.oben - (a.unten - a.oben))[0]!;
+      return gross.oben - titel!.unten;
+    };
+    expect(await hoehe({})).toBeLessThan(0);
+    expect(await hoehe({ backgroundMarginRight: 55 })).toBeGreaterThan(0);
+  });
+
+  it("Klar mit Kacheln: Ein Wert, der nur ohne den Innenabstand in die halbe Breite passt, bekommt die ganze", async () => {
+    const wert = "K 2041 NORDWEST";
+    const doc = sampleDocument();
+    const liste = await setzen("klar", { kerndaten: "kacheln" }, pdfData({ ...doc, buyer: { ...doc.buyer, kundennummer: wert } }));
+    const teile = wert.split(" ").map((teil) => Math.round(liste.find((w) => w.wort === teil)!.oben));
+    expect(new Set(teile).size).toBe(1);
+  });
 });

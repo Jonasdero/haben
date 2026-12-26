@@ -73,4 +73,9 @@
 )
 #if d.reference != none { v(0mm); text(fill: muted, zellentext(d.reference)) }
 #v(8mm)
-#mahnung-inhalt(kopf: body => semibold(text(size: 9.5pt, fill: ink, body)), stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else { (bottom: 0.4pt + rule) })
+// Option „Gesamtbetrag“: schlicht oder doppelt unterstrichen
+#mahnung-inhalt(
+  kopf: body => semibold(text(size: 9.5pt, fill: ink, body)),
+  stroke: (x, y) => if y == 0 { (bottom: 0.6pt + ink) } else { (bottom: 0.4pt + rule) },
+  summen-stil: if option("gesamtbetrag", "schlicht") == "doppelt" { "doppellinie" } else { "linie" },
+)

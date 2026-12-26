@@ -4,9 +4,13 @@
 
 #show: seite.with(groesse: 9pt)
 
-#let kopf(body) = medium(text(size: 7.8pt, fill: ink, body))
+// Option „Tabelle“: mit Gitter (Vorgabe) oder mit Streifen: Kopf und Forderung auf voller Akzentfarbe, jede zweite Rechnung
+// hell hinterlegt, keine Linien
+#let mit-streifen = option("tabelle", "gitter") == "streifen"
+#let kopf(body, farbe: ink) = medium(text(size: 7.8pt, fill: farbe, body))
 #let gitter = 0.4pt + rule
 #let flaeche(x, y) = if y == 0 { accent.lighten(90%) } else { none }
+#let auf-akzent = schrift-auf(accent)
 #let kasten(inhalt) = block(width: 100%, inset: 2.4mm - ueberstand(2.4mm), outset: ueberstand(2.4mm), stroke: gitter, inhalt)
 
 // Option „infoblock“: als Tabelle mit Gitter (Vorgabe) oder im Kasten
@@ -27,4 +31,8 @@
   v(5mm)
 }
 #titel(groesse: 15pt)
-#mahnung-inhalt(kopf: kopf, stroke: gitter, fill: flaeche, summen-stil: "kasten")
+#if mit-streifen {
+  mahnung-inhalt(kopf: kopf.with(farbe: auf-akzent), stroke: none, fill: streifen(accent), summen-stil: "kasten", summen-flaeche: accent, kasten-text: auf-akzent, kasten-innen: 1.6mm)
+} else {
+  mahnung-inhalt(kopf: kopf, stroke: gitter, fill: flaeche, summen-stil: "kasten")
+}

@@ -2,7 +2,7 @@ import { execFileSync, spawnSync } from "node:child_process";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { EINGEBAUTE_LAYOUTS, layoutVorlagen, wertErlaubt } from "@haben/core";
+import { EINGEBAUTE_LAYOUTS, layoutVorlagen, layoutVarianten } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import { BEISPIEL_PNG, layoutBeispiele } from "./layout-beispiele.ts";
 import { layoutAnleitung } from "./layout-anleitung.ts";
@@ -155,15 +155,9 @@ describe("Pflichtfelder im Quelltext", () => {
 
 describe.skipIf(!hasPoppler)("Eingebaute Layouts mit allen Optionen", () => {
   // Jede Kombination, die die Gestaltung anbieten kann, mit jedem Beispiel: Pflichtangaben auf dem Blatt und Pflichtfelder im Quelltext
-  const faelle = EINGEBAUTE_LAYOUTS.flatMap((layout) => {
-    let kombinationen: Record<string, string>[] = [{}];
-    for (const option of layout.optionen) {
-      kombinationen = kombinationen.flatMap((bisher) =>
-        option.werte.filter((wert) => wertErlaubt(wert, bisher)).map((wert) => ({ ...bisher, [option.id]: wert.id })),
-      );
-    }
-    return kombinationen.map((optionen) => [`${layout.id} ${JSON.stringify(optionen)}`, layout, optionen] as const);
-  });
+  const faelle = EINGEBAUTE_LAYOUTS.flatMap((layout) =>
+    layoutVarianten(layout).map((optionen) => [`${layout.id} ${JSON.stringify(optionen)}`, layout, optionen] as const),
+  );
 
   it.each(faelle)(
     "%s",

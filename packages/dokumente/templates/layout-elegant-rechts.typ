@@ -106,15 +106,18 @@
   v(3mm)
 }
 // Summen als volle Zeilen wie die Positionen, der Gesamtbetrag kräftig
+// Option „Gesamtbetrag“: schlicht oder doppelt unterstrichen, dann ohne die Linie der Zeile darunter
 #if d.totals != none {
+  let doppelt = option("gesamtbetrag", "schlicht") == "doppelt"
+  let betrag = semibold(d.totals.gross.value)
   v(-3mm)
   table(
     columns: (1fr, auto),
     align: (left, right),
-    stroke: (x, y) => (bottom: 0.4pt + rule),
+    stroke: (x, y) => if doppelt and y == d.totals.rows.len() { none } else { (bottom: 0.4pt + rule) },
     inset: (x, y) => (left: if x == 0 { 0pt } else { 1.6mm }, right: if x == 1 { 0pt } else { 1.6mm }, top: 2.4mm, bottom: 2.4mm),
     ..d.totals.rows.map(r => (r.label, r.value)).flatten(),
-    d.totals.gross.label, semibold(d.totals.gross.value),
+    d.totals.gross.label, if doppelt { doppelt-unterstrichen(betrag, ink) } else { betrag },
   )
   for extra in (d.totals.at("included", default: none), d.totals.at("euroTax", default: none)) {
     if extra != none and extra.rows.len() > 0 {

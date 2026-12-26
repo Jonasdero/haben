@@ -5,11 +5,11 @@ import { PACKAGE_DIR } from "./typst-compiler.ts";
 
 /*
  * Startvorlage für eigene Layouts: die eingebaute Vorlage als eine Datei. Ein eigenes Layout liest nichts außerhalb seines
- * Ordners, darum stehen die Hilfen für Entwurf, Fußzeile, Textblöcke, Angebotszeilen, Barrierefreiheit und Ränder mit darin
+ * Ordners, darum stehen die Hilfen für Entwurf, Fußzeile, Textblöcke, Angebotszeilen, Barrierefreiheit, Ränder und Flächen mit darin
  * statt als Imports.
  */
 
-const HELPERS = /^#import "(entwurf|footer-format|text-bloecke|angebot-zeile|barrierefreiheit|raender)\.typ": [^\n]+\n/gm;
+const HELPERS = /^#import "(entwurf|footer-format|text-bloecke|angebot-zeile|barrierefreiheit|raender|flaechen)\.typ": [^\n]+\n/gm;
 
 const BASIS = /^#import "layout-basis\.typ": \*\n/m;
 

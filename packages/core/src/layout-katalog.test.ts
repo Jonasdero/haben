@@ -80,6 +80,14 @@ describe("Katalog der eingebauten Layouts", () => {
     expect(layoutOptionen(atelier, { fuss: "oben" })).toEqual({ fuss: "unten", kerndaten: "liste" });
   });
 
+  it("bringt neue Optionen, ohne gespeicherte Belege umzustellen: Vorgabe ist das bisherige Aussehen (#1953)", () => {
+    const aufgeloest = (id: string, gewaehlt = {}) => layoutOptionen(EINGEBAUTE_LAYOUTS.find((layout) => layout.id === id)!, gewaehlt);
+    expect(aufgeloest("elegant", { fuss: "unten", kerndaten: "zweispaltig" })).toEqual({ fuss: "unten", kerndaten: "zweispaltig", gesamtbetrag: "schlicht" });
+    expect(aufgeloest("strukturiert", { infoblock: "kasten" })).toEqual({ infoblock: "kasten", tabelle: "gitter" });
+    expect(aufgeloest("modern", { akzent: "sparsam" })).toEqual({ akzent: "sparsam", fusslinie: "ohne", gesamtbetrag: "unten" });
+    expect(aufgeloest("klar")).toEqual({ fassung: "standard", kerndaten: "linie" });
+  });
+
   it("wählt die Vorlage nach dem Fuß und beschränkt das Logo in der Randspalte", () => {
     expect(layoutVorlagen(atelier, { fuss: "rechts" }).beleg).toBe("layout-atelier-rechts.typ");
     expect(layoutVorlagen(atelier, { fuss: "unten" }).mahnung).toBe("layout-atelier-unten-mahnung.typ");
@@ -116,11 +124,19 @@ describe("Katalog der eingebauten Layouts", () => {
   it("zählt jede Variante auf, die die Gestaltung anbieten kann, in der Reihenfolge der Werte", () => {
     const klar = EINGEBAUTE_LAYOUTS.find((layout) => layout.id === "klar") as EingebautesLayout;
     // In der Fassung „Klassisch“ ist kein Wert der Kerndaten erlaubt, die Option gilt dort nicht
-    expect(layoutVarianten(klar)).toEqual([{ fassung: "standard", kerndaten: "linie" }, { fassung: "standard", kerndaten: "karte" }, { fassung: "klassisch" }]);
+    expect(layoutVarianten(klar)).toEqual([
+      { fassung: "standard", kerndaten: "linie" },
+      { fassung: "standard", kerndaten: "karte" },
+      { fassung: "standard", kerndaten: "kacheln" },
+      { fassung: "klassisch" },
+    ]);
     expect(layoutVarianten(elegant)).toEqual([
-      { fuss: "rechts", kerndaten: "liste" },
-      { fuss: "unten", kerndaten: "liste" },
-      { fuss: "unten", kerndaten: "zweispaltig" },
+      { fuss: "rechts", kerndaten: "liste", gesamtbetrag: "schlicht" },
+      { fuss: "rechts", kerndaten: "liste", gesamtbetrag: "doppelt" },
+      { fuss: "unten", kerndaten: "liste", gesamtbetrag: "schlicht" },
+      { fuss: "unten", kerndaten: "liste", gesamtbetrag: "doppelt" },
+      { fuss: "unten", kerndaten: "zweispaltig", gesamtbetrag: "schlicht" },
+      { fuss: "unten", kerndaten: "zweispaltig", gesamtbetrag: "doppelt" },
     ]);
     expect(layoutVarianten({ ...elegant, optionen: [] })).toEqual([{}]);
     for (const layout of EINGEBAUTE_LAYOUTS) expect(layoutVarianten(layout)).toEqual(kombinationen(layout));

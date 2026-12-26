@@ -147,10 +147,10 @@ Unter **Je Belegart abweichend wählen** bekommt eine Belegart ein anderes, etwa
 
 | Layout | Optionen |
 | --- | --- |
-| Klar (ab Werk) | Fassung Standard oder Klassisch; in der Fassung Standard Kerndaten mit Linie oder auf einer Karte |
-| Modern | Akzentfarbe farbig oder sparsam; Linie über dem Fuß (ab Werk ohne) |
-| Strukturiert | Infoblock als Tabelle oder im Kasten |
-| Elegant | Fuß in der Randspalte (ab Werk) oder unten; Kerndaten als Liste oder zweispaltig (nur mit Fuß unten) |
+| Klar (ab Werk) | Fassung Standard oder Klassisch; in der Fassung Standard Kerndaten mit Linie (ab Werk), auf einer Karte oder als Kacheln |
+| Modern | Akzentfarbe farbig oder sparsam; Linie über dem Fuß (ab Werk ohne); Gesamtbetrag unter den Positionen (ab Werk) oder zusätzlich groß neben der Überschrift |
+| Strukturiert | Infoblock als Tabelle oder im Kasten; Tabelle mit Gitter (ab Werk) oder mit Streifen, dann stehen Tabellenkopf und Gesamtbetrag auf der Akzentfarbe |
+| Elegant | Fuß in der Randspalte (ab Werk) oder unten; Kerndaten als Liste oder zweispaltig (nur mit Fuß unten); Gesamtbetrag schlicht (ab Werk) oder doppelt unterstrichen |
 | Atelier | Fuß unten (ab Werk) oder in der Randspalte; Kerndaten als Liste oder zweispaltig (nur mit Fuß unten). |
 
 - Die Optionen eines eingebauten Layouts stehen unter den Mustern, für das über **Verwenden** gewählte Layout (sonst für das erste zugeordnete mit Optionen). Das Muster zeigt eine Änderung sofort; gespeichert wird mit **Übernehmen**. Sie gelten für jede Belegart mit diesem Layout. Ein Wert, den eine andere Option ausschließt, ist ausgegraut.
