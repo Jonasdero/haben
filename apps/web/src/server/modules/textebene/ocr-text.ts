@@ -10,10 +10,12 @@ import { db, schema, type Tx } from "../../db/index.ts";
 export const HERKUNFT_API_OCR = "api-ocr";
 
 /** Legt den Text zum neuen Beleg ab, in derselben Transaktion: Die Auslesung danach findet ihn sicher vor. */
-export async function ocrTextSpeichern(tx: Tx, documentId: string, ocrText: string): Promise<void> {
+export async function ocrTextSpeichern(tx: Tx, documentId: string, ocrText: string): Promise<boolean> {
   // PostgreSQL speichert kein NUL in text
   const text = ocrText.replaceAll("\0", "").trim();
-  if (text) await tx.insert(schema.fileTexts).values({ documentId, source: HERKUNFT_API_OCR, text });
+  if (!text) return false;
+  await tx.insert(schema.fileTexts).values({ documentId, source: HERKUNFT_API_OCR, text });
+  return true;
 }
 
 /** Mitgeschickter Text zu einer Datei; über ihren Hash, damit ihn auch die Neuerfassung nach einem Storno bekommt */

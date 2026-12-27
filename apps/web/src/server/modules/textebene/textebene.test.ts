@@ -146,6 +146,40 @@ describe.skipIf(!testDatabaseUrl)("Textebene der PDFs (Postgres)", () => {
     expect(audit).toEqual({ actor: "system:textebene", action: "INSERT" });
   });
 
+  it("spart den Textebene-Lauf beim PDF-Upload, wenn ein nicht-leerer OCR-Text mitgespeichert wurde", async () => {
+    const aufgaben: Promise<void>[] = [];
+    const hintergrund = vi.fn((arbeit: Promise<void>) => {
+      aufgaben.push(arbeit);
+    });
+    const { id: mitOcr } = await belege.uploadDocument(
+      "test-user",
+      { bytes: scanPdf(), filename: "scan.pdf" },
+      { ocrText: "Rechnung 4711 vom 01.10.2026", background: hintergrund },
+    );
+    await Promise.all(aufgaben);
+    expect(hintergrund).not.toHaveBeenCalled();
+    expect(await eintraege()).toEqual([{ document_id: mitOcr, source: "api-ocr", text: "Rechnung 4711 vom 01.10.2026", truncated: false }]);
+
+    // Ein rein leerer OCR-Text wird nicht gespeichert: die Textebene läuft trotzdem
+    const leerAufgaben: Promise<void>[] = [];
+    const leerHintergrund = vi.fn((arbeit: Promise<void>) => {
+      leerAufgaben.push(arbeit);
+    });
+    const { id: leerOcr } = await belege.uploadDocument(
+      "test-user",
+      { bytes: textPdf([text("Lindenhof")]), filename: "leer.pdf" },
+      { ocrText: " \n\0 ", background: leerHintergrund },
+    );
+    await Promise.all(leerAufgaben);
+    expect(leerHintergrund).toHaveBeenCalledTimes(1);
+    expect(await eintraege()).toEqual(
+      expect.arrayContaining([
+        { document_id: mitOcr, source: "api-ocr", text: "Rechnung 4711 vom 01.10.2026", truncated: false },
+        { document_id: leerOcr, source: "pdf-textebene", text: text("Lindenhof"), truncated: false },
+      ]),
+    );
+  });
+
   it("holt den Suchtext nach einem Leserausfall beim Upload nach", async () => {
     const lesen = vi.spyOn(pdfLeser().leser, "pageText").mockRejectedValueOnce(new PdfError("crashed"));
     try {

@@ -277,8 +277,9 @@ export async function uploadDocument(actor: string, file: { bytes: Uint8Array; f
   if (result.duplicate) return result;
   const { id } = result;
 
-  // Textebene für die Suche (#2160), neben Auslesung und Erkennung; was hier ausfällt, holt der Nachlauf nach
-  if (type.kind === "pdf") {
+  // Textebene für die Suche (#2160), neben Auslesung und Erkennung; was hier ausfällt, holt der Nachlauf nach.
+  // Mitgespeicherter OCR-Text (#1685) bleibt immer stehen, deshalb spart ein gespeicherter OCR-Text den MuPDF-Lauf.
+  if (type.kind === "pdf" && !result.hatOcrText) {
     const text = textebeneNachUpload({ quelle: "beleg", id }, file.bytes);
     await (options.background ? options.background(text) : text);
   }
