@@ -258,6 +258,11 @@ export const company = pgTable(
      */
     datevSammelkreditor: integer("datev_sammelkreditor"),
     /**
+     * Beim Vergeben eines Personenkontos die Kunden- bzw. Lieferantennummer nehmen, wenn sie passt und frei ist (#4174);
+     * ändert keine vergebene Nummer
+     */
+    datevPersonenkontoAusNummer: boolean("datev_personenkonto_aus_nummer").notNull().default(false),
+    /**
      * Früheres Stichjahr (#542). Haben liest es nicht mehr (#1116): Migration 0275 hat es nach journal_umstellung übernommen.
      * Die Spalte bleibt, damit eine Instanz, die die Prüfung beim Update nicht besteht, auf derselben Datenbank mit der
      * bisherigen Version weiterlaufen kann; sie entfällt mit modules/umstellung.

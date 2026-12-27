@@ -27,7 +27,7 @@ const BILANZBUCHUNG = sql`(${e.sourceType} = 'invoice' and (${sql.join(
 )}))`;
 
 /** Rechnung bzw. Beleg jeder Buchung; leer ohne beide. Die Quelle einer Verrechnung ist ihre Zeile, also genau eine Seite. */
-const ZIELE = sql`
+export const ZIELE = sql`
   select ${e.id} as entry_id, ${e.date} as gebucht, ${e.sourceType} as quelle, u.date as urspruenglich, ${BILANZBUCHUNG} as bilanz,
     coalesce(case when ${e.sourceType} = 'invoice' then ${e.sourceId} end, a.invoice_id, w.invoice_id, c.invoice_id, rv.invoice_id, geteilt.invoice_id) as invoice_id,
     coalesce(case when ${e.sourceType} in ('document', 'freigabe', 'belegzahlung') then ${e.sourceId} end,

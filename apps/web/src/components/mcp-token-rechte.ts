@@ -157,6 +157,14 @@ export const REST_BEREICHE: readonly RestBereich[] = [
     ],
   },
   {
+    id: "ist-kosten",
+    label: "Ist-Kosten",
+    stufen: [
+      { value: "aus", label: "Aus", name: "Kein Zugriff auf gebuchte Ist-Kosten" },
+      { value: "ist-kosten:lesen", label: "Lesen", name: "Gebuchte Ist-Kosten mit Kostenstellen lesen (ist-kosten:lesen)" },
+    ],
+  },
+  {
     id: "uebersicht",
     label: "Übersicht & offene Posten",
     kurz: "Übersicht",

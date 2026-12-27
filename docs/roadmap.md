@@ -24,12 +24,6 @@ Freiberuflern und kleinen GmbHs beim Buchen am meisten fehlt. Wünsche kommen al
 Kommentar, ob und wo es ins Board kommt, oder eine Rückfrage; was umgesetzt ist, steht im jeweiligen
 Kapitel der Doku und in den [Releases](https://github.com/Speicherstadt/haben/releases).
 
-## In Abstimmung
-
-- **Ist-Kosten je Kostenstelle über die REST-API**, damit Projektwerkzeuge gebuchte Kosten mit ihrer Planung
-  vergleichen können: Vorschlag und Abnahmefall in [#1957](https://github.com/Speicherstadt/haben/issues/1957),
-  noch nicht verfügbar. Heute zeigt die [Kostenstellenauswertung](buchhaltung.md#kostenstellen) die Beträge.
-
 ## Bewusst nicht
 
 | Thema | Grund |

@@ -1082,7 +1082,10 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
     it("liefert die Beschreibung ohne Token, mit allen Endpunkten und Rechten", async () => {
       const response = await call(null, "GET", "/openapi.json");
       expect(response.status).toBe(200);
-      const doc = response.json as { openapi: string; paths: Record<string, Record<string, { security: { token: string[] }[] }>> };
+      const doc = response.json as {
+        openapi: string;
+        paths: Record<string, Record<string, { security: { token: string[] }[]; parameters?: { name: string; in: string }[] }>>;
+      };
       expect(doc.openapi).toBe("3.1.0");
       expect(Object.keys(doc.paths).sort()).toEqual([
         "/angebote",
@@ -1106,6 +1109,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
         "/belege/{id}/buchen",
         "/belege/{id}/buchungsvorschau",
         "/belege/{id}/datei",
+        "/ist-kosten",
         "/kontakte",
         "/kontakte/nummernkreis",
         "/kontakte/{id}",
@@ -1150,6 +1154,10 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1 (Postgres)", () => {
       expect(doc.paths["/rechnungen/extern"]!.post!.security).toEqual([{ token: ["rechnungen:extern"] }]);
       expect(doc.paths["/uebersicht"]!.get!.security).toEqual([{ token: ["uebersicht:lesen"] }]);
       expect(doc.paths["/anlagen/{id}"]!.get!.security).toEqual([{ token: ["anlagen:lesen"] }]);
+      expect(doc.paths["/ist-kosten"]!.get!.security).toEqual([{ token: ["ist-kosten:lesen"] }]);
+      expect(doc.paths["/ist-kosten"]!.get!.parameters).toEqual(
+        expect.arrayContaining([expect.objectContaining({ name: "kost1", in: "query" }), expect.objectContaining({ name: "after", in: "query" })]),
+      );
     });
   });
 });

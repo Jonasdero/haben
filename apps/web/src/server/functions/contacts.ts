@@ -88,7 +88,16 @@ export const saveContact = createServerFn({ method: "POST" })
 /** Nächste freie DATEV-Personenkonten als Vorschlag im Kontaktformular (#1439); vergeben wird erst beim Speichern */
 export const getNaechstePersonenkonten = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .handler(() => naechstePersonenkonten());
+  .validator(
+    z
+      .object({
+        kundennummer: z.optional(z.string().max(40)),
+        lieferantennummer: z.optional(z.string().max(40)),
+        kundennummerVergeben: z.optional(z.boolean()),
+      })
+      .prefault({}),
+  )
+  .handler(({ data }) => naechstePersonenkonten(data));
 
 /** Kontakt, der eine doppelte Nummer schon hat, für den Link an der Meldung (#1439); null = keiner, etwa bei einer freigehaltenen */
 export const getPersonenkontoInhaber = createServerFn({ method: "GET" })

@@ -4534,15 +4534,22 @@
     {
       "idx": 647,
       "version": "7",
-      "when": 1798400464410,
-      "tag": "0647_good_shinko_yamashiro",
+      "when": 1798399919432,
+      "tag": "0647_personenkonto_aus_nummer",
       "breakpoints": true
     },
     {
       "idx": 648,
       "version": "7",
-      "when": 1798400468408,
-      "tag": "0648_kasse_zaehlungen_trigger",
+      "when": 1798401924786,
+      "tag": "0648_good_shinko_yamashiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 649,
+      "version": "7",
+      "when": 1798401928350,
+      "tag": "0649_kasse_zaehlungen_trigger",
       "breakpoints": true
     }
   ]

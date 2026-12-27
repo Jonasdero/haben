@@ -1,4 +1,4 @@
-import { parsePersonenkonto, personenkontenBetroffen, sammelkreditorBetroffen } from "@haben/core";
+import { parsePersonenkonto, PERSONENKONTO_BEREICH, personenkontenBetroffen, sammelkreditorBetroffen } from "@haben/core";
 import { useRouteContext } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useId, useRef, useState, type FormEvent, type MouseEvent } from "react";
@@ -29,6 +29,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
   const [savedAb, setSavedAb] = useState<number | null>(numbers.personenkontenAb);
   const [sammelkreditor, setSammelkreditor] = useState(numbers.sammelkreditor === null ? "" : String(numbers.sammelkreditor));
   const [savedSammelkreditor, setSavedSammelkreditor] = useState<number | null>(numbers.sammelkreditor);
+  const [ausNummer, setAusNummer] = useState(numbers.personenkontoAusNummer);
   const [bestaetigt, setBestaetigt] = useState(false);
   const [saved, setSaved] = useState(Boolean(numbers.beraterNr && numbers.mandantNr));
   const { busy, notice, setNotice, run } = useAction();
@@ -58,7 +59,7 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
     event.preventDefault();
     if (!pruefung.check()) return;
     void run(async () => {
-      const data = { beraterNr, mandantNr, personenkontenAb: ab, sammelkreditor: neuerSammelkreditor, bestaetigt };
+      const data = { beraterNr, mandantNr, personenkontenAb: ab, sammelkreditor: neuerSammelkreditor, personenkontoAusNummer: ausNummer, bestaetigt };
       if (!(await vergeben.versuche(() => save({ data })))) return;
       setSaved(true);
       setSavedAb(ab);
@@ -87,32 +88,15 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
       <p className="small muted" style={{ margin: 0 }}>
         Beide Nummern bekommst du von deiner Steuerberatung.
       </p>
-      <div className="field-group">
-        <Field label="DATEV-Personenkonten" describedBy="personenkonten-hint">
-          {(control) => (
-            <select
-              {...control}
-              value={ab ?? ""}
-              onChange={(e) => {
-                setAb(e.target.value ? Number(e.target.value) : null);
-                setBestaetigt(false);
-                setSaved(false);
-              }}
-            >
-              <option value="">nicht verwenden (Sammelkonten)</option>
-              {abYears.map((y) => (
-                <option key={y} value={y}>
-                  ab {y}
-                </option>
-              ))}
-            </select>
-          )}
-        </Field>
-        <p id="personenkonten-hint" className="field-hint">
-          Statt der Sammelkonten für Forderungen und Verbindlichkeiten steht im Stapel der Debitor des Kunden bzw. der Kreditor des Lieferanten, wie am Kontakt
-          eingetragen. Gilt ab Jahresbeginn; ab dem ersten Export ist die Nummer am Kontakt fest.
-        </p>
-      </div>
+      <DatevPersonenkonten
+        ab={ab}
+        jahre={abYears}
+        onChange={(jahr) => {
+          setAb(jahr);
+          setBestaetigt(false);
+          setSaved(false);
+        }}
+      />
       {ab !== null && (
         <Field
           label="Sammelkreditor für Belege ohne Lieferant"
@@ -138,6 +122,13 @@ export function DatevCard({ years, numbers }: { years: number[]; numbers: Awaite
           )}
         </Field>
       )}
+      <DatevAusNummer
+        an={ausNummer}
+        onChange={(an) => {
+          setAusNummer(an);
+          setSaved(false);
+        }}
+      />
       {betroffen.length > 0 && <DatevBestaetigung jahre={betroffen} bestaetigt={bestaetigt} onChange={setBestaetigt} error={pruefung.error("bestaetigt")} />}
       <div className="actions">
         <button type="submit" className="btn" disabled={busy || saved}>
@@ -294,6 +285,49 @@ function DatevNummern({
           />
         )}
       </Field>
+    </div>
+  );
+}
+
+/** Ab welchem Jahr der Stapel Personenkonten statt der Sammelkonten nennt */
+function DatevPersonenkonten({ ab, jahre, onChange }: { ab: number | null; jahre: number[]; onChange: (ab: number | null) => void }) {
+  return (
+    <div className="field-group">
+      <Field label="DATEV-Personenkonten" describedBy="personenkonten-hint">
+        {(control) => (
+          <select {...control} value={ab ?? ""} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)}>
+            <option value="">nicht verwenden (Sammelkonten)</option>
+            {jahre.map((y) => (
+              <option key={y} value={y}>
+                ab {y}
+              </option>
+            ))}
+          </select>
+        )}
+      </Field>
+      <p id="personenkonten-hint" className="field-hint">
+        Statt der Sammelkonten für Forderungen und Verbindlichkeiten steht im Stapel der Debitor des Kunden bzw. der Kreditor des Lieferanten, wie am Kontakt
+        eingetragen. Gilt ab Jahresbeginn; ab dem ersten Export ist die Nummer am Kontakt fest.
+      </p>
+    </div>
+  );
+}
+
+/** Gilt auch ohne Personenkonten im Stapel, für „Nummer vergeben“ am Kontakt; deshalb immer sichtbar (#4174) */
+function DatevAusNummer({ an, onChange }: { an: boolean; onChange: (an: boolean) => void }) {
+  const hintId = useId();
+  const { debitor, kreditor } = PERSONENKONTO_BEREICH;
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input type="checkbox" checked={an} onChange={(e) => onChange(e.target.checked)} aria-describedby={hintId} />
+        Debitor und Kreditor aus Kunden- und Lieferantennummer
+      </label>
+      <span id={hintId} className="field-hint">
+        Beim Export und bei „Nummer vergeben“ am Kontakt wird dessen Nummer zum Personenkonto, wenn sie frei ist und fünf Ziffern hat (Debitor {debitor.von} bis{" "}
+        {debitor.bis}, Kreditor {kreditor.von} bis {kreditor.bis}), sonst die nächste freie. Steht als Lieferantennummer deine Kundennummer beim Lieferanten,
+        wird sie zum Kreditor. Vergebene Nummern bleiben.
+      </span>
     </div>
   );
 }

@@ -101,4 +101,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // stammdaten/uebernahme-gestaltung.ts).
 // 54: Zusammenfassende Meldung jährlich am Voranmeldungszeitraum (zmJaehrlich, #2717). Eine ältere Datei hat es nicht; es bleibt
 // bei der Meldung je Quartal (frequencySchema in import.ts, das Feld ist optional).
-export const SETTINGS_EXPORT_VERSION = 54;
+// 55: Schalter „DATEV-Personenkonten aus Kunden- und Lieferantennummer“ (datevPersonenkontoAusNummer, #4174). Eine ältere
+// Datei hat keinen; die Instanz behält ihren (firmendatenUebernehmen).
+export const SETTINGS_EXPORT_VERSION = 55;

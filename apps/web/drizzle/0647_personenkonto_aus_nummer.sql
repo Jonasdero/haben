@@ -1,0 +1,1 @@
+ALTER TABLE "company" ADD COLUMN "datev_personenkonto_aus_nummer" boolean DEFAULT false NOT NULL;

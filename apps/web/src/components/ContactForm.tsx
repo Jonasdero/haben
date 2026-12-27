@@ -143,7 +143,7 @@ export function ContactForm({
   };
   const [weitereOffen, setWeitereOffen] = useState(false);
   const initial = initialValues(contact, prefill);
-  const personenkonten = usePersonenkonten(initial, weitereOffen);
+  const personenkonten = usePersonenkonten(initial, weitereOffen, !contact);
   // Kontaktwege (#912): beim Bearbeiten die gespeicherte Liste, beim Anlegen aus den Vorgaben; Vergleich ohne leere Zeilen, damit Zurückleeren nicht als Änderung zählt
   const [kommunikation, setKommunikationState] = useState<KommunikationEintrag[]>(() => kontaktwege(initial));
   const [ausgangsKommunikation] = useState(() => kommunikationStand(kommunikation));
@@ -154,15 +154,7 @@ export function ContactForm({
   const address = useContactAddress(initial, contact, () => setAndereGeaendert(true));
   const onOrt = (ort: string) => setOrtGeaendert(ort !== initial.ort);
   const [iban, setIban] = useState(ibanAnzeige(initial.iban));
-  const pruefung = useSubmitCheck(
-    {
-      plz: plzFehler(contact, address.land, address.plz),
-      vatTerritory: address.bestaetigungsProblem,
-      ustId: ustIdFehler(contact, ustId),
-      iban: ibanFehler(contact, iban),
-    },
-    { feldregeln: true },
-  );
+  const pruefung = useKontaktPruefung(contact, address, ustId, iban);
   const { busy, notice, versucht, form, onSubmit } = useKontaktSpeichern({
     contact,
     onSaved,
@@ -179,7 +171,10 @@ export function ContactForm({
   return (
     <form
       noValidate
-      {...beiEingabe((event) => setFelderGeaendert(formularStand(event.currentTarget) !== ausgangsstand.current))}
+      {...beiEingabe((event) => {
+        setFelderGeaendert(formularStand(event.currentTarget) !== ausgangsstand.current);
+        personenkonten.nummernLesen(event.currentTarget);
+      })}
       ref={(element) => {
         form.current = element;
         if (element) ausgangsstand.current ??= formularStand(element);
@@ -239,6 +234,19 @@ export function ContactForm({
       <NoticeBanner notice={notice ?? (saved && !versucht ? SAVED_NOTICE : null)} />
       <FormularKnoepfe onCancel={onCancel} busy={busy} speichernText={contact ? "Speichern" : anlegenText} />
     </form>
+  );
+}
+
+/** Die Prüfungen vor dem Absenden, deren Meldung am Feld steht */
+function useKontaktPruefung(contact: Parameters<typeof plzFehler>[0], address: ReturnType<typeof useContactAddress>, ustId: string, iban: string) {
+  return useSubmitCheck(
+    {
+      plz: plzFehler(contact, address.land, address.plz),
+      vatTerritory: address.bestaetigungsProblem,
+      ustId: ustIdFehler(contact, ustId),
+      iban: ibanFehler(contact, iban),
+    },
+    { feldregeln: true },
   );
 }
 

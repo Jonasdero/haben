@@ -225,13 +225,14 @@ export async function insertContact(
 ): Promise<Contact> {
   assertSkontoImZiel(input);
   const eingabe = clean(input);
-  const values = { ...eingabe, ...(await personenkontenVergeben(tx, null, personenkonten, eingabe)) };
-  await assertBankverbindungWaehlbar(tx, values.bankverbindungId);
-  await assertMarkenprofilWaehlbar(tx, values.letterheadProfileId);
+  await assertBankverbindungWaehlbar(tx, eingabe.bankverbindungId);
+  await assertMarkenprofilWaehlbar(tx, eingabe.letterheadProfileId);
   // Ohne eigene Nummer vergibt Haben die nächste, wenn in den Einstellungen ein Format steht; nur an Kunden,
   // ein reiner Lieferant hat keine Kundennummer (#224)
   // Eine eigene Nummer geht immer über die Sperre der Firmenzeile, damit keine gleichzeitige Vergabe sie doppelt nimmt
-  const kundennummer = values.kundennummer || (vergeben && values.isCustomer) ? await takeCustomerNumber(tx, values.kundennummer) : null;
+  const kundennummer = eingabe.kundennummer || (vergeben && eingabe.isCustomer) ? await takeCustomerNumber(tx, eingabe.kundennummer) : null;
+  // Nach der Kundennummer: Aus ihr kann der Debitor kommen (#4174)
+  const values = { ...eingabe, ...(await personenkontenVergeben(tx, null, personenkonten, { ...eingabe, kundennummer })) };
   await assertLedgerAccountsFree(tx, values, null, personenkontoError);
   const [created] = await samePersonenkonto(tx, () =>
     tx

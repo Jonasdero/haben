@@ -49,6 +49,8 @@ export const datevNumbersSchema = z.object({
   personenkontenAb: z.optional(z.nullable(z.number().int().min(2000, "Jahr zwischen 2000 und 2100").max(2100, "Jahr zwischen 2000 und 2100"))),
   /** Sammelkreditor für Belege ohne Lieferant (#1439); null = solche Belege lehnt der Export ab, fehlt = unverändert */
   sammelkreditor: z.optional(z.nullable(z.number().int())),
+  /** Personenkonten aus Kunden- und Lieferantennummer vergeben (#4174); fehlt = unverändert */
+  personenkontoAusNummer: z.optional(z.boolean()),
   /** Bestätigt, dass die Änderung schon gebuchte Jahre bis heute betrifft */
   bestaetigt: z.boolean().optional(),
 });
@@ -64,6 +66,7 @@ export async function datevNumbers(now = new Date()) {
     kontenrahmen: company.kontenrahmen,
     personenkontenAb: company.datevPersonenkontenAb,
     sammelkreditor: company.datevSammelkreditor,
+    personenkontoAusNummer: company.datevPersonenkontoAusNummer,
     gebuchteJahre: await gebuchteJahre(),
     /** Jahre mit Storno-Paaren ohne Lieferanten; für die Bestätigung beim ersten Eintragen des Sammelkreditors */
     stornoJahre: await stornoOhneLieferantJahre(),
@@ -104,7 +107,7 @@ const jahreText = (years: number[]) =>
   years.length === 1 ? `den Buchungsstapel für ${years[0]}` : `die Buchungsstapel für ${years.slice(0, -1).join(", ")} und ${years.at(-1)}`;
 
 export async function saveDatevNumbers(actor: string, input: z.input<typeof datevNumbersSchema>, now = new Date()): Promise<void> {
-  const { beraterNr, mandantNr, personenkontenAb, sammelkreditor, bestaetigt } = datevNumbersSchema.parse(input);
+  const { beraterNr, mandantNr, personenkontenAb, sammelkreditor, personenkontoAusNummer, bestaetigt } = datevNumbersSchema.parse(input);
   const bereich = sammelkreditor == null ? null : personenkontoProblem("kreditor", sammelkreditor);
   if (bereich) throw new DatevExportError(bereich, { felder: ["sammelkreditor"] });
   const company = await loadCompany();
@@ -128,6 +131,7 @@ export async function saveDatevNumbers(actor: string, input: z.input<typeof date
         datevMandantNr: mandantNr,
         ...(personenkontenAb === undefined ? {} : { datevPersonenkontenAb: personenkontenAb }),
         ...(sammelkreditor === undefined ? {} : { datevSammelkreditor: sammelkreditor }),
+        ...(personenkontoAusNummer === undefined ? {} : { datevPersonenkontoAusNummer: personenkontoAusNummer }),
       })
       .where(eq(schema.company.id, 1));
   });

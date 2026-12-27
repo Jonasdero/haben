@@ -76,7 +76,7 @@ export { bwaBericht, bwaWarum, bwaZeileDetails, type BwaBericht, type BwaGruppe,
 export { bwaForm01Details, type BwaForm01Anlage, type BwaForm01Konto } from "./bwa-form01.ts";
 export { bwaDatei, bwaExport, type BwaAuswahl, type BwaDatei } from "./bwa-export.ts";
 export { kostenstellenAnsicht, kostenstellenDatei } from "./kostenstellen-ansicht.ts";
-export { kostenstellenBericht } from "./kostenstellen-bericht.ts";
+export { gebuchteIstKosten, kostenstellenBericht } from "./kostenstellen-bericht.ts";
 export { betriebeBericht } from "./betriebe-bericht.ts";
 export { betriebeZuordnung, euerEinesBetriebs, euerJeBetrieb, type BetriebEuer, type BetriebeZuordnung, type JeBetrieb } from "./betriebe-euer.ts";
 export { betriebeDesJahres, betriebeZumFesthalten, euerAbgegebeneJahre, euerHatWerte } from "./betriebe-des-jahres.ts";

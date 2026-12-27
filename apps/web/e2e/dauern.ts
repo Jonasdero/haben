@@ -9,13 +9,12 @@ export const DAUER_GRENZE = 240;
  */
 export const DAUER_AUSNAHMEN: Readonly<Record<string, number>> = {
   "rechnungen-kontakte": 360,
-  "rechnungen-angebote": 350,
   "belege-steuern-erklaerungen": 340,
-  "rechnungen-artikel": 320,
   "mit-daten": 280,
   "mit-daten-2": 280,
   "mit-daten-3": 280,
   "mit-daten-4": 280,
+  "rechnungen-angebote": 260,
 };
 
 /** Ein Test, wie der Reporter ihn sieht: Projekt, Beginn und Dauer in Millisekunden */

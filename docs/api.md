@@ -69,6 +69,7 @@ Es sind dieselben Tokens wie für die [KI-Assistenten](ki-assistenten.md); was e
 | `belege:bearbeiten` | Lesen wie `belege:lesen`, dazu `PATCH /belege/{id}` |
 | `belege:buchen` | Lesen wie `belege:lesen`, dazu `GET /belege/{id}/buchungsvorschau`, `POST /belege/{id}/buchen` |
 | `anlagen:lesen` | `GET /anlagen`, `GET /anlagen/{id}` |
+| `ist-kosten:lesen` | `GET /ist-kosten` ([gebuchte Ist-Kosten](#gebuchte-ist-kosten)) |
 | `artikel:lesen` | `GET /artikel`, `GET /artikel/{id}` |
 | `artikel:schreiben` | dazu `POST /artikel`, `PATCH /artikel/{id}` |
 | `leistungen:lesen` | `GET /leistungen`, `GET /leistungen/{id}` |
@@ -93,7 +94,7 @@ Ebenfalls unter **Weitere Rechte** liegen `belege:dateien`, `belege:bearbeiten` 
 - **Format:** JSON mit `Content-Type: application/json`, höchstens 1 MB je Anfrage. Nur das Hochladen von Belegen und von Anhängen an Rechnungsentwürfe nimmt `multipart/form-data`, mit der Grenze des Uploads unter Belege (20 MB je Datei).
 - **Einheiten wie überall in Haben:** Beträge in ganzen Cent (`5712` = 57,12 €), Steuersätze in Basispunkten (`1900` = 19 %, `700` = 7 %, `0`), Mengen in Tausendsteln (`1000` = 1 Stück, `1500` = 1,5 Stunden), Datum als `JJJJ-MM-TT`.
 - **Fremdwährung:** Bei Rechnungen sind `net`, `tax` und `gross` in Euro umgerechnet, die Einzelpreise und ein Gesamtrabatt als Betrag stehen in der Währung der Rechnung; bei Angeboten stehen die Beträge in der Währung des Angebots. Auch bei Eingangsbelegen sind `net`, `tax` und `gross` in Euro umgerechnet; die Einzelansicht nennt in `amounts` und `lines` daneben die Beträge laut Beleg, und `PATCH` nimmt sie [in der Währung des Belegs](api-buchen.md).
-- **Listen** haben `limit` (1 bis 500, Vorgabe 100) und `offset` und antworten mit `{ "data": […], "total": …, "limit": …, "offset": … }`.
+- **Listen** haben `limit` (1 bis 500, Vorgabe 100) und meist `offset`. Diese Listen antworten mit `{ "data": […], "total": …, "limit": …, "offset": … }`. Die [Ist-Kosten](#gebuchte-ist-kosten) verwenden einen Cursor.
 - **Grenze:** 120 Anfragen je Minute und Token, darüber `429` mit `Retry-After: 60`. Werkzeuge über MCP und die API zählen zusammen, das [Adressbuch](kontakte.md#adressbuch-am-handy) hat eine eigene Grenze von 300.
 - **Protokoll:** Jeder Aufruf steht ohne Inhalte unter **Letzte Aufrufe** (z. B. `POST /rechnungen`), 90 Tage lang. Was die API anlegt oder ändert, steht im Änderungsprotokoll mit dem Token als Akteur: seiner ID und seinem Namen (`api:5b1d0c4e-…:Shop-Automation`). Über die ID bleiben zwei Tokens mit gleichem Namen unterscheidbar, etwa nach Widerruf und Neuanlage; ältere Einträge tragen nur den Namen (`api:Shop-Automation`).
 
@@ -863,6 +864,25 @@ Paperless-ngx verschiebt das Dokument mit allen seinen Versionen in den [Papierk
 Ohne Skript geht es mit der Workflow-Aktion [„In den Papierkorb“](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/docs/usage.md#move-to-trash-workflow-action-move-to-trash) neben dem Webhook. Paperless-ngx prüft dabei nicht, ob Haben die Datei gespeichert hat: Schlägt der [Webhook](https://github.com/paperless-ngx/paperless-ngx/blob/v3.4.2/src/documents/workflows/webhooks.py) fehl oder kennt Haben die Kennung schon, bleibt nur die Frist des Papierkorbs, um das Dokument wiederherzustellen. Sicherer ist das Skript.
 
 Danach ist die Datei in Haben die einzige: Richte vorher ein [Backup](installation-backup.md) ein.
+
+## Gebuchte Ist-Kosten
+
+`GET /ist-kosten?from=2026-01-01&to=2026-01-31&kost1=PROJEKT_A` liefert die gebuchten Aufwandszeilen der
+[Kostenstellenauswertung](buchhaltung.md#kostenstellen) nach Buchungstag. Wähle **Ist-Kosten › Lesen** am API-Token
+(`ist-kosten:lesen`). Das Recht gibt keinen Zugriff auf die Belegansicht, Originaldateien oder Schreibaktionen.
+
+- `from` und `to` zählen einschließlich. Lässt du eine Grenze weg, ist der Zeitraum in diese Richtung offen.
+- `kost1` und `kost2` filtern unabhängig nach der bei der Buchung gespeicherten Kennung, auch bei archivierten
+  Kostenstellen. Ein leerer Filter wie `kost1=` findet Zeilen ohne KOST1. Ohne den Parameter zählen alle Kennungen.
+- Jede Zeile hat eine stabile `id`, eine `entryId`, den `bookingDate` und die gebuchten Kennungen in `costCenters`.
+  `amount` ist Soll minus Haben in Cent, `currency` ist EUR. Maßgeblich ist der gebuchte Aufwand. Entwürfe,
+  separat gebuchte Vorsteuer und Zahlungen ohne eigenen Aufwand erscheinen hier nicht.
+- `documentId` verweist auf den zugehörigen Eingangsbeleg, sofern vorhanden. Gegenbuchungen liefern einen
+  vorzeichenbehafteten Betrag mit ihrem eigenen Buchungstag und `reversesEntryId`. Ein neu gebuchter Ersatzbeleg
+  nennt den Vorgänger in `replacesDocumentId`.
+- Die Antwort enthält `data` und `nextCursor`. Gib den Cursor mit `after` und denselben Filtern zurück, bis
+  `nextCursor` gleich `null` ist. Die Reihenfolge ist aufsteigend nach Buchungstag und Zeilen-ID. Starte für
+  Nachbuchungen erneut am Anfang des Zeitraums und gleiche anhand von `id` ab.
 
 ## Anlagen
 

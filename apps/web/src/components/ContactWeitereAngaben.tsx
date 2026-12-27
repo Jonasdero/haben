@@ -184,7 +184,7 @@ export function ContactWeitereAngaben({
   const [vermerk, setVermerk] = useState(initial.eInvoiceExemption ?? null);
   const istLieferant = personenkonten.rollen.kreditor;
   const kurz = kontaktWeitereKurz({
-    ...personenkontenKurz(initial, nummern, personenkonten.rollen),
+    ...personenkontenKurz(initial, nummern, personenkonten),
     hourlyRate,
     leitwegId,
     unsereLieferantennummer,

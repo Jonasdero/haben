@@ -4,6 +4,7 @@ import {
   istOffenerPostenKonto,
   istPersonenkonto,
   naechstesPersonenkonto,
+  personenkontoAusNummer,
   PERSONENKONTO_BEREICH,
   parsePersonenkonto,
   personenkontenBetroffen,
@@ -132,5 +133,20 @@ describe("Nächste freie Personenkontonummer", () => {
         Array.from({ length: 30000 }, (_, i) => 70000 + i),
       ),
     ).toBeNull();
+  });
+});
+
+describe("personenkontoAusNummer (#4174)", () => {
+  it("nimmt eine fünfstellige Nummer im Bereich der Rolle", () => {
+    expect(personenkontoAusNummer("debitor", "10023")).toBe(10023);
+    expect(personenkontoAusNummer("debitor", "69999")).toBe(69999);
+    expect(personenkontoAusNummer("kreditor", "71234")).toBe(71234);
+  });
+
+  it("nimmt nichts, was nicht nur aus Ziffern besteht, nicht fünfstellig ist oder außerhalb liegt", () => {
+    for (const nummer of ["K-0001", "1 0023", "010023", "1002", "100230", "9999", "70000", "", null, undefined]) {
+      expect(personenkontoAusNummer("debitor", nummer)).toBeNull();
+    }
+    expect(personenkontoAusNummer("kreditor", "10023")).toBeNull();
   });
 });

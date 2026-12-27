@@ -24,6 +24,13 @@ export function personenkontoRolle(account: string): PersonenkontoRolle | null {
   return (["debitor", "kreditor"] as const).find((rolle) => nr >= PERSONENKONTO_BEREICH[rolle].von && nr <= PERSONENKONTO_BEREICH[rolle].bis) ?? null;
 }
 
+/**
+ * Kunden- bzw. Lieferantennummer als Debitor bzw. Kreditor (#4174): nur, wenn sie aus genau fünf Ziffern im Bereich der Rolle
+ * besteht; sonst null, dann vergibt Haben wie ohne den Schalter. Ob die Nummer frei ist, prüft die Vergabe.
+ */
+export const personenkontoAusNummer = (rolle: PersonenkontoRolle, nummer: string | null | undefined): number | null =>
+  personenkontoRolle(nummer ?? "") === rolle ? Number(nummer) : null;
+
 export const istPersonenkonto = (account: string): boolean => personenkontoRolle(account) !== null;
 
 /**

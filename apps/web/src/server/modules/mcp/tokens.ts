@@ -59,6 +59,7 @@ export const TOKEN_SCOPES = [
   "belege:bearbeiten",
   "belege:buchen",
   "anlagen:lesen",
+  "ist-kosten:lesen",
   "artikel:lesen",
   "artikel:schreiben",
   "leistungen:lesen",
@@ -105,6 +106,7 @@ export const TOKEN_SCOPE_LABELS: Record<TokenScope, string> = {
   "belege:buchen":
     "API: Belege lesen, die Buchungsvorschau mit Konten lesen und Belege ohne Klick in Haben buchen, mit denselben Prüfungen; Storno bleibt in Haben",
   "anlagen:lesen": "API: Anlagenverzeichnis lesen: Anlagen mit AfA, Restbuchwert und Beleg",
+  "ist-kosten:lesen": "API: Gebuchte Ist-Kosten mit Kostenstellen lesen",
   "artikel:lesen": "API: Katalogartikel lesen",
   "artikel:schreiben": "API: Katalogartikel lesen, anlegen und ändern",
   "leistungen:lesen": "API: Leistungseinträge lesen",

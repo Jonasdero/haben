@@ -1,5 +1,4 @@
 import {
-  addDays,
   EXPENSE_CATEGORIES,
   kalenderjahr,
   kalenderjahrZeitraum,
@@ -9,14 +8,14 @@ import {
   type KostenstellenDatum,
   type Kontenrahmen,
 } from "@haben/core";
-import { and, asc, desc, eq, gte, inArray, isNull, lt, min, ne, not, or, sql, type SQLWrapper } from "drizzle-orm";
+import { and, asc, desc, eq, gte, inArray, isNull, lte, min, ne, not, or, sql, type SQLWrapper } from "drizzle-orm";
 import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
 import { belegKategorieSql } from "../../db/beleg-kategorie.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { listCostCenters } from "../kostenstellen/index.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
-import { datumsbezug, zurBuchung, type Datumsbezug } from "./kostenstellen-datum.ts";
+import { datumsbezug, zurBuchung, ZIELE, type Datumsbezug } from "./kostenstellen-datum.ts";
 import { kostenstellenEuer } from "./kostenstellen-euer.ts";
 import { reportYears } from "./reports.ts";
 
@@ -122,7 +121,7 @@ async function nachEuer(zeitraum: KostenstellenZeitraum, q: Db | Tx) {
 }
 
 /** 0480/0670 ist bei Kategorie „Hardware“ direkter GWG-Aufwand, bei einer Anlage dagegen Bestandskonto (wie journal-euer.ts). */
-function kostenFilter({ von, bis }: KostenstellenZeitraum, { datum }: Datumsbezug) {
+function kostenFilter({ von, bis }: Pick<KostenstellenZeitraum, "von" | "bis">, { datum }: Datumsbezug) {
   const l = schema.journalLines;
   const e = schema.journalEntries;
   const gwgKonto = or(
@@ -131,7 +130,7 @@ function kostenFilter({ von, bis }: KostenstellenZeitraum, { datum }: Datumsbezu
   );
   const istAnlageBeleg = sql`exists (select 1 from ${schema.documents} d where d.id = ${e.sourceId} and ${belegKategorieSql(sql`d.id`, sql`d.category`)} = 'anlage')`;
   const ohneAnlageGwg = or(not(gwgKonto!), and(ne(e.sourceType, "asset"), or(ne(e.sourceType, "document"), not(istAnlageBeleg))));
-  return and(von ? gte(datum, von) : undefined, bis ? lt(datum, addDays(bis, 1)) : undefined, ne(e.sourceType, "eroeffnung"), ohneAnlageGwg);
+  return and(von ? gte(datum, von) : undefined, bis ? lte(datum, bis) : undefined, ne(e.sourceType, "eroeffnung"), ohneAnlageGwg);
 }
 
 function erfolgsart(kontenrahmen: Kontenrahmen, sachkonto: string): "betrag" | "ertrag" | null {
@@ -148,7 +147,7 @@ const betraege = (art: "betrag" | "ertrag", saldo: number) => ({ betrag: art ===
 const nachStelle = (spalte: SQLWrapper, filter: string | undefined) => (filter === undefined ? undefined : filter === "" ? isNull(spalte) : eq(spalte, filter));
 
 /** Die Summen je Kontenrahmen, Konto, KOST1 und KOST2, nur Aufwands- und Ertragskonten */
-async function erfolgsZeilen(zeitraum: KostenstellenZeitraum, bezug: Datumsbezug, q: Db | Tx) {
+async function erfolgsZeilen(zeitraum: Pick<KostenstellenZeitraum, "von" | "bis">, bezug: Datumsbezug, q: Db | Tx, nurFestgeschrieben = false) {
   const l = schema.journalLines;
   const e = schema.journalEntries;
   const abfrage = q
@@ -161,7 +160,7 @@ async function erfolgsZeilen(zeitraum: KostenstellenZeitraum, bezug: Datumsbezug
     })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
-    .where(kostenFilter(zeitraum, bezug))
+    .where(and(kostenFilter(zeitraum, bezug), nurFestgeschrieben ? sql`${e.lockedAt} is not null` : undefined))
     .groupBy(e.kontenrahmen, l.account, l.kost1, l.kost2)
     .$dynamic();
   const [roh, skr03, skr04] = await Promise.all([
@@ -177,16 +176,67 @@ async function erfolgsZeilen(zeitraum: KostenstellenZeitraum, bezug: Datumsbezug
   });
 }
 
+function passendeKonten(passende: Awaited<ReturnType<typeof erfolgsZeilen>>) {
+  const l = schema.journalLines;
+  const e = schema.journalEntries;
+  return (["SKR03", "SKR04"] as const).flatMap((rahmen) => {
+    const nummern = passende.filter((z) => z.kontenrahmen === rahmen).map((z) => z.konto);
+    return nummern.length ? [and(eq(e.kontenrahmen, rahmen), inArray(l.account, [...new Set(nummern)]))] : [];
+  });
+}
+
+/** Ist-Kosten und Bericht verwenden dieselben Aufwandskonten, einschließlich eigener Konten und direkter GWG. */
+export async function gebuchteIstKosten(
+  zeitraum: Pick<KostenstellenZeitraum, "von" | "bis" | "kost1" | "kost2">,
+  limit: number,
+  danach?: { datum: string; id: string },
+  q: Db | Tx = db,
+) {
+  const l = schema.journalLines;
+  const e = schema.journalEntries;
+  const d = schema.documents;
+  const bezug = datumsbezug("buchung");
+  const erfolg = await erfolgsZeilen(zeitraum, bezug, q, true);
+  const konten = passendeKonten(erfolg.filter((z) => z.art === "betrag"));
+  if (konten.length === 0) return [];
+  return q
+    .select({
+      id: l.id,
+      entryId: e.id,
+      bookingDate: e.date,
+      kost1: l.kost1,
+      kost2: l.kost2,
+      amount: sql<number>`${l.debit} - ${l.credit}`.mapWith(Number),
+      documentId: d.id,
+      reversesEntryId: e.reversesId,
+      replacesDocumentId: d.replacesDocumentId,
+    })
+    .from(l)
+    .innerJoin(e, eq(e.id, l.entryId))
+    .leftJoin(sql`(${ZIELE}) quelle`, sql`quelle.entry_id = ${e.id}`)
+    .leftJoin(schema.assets, and(eq(e.sourceType, "asset"), eq(schema.assets.id, e.sourceId)))
+    .leftJoin(d, sql`${d.id} = coalesce(quelle.document_id, ${schema.assets.documentId})`)
+    .where(
+      and(
+        kostenFilter(zeitraum, bezug),
+        sql`${e.lockedAt} is not null`,
+        nachStelle(l.kost1, zeitraum.kost1),
+        nachStelle(l.kost2, zeitraum.kost2),
+        or(...konten),
+        danach ? sql`(${e.date}, ${l.id}) > (${danach.datum}::date, ${danach.id}::uuid)` : undefined,
+      ),
+    )
+    .orderBy(asc(e.date), asc(l.id))
+    .limit(limit);
+}
+
 /** Die einzelnen Buchungszeilen der gefilterten Summen, neueste zuerst */
 async function buchungszeilen(zeitraum: KostenstellenZeitraum, bezug: Datumsbezug, passende: Awaited<ReturnType<typeof erfolgsZeilen>>, q: Db | Tx) {
   const l = schema.journalLines;
   const e = schema.journalEntries;
   const { kost1, kost2, seite } = zeitraum;
   const arten = new Map(passende.map((z) => [`${z.kontenrahmen} ${z.konto}`, z.art]));
-  const konten = (["SKR03", "SKR04"] as const).flatMap((rahmen) => {
-    const nummern = passende.filter((z) => z.kontenrahmen === rahmen).map((z) => z.konto);
-    return nummern.length ? [and(eq(e.kontenrahmen, rahmen), inArray(l.account, [...new Set(nummern)]))] : [];
-  });
+  const konten = passendeKonten(passende);
   if (konten.length === 0) return { buchungen: [], weitere: false };
   const abfrage = q
     .select({

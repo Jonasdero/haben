@@ -1,5 +1,5 @@
 {
-  "id": "db5b5b12-809f-4d8e-b9cf-acb7126824cb",
+  "id": "470ed1cd-f452-4f05-a953-cb16a4ae8483",
   "prevId": "2379042b-04b4-415b-8d7e-22b023a20db2",
   "version": "7",
   "dialect": "postgresql",
@@ -5750,75 +5750,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.cash_counts": {
-      "name": "cash_counts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "counted_at": {
-          "name": "counted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "clock_timestamp()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pieces": {
-          "name": "pieces",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "counted": {
-          "name": "counted",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expected": {
-          "name": "expected",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_cash_number": {
-          "name": "last_cash_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "cash_counts_counted": {
-          "name": "cash_counts_counted",
-          "value": "\"cash_counts\".\"counted\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.cash_entries": {
       "name": "cash_entries",
       "schema": "",
@@ -6636,6 +6567,13 @@
           "type": "integer",
           "primaryKey": false,
           "notNull": false
+        },
+        "datev_personenkonto_aus_nummer": {
+          "name": "datev_personenkonto_aus_nummer",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true,
+          "default": false
         },
         "journal_ab": {
           "name": "journal_ab",

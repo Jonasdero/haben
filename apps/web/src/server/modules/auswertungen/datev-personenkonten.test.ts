@@ -209,6 +209,15 @@ describe.skipIf(!testDatabaseUrl)("DATEV-Export mit Personenkonten (Postgres, #3
     expect(await sql`select count(*)::int as n from datev_personenkonten`).toEqual([{ n: 0 }]);
   });
 
+  it("speichert den Schalter „aus Kunden- und Lieferantennummer“ und lässt ihn ohne Angabe stehen (#4174)", async () => {
+    await reset("SKR04", "soll");
+    const nummern = { beraterNr: "29098", mandantNr: "55003" };
+    expect((await datev.datevNumbers()).personenkontoAusNummer).toBe(false);
+    await datev.saveDatevNumbers(actor, { ...nummern, personenkontoAusNummer: true });
+    await datev.saveDatevNumbers(actor, nummern);
+    expect((await datev.datevNumbers()).personenkontoAusNummer).toBe(true);
+  });
+
   it("lehnt ab, wenn einem Vorgang der Kontakt fehlt, mit Liste der Vorgänge, und merkt sich dann keinen Export", async () => {
     await reset("SKR03", "soll");
     await datev.saveDatevNumbers(actor, { beraterNr: "29098", mandantNr: "55003", personenkontenAb: 2026 }, new Date(2026, 0, 1));

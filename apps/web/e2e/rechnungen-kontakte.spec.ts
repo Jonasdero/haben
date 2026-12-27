@@ -848,6 +848,69 @@ test("Kontakt: Nach einem gescheiterten Speichern meldet das Korrigieren der Num
   await expect(page.getByRole("button", { name: "Wiederherstellen" })).toBeVisible();
 });
 
+test("Kontakt: Mit dem Schalter beim DATEV-Export kommt der Debitor aus der Kundennummer und folgt ihr bis zum Speichern (#4174)", async () => {
+  const card = page.getByRole("form", { name: "DATEV-Export" });
+  const schalter = card.getByRole("checkbox", { name: "Debitor und Kreditor aus Kunden- und Lieferantennummer" });
+  const schalten = async (an: boolean) => {
+    await go("/einstellungen?bereich=export");
+    await card.getByLabel("Beraternummer").fill("29098");
+    await card.getByLabel("Mandantennummer").fill("55003");
+    await schalter.setChecked(an);
+    await card.getByRole("button", { name: "Speichern" }).click();
+    await expect(card.getByRole("status")).toHaveText("Gespeichert.");
+  };
+  await schalten(true);
+
+  // Unter den schon vergebenen Debitoren, damit die fortlaufende Vergabe der folgenden Tests gleich weiterzählt
+  await go("/kontakte/neu");
+  await page.getByLabel("Name oder Firma").fill("Nummerngleich GmbH");
+  await page.getByLabel("Kundennummer", { exact: true }).fill("10023");
+  await weitereAngabenOeffnen(page);
+  const debitor = page.getByLabel("DATEV-Debitor", { exact: true });
+  await expect(debitor).toHaveAttribute("placeholder", "wie Kundennr.: 10023");
+  await page.getByRole("button", { name: "Nummer vergeben: Debitor" }).click();
+  await expect(debitor).toHaveValue("10023");
+  await page.getByLabel("Kundennummer", { exact: true }).fill("10024");
+  await expect(debitor).toHaveValue("10024");
+  // Zugeklappt folgt auch die Überschrift
+  const summary = page.locator("details.weitere-angaben > summary");
+  await summary.click();
+  await page.getByLabel("Kundennummer", { exact: true }).fill("10026");
+  await expect(summary).toContainText("DATEV-Debitor 10026");
+  await page.getByLabel("Kundennummer", { exact: true }).fill("10024");
+  await expect(summary).toContainText("DATEV-Debitor 10024");
+  await page.getByRole("button", { name: "Kontakt anlegen" }).click();
+  await expect(page.getByRole("heading", { name: "Versionen" })).toBeVisible();
+  await go(new URL(page.url()).pathname);
+  await expect(page.locator("details.weitere-angaben > summary")).toContainText("DATEV-Debitor 10024");
+  await page.getByRole("button", { name: "Archivieren" }).click();
+  await expect(page.getByRole("button", { name: "Wiederherstellen" })).toBeVisible();
+
+  await schalten(false);
+});
+
+test("Kontakt: Auch der Dialog im Rechnungsentwurf schlägt die Kundennummer vor, die Haben beim Anlegen vergibt (#4174)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  const [vorher] = await sql<{ format: string; next: number }[]>`select customer_number_format as format, customer_number_next as next from company`;
+  try {
+    await sql`update company set datev_personenkonto_aus_nummer = true, customer_number_format = '{NNNNN}', customer_number_next = 10050`;
+    await go("/rechnungen/neu");
+    await neuenKontaktOeffnen(page);
+    const dialog = page.getByRole("dialog", { name: "Neuen Kunden anlegen" });
+    await dialog.locator("details.weitere-angaben > summary").click();
+    const debitor = dialog.getByLabel("DATEV-Debitor", { exact: true });
+    await expect(debitor).toHaveAttribute("placeholder", "nächste freie: 10050");
+    await dialog.getByLabel("Kundennummer", { exact: true }).fill("10024x");
+    await expect(debitor).not.toHaveAttribute("placeholder", "nächste freie: 10050");
+    await dialog.getByLabel("Kundennummer", { exact: true }).fill("");
+    await expect(debitor).toHaveAttribute("placeholder", "nächste freie: 10050");
+    await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  } finally {
+    await sql`update company set datev_personenkonto_aus_nummer = false, customer_number_format = ${vorher!.format}, customer_number_next = ${vorher!.next}`;
+    await sql.end();
+  }
+});
+
 test("Kontakt: Weitere Angaben sind zu und zeigen Gesetztes, ein Fehler darin klappt sie auf, zugeklappt geht nichts verloren (#1253)", async () => {
   await go("/kontakte/neu");
   const bereich = page.locator("details.weitere-angaben");

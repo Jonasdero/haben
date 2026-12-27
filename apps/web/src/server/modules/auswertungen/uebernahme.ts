@@ -18,6 +18,8 @@ const datevSchema = z.object({
   datevBeraterNr: z.string(),
   datevMandantNr: z.string(),
   datevPersonenkontenAb: z.number().int().nullable(),
+  // Fehlt in Dateien vor Version 54
+  datevPersonenkontoAusNummer: z.boolean().optional(),
 });
 
 export async function firmendatenUebernehmen(tx: Tx, company: unknown, today: string): Promise<void> {
@@ -38,6 +40,9 @@ export async function firmendatenUebernehmen(tx: Tx, company: unknown, today: st
       "DATEV-Nummern",
     );
     await tx.update(schema.company).set({ datevBeraterNr: beraterNr, datevMandantNr: mandantNr }).where(eq(schema.company.id, 1));
+  }
+  if (datev.datevPersonenkontoAusNummer !== undefined) {
+    await tx.update(schema.company).set({ datevPersonenkontoAusNummer: datev.datevPersonenkontoAusNummer }).where(eq(schema.company.id, 1));
   }
   if (datev.datevPersonenkontenAb !== null) {
     const { personenkontenAb } = geprueft(
