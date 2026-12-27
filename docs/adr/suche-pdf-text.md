@@ -59,4 +59,4 @@ Bei Fremdrechnungen gibt es keinen Archivbeleg. Deshalb verweist `file_texts.inv
 
 ## Ergänzung zu [#1685](https://github.com/Speicherstadt/haben/issues/1685)
 
-Den OCR-Text aus dem API-Upload speichert Haben mit der Herkunft `api_ocr`. Er lässt sich nicht aus der Datei neu erzeugen, deshalb ersetzt die Textebene ihn nie. Für die KI-Auslesung geht der Text der Datei trotzdem vor.
+Den OCR-Text aus dem API-Upload speichert Haben mit der Herkunft `api-ocr`. Er lässt sich nicht aus der Datei neu erzeugen, deshalb ersetzt die Textebene ihn nie. Für die KI-Auslesung geht der Text der Datei trotzdem vor.

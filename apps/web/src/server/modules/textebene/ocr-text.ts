@@ -7,7 +7,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
  */
 
 /** Herkunft in `file_texts.source` */
-export const HERKUNFT_API_OCR = "api_ocr";
+export const HERKUNFT_API_OCR = "api-ocr";
 
 /** Legt den Text zum neuen Beleg ab, in derselben Transaktion: Die Auslesung danach findet ihn sicher vor. */
 export async function ocrTextSpeichern(tx: Tx, documentId: string, ocrText: string): Promise<void> {
