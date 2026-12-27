@@ -26,6 +26,7 @@ import {
 import { desc, eq, inArray } from "drizzle-orm";
 import { z } from "zod";
 import { loadCompany } from "../stammdaten/index.ts";
+import { zahlungslinkAus } from "./beleg-platzhalter.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { type DocumentPreview, renderPreview, withDesign } from "./document-preview.ts";
@@ -305,6 +306,7 @@ async function dunningDocument(
       flatFee: input.flatFee,
       interestRate: input.interest ? company.dunning.baseRate! + DEFAULT_INTEREST_MARKUP[input.interest] : null,
     }),
+    ...zahlungslinkAus(company),
     intro,
     closing: mahnText(input.closing, werte),
   };
@@ -327,7 +329,7 @@ export async function dunningPreview(input: z.output<typeof dunningPreviewSchema
   const checked = await checkedInput(form, today, true);
   const letterhead = withDesign(checked.letterhead, design);
   const doc = await dunningDocument(db, form, today, { ...checked, letterhead }, false);
-  // Statt des GiroCodes ein Platzhalter, damit niemand eine Vorschau bezahlt; Mahnungen sind deutsch
+  // Statt der QR-Codes Platzhalter, damit niemand eine Vorschau bezahlt; Mahnungen sind deutsch
   const { draft: _noMark, ...sheet } = dunningDraftPdfData(doc);
   return renderPreview("mahnung", "mahnung.typ", sheet, letterhead, () => dunningSheetText(sheet), design.layoutOptions);
 }

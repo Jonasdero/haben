@@ -106,6 +106,17 @@ describe.skipIf(!testDatabaseUrl)("Mahnwesen (Postgres)", () => {
     await expect(sql`delete from dunnings`).rejects.toThrow("darf nur ergänzt werden");
   });
 
+  it("Zahlungslink aus den Firmendaten fordert auf der Mahnung den offenen Betrag samt Gebühr (#1912)", async () => {
+    await sql`update company set zahlungslink = 'https://paypal.me/muster/{betrag}{waehrung}', zahlungslink_text = 'Bezahlen per PayPal'`;
+    const created = await dunning.createDunning(
+      actor,
+      { invoiceId, level: 2, dueDate: "2026-10-25", fee: 500, flatFee: false, interest: null, intro: "Bitte zahlen.", closing: "" },
+      "2026-10-15",
+    );
+    expect(created.total).toBe(119_500);
+    expect(dunningPdfData(seen.docs.at(-1)!)).toMatchObject({ paymentLink: "https://paypal.me/muster/1195.00EUR", paymentLinkLabel: "Bezahlen per PayPal" });
+  });
+
   /** Kontakt und Firmendaten nach dem Festschreiben ändern: neuer Name, neue Anschrift, anderes Land, andere Kundennummer und Bank */
   async function ändern() {
     const [row] = await sql<{ contact_id: string }[]>`select contact_id from invoices where id = ${invoiceId}`;

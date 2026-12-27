@@ -95,7 +95,7 @@ export function bestaetigungMitPlatzhaltern(doc: NumberedConfirmationDocument): 
 }
 
 /** Eigene Sätze unter der Summe aus den Firmendaten (#1211); leer = Vorgabe */
-type Saetze = Pick<Company, "zahlungssatz" | "schlusssatzAngebot"> & Partial<Pick<Company, "belegtexte">>;
+type Saetze = Pick<Company, "zahlungssatz" | "schlusssatzAngebot"> & Partial<Pick<Company, "belegtexte" | "zahlungslink" | "zahlungslinkText">>;
 
 function eigenerBelegtext(saetze: Saetze, slug: BelegtextSlug, sprache: BelegtextSprache, werte: Record<string, string>): string | undefined {
   const vorlage = saetze.belegtexte?.[slug]?.[sprache];
@@ -107,7 +107,12 @@ function eigenerBelegtext(saetze: Saetze, slug: BelegtextSlug, sprache: Belegtex
   );
 }
 
-/** Rechnung mit aufgelösten Platzhaltern in Einleitung, Hinweis und dem eigenen Zahlungssatz */
+/** Zahlungslink aus den Firmendaten (#1912) für Rechnung und Mahnung; Betrag und Nummer setzt packages/dokumente ein */
+export function zahlungslinkAus(firma: Partial<Pick<Company, "zahlungslink" | "zahlungslinkText">>): Pick<InvoiceDocument, "paymentLink"> {
+  return firma.zahlungslink ? { paymentLink: { vorlage: firma.zahlungslink, text: firma.zahlungslinkText ?? "" } } : {};
+}
+
+/** Rechnung mit aufgelösten Platzhaltern in Einleitung, Hinweis und dem eigenen Zahlungssatz, dazu der Zahlungslink */
 export function rechnungMitPlatzhaltern(doc: InvoiceDocument, saetze: Saetze): InvoiceDocument {
   const werte = rechnungsWerte(doc);
   const sprache = doc.language ?? "de";
@@ -166,6 +171,7 @@ export function rechnungMitPlatzhaltern(doc: InvoiceDocument, saetze: Saetze): I
     ...(paymentText ? { paymentText } : {}),
     ...(statusPaymentText ? { statusPaymentText } : {}),
     ...(skontoTexts ? { skontoTexts } : {}),
+    ...zahlungslinkAus(saetze),
   };
 }
 

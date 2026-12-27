@@ -105,7 +105,7 @@ description: "Eigenes Layout für Belege von Haben in Typst schreiben oder ände
 
 # Eigene Belegvorlage für Haben
 
-Haben setzt Belege mit [Typst](https://typst.app/docs/) ${TYPST_VERSION} als PDF/A-3b. Ein eigenes Layout ist eine einzelne \`.typ\`-Datei. Haben übergibt ihr die Daten des Belegs fertig formatiert, die Vorlage rechnet nichts: Beträge, Daten und Mengen sind Text. Die E-Rechnung (ZUGFeRD-XML) hängt Haben selbst an, eine Vorlage kann sie nicht verlieren.
+Haben setzt Belege mit [Typst](https://typst.app/docs/) ${TYPST_VERSION} als PDF/A-3b. Ein eigenes Layout ist eine einzelne \`.typ\`-Datei. Haben übergibt ihr die Daten des Belegs fertig formatiert, die Vorlage rechnet nichts: Beträge, Daten und Mengen sind Text; nur \`totalAmount\` ist zusätzlich eine Zahl in Cent, für eigene QR-Codes und Links. Die E-Rechnung (ZUGFeRD-XML) hängt Haben selbst an, eine Vorlage kann sie nicht verlieren.
 
 ## Daten lesen
 

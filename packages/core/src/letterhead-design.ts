@@ -80,6 +80,8 @@ export interface LetterheadOptions {
   logoPosition: LogoPosition;
   foldMarks: boolean;
   giroCode: boolean;
+  /** Zweiter QR-Code mit dem Zahlungslink (#1912), sobald in den Firmendaten einer steht */
+  paymentLink: boolean;
   customerNumber: boolean;
   /** Spalte Art.-Nr., sobald eine Position eine Nummer hat; im XML (BT-155) steht sie unabhängig davon */
   itemNumber: boolean;
@@ -124,6 +126,7 @@ export const DEFAULT_OPTIONS: LetterheadOptions = {
   logoPosition: "rechts",
   foldMarks: true,
   giroCode: true,
+  paymentLink: true,
   customerNumber: true,
   itemNumber: true,
   vatColumn: true,
@@ -178,6 +181,7 @@ export const letterheadDesignInputSchema = z
     logoPosition: z.enum(["links", "mitte", "rechts"]),
     foldMarks: z.boolean(),
     giroCode: z.boolean(),
+    paymentLink: z.boolean(),
     customerNumber: z.boolean(),
     itemNumber: z.boolean(),
     vatColumn: z.boolean(),

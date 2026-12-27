@@ -132,6 +132,7 @@ export function pricedOrderPdfData(doc: PricedOrderDocument) {
     plan: planPdfData(doc, t),
     reference: null,
     totals: { rows: totalRows, gross: { label: grossLabel(t.quoteTotal), value: t.money(doc.totals.gross) }, included },
+    totalAmount: doc.totals.gross,
   };
 }
 

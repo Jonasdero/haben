@@ -6,7 +6,7 @@ import { bezeichnungFeld } from "./positionen.ts";
 import { aufgeklappt, gehe, warteAufHydrierung } from "./warten.ts";
 
 /*
- * Einstellungen → Firma: Knopf „Bei der Bundesbank abrufen“, Prüfung von Basiszinssatz und Privatanteilen, Grenze der Gebühren (docs/einrichtung.md), abweichende Postanschrift (#923), Zahlungssatz (#1211). Die echte Bundesbank fragt hier
+ * Einstellungen → Firma: Knopf „Bei der Bundesbank abrufen“, Prüfung von Basiszinssatz und Privatanteilen, Grenze der Gebühren (docs/einrichtung.md), abweichende Postanschrift (#923), Zahlungssatz (#1211), Zahlungslink (#1912). Die echte Bundesbank fragt hier
  * niemand ab: Der Aufruf der Server-Funktion wird im Browser abgefangen und mit einem festen Ergebnis beantwortet, im Format,
  * das TanStack Start selbst schickt (seroval-JSON, Kopfzeile x-tss-serialized). Abruf und CSV prüfen die Vitest-Tests.
  */
@@ -514,5 +514,41 @@ test("Belegtext Zahlung: eigener Satz in der Vorschau der Rechnung, zurück zum 
   } finally {
     // Die anderen Specs lesen die Firma mit dem Standardtext, auch wenn die Vorschau fehlschlägt.
     await zuruecksetzen();
+  }
+});
+
+test("Zahlungslink: nur mit https://, gespeichert steht er in der Vorschau neben dem GiroCode (#1912)", async ({ page }) => {
+  const form = page.getByRole("form", { name: "Firmendaten" });
+  const link = form.getByRole("combobox", { name: "Zahlungslink", exact: true });
+  const beschriftung = form.getByLabel("Beschriftung des Zahlungslinks");
+  const speichern = async (vorlage: string, text: string) => {
+    await gehe(page, "/einstellungen?bereich=firma");
+    await link.fill(vorlage);
+    await beschriftung.fill(text);
+    await form.getByRole("button", { name: "Speichern" }).click();
+  };
+
+  await speichern("http://paypal.me/muster", "");
+  await expect(link).toBeFocused();
+  await expect(link).toHaveAccessibleDescription(/vollständige Adresse mit https:\/\//);
+
+  try {
+    await speichern("https://paypal.me/muster/{betrag}{waehrung}", "Bezahlen per PayPal");
+    await expect(page.getByText("Gespeichert").first()).toBeVisible();
+    await gehe(page, "/einstellungen?bereich=firma");
+    await expect(link).toHaveValue("https://paypal.me/muster/{betrag}{waehrung}");
+
+    await gehe(page, "/rechnungen/neu");
+    await bezeichnungFeld(page, 1).fill("Wartung");
+    await page.getByLabel("Menge Position 1").fill("1");
+    await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("100");
+    const vorschau = page.getByLabel("Vorschau der Rechnung");
+    await expect(vorschau).toContainText("Bezahlen per PayPal");
+    // Vorschau: nur Platzhalter, niemand soll einen Entwurf bezahlen
+    await expect(vorschau).not.toContainText("paypal.me");
+  } finally {
+    // Die anderen Specs lesen die Firma ohne Zahlungslink
+    await speichern("", "");
+    await expect(page.getByText("Gespeichert").first()).toBeVisible();
   }
 });

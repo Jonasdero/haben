@@ -96,6 +96,7 @@ const LOGO_POSITION_OPTIONS: { value: LogoPosition; label: string; name: string 
 const SWITCHES = [
   { key: "foldMarks", label: "Falz- und Lochmarken" },
   { key: "giroCode", label: "GiroCode" },
+  { key: "paymentLink", label: "Zahlungslink" },
   { key: "customerNumber", label: "Kundennummer" },
   { key: "itemNumber", label: "Artikelnummer", positions: true },
   { key: "vatColumn", label: "Spalte USt je Position", positions: true },

@@ -13,6 +13,7 @@ import type {
   SkontoStufe,
   TaxTreatment,
   VatTerritory,
+  Zahlungslink,
 } from "@haben/core";
 
 /** Rechnung, Stornorechnung oder Rechnungskorrektur (Gutschrift) */
@@ -276,6 +277,8 @@ export interface InvoiceDocument extends Letterhead {
   deliveryAddress?: DeliveryAddress;
   /** Einzug per SEPA-Lastschrift (#445); fehlt = Überweisung. Nur bei Rechnungen mit Zahlbetrag in Euro */
   directDebit?: DirectDebit;
+  /** Zahlungslink aus den Firmendaten (#1912), nur für das PDF; fehlt = keiner */
+  paymentLink?: Zahlungslink;
   /** Bereits vereinnahmte Zahlung, wie sie auf der Rechnung ausgewiesen wird. */
   paidPayment?: { paidVia: string; paidOn: string };
   /**

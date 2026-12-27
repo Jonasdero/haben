@@ -23,14 +23,17 @@ describe("Muster der Layoutauswahl (#2057)", () => {
     options: { ...DEFAULT_OPTIONS, footerColumns: ["*{firma}*\nStraße: | {strasse}", "Steuernummer: | {steuernummer}"], footerAlignValues: true },
   };
 
+  // Nur das Beispiel füllt die Felder zum Zahlungslink; im Muster stünde sonst ein Link, den der Nutzer nicht hat (#1912)
+  const paymentLink = { vorlage: "https://paypal.me/mustermann/{betrag}{waehrung}", text: "Bezahlen per PayPal" };
+
   it("die Beispielrechnung kommt aus musterRechnung", () => {
     const beispiel = layoutBeispiele()[0]!;
-    expect(templateInputs(pdfData(musterRechnung(rechnungsKopf, gmbhSeller)), rechnungsKopf)).toEqual(beispiel.data);
+    expect(templateInputs(pdfData({ ...musterRechnung(rechnungsKopf, gmbhSeller), paymentLink }), rechnungsKopf)).toEqual(beispiel.data);
   });
 
   it("die Beispielmahnung kommt aus musterMahnung", () => {
     const beispiel = layoutBeispiele().find((b) => b.name === "Mahnung")!;
-    expect(templateInputs(dunningPdfData(musterMahnung(kopf, gmbhSeller)), kopf)).toEqual(beispiel.data);
+    expect(templateInputs(dunningPdfData({ ...musterMahnung(kopf, gmbhSeller), paymentLink }), kopf)).toEqual(beispiel.data);
   });
 
   it("Briefkopf und Verkäufer kommen vom Aufrufer, der Rest bleibt Beispieldaten", () => {

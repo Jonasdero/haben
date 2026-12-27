@@ -8,7 +8,8 @@ import { absender, blocks, flag, row, runs, text } from "./layout-schema-text.ts
  * - Jedes Feld, das die Daten tragen, steht hier (layout-schema.test.ts scheitert sonst).
  * - Felder kommen nur dazu. Wegfallen, umbenennen oder den Typ wechseln darf keines, solange die Version gilt; der
  *   eingefrorene Stand liegt in layout-schema.v1.json. Ein unvermeidbarer Bruch wird eine neue Version mit Adapter.
- * - Alles ist fertig formatierter Text: Beträge, Daten und Mengen setzt Haben, die Vorlage rechnet nichts.
+ * - Alles ist fertig formatierter Text: Beträge, Daten und Mengen setzt Haben, die Vorlage rechnet nichts. Nur totalAmount
+ *   ist eine Zahl, für eigene QR-Codes und Links (#1912).
  */
 
 /** Version des Feldvertrags; ein eigenes Layout merkt sich, für welche es geschrieben ist */
@@ -37,6 +38,18 @@ const common = {
     .describe("Angaben rechts neben der Anschrift: Nummer, Datum, Leistungsdatum, Kundennummer, Referenzen"),
   payment: text("Satz zur Zahlung, etwa Fälligkeit, Skonto oder Lastschrift").nullable(),
   qr: text("GiroCode als SVG; null oder fehlt, wenn keiner gedruckt wird").nullable().optional(),
+  paymentLink: text("Zahlungslink aus den Firmendaten mit eingesetztem Betrag, etwa für link(); null oder fehlt, wenn keiner gedruckt wird")
+    .nullable()
+    .optional(),
+  paymentLinkQr: text("Zahlungslink als QR-Code (SVG); null oder fehlt wie paymentLink").nullable().optional(),
+  paymentLinkLabel: text("Beschriftung zum Zahlungslink, z. B. „Bezahlen per PayPal“; null oder fehlt ohne Zahlungslink").nullable().optional(),
+  totalAmount: z
+    .number()
+    .int()
+    .optional()
+    .describe(
+      "Gesamtbetrag als Zahl in Cent der Währung des Belegs, wie totals.gross.value bzw. auf der Mahnung total.value: 123450 für 1.234,50 €; fehlt auf dem Lieferschein",
+    ),
   footer: z
     .array(z.array(z.string()))
     .describe("Spalten der Fußzeile, je Spalte die Zeilen als Text; eine leere Zeile der eigenen Fußzeile ist ein leerer Text und bleibt als Abstand stehen"),
@@ -105,6 +118,7 @@ const common = {
   background: text("PNG/JPEG-Dateiname neben der Vorlage; PDF-Briefpapier wird nach Typst unterlegt").optional(),
   draft: text("Vermerk über jeder Seite, wenn es ein Entwurf ist, z. B. „ENTWURF“; fehlt sonst").optional(),
   qrPlaceholder: text("Entwurf: Text im Platzhalter an der Stelle des GiroCodes; null ohne GiroCode").nullable().optional(),
+  paymentLinkPlaceholder: text("Entwurf: Text im Platzhalter an der Stelle des QR-Codes zum Zahlungslink; null ohne").nullable().optional(),
 };
 
 const line = z.strictObject({
@@ -366,6 +380,7 @@ export const LAYOUT_GESTALTUNG = {
   logoMitte: { label: "Stelle des Logos „Mitte“", felder: "look.logoPosition", belege: ALLE_BELEGE },
   foldMarks: { label: "Falz- und Lochmarken", felder: "look.foldMarks", belege: ALLE_BELEGE },
   giroCode: { label: "GiroCode", felder: "qr", belege: ["rechnung", "mahnung"] },
+  paymentLink: { label: "Zahlungslink", felder: "paymentLink|paymentLinkQr", belege: ["rechnung", "mahnung"] },
   itemNumber: { label: "Artikelnummer", felder: "itemNumbers", belege: ["rechnung", "angebot", "auftragsbestaetigung", "lieferschein"] },
   vatColumn: { label: "Spalte USt je Position", felder: "hideVatColumn", belege: ["rechnung", "angebot", "auftragsbestaetigung"] },
   background: { label: "Briefpapier", felder: "background", belege: ALLE_BELEGE },

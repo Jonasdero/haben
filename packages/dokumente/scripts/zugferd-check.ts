@@ -81,6 +81,11 @@ for (const layout of EINGEBAUTE_LAYOUTS) {
     files.push({ name, file });
   }
 }
+// Mit Zahlungslink (#1912): zweiter QR-Code und Verweis im PDF
+const mitLink = join(outDir, "zahlungslink.pdf");
+const paymentLink = { vorlage: "https://paypal.me/mustermann/{betrag}{waehrung}", text: "Bezahlen per PayPal" };
+writeFileSync(mitLink, (await buildEInvoice({ ...sampleDocument(), paymentLink })).pdf);
+files.push({ name: "zahlungslink", file: mitLink });
 console.log(`${files.length} ZUGFeRD-PDFs in ${outDir}`);
 
 /** Bericht eines einzelnen PDFs; Mustang meldet ein ungültiges PDF auch über den Exit-Code, maßgeblich ist der Bericht */

@@ -2,7 +2,7 @@
 // formatiert als JSON über sys.inputs.data; hier wird nichts berechnet.
 
 #let d = json(bytes(sys.inputs.data))
-#import "entwurf.typ": entwurf-vermerk, girocode-feld
+#import "entwurf.typ": entwurf-vermerk, zahlung-mit-codes
 #import "footer-format.typ": footer-wrap, fussspalten, umbrechbar, zellentext, nummernfeld
 #import "text-bloecke.typ": zellenbloecke
 #import "angebot-zeile.typ": angebots-zeile, plan-tabelle
@@ -308,13 +308,8 @@
   block(breakable: false, semibold(d.taxNote))
   v(2mm)
 }
-// GiroCode: Banking-App scannen statt abtippen
-#let girocode = girocode-feld(d, muted)
-#if girocode != none {
-  block(breakable: false, grid(columns: (1fr, 24mm), column-gutter: 8mm, align: (left + top, right + top), d.payment, girocode))
-} else if d.payment != none {
-  block(breakable: false, d.payment)
-}
+// GiroCode und Zahlungslink: scannen statt abtippen
+#zahlung-mit-codes(d, d.payment, muted)
 #let signature = d.at("signature", default: none)
 #if signature != none {
   // Empfangsbestätigung auf dem Lieferschein

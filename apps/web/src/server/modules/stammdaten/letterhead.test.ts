@@ -83,8 +83,14 @@ describe.skipIf(!testDatabaseUrl)("Briefkopf und Standardprofil (Postgres)", () 
   });
 
   it("übergibt Logo und Schalter an das PDF", async () => {
-    await letterhead.saveDesign(actor, { logoSize: "s", logoPosition: "links", giroCode: false });
-    expect((await letterhead.loadLetterhead()).options).toMatchObject({ logoSize: "s", logoPosition: "links", giroCode: false, customerNumber: true });
+    await letterhead.saveDesign(actor, { logoSize: "s", logoPosition: "links", giroCode: false, paymentLink: false });
+    expect((await letterhead.loadLetterhead()).options).toMatchObject({
+      logoSize: "s",
+      logoPosition: "links",
+      giroCode: false,
+      paymentLink: false,
+      customerNumber: true,
+    });
   });
 
   it("verliert bei gleichzeitigem Speichern keine Einstellung", async () => {

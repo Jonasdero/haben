@@ -13,13 +13,12 @@ import {
   pdfPaymentText,
   referenceMeta,
 } from "./format.ts";
-import { fileSafe } from "./dateiname.ts";
 import { correctedTexts, invoiceKindTitle, texts, TEXTS, type Texts } from "./i18n.ts";
 import { columnAmount, discountText, sheetLines } from "./positionen.ts";
+import { asDraft, draftFilename, type DraftPdf } from "./entwurf.ts";
 import { layoutTemplate, templateInputs } from "./vorlage-eingaben.ts";
-
-export { belegText, layoutTemplate, templateInputs };
 import { girocodeSvg } from "./qr.ts";
+import { invoicePaymentLink } from "./zahlungslink.ts";
 import {
   needsSellerVatId,
   TAX_TREATMENTS,
@@ -38,6 +37,8 @@ import {
 } from "@haben/core";
 import type { InvoiceDocument, InvoiceDocumentLine, Letterhead, Logo } from "./types.ts";
 import { authorData, deliveryAddressData, recipientLines, sellerLines, senderData, senderLine } from "./anschrift.ts";
+
+export { asDraft, belegText, draftFilename, type DraftPdf, layoutTemplate, templateInputs };
 
 const TEMPLATE = join(PACKAGE_DIR, "templates", "rechnung.typ");
 const DUNNING_TEMPLATE = join(PACKAGE_DIR, "templates", "mahnung.typ");
@@ -185,6 +186,24 @@ export function pdfData(doc: InvoiceDocument) {
         ],
       }
     : null;
+  // GiroCode nur für Rechnungen mit Zahlbetrag in Euro und Überweisungskonto (SEPA kennt nur Euro); nicht bei
+  // Lastschrift, sonst zahlt der Kunde doppelt
+  const girocode =
+    doc.kind === "rechnung" &&
+    doc.currency === "EUR" &&
+    doc.totals.gross > 0 &&
+    account.iban &&
+    doc.options?.giroCode !== false &&
+    !paid &&
+    !collectedByDirectDebit(doc)
+      ? girocodeSvg({
+          name: account.name,
+          iban: account.iban,
+          ...(account.bic ? { bic: account.bic } : {}),
+          amount: doc.totals.gross,
+          text: t.girocodeText(doc.number),
+        })
+      : null;
   return {
     ...body,
     // Bestehendes Pflichtfeld des Feldvertrags: auch eingefrorene v1-Layouts drucken und prüfen diesen Text.
@@ -195,49 +214,15 @@ export function pdfData(doc: InvoiceDocument) {
     meta,
     totals: { rows: totalRows, gross: { label: grossLabel(t.totalGross), value: t.money(doc.totals.gross) }, included, euroTax },
     payment: pdfPaymentText(doc, t),
-    // GiroCode nur für Rechnungen mit Zahlbetrag in Euro und Überweisungskonto (SEPA kennt nur Euro); nicht bei
-    // Lastschrift, sonst zahlt der Kunde doppelt
-    qr:
-      doc.kind === "rechnung" &&
-      doc.currency === "EUR" &&
-      doc.totals.gross > 0 &&
-      account.iban &&
-      doc.options?.giroCode !== false &&
-      !paid &&
-      !collectedByDirectDebit(doc)
-        ? girocodeSvg({
-            name: account.name,
-            iban: account.iban,
-            ...(account.bic ? { bic: account.bic } : {}),
-            amount: doc.totals.gross,
-            text: t.girocodeText(doc.number),
-          })
-        : null,
+    qr: girocode,
+    ...invoicePaymentLink(doc, t, girocode),
+    totalAmount: doc.totals.gross,
   };
 }
 
 /** Sichtbare Rechnung als PDF/A-3b (Grundlage für ZUGFeRD). */
 export function renderInvoicePdf(doc: InvoiceDocument): Uint8Array {
   return compilePdf(TEMPLATE, pdfData(doc), doc.issueDate, "Rechnungs-PDF", doc);
-}
-
-/** Entwurfs-PDF und sein Dateiname */
-export interface DraftPdf {
-  pdf: Uint8Array;
-  filename: string;
-}
-
-/**
- * Daten der Vorlage als Entwurf (Issue #342): „ENTWURF“ über jeder Seite (templates/entwurf.typ), statt des GiroCodes
- * ein Platzhalter gleicher Größe, damit niemand einen Entwurf bezahlt
- */
-export function asDraft<T extends object>(data: T & { qr?: string | null }, t: Pick<Texts, "draft">) {
-  return { ...data, qr: null, draft: t.draft.mark, qrPlaceholder: data.qr ? t.draft.girocode : null };
-}
-
-/** Dateiname eines Entwurfs, z. B. „Rechnung-Entwurf-2026-10-02.pdf“ oder „Invoice-Draft-2026-10-02.pdf“ */
-export function draftFilename(title: string, date: string, t: Pick<Texts, "draft">): string {
-  return `${fileSafe(title)}-${t.draft.file}-${date}.pdf`;
 }
 
 /**

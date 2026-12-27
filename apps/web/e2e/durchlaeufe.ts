@@ -179,6 +179,9 @@ export const DURCHLAEUFE = {
   "rechnungen-positionsgruppen": 129,
   // Textbausteine, Textknöpfe und Kundenauswahl aus rechnungen-artikel getrennt, damit beide unter 240 s bleiben (e2e/dauern.ts)
   "rechnungen-textbausteine": 130,
+  // Aus rechnungen-kontakte getrennt, damit alle drei unter 240 s bleiben (e2e/dauern.ts); der Inhalt steht im Kopf der Dateien
+  "rechnungen-schnittstellen": 131,
+  "rechnungen-liste": 132,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -207,6 +210,8 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
   "belege-steuern-anlagen-nutzung": "belege-steuern",
   "belege-steuern-fremdwaehrung": "belege-steuern",
   "rechnungen-kontakte": "rechnungen",
+  "rechnungen-schnittstellen": "rechnungen",
+  "rechnungen-liste": "rechnungen",
   "rechnungen-artikel": "rechnungen",
   "rechnungen-textbausteine": "rechnungen",
   "rechnungen-kasse": "rechnungen",

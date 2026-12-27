@@ -122,12 +122,12 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
     await sql`insert into company(id, name, strasse, plz, ort, postanschrift_adresszusatz, postanschrift_strasse, postanschrift_plz, postanschrift_ort, email, steuernummer, ust_id, iban, bic, kontenrahmen, versteuerung, payment_term_days,
         invoice_number_format, quote_number_format, delivery_note_number_format, invoice_counter_running, invoice_counter_monthly, customer_number_format, customer_number_next, datev_berater_nr, datev_mandant_nr,
         taxpayer, belegtexte, nav_color, archive_search, mcp_enabled, firmendaten_gespeichert_at, mindestbestand, zahlungssatz, schlusssatz_angebot, liquiditaet_lohn,
-        order_confirmation_number_format, order_confirmation_counter_running, quote_reminder_days, datev_personenkonto_aus_nummer)
+        order_confirmation_number_format, order_confirmation_counter_running, quote_reminder_days, datev_personenkonto_aus_nummer, zahlungslink, zahlungslink_text)
       values (1, 'Muster Design', 'Lindenstraße 4', '04109', 'Leipzig', 'c/o Musterbüro#12', 'Brühl 1', '04109', 'Leipzig', 'rechnung@muster.example', '231/815/08150', 'DE123456789', 'DE89370400440532013000',
         'COBADEFFXXX', 'SKR04', 'soll', 21, 'RE-{JJ}{MM}-{NNNN}', 'AN-{JJJJ}-{NNN}', 'LI-{JJ}-{NNNN}', false, true, 'K-{NNNN}', 42, '12345', '678',
         ${JSON.stringify({ a: ERIKA, ruecklageSatz: 3_250 })}::jsonb, ${JSON.stringify({ "rechnung.zahlung.ueberweisung": { de: "Bitte {betrag} zahlen." }, "rechnung.storno": { de: "Diese Rechnung wird aufgehoben.", en: "This invoice is cancelled." } })}::jsonb,
         '#1D4ED8', false, true, now(), 500000, 'Bitte zahle bis {faellig}.', 'Gilt bis {gueltig}.', false,
-        'AB{NNNN}', true, 14, true)`;
+        'AB{NNNN}', true, 14, true, 'https://paypal.me/muster/{betrag}{waehrung}', 'Bezahlen per PayPal')`;
     await sql`insert into einrichtung(id, ausgeblendete_bereiche, fragen_at) values (1, ${JSON.stringify(["personal"])}::jsonb, now())`;
     // Weitere Zahlungskonten (#1887): eins als bevorzugtes des Kunden, eins ohne Kontakt
     await sql`insert into bankverbindungen(id, bezeichnung, iban, bank) values (${NORD}, 'Objekt Nord', 'DE02120300000000202051', 'Deutsche Kreditbank')`;
@@ -228,6 +228,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
       "Leipzig",
     ]);
     expect([firma!.zahlungssatz, firma!.schlusssatz_angebot]).toEqual(["Bitte zahle bis {faellig}.", "Gilt bis {gueltig}."]);
+    expect([firma!.zahlungslink, firma!.zahlungslink_text]).toEqual(["https://paypal.me/muster/{betrag}{waehrung}", "Bezahlen per PayPal"]);
     expect((await sql`select ausgeblendete_bereiche from einrichtung`)[0]!.ausgeblendete_bereiche).toEqual(["/lohn", "/sv-meldeportal"]);
 
     const kontakte = await sql`select id, kundennummer, name, debitor_nr, lexoffice_id, archived_at from contacts order by name`;
@@ -1298,6 +1299,27 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
     const alt = withChecksum({ ...inhalt, version: 42, procedureDetails });
     await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
     expect(await sql`select verantwortlich, kasse from procedure_details`).toEqual([{ verantwortlich: "Erika Mustermann", kasse: "" }]);
+  });
+
+  it("liest eine Datei der Version 55: Firmendaten ohne Zahlungslink bekommen keinen (#1912)", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const { zahlungslink: _l, zahlungslinkText: _t, ...company } = inhalt.company;
+    const alt = withChecksum({ ...inhalt, version: 55, company });
+    await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+    expect(await sql`select name, zahlungslink, zahlungslink_text from company`).toEqual([{ name: "Muster Design", zahlungslink: "", zahlungslink_text: "" }]);
+  });
+
+  it("lehnt einen Zahlungslink ohne https:// aus einer fremden Datei ab (#1912)", async () => {
+    await testinstanz();
+    const zip = await exportierenUndNeu();
+    const { sha256: _, ...inhalt } = einstellungen(zip);
+    const boese = withChecksum({ ...inhalt, company: { ...inhalt.company, zahlungslink: "javascript:alert(1)" } });
+    await expect(
+      instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(boese)) }), HEUTE),
+    ).rejects.toThrow();
+    expect(await sql`select 1 from company where zahlungslink <> ''`).toHaveLength(0);
   });
 
   it("liest eine Datei der Version 9: Firmendaten ohne eigenen Satz unter der Summe bekommen die Vorgabe (#1211)", async () => {

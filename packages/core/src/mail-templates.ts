@@ -58,6 +58,11 @@ const RECHNUNG_MAIL_PLACEHOLDERS = {
     group: BELEG,
     description: "nur bei Überweisung und einem Betrag, bei Lastschrift und „Bereits bezahlt“ leer",
   },
+  zahlungslink: {
+    label: "Zahlungslink",
+    group: BELEG,
+    description: "aus den Firmendaten mit Betrag, leer ohne Link, bei Lastschrift, „Bereits bezahlt“ und Abtretung",
+  },
   kunde: BELEG_PLATZHALTER.kunde,
   kundennummer: BELEG_PLATZHALTER.kundennummer,
   ansprechpartner: BELEG_PLATZHALTER.ansprechpartner,
@@ -86,6 +91,7 @@ export const MAIL_PLACEHOLDERS = {
   mahnung: {
     ...RECHNUNG_MAIL_PLACEHOLDERS,
     betrag: { label: "Offener Gesamtbetrag", group: BELEG },
+    zahlungslink: { label: "Zahlungslink", group: BELEG, description: "aus den Firmendaten mit dem offenen Gesamtbetrag, leer ohne Link" },
     stufe: { label: "Mahnstufe", group: "Mahnung", description: "Zahlungserinnerung, 1. Mahnung oder Letzte Mahnung" },
     frist: { label: "Neue Zahlungsfrist", group: "Mahnung" },
   },

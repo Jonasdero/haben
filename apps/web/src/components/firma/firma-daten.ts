@@ -67,6 +67,8 @@ export function firmaDaten({
     // Vorgabe und leeres Feld speichert companySchema als leer (#1211)
     zahlungssatz: text("zahlungssatz"),
     schlusssatzAngebot: text("schlusssatzAngebot"),
+    zahlungslink: text("zahlungslink"),
+    zahlungslinkText: text("zahlungslinkText"),
     defaultFormat: (text("defaultFormat") || "zugferd") as "zugferd" | "xrechnung-cii" | "xrechnung-ubl",
     kleinunternehmer: form.get("kleinunternehmer") === "on",
     // Nur, wo das Feld steht (useRegelbesteuerung); fehlt es, bleibt der gespeicherte Tag

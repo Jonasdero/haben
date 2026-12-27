@@ -1,7 +1,7 @@
 ---
 title: "Zahlung und Mahnung bei Rechnungen"
 description: >-
-  Fälligkeit, Skonto, GiroCode, SEPA-Lastschrift mit Sammeldatei für die Bank und Mahnwesen
+  Fälligkeit, Skonto, GiroCode, Zahlungslink, SEPA-Lastschrift mit Sammeldatei für die Bank und Mahnwesen
   für Rechnungen in Haben.
 ---
 
@@ -71,6 +71,28 @@ Neben der Zahlungsaufforderung druckt Haben einen GiroCode, also einen EPC-QR-Co
 Läuft dein Konto nicht auf den Firmennamen, z. B. auf dich als Person, trag unter **Einstellungen › Firma** den **Kontoinhaber** ein. Die Bank deines Kunden vergleicht den Empfängernamen bei der Überweisung mit dem Inhaber des Kontos (Empfängerüberprüfung, seit Oktober 2025) und warnt sonst. Der Kontoinhaber steht auch in der Bankspalte der Fußzeile und in der E-Rechnung.
 
 Der Code steht nur auf Rechnungen in Euro mit Zahlbetrag und einer IBAN zum gewählten Zahlungskonto oder zum abweichenden Zahlungsempfänger. Stornorechnungen und Korrekturen bekommen keinen, Rechnungen per [Lastschrift](#lastschrift) auch nicht. Mahnungen tragen den Code über den offenen Gesamtbetrag samt Gebühren und Zinsen. Im [Entwurfs-PDF](rechnungen.md#entwurf-als-pdf) steht an seiner Stelle ein Platzhalter.
+
+## Zahlungslink
+
+Mit einem Zahlungslink zahlt der Kunde über einen Zahlungsdienst wie PayPal.me: Haben druckt neben den GiroCode einen zweiten QR-Code, im PDF lässt er sich auch anklicken.
+
+Trag den Link unter **Einstellungen › Firma › Rechnungen und Angebote** ein, etwa `https://paypal.me/deinname/{betrag}{waehrung}`. Haben setzt ein:
+
+| Platzhalter | Wert |
+| --- | --- |
+| `{betrag}` | Zahlbetrag mit Punkt, ohne Tausenderpunkt: `1234.50` |
+| `{waehrung}` | `EUR` oder die [Fremdwährung](rechnungen.md#rechnungen-in-fremdwährung) der Rechnung |
+| `{nummer}` | Rechnungsnummer |
+
+- **Adresse:** Sie beginnt mit `https://`, Platzhalter stehen erst hinter dem Namen der Website.
+- **Beschriftung:** steht unter dem Code, höchstens 40 Zeichen. Ohne eigene heißt er „Online bezahlen“, auf englischen Rechnungen immer „Pay online“.
+- **Wo er steht:** auf Rechnungen mit Zahlbetrag, aber nicht bei Lastschrift, „Bereits bezahlt“, Storno, Korrektur und [abweichendem Zahlungsempfänger](#abweichender-zahlungsempfänger); auf Mahnungen über den offenen Gesamtbetrag bei jeder Zahlungsart. In Fremdwährung fehlt er, wenn der Link `{betrag}` ohne `{waehrung}` enthält. Entwurf und Vorschau zeigen einen Platzhalter.
+- **Eigene Layouts** drucken ihn nur mit den Feldern `paymentLinkQr` oder `paymentLink` ([Feldvertrag](belegvorlagen.md)).
+- **Ausschalten:** Unter [Logo und Blatt](beleggestaltung.md#logo-und-blatt) nimmst du ihn vom Blatt; `{zahlungslink}` in der E-Mail bleibt.
+- **Betrag:** wie beim GiroCode der volle Betrag ohne Abzug von Skonto.
+- **In der E-Mail:** mit `{zahlungslink}` in der [Vorlage](rechnungen-texte.md#platzhalter).
+
+Die E-Rechnung nennt den Link nicht. Festgeschriebene Rechnungen behalten ihr PDF, wenn du den Link änderst. Ob bezahlt wurde, erfährt Haben nicht über den Link: Ordne die Zahlung wie jede andere im [Bankabgleich](bank.md) zu.
 
 ## Bereits bezahlt
 

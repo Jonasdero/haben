@@ -47,6 +47,8 @@ function frueher({ form, company, rechtsform, skonto, fees, privatanteile }: Ein
     // Nach der Teilung dazugekommen: eigener Satz unter der Summe (#1211)
     zahlungssatz: text("zahlungssatz"),
     schlusssatzAngebot: text("schlusssatzAngebot"),
+    zahlungslink: text("zahlungslink"),
+    zahlungslinkText: text("zahlungslinkText"),
     defaultFormat: text("defaultFormat") || "zugferd",
     kleinunternehmer: form.get("kleinunternehmer") === "on",
     foundedOn: text("foundedOn") || null,
@@ -99,6 +101,8 @@ const felder = {
   paymentTermDays: "",
   zahlungssatz: "Bitte zahle bis {faellig}.",
   schlusssatzAngebot: "Gilt bis {gueltig}.",
+  zahlungslink: "https://paypal.me/muster/{betrag}{waehrung}",
+  zahlungslinkText: "Bezahlen per PayPal",
   kontenrahmen: "SKR04",
   versteuerung: "soll",
   einkunftsart: "gewerbe",

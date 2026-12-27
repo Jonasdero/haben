@@ -190,6 +190,9 @@ export const company = pgTable(
      */
     zahlungssatz: text("zahlungssatz").notNull().default(""),
     schlusssatzAngebot: text("schlusssatz_angebot").notNull().default(""),
+    /** Zahlungslink eines Zahlungsdienstes (#1912) mit Platzhaltern (packages/core/src/zahlungslink.ts) und seine Beschriftung; leer = keiner */
+    zahlungslink: text("zahlungslink").notNull().default(""),
+    zahlungslinkText: text("zahlungslink_text").notNull().default(""),
     /** Eigene Belegtexte je stabilem Slug und Sprache; leere Überschreibung gilt als Standardtext. */
     belegtexte: jsonb("belegtexte").$type<Record<string, Partial<Record<"de" | "en", string>>>>().notNull().default({}),
     /** Vorgabe für das Skonto neuer Rechnungen, je Stufe Frist in Tagen und Satz in Basispunkten; leer = kein Skonto */

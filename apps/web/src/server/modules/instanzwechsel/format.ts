@@ -103,4 +103,6 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // bei der Meldung je Quartal (frequencySchema in import.ts, das Feld ist optional).
 // 55: Schalter „DATEV-Personenkonten aus Kunden- und Lieferantennummer“ (datevPersonenkontoAusNummer, #4174). Eine ältere
 // Datei hat keinen; die Instanz behält ihren (firmendatenUebernehmen).
-export const SETTINGS_EXPORT_VERSION = 55;
+// 56: Zahlungslink und seine Beschriftung in den Firmendaten (#1912). Eine ältere Datei hat keinen; die Firma behält ihren
+// (companySchema in stammdaten/company.ts, die Felder sind optional).
+export const SETTINGS_EXPORT_VERSION = 56;

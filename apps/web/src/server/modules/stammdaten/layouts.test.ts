@@ -92,13 +92,15 @@ describe.skipIf(!testDatabaseUrl)("Eigene Belegvorlagen (Postgres)", () => {
         .replace(/(?<![A-Za-z0-9_])qr(?![A-Za-z0-9_])/g, "ohneqr")
         .replaceAll("look.foldMarks", "false")
         .replaceAll("foldMarks: true, ", "");
-    const schlicht = await anlegen({ name: "Schlicht", art: "beleg", source: ohne("beleg") });
+    // Ohne die Felder des Zahlungslinks, wie jedes Layout von vor #1912
+    const ohneLink = (art: "beleg" | "mahnung") => ohne(art).replace(/paymentLink/g, "ohneLink");
+    const schlicht = await anlegen({ name: "Schlicht", art: "beleg", source: ohneLink("beleg") });
     const voll = await anlegen({ name: "Voll", art: "beleg", source: eigene("beleg") });
-    const mahnung = await anlegen({ name: "Schlicht Mahnung", art: "mahnung", source: ohne("mahnung") });
+    const mahnung = await anlegen({ name: "Schlicht Mahnung", art: "mahnung", source: ohneLink("mahnung") });
     const gelistet = await liste.listLayouts();
-    expect(gelistet.find((l) => l.id === schlicht.id)?.ungenutzt).toEqual(["foldMarks", "giroCode"]);
+    expect(gelistet.find((l) => l.id === schlicht.id)?.ungenutzt).toEqual(["foldMarks", "giroCode", "paymentLink"]);
     expect(gelistet.find((l) => l.id === voll.id)?.ungenutzt).toEqual([]);
-    expect(gelistet.find((l) => l.id === mahnung.id)?.ungenutzt).toEqual(["foldMarks", "giroCode"]);
+    expect(gelistet.find((l) => l.id === mahnung.id)?.ungenutzt).toEqual(["foldMarks", "giroCode", "paymentLink"]);
     // Den Quelltext schickt die Liste nicht mit
     expect(gelistet.every((l) => !("source" in l))).toBe(true);
 

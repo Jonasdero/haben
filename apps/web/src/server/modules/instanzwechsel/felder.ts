@@ -79,6 +79,8 @@ export const FELDER = {
       "skonto",
       "zahlungssatz",
       "schlusssatzAngebot",
+      "zahlungslink",
+      "zahlungslinkText",
       "belegtexte",
       "defaultFormat",
       "paymentPlanTemplates",

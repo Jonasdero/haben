@@ -6,6 +6,7 @@ import {
   RECHTSFORM_KEYS,
   privatZulaessig,
   legalInfoGaps,
+  MAX_ZAHLUNGSLINK_TEXT,
   skontoProblem,
   skontoStufenSchema,
   toElsterSteuernummer,
@@ -18,6 +19,7 @@ import {
   type Wirtschaftsjahr,
   type WirtschaftsjahrEinstellung,
   kalenderjahrZeitraum,
+  zahlungslinkSchema,
 } from "@haben/core";
 import { land } from "../../../lib/land.ts";
 import { and, desc, eq, gte, lt, lte, min, sql } from "drizzle-orm";
@@ -111,6 +113,9 @@ export const companySchema = z
     zahlungssatz: satzSchema("rechnung"),
     schlusssatzAngebot: satzSchema("angebot"),
     belegtexte: belegtexteSchema.optional(),
+    /** Zahlungslink (#1912) für QR-Code und Mail mit seiner Beschriftung; leer = keiner, fehlt = unverändert */
+    zahlungslink: zahlungslinkSchema.optional(),
+    zahlungslinkText: z.string().trim().max(MAX_ZAHLUNGSLINK_TEXT).optional(),
     defaultFormat: z.enum(["zugferd", "xrechnung-cii", "xrechnung-ubl"]),
     kleinunternehmer: z.boolean(),
     /** Regelbesteuerung ab (#2772), nur ohne Kleinunternehmer; fehlt = unverändert, null = ab dem Tag der Umstellung */

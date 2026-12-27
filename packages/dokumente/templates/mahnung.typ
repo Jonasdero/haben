@@ -2,7 +2,7 @@
 // fertig formatiert als JSON über sys.inputs.data; hier wird nichts berechnet.
 
 #let d = json(bytes(sys.inputs.data))
-#import "entwurf.typ": entwurf-vermerk, girocode-feld
+#import "entwurf.typ": entwurf-vermerk, zahlung-mit-codes
 #import "footer-format.typ": footer-wrap, fussspalten, umbrechbar, zellentext
 #import "text-bloecke.typ": zellenbloecke
 #import "barrierefreiheit.typ": logo-bild, titel-h1
@@ -206,19 +206,8 @@
 
 #v(8mm)
 
-// GiroCode über den offenen Gesamtbetrag
-#let girocode = girocode-feld(d, muted)
-#if girocode != none {
-  block(breakable: false, grid(
-    columns: (1fr, 24mm),
-    column-gutter: 8mm,
-    align: (left + top, right + top),
-    semibold(zellentext(d.payment)),
-    girocode,
-  ))
-} else {
-  block(breakable: false, semibold(zellentext(d.payment)))
-}
+// GiroCode und Zahlungslink über den offenen Gesamtbetrag
+#zahlung-mit-codes(d, semibold(zellentext(d.payment)), muted)
 #v(2mm)
 #let schluss = {
   zellenbloecke(d.closingBlocks, footer-wrap, run-style)
