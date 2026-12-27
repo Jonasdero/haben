@@ -98,7 +98,7 @@ export type GbrReport = Awaited<ReturnType<typeof gbrReport>> & {
 /**
  * Im Vermerk der Anlage EÜR einer GbR: Schlüssel festschreiben, Feststellung mit dem Gewinn laut Protokoll für figures.
  * Mit weniger als zwei Gesellschaftern gibt es keinen Schlüssel und nichts, was als abgegeben gelten kann; die Seite und
- * das Archiv zeigen dann wie bei Vermerken von vor #639 den heutigen Stand.
+ * das Archiv zeigen dann wie bei Vermerken von vor #639 den heutigen Stand, die Seite mit einem Hinweis (#2614).
  */
 export async function feststellungFestschreiben(tx: Tx, year: number, gewinn: Cents): Promise<{ feststellung?: GbrReport }> {
   if ((await loadCompany(tx)).rechtsform !== "gbr") return {};
@@ -107,15 +107,14 @@ export async function feststellungFestschreiben(tx: Tx, year: number, gewinn: Ce
   return feststellung.gewichtSumme > 0 ? { feststellung } : {};
 }
 
-/** Die Feststellung, wie sie beim Vermerk der Anlage EÜR stand, oder null */
-export async function abgegebeneFeststellung(year: number): Promise<{ filedOn: string; feststellung: GbrReport } | null> {
+/** Tag des Vermerks der Anlage EÜR und die Feststellung, wie sie dabei stand (null: nicht festgehalten), oder null ohne Vermerk */
+export async function abgegebeneFeststellung(year: number): Promise<{ filedOn: string; feststellung: GbrReport | null } | null> {
   const a = schema.annualSubmissions;
   const [vermerk] = await db
     .select({ filedOn: a.filedOn, figures: a.figures })
     .from(a)
     .where(and(eq(a.form, "euer"), eq(a.year, year), eq(a.kind, "vermerk")));
-  const feststellung = vermerk?.figures.feststellung as GbrReport | undefined;
-  return vermerk?.filedOn && feststellung ? { filedOn: vermerk.filedOn, feststellung } : null;
+  return vermerk?.filedOn ? { filedOn: vermerk.filedOn, feststellung: (vermerk.figures.feststellung as GbrReport | undefined) ?? null } : null;
 }
 
 const anteil = (row: GbrReport["rows"][number] | undefined, summe: number) => (row?.gewicht == null ? "–" : `${row.gewicht}/${summe}`);
@@ -192,14 +191,19 @@ export function feststellungAbweichungen(abgegeben: GbrReport, heute: GbrReport)
   return ohne.length > 0 ? [...zeilen, `Ohne Zuordnung: ${ohne.join(", ")}`] : zeilen;
 }
 
-/** Feststellung für die Seite: heutiger Stand, dazu Tag des Vermerks und Abweichungen vom abgegebenen Stand */
+/**
+ * Feststellung für die Seite: heutiger Stand, dazu Tag des Vermerks und Abweichungen vom abgegebenen Stand. Hält der Vermerk
+ * keine Feststellung fest, steht sein Tag stattdessen unter `nichtFestgehalten` (#2614).
+ */
 export async function gbrFeststellung(year: number, gewinn: Cents) {
   const sonderposten = await listGbrSpecialItems(year);
-  const [report, abgegeben] = await Promise.all([gbrReport(year, gewinn, db, sonderposten), abgegebeneFeststellung(year)]);
+  const [report, vermerk] = await Promise.all([gbrReport(year, gewinn, db, sonderposten), abgegebeneFeststellung(year)]);
+  const tag = vermerk && { filedOn: vermerk.filedOn };
   return {
     ...report,
     sonderposten,
-    abgegeben: abgegeben ? { filedOn: abgegeben.filedOn } : null,
-    abweichungen: abgegeben ? feststellungAbweichungen(abgegeben.feststellung, report) : [],
+    abgegeben: vermerk?.feststellung ? tag : null,
+    nichtFestgehalten: vermerk?.feststellung ? null : tag,
+    abweichungen: vermerk?.feststellung ? feststellungAbweichungen(vermerk.feststellung, report) : [],
   };
 }

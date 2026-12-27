@@ -10,6 +10,7 @@ import {
   UebersichtAufgaben,
   angebotAufgaben,
   belegeAufgaben,
+  dauerbelegAufgaben,
   fristAufgaben,
   mindestbestandAufgaben,
   ordneAufgaben,
@@ -22,6 +23,7 @@ import { LetzteRechnungen } from "../../components/UebersichtRechnungen.tsx";
 import { LetzteVoranmeldungen } from "../../components/UebersichtVoranmeldungen.tsx";
 import { UebersichtKennzahlen, ohneKennzahlen, type UebersichtDaten } from "../../components/UebersichtKennzahlen.tsx";
 import { getBackupStatus } from "../../server/functions/backup.ts";
+import { getDauerbelegPreise } from "../../server/functions/bank-dauerbelege.ts";
 import { getInvoiceSummary } from "../../server/functions/invoices.ts";
 import { getMindestbestandWarnung } from "../../server/functions/liquiditaet.ts";
 import { getExpiringQuotes } from "../../server/functions/quotes.ts";
@@ -35,15 +37,16 @@ import styles from "../../styles/uebersicht.css?url";
 
 export const Route = createFileRoute("/_app/")({
   loader: async () => {
-    const [vat, invoices, backup, mindestbestand, angebote, karten] = await Promise.all([
+    const [vat, invoices, backup, mindestbestand, angebote, dauerbelegPreise, karten] = await Promise.all([
       getOverview(),
       getInvoiceSummary(),
       getBackupStatus(),
       getMindestbestandWarnung(),
       getExpiringQuotes(),
+      getDauerbelegPreise(),
       getOverviewCards(),
     ]);
-    return { ...vat, invoices, backup, mindestbestand, angebote, karten };
+    return { ...vat, invoices, backup, mindestbestand, angebote, dauerbelegPreise, karten };
   },
   head: () => ({ meta: [{ title: tabTitel("Übersicht") }], links: [{ rel: "stylesheet", href: styles }] }),
   component: OverviewPage,
@@ -176,6 +179,18 @@ function einstellungsAufgaben(data: UebersichtDaten, backup: Awaited<ReturnType<
   return todos;
 }
 
+/** Abschreibung und Privatnutzung abgeschlossener Jahre, je Jahr eine Aufgabe */
+function afaAufgaben(offen: { year: number; count: number; vehicles: number }[]): Todo[] {
+  return offen.map((afa) => ({
+    id: `afa-${afa.year}`,
+    title: afa.count > 0 ? `${afa.vehicles > 0 ? "AfA und Privatnutzung" : "Abschreibung (AfA)"} ${afa.year} buchen` : `Privatnutzung ${afa.year} buchen`,
+    detail: `Noch nicht gebucht für ${offeneAfaText({ anlagen: afa.count, fahrzeuge: afa.vehicles })}`,
+    action: "Öffnen",
+    tone: "info",
+    to: "/anlagen",
+  }));
+}
+
 function OverviewPage() {
   const data = Route.useLoaderData();
   const { user, einrichtung } = Route.useRouteContext();
@@ -194,6 +209,7 @@ function OverviewPage() {
     ...umsatzsteuerAufgaben(data, stand),
     ...mindestbestandAufgaben(data.mindestbestand),
     ...(angebote ? angebotAufgaben(data.angebote) : []),
+    ...dauerbelegAufgaben(data.dauerbelegPreise),
     ...bankAufgaben(data),
   );
   if (data.invoices.overdueCount > 0) {
@@ -218,16 +234,7 @@ function OverviewPage() {
       erledigen: { id: appeal.id },
     });
   }
-  for (const afa of data.afaPending) {
-    todos.push({
-      id: `afa-${afa.year}`,
-      title: afa.count > 0 ? `${afa.vehicles > 0 ? "AfA und Privatnutzung" : "Abschreibung (AfA)"} ${afa.year} buchen` : `Privatnutzung ${afa.year} buchen`,
-      detail: `Noch nicht gebucht für ${offeneAfaText({ anlagen: afa.count, fahrzeuge: afa.vehicles })}`,
-      action: "Öffnen",
-      tone: "info",
-      to: "/anlagen",
-    });
-  }
+  todos.push(...afaAufgaben(data.afaPending));
   if (data.invoices.drafts > 0) {
     todos.push({
       title: `${data.invoices.drafts} ${data.invoices.drafts === 1 ? "Rechnungsentwurf" : "Rechnungsentwürfe"}`,

@@ -13,9 +13,11 @@ const RUHT = { busy: false, notice: null, run: async () => true };
 
 /** Fenster „Übersicht anpassen“ (#4067) */
 const hinweise = (inhalt: KartenInhalt, gespeichert = KARTEN_AB_WERK) =>
-  [...renderToStaticMarkup(createElement(KartenFormular, { gespeichert, inhalt, aktion: RUHT })).matchAll(/class="field-hint"[^>]*>([^<]*)</g)].map(
-    (treffer) => treffer[1],
-  );
+  [
+    ...renderToStaticMarkup(createElement(KartenFormular, { onClose: () => {}, gespeichert, inhalt, aktion: RUHT })).matchAll(
+      /class="field-hint"[^>]*>([^<]*)</g,
+    ),
+  ].map((treffer) => treffer[1]);
 
 it("sagt bei einer Karte ohne Inhalt, wann sie erscheint: Sonst wirkte der gesetzte Haken kaputt", () => {
   expect(hinweise({ kennzahlen: "Karte", voranmeldungen: null, rechnungen: "Karte" })).toEqual(["Erscheint, sobald du Voranmeldungen abgeben musst."]);

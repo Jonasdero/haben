@@ -27,9 +27,9 @@ export { fillTemplate };
 
 type Werte = Record<keyof typeof BELEG_PLATZHALTER, string>;
 
-/** Namen aus dem Beleg, auch für den Versand. {anrede} gehört nicht dazu: Sie gilt nur im Text des Belegs (gemeinsameWerte). */
+/** Kundendaten aus dem Beleg, auch für den Versand. {anrede} gehört nicht dazu: Sie gilt nur im Text des Belegs (gemeinsameWerte). */
 export function kundenNamen(buyer: Buyer | null) {
-  return { kunde: buyer?.name ?? "", ansprechpartner: buyer?.ansprechpartner?.name ?? "" };
+  return { kunde: buyer?.name ?? "", kundennummer: buyer?.kundennummer ?? "", ansprechpartner: buyer?.ansprechpartner?.name ?? "" };
 }
 
 function gemeinsameWerte(doc: InvoiceDocument | NumberedConfirmationDocument, t: ReturnType<typeof texts>) {

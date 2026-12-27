@@ -8,7 +8,8 @@ export interface BelegKostenEreignis {
 
 const kontoKey = ({ kontenrahmen, konto, zeile }: EuerKontoBetrag) => JSON.stringify([kontenrahmen, konto, zeile]);
 const paarKey = ({ kost1, kost2 }: EuerKostenanteil) => JSON.stringify([kost1, kost2]);
-const ohneKostenstelle = (betrag: number): EuerKostenanteil => ({ kost1: null, kost2: null, betrag });
+/** `betrag` ohne Kostenstelle, etwa eine Zeile, deren Position keine trägt */
+export const ohneKostenstelle = (betrag: number): EuerKostenanteil => ({ kost1: null, kost2: null, betrag });
 
 function kontenJeZeile(konten: readonly EuerKontoBetrag[]) {
   const result = new Map<string, EuerKontoBetrag>();

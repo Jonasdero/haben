@@ -11,5 +11,5 @@
   - GitHub-Release: Erweiterung „Haben für Mein ELSTER“ als ZIP für Chrome und für Firefox, `haben-sollbestand-X.Y.Z.json` (beim RC `-rc.n.json`) und Zeile „Prüfsumme der Sperren“ (Job `sollbestand`; bei Netz-Fehler wiederholbar, schreibt nicht doppelt), danach `haben-openapi-X.Y.Z.json` (beim RC `-rc.n.json`) aus demselben Job.
   - Fertige Version, deren Erweiterung sich geändert hat: Job `stores` grün; den Maintainer erinnern, die Version im Chrome Web Store im Dashboard zur Prüfung einzureichen (`docs/entwicklung.md`, „Erweiterung in den Stores“).
   - Discord-Ankündigung (`.github/workflows/discord-release.yml`) geht ohne manuelle Hinweise raus; betrifft ein Hinweis Daten, den Maintainer fragen, ob er *Discord-Release* mit dem Tag erneut starten will.
-  - Fertige Version: Job `issues-schliessen` grün, Karten in Project Nr. 3 in „Erledigt“.
+  - Fertige Version: Job `issues-schliessen` grün, Karten im Board in „Erledigt“.
 - **RC-Testauftrag (Schritt 7):** Image-Tag `:X.Y.Z-rc.N` (`:next`); Backup von Datenbank und Dateien; nichts an ELSTER senden außer mit Testmerker, keine Mails an echte Kunden, Testdaten stornieren; typische Prüfpunkte: Abgleich Journal/USt/EÜR, freie Buchung + Storno, ELSTER-Test mit Testmerker, Entwurf-PDF, Bankabruf, Backup-Job; Logs ohne Zugangsdaten, Steuernummern oder IBANs.

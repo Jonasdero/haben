@@ -4,7 +4,7 @@ import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useState } from "react";
 import { formatDate } from "../lib/format.ts";
 import { type Quelle, quelleTexte, quelleZuAnbieter } from "../lib/import-quelle.ts";
-import { useAction } from "../lib/use-action.ts";
+import { type Notice, useAction } from "../lib/use-action.ts";
 import { resolveBankConflict } from "../server/functions/bank.ts";
 import { FormDialog } from "./FormDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
@@ -26,9 +26,6 @@ export interface ImportKonfliktDaten {
 }
 
 const betrag = (cents: number) => `${cents > 0 ? "+" : "−"}${formatEuro(Math.abs(cents))}`;
-
-/** Bestätigung nach dem letzten offenen Konflikt; die Etsy-Karte zeigt sie selbst, damit sie ein Neuladen übersteht */
-export const KONFLIKT_GEKLAERT = "Geklärt; der nächste Abruf übernimmt das Konto wieder.";
 
 function Spalte({ titel, umsatz, zuordnung }: { titel: string; umsatz: Umsatz; zuordnung?: string }) {
   return (
@@ -73,8 +70,8 @@ export function KonfliktKlaeren({
   konflikte: ImportKonfliktDaten[];
   disabled: boolean;
   quelle?: Quelle;
-  /** Der letzte offene Konflikt ist geklärt; die Etsy-Karte behält dann die Zeile für die Bestätigung */
-  onGeklaert?: () => void;
+  /** Der letzte offene Konflikt ist geklärt: Knopf und Dialog verschwinden, die Seite zeigt die Meldung */
+  onGeklaert: (meldung: NonNullable<Notice>) => void;
   /** Text des Knopfs, etwa „Klären“ an der Zeile eines Kontos (#1951); sonst „Konflikt klären“ mit Zahl */
   label?: string;
   className?: string;
@@ -84,92 +81,83 @@ export function KonfliktKlaeren({
   const { busy, notice, run } = useAction();
   const [open, setOpen] = useState(false);
   const [entscheidung, setEntscheidung] = useState<"keep" | "add">("keep");
-  const [geklaert, setGeklaert] = useState(false);
   const konflikt = konflikte[0];
-  // Die Meldung an der Verbindung stammt vom letzten Abruf und bleibt bis zum nächsten stehen
-  if (!konflikt && !open)
-    return geklaert ? (
-      <span role="status" className="small muted" style={{ alignSelf: "center" }}>
-        {KONFLIKT_GEKLAERT}
-      </span>
-    ) : null;
+  if (!konflikt) return null;
+  const { id: conflictId } = konflikt;
 
   async function absenden(event: FormEvent) {
     event.preventDefault();
-    if (!konflikt) return;
     const ok = await run(async () => {
-      await resolve({ data: { conflictId: konflikt.id, decision: entscheidung } });
-      await router.invalidate();
+      await resolve({ data: { conflictId, decision: entscheidung } });
+      await router.invalidate({ sync: true });
     });
-    if (ok && konflikte.length <= 1) {
-      setOpen(false);
-      setGeklaert(true);
-      onGeklaert?.();
-    }
-    if (ok) setEntscheidung("keep");
+    if (!ok) return;
+    setEntscheidung("keep");
+    if (konflikte.length > 1) return;
+    setOpen(false);
+    // Kein Wort vom nächsten Abruf: Getrennte Verbindungen und externe Quellen haben keinen
+    onGeklaert({ tone: "ok", text: "Konflikt geklärt.", fokus: true });
   }
 
   const { wer, von, angaben, abruf } = quelleTexte(quelle);
-  const zuordnung = konflikt
-    ? konflikt.previous.open === 0
+  const zuordnung =
+    konflikt.previous.open === 0
       ? "Ganz zugeordnet"
       : konflikt.previous.open === konflikt.previous.amount
         ? "Noch nicht zugeordnet"
-        : `Noch offen: ${formatEuro(Math.abs(konflikt.previous.open))}`
-    : undefined;
+        : `Noch offen: ${formatEuro(Math.abs(konflikt.previous.open))}`;
 
   return (
     <>
-      <button type="button" className={className} disabled={disabled || busy || !konflikt} onClick={() => setOpen(true)}>
+      <button type="button" className={className} disabled={disabled || busy} onClick={() => setOpen(true)}>
         {label ?? (konflikte.length > 1 ? `Konflikte klären (${konflikte.length})` : "Konflikt klären")}
       </button>
       <FormDialog
-        open={open && konflikt !== undefined}
+        open={open}
         title={konflikte.length > 1 ? `Konflikt klären (1 von ${konflikte.length})` : "Konflikt klären"}
-        onClose={() => !busy && setOpen(false)}
+        onClose={() => setOpen(false)}
+        gesperrt={busy}
       >
-        {konflikt && (
-          <form noValidate onSubmit={nachPruefung((event) => void absenden(event))}>
-            <p style={{ margin: 0 }}>
-              {wer} liefert diesen Umsatz ({konflikt.sourceEventId}) jetzt anders als beim ersten Abruf. Bis du entscheidest, übernimmt Haben {abruf} nichts.
-              Die Entscheidung lässt sich nicht zurücknehmen.
-            </p>
-            <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
-              <Spalte titel="Bisher in Haben" umsatz={konflikt.previous} {...(zuordnung ? { zuordnung } : {})} />
-              <Spalte titel={`Jetzt ${von}`} umsatz={konflikt.delivered} />
-            </div>
-            <fieldset className="choice-group">
-              <legend>Was soll Haben tun?</legend>
-              {ENTSCHEIDUNGEN.map((e) => (
-                <div key={e.value} className="checkbox-hinted">
-                  <label className="checkbox">
-                    <input
-                      type="radio"
-                      name="entscheidung"
-                      value={e.value}
-                      checked={entscheidung === e.value}
-                      onChange={() => setEntscheidung(e.value)}
-                      aria-describedby={`konflikt-${e.value}-hint`}
-                    />
-                    <span>{e.label}</span>
-                  </label>
-                  <span id={`konflikt-${e.value}-hint`} className="field-hint">
-                    {e.hint(angaben)}
-                  </span>
-                </div>
-              ))}
-            </fieldset>
-            <NoticeBanner notice={notice} />
-            <div className="actions">
-              <button type="button" className="btn" onClick={() => setOpen(false)} disabled={busy}>
-                Abbrechen
-              </button>
-              <button type="submit" className="btn btn-primary" disabled={busy}>
-                {busy ? "Kläre …" : "Klären"}
-              </button>
-            </div>
-          </form>
-        )}
+        <form noValidate onSubmit={nachPruefung((event) => void absenden(event))}>
+          <p style={{ margin: 0 }}>
+            {wer} liefert diesen Umsatz ({konflikt.sourceEventId}) jetzt anders als beim ersten Abruf. Bis du entscheidest, übernimmt Haben {abruf} nichts. Die
+            Entscheidung lässt sich nicht zurücknehmen.
+          </p>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(200px, 1fr))", gap: 16 }}>
+            <Spalte titel="Bisher in Haben" umsatz={konflikt.previous} zuordnung={zuordnung} />
+            <Spalte titel={`Jetzt ${von}`} umsatz={konflikt.delivered} />
+          </div>
+          <fieldset className="choice-group">
+            <legend>Was soll Haben tun?</legend>
+            {ENTSCHEIDUNGEN.map((e) => (
+              <div key={e.value} className="checkbox-hinted">
+                <label className="checkbox">
+                  <input
+                    type="radio"
+                    name="entscheidung"
+                    value={e.value}
+                    checked={entscheidung === e.value}
+                    onChange={() => setEntscheidung(e.value)}
+                    aria-describedby={`konflikt-${e.value}-hint`}
+                  />
+                  <span>{e.label}</span>
+                </label>
+                <span id={`konflikt-${e.value}-hint`} className="field-hint">
+                  {e.hint(angaben)}
+                </span>
+              </div>
+            ))}
+          </fieldset>
+          <NoticeBanner notice={notice} />
+          <div className="actions">
+            <button type="button" className="btn" onClick={() => setOpen(false)} disabled={busy}>
+              Abbrechen
+            </button>
+            <button type="submit" className="btn btn-primary" disabled={busy}>
+              {busy ? "Kläre …" : "Klären"}
+            </button>
+          </div>
+        </form>
       </FormDialog>
     </>
   );

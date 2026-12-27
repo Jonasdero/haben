@@ -150,7 +150,7 @@ export function VerbindungenBereich({ data, search }: { data: VerbindungenDaten;
         filter={{ anbieter: search.anbieter, ergebnis: search.ergebnis, von: search.von, bis: search.bis }}
         onFilter={(aenderung) => void navigate({ search: (prev) => ({ ...prev, ...aenderung }), resetScroll: false })}
       />
-      <StillgelegteKonten accounts={data.closedAccounts} />
+      <StillgelegteKonten accounts={data.closedAccounts} melden={setHinweis} />
       <ExcludedAccounts accounts={data.excludedAccounts} />
 
       {dialog?.art === "name" && konto && (
@@ -163,6 +163,7 @@ export function VerbindungenBereich({ data, search }: { data: VerbindungenDaten;
           account={konto}
           letzterUmsatz={data.closeStates[konto.id]?.lastBookingDate ?? null}
           heute={data.heute}
+          melden={setHinweis}
           onClose={() => setDialog(null)}
         />
       )}

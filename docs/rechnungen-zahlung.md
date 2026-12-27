@@ -14,7 +14,7 @@ Fällig ist eine Rechnung am Rechnungsdatum plus Zahlungsziel. Fällt dieser Tag
 Unter der Summe steht ein Satz zur Zahlung:
 
 - Standard: „Bitte überweisen Sie den Betrag bis zum … unter Angabe der Rechnungsnummer.“ [Skonto](#skonto) folgt dahinter.
-- Unter **Einstellungen › Belegtexte** kannst du die Sätze für Überweisung, Lastschrift, bereits bezahlte Rechnungen, Storno, Korrektur und Skonto sowie den Schlusssatz von Angeboten auf Deutsch und Englisch anpassen. Speichern geht erst, wenn alle für den jeweiligen Text angezeigten Platzhalter mindestens einmal vorkommen. Zum Standardtext kehrst du zurück, indem du den eigenen Text leerst und speicherst. Mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile) wählst du oben, ob ein Text für alle Marken oder nur für ein Profil gilt; der des Profils geht vor.
+- Unter **Einstellungen › Belegtexte** kannst du die Sätze für Überweisung, Lastschrift, bereits bezahlte Rechnungen, Storno, Korrektur und Skonto sowie den Schlusssatz von Angeboten auf Deutsch und Englisch anpassen. Speichern geht erst, wenn alle Pflichtplatzhalter mindestens einmal vorkommen. Zum Standardtext kehrst du zurück, indem du den eigenen Text leerst und speicherst. Mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile) wählst du oben, ob ein Text für alle Marken oder nur für ein Profil gilt; der des Profils geht vor.
 - Die Auswahl richtet sich weiter nach Zahlungsart und Belegzustand: Lastschrift, bereits bezahlte Rechnungen, Storno, Korrektur und Rechnungen ohne Zahlbetrag zeigen ihren eigenen Satz. Neue Texte gelten ab dem nächsten Festschreiben; festgeschriebene PDFs bleiben unverändert.
 
 ### Zahlungsziel vom Kunden

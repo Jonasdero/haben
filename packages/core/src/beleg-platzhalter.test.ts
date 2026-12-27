@@ -89,6 +89,6 @@ describe("Platzhalter {anrede}", () => {
   it("gilt in Rechnung und Angebot, nicht in Mahnung", () => {
     expect(Object.keys(RECHNUNG_PLATZHALTER)).toContain("anrede");
     expect(Object.keys(ANGEBOT_PLATZHALTER)).toContain("anrede");
-    expect(Object.keys(MAHNUNG_PLATZHALTER)).toEqual(["ansprechpartner"]);
+    expect(Object.keys(MAHNUNG_PLATZHALTER)).not.toContain("anrede");
   });
 });

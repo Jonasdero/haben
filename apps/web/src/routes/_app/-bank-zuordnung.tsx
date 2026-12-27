@@ -6,6 +6,7 @@ import { GebuehrWahl, zuordnenText } from "../../components/BankGebuehr.tsx";
 import { BuchungsVorschlag } from "../../components/BuchungsVorschlag.tsx";
 import { DarlehenFelder } from "../../components/DarlehenFelder.tsx";
 import { UeberzahlungFelder } from "../../components/UeberzahlungFelder.tsx";
+import { DauerbelegPreisHinweis } from "../../components/DauerbelegPreisHinweis.tsx";
 import { DauerbelegVorschlaege } from "../../components/DauerbelegVorschlaege.tsx";
 import { Field } from "../../components/Field.tsx";
 import { GbrPartnerSelect } from "../../components/GbrPartnerSelect.tsx";
@@ -134,7 +135,7 @@ function NaechsterKnopf({ onClick }: { onClick: () => void }) {
   );
 }
 
-/** Was zum Umsatz schon gilt: Zuordnungen, Auszahlung des Shops, Privat, Verrechnung, Klärung und Meldungen */
+/** Was zum Umsatz schon gilt: Zuordnungen, Auszahlung des Shops, Privat, Verrechnung, anderer Betrag als im Dauerbeleg, Klärung und Meldungen */
 function Stand({ z }: { z: Zuordnung }) {
   const { detail, tx, busy, run, aufrufe, gesellschaft } = z;
   const { allocations } = detail;
@@ -172,6 +173,7 @@ function Stand({ z }: { z: Zuordnung }) {
         busy={busy}
         onReverse={istStorno(detail) ? undefined : (id) => void run(() => aufrufe.reverseNeutralizationFn({ data: id }))}
       />
+      <DauerbelegPreisHinweis preise={detail.dauerbelegPreise} />
       <KlaerungHinweis klaerung={detail.klaerung} />
       <NoticeBanner notice={z.notice} />
       <ZuordnungAufheben

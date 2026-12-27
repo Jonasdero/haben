@@ -25,4 +25,12 @@ export {
 export { confirmElsterDatenschutz, elsterClient, elsterMode, ericHome, ericKennt, ericStatus, startEricInstall } from "./elster.ts";
 export { klaereUebermittlung, klaerungSchema, type Abgabearten, type Klaerung } from "./klaerung.ts";
 export { SPERRE } from "./sperren.ts";
-export { protokollSpalten, unklareUebermittlung, unklareUebermittlungen, type Abgabeart, type UnklareUebermittlung, type Versuch } from "./unklar.ts";
+export {
+  protokollSpalten,
+  sendesperrenFreiHalten,
+  unklareUebermittlung,
+  unklareUebermittlungen,
+  type Abgabeart,
+  type UnklareUebermittlung,
+  type Versuch,
+} from "./unklar.ts";

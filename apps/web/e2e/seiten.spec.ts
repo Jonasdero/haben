@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { day, fakeEigeneSeite, firstLink, SESSION, YEAR } from "./daten.ts";
+import { BELEG_GRUNDBESTAND, day, fakeEigeneSeite, firstLink, SESSION, YEAR } from "./daten.ts";
 import { bilder, gehe, warteAufHydrierung } from "./warten.ts";
 
 /**
@@ -13,7 +13,7 @@ test.use({ storageState: SESSION });
 async function routes(page: Page): Promise<[string, string | null][]> {
   const details = {
     rechnung: await firstLink(page, "/rechnungen", /^\/rechnungen\/[0-9a-f-]{36}$/),
-    beleg: await firstLink(page, "/belege", /^\/belege\/[0-9a-f-]{36}$/),
+    beleg: await firstLink(page, BELEG_GRUNDBESTAND, /^\/belege\/[0-9a-f-]{36}$/),
     kontakt: await firstLink(page, "/kontakte", /^\/kontakte\/[0-9a-f-]{36}$/),
     eigeneSeite: await firstLink(page, "/einstellungen?bereich=seiten", /^\/seiten\/[0-9a-f-]{36}$/),
     mitarbeiter: await firstLink(page, "/lohn", /^\/lohn\/mitarbeiter\/[0-9a-f-]{36}$/),
@@ -678,7 +678,7 @@ test("Übersicht: Die Spalte der Rechnungsnummer ist so breit wie die längste N
 });
 
 test("Beleg am Handy: Blättern in einer Zeile, Position mittig, nichts ragt aus dem Bild", async ({ page }) => {
-  const beleg = await firstLink(page, "/belege", /^\/belege\/[0-9a-f-]{36}$/);
+  const beleg = await firstLink(page, BELEG_GRUNDBESTAND, /^\/belege\/[0-9a-f-]{36}$/);
   for (const width of [320, 375]) {
     await page.setViewportSize({ width, height: 800 });
     await page.goto(beleg!);

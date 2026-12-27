@@ -81,6 +81,30 @@ it.skipIf(!testDatabaseUrl)("verrechnet eine Korrektur mit eindeutig belegter Ko
   expect(kosten.get("zahlung")?.[0]?.filter((k) => k.betrag !== 0)).toEqual([a]);
 });
 
+it.skipIf(!testDatabaseUrl)("zieht eine Korrektur ohne Kostenstelle nicht von den Kostenstellen der Rechnung ab (#4289)", async () => {
+  const { rechnungsAnteile } = await import("./euer-journal-anteile.ts");
+  const teil = (kost1: string | null, betrag: number) => ({ kost1, kost2: null, betrag });
+  const erloes = { account: "8195", debit: 0, credit: 20_000, taxCode: null, kostenanteile: [teil("A", -10_000), teil("B", -10_000)] };
+  const zahlung: Buchung = {
+    id: "zahlung",
+    date: "2026-01-03",
+    reversesId: null,
+    position: 2,
+    kontenrahmen: "SKR03",
+    sourceType: "allocation",
+    sourceId: "zahlung",
+    zeilen: [{ account: "1400", debit: 0, credit: 15_000, taxCode: null }],
+  };
+  const korrektur = { account: "8195", debit: 5_000, credit: 0, taxCode: null };
+  const kosten: Rechnungskosten = new Map();
+  rechnungsAnteile("SKR03", [erloes], 20_000, [zahlung], {
+    verrechnungen: [{ id: "verrechnung", kontenrahmen: "SKR03", date: "2026-01-02", position: 1, gesamt: -5_000, betrag: 5_000, zeilen: [korrektur] }],
+    kosten,
+  });
+  // In fester Reihenfolge der Schlüssel, „ohne“ zuletzt
+  expect(kosten.get("zahlung")?.[0]).toEqual([teil("A", -10_000), teil("B", -10_000), teil(null, 5_000)]);
+});
+
 it.skipIf(!testDatabaseUrl)("berücksichtigt saldierte Erlöse verschiedener Kostenstellen auch bei der Zahlung (#2521)", async () => {
   const { rechnungsAnteile } = await import("./euer-journal-anteile.ts");
   const { euerAusZeilen, leereEuerAusJournal } = await import("@haben/core");

@@ -268,7 +268,7 @@ export async function bookPart(
   } else if (part.kind === "steuer") {
     ({ lines, description, target } = await steuerbuchung(tx, company, bank, part.steuer, part.amount));
   } else if (part.kind === "kategorie") {
-    ({ lines, description, target } = await kategoriebuchung(tx, company.kontenrahmen, bank, part.kategorie, part.amount, kostenstellen));
+    ({ lines, description, target } = await kategoriebuchung(tx, company, bank, part.kategorie, part.amount, kostenstellen));
   } else if (part.kind === "aufladung") {
     ({ lines, description, target } = aufladungBuchung(bank, part.kategorie, part.amount, company.kontenrahmen));
   } else if (part.kind === "ueberzahlung") {

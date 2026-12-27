@@ -1156,6 +1156,20 @@
       "function": "public.haben_check_company_wirtschaftsjahr()"
     },
     {
+      "table": "public.contact_files",
+      "name": "contact_files_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER contact_files_audit AFTER INSERT OR DELETE OR UPDATE ON public.contact_files FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.contact_files",
+      "name": "contact_files_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER contact_files_no_truncate BEFORE TRUNCATE ON public.contact_files FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.contact_notes",
       "name": "contact_notes_audit",
       "enabled": "O",
@@ -1518,6 +1532,27 @@
       "enabled": "O",
       "definition": "CREATE TRIGGER document_cancellations_seal AFTER INSERT ON public.document_cancellations FOR EACH ROW EXECUTE FUNCTION public.haben_seal('document_cancellations')",
       "function": "public.haben_seal()"
+    },
+    {
+      "table": "public.document_hospitality",
+      "name": "document_hospitality_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER document_hospitality_append_only BEFORE DELETE OR UPDATE ON public.document_hospitality FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.document_hospitality",
+      "name": "document_hospitality_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER document_hospitality_audit AFTER INSERT ON public.document_hospitality FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.document_hospitality",
+      "name": "document_hospitality_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER document_hospitality_no_truncate BEFORE TRUNCATE ON public.document_hospitality FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
     },
     {
       "table": "public.document_iban_decisions",
@@ -4997,8 +5032,8 @@
       "config": [],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "aabdca5239f9e180c7d157e4806888d8f4c2e751bd6f888e57a2501e89b5b614",
-      "definitionHash": "cc21b4b890ee0c3b1d7927662c9a1a346408741658bd203687fa9d2ad952cbec"
+      "sourceHash": "87aa068119fd931525455bd68dbce635c97f2327ed8f63b44eb83e837df10830",
+      "definitionHash": "0ac88ef93e8b41a2ea1da0f3fdcb559053bf5ac59eb5bebc51c4468352e20b0a"
     },
     {
       "name": "public.haben_bank_duplicate(umsatz_id uuid)",

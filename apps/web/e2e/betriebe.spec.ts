@@ -8,7 +8,7 @@ import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten, kontrasteInThemes, weitereAngabenOeffnen } from "./einrichtung.ts";
 import { waehleKategorie } from "./kategorie.ts";
 import { pickOption } from "./pick-option.ts";
-import { aufgeklappt, gehe, warteAufSeite } from "./warten.ts";
+import { aufgeklappt, fokusAuf, gehe, warteAufSeite } from "./warten.ts";
 
 /*
  * Mehrere Betriebe eines Einzelunternehmers (#484, Stufe 1) in eigener Firma und Datenbank (Durchlauf „betriebe“): einschalten,
@@ -442,6 +442,8 @@ test("Betriebe einschalten, KOST1 zuordnen, Bericht je Betrieb lesen und wieder 
   await vermerk.getByRole("button", { name: "Vermerken", exact: true }).click();
   await expect(vermerk).toBeHidden();
   await expect(euerHaupt).toContainText("Abgegeben");
+  // Die Meldung nennt den Betrieb: Die Lehrtätigkeit ist noch offen (#4267)
+  await fokusAuf(page, euerHaupt.getByRole("status").filter({ hasText: `Anlage EÜR „Hauptbetrieb“ ${vorjahr} als abgegeben vermerkt.` }));
   await expect(betriebWahl.getByRole("button", { name: /Hauptbetrieb.*Vermerkt/ })).toBeVisible();
   // Der zweite Betrieb ist offen, Gesamt trägt keine Abgabe
   await betriebWahl.getByRole("button", { name: /^Lehrtätigkeit/ }).click();

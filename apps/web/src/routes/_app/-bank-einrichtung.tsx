@@ -22,7 +22,7 @@ import { beiEingabe } from "../../lib/bei-eingabe.ts";
 import { errorMessage, formatDate } from "../../lib/format.ts";
 import { quelleZuAnbieter } from "../../lib/import-quelle.ts";
 import { abrufText, kontoText, SCHRITT_TITEL } from "../../lib/psp-einrichtung.ts";
-import { useAction } from "../../lib/use-action.ts";
+import { type Notice, useAction } from "../../lib/use-action.ts";
 import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { checkPspAccessFn, savePspConnectionFn, syncPspNow } from "../../server/functions/zahlungsdienstleister.ts";
 
@@ -288,12 +288,14 @@ export function AbrufSchritt({
   const abrufen = useServerFn(syncPspNow);
   const [ergebnis, setErgebnis] = useState<Ergebnis | null>(null);
   const [fehler, setFehler] = useState<string | null>(null);
+  const [geklaert, setGeklaert] = useState<Notice>(null);
   const gestartet = useRef(false);
   const verbindung = daten.verbindungen.find((v) => v.id === verbindungId);
 
   async function starten() {
     setErgebnis(null);
     setFehler(null);
+    setGeklaert(null);
     try {
       const r = await abrufen({ data: { id: verbindungId } });
       // Erst neu laden: Konto und Konflikte der Verbindung stehen dann in den Daten
@@ -342,10 +344,11 @@ export function AbrufSchritt({
           </ul>
         )}
       </div>
+      <NoticeBanner notice={geklaert} />
       {!laeuft && (
         <div className="actions">
           {verbindung && verbindung.konflikte.length > 0 && (
-            <KonfliktKlaeren konflikte={verbindung.konflikte} disabled={false} quelle={quelleZuAnbieter(verbindung.provider)} />
+            <KonfliktKlaeren konflikte={verbindung.konflikte} disabled={false} quelle={quelleZuAnbieter(verbindung.provider)} onGeklaert={setGeklaert} />
           )}
           {fehlgeschlagen && (
             <button type="button" className="btn" onClick={() => void starten()}>

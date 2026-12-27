@@ -194,6 +194,7 @@ describe("Struktur der Module", () => {
         "crypto.ts",
         "csrf.ts",
         "datei-entfernen.ts",
+        "datei-pruefen.ts",
         "hot-reload.ts",
         "env-gruppen.ts",
         "env.ts",

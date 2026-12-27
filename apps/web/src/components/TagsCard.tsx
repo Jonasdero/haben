@@ -2,7 +2,7 @@ import { TAG_NAME_MAX, tagName, tagNameProblem } from "@haben/core";
 import { Link, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useEffect, useRef, useState } from "react";
-import { useAction } from "../lib/use-action.ts";
+import { type Notice, useAction } from "../lib/use-action.ts";
 import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { deleteTagFn, mergeTagsFn, renameTagFn } from "../server/functions/tags.ts";
@@ -56,12 +56,17 @@ export function TagsCard({ tags }: { tags: ManagedTag[] }) {
   );
 }
 
-function TagRowItem({ tag, others, busy, run }: { tag: ManagedTag; others: ManagedTag[] } & Action) {
+function TagRowItem({ tag, others, busy, run, setNotice }: { tag: ManagedTag; others: ManagedTag[] } & Action) {
   const router = useRouter();
   const rename = useServerFn(renameTagFn);
   const remove = useServerFn(deleteTagFn);
   const [editing, setEditing] = useState<string | null>(null);
   const [merging, setMerging] = useState(false);
+  const zusammenfuehren = () => {
+    // Ein Fehler von vorher, etwa beim Umbenennen, stünde sonst noch hinter dem Dialog
+    setNotice(null);
+    setMerging(true);
+  };
   // Nach dem Umbenennen oder Abbrechen zurück auf ⋯ der Zeile, sonst stünde der Fokus auf der Seite
   const trigger = useRef<HTMLButtonElement>(null);
   const focusTrigger = useRef(false);
@@ -153,7 +158,7 @@ function TagRowItem({ tag, others, busy, run }: { tag: ManagedTag; others: Manag
           triggerRef={trigger}
           items={[
             { key: "umbenennen", label: "Umbenennen", disabled: busy, onSelect: () => setEditing(tag.name) },
-            { key: "zusammen", label: "Zusammenführen …", disabled: others.length === 0, onSelect: () => setMerging(true) },
+            { key: "zusammen", label: "Zusammenführen …", disabled: others.length === 0, onSelect: zusammenfuehren },
             { key: "loeschen", label: "Löschen", danger: true, onSelect: () => setDeleting(true) },
           ]}
         />
@@ -172,22 +177,27 @@ function TagRowItem({ tag, others, busy, run }: { tag: ManagedTag; others: Manag
             : `${usesText(tag.uses)} ${tag.uses === 1 ? "verliert" : "verlieren"} den Tag. Die Kontakte selbst bleiben, wie sie sind.`}
         </p>
       </ConfirmDialog>
-      <MergeDialog open={merging} tag={tag} others={others} onClose={() => setMerging(false)} run={run} busy={busy} />
+      {merging && <MergeDialog tag={tag} others={others} onClose={() => setMerging(false)} melden={setNotice} />}
     </li>
   );
 }
 
 /** Zusammenführen: `tag` geht in einem anderen auf; wer beide trug, behält einen */
 function MergeDialog({
-  open,
   tag,
   others,
   onClose,
-  run,
-  busy,
-}: { open: boolean; tag: ManagedTag; others: ManagedTag[]; onClose: () => void } & Pick<Action, "run" | "busy">) {
+  melden,
+}: {
+  tag: ManagedTag;
+  others: ManagedTag[];
+  onClose: () => void;
+  /** Die Zeile mit dem Auslöser verschwindet, die Meldung zeigt die Karte */
+  melden: (meldung: Notice) => void;
+}) {
   const router = useRouter();
   const merge = useServerFn(mergeTagsFn);
+  const { busy, notice, run } = useAction();
   const [into, setInto] = useState<string | null>(null);
   const { form, check, error } = useSubmitCheck({ into: into ? null : "Wähle den Tag, in dem er aufgeht." });
   const target = others.find((other) => other.id === into);
@@ -195,15 +205,16 @@ function MergeDialog({
   function onSubmit(event: FormEvent) {
     event.preventDefault();
     if (!check() || !target) return;
-    onClose();
     void run(async () => {
       await merge({ data: { from: tag.id, into: target.id } });
-      await router.invalidate();
-    }, `„${tag.name}“ ist jetzt „${target.name}“.`);
+      await router.invalidate({ sync: true });
+      onClose();
+      melden({ tone: "ok", text: `„${tag.name}“ ist jetzt „${target.name}“.`, fokus: true });
+    });
   }
 
   return (
-    <FormDialog open={open} title={`Tag „${tag.name}“ zusammenführen`} onClose={onClose}>
+    <FormDialog open title={`Tag „${tag.name}“ zusammenführen`} onClose={onClose} gesperrt={busy}>
       <form ref={form} onSubmit={onSubmit} noValidate>
         <Field
           label="Aufgehen in"
@@ -220,8 +231,9 @@ function MergeDialog({
             />
           )}
         </Field>
+        <NoticeBanner notice={notice} />
         <div className="actions">
-          <button type="button" className="btn" onClick={onClose}>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>
             Abbrechen
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>

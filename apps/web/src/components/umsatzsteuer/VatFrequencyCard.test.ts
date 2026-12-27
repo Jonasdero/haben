@@ -17,6 +17,7 @@ const karte = (stand: Partial<Overview>) =>
         year: 2027,
         own: [],
         frequency: "monatlich",
+        zmJaehrlich: false,
         inherited: false,
         previousYearTax: null,
         taetigkeitAb: null,
@@ -117,5 +118,22 @@ describe("Voranmeldungszeitraum: Text zum Vorschlag (#3892)", () => {
     const html = karte({ previousYearTax: 380_000, taetigkeitAb: 2019, suggestion });
     expect(html).toMatch(/Steuer 2026: 3\.800 €\.<\/p><p[^>]*>Unvollständig: Buchungen erst ab Juli 2026\.<\/p>/);
     expect(karte({ previousYearTax: 380_000, suggestion: { ...suggestion, unvollstaendig: null } })).not.toContain("Unvollständig");
+  });
+});
+
+describe("Zusammenfassende Meldung jährlich (§ 18a Abs. 9 UStG, #2717)", () => {
+  it("steht nur bei Befreiung zur Wahl, mit den Voraussetzungen", () => {
+    expect(karte({ frequency: "vierteljaehrlich" })).not.toContain("Zusammenfassende Meldung");
+    const html = karte({ frequency: "keine" });
+    expect(html).toMatch(/role="combobox"[^>]*>(<[^>]+>)*vierteljährlich/);
+    expect(html).toMatch(/200\.000 €.*15\.000 €.*Neue Fahrzeuge/);
+  });
+
+  it("zeigt die gespeicherte Wahl, auch wenn sie aus dem Vorjahr kommt", () => {
+    const html = karte({ frequency: "keine", zmJaehrlich: true, inherited: true });
+    expect(html).toContain(
+      "Eingestellt: keine Voranmeldung (befreit), Zusammenfassende Meldung jährlich (ohne eigene Einstellung für 2027, aus dem Vorjahr übernommen)",
+    );
+    expect(html).toMatch(/role="combobox"[^>]*>(<[^>]+>)*jährlich/);
   });
 });

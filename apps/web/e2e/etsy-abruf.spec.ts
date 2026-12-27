@@ -5,7 +5,7 @@ import { testClient } from "../src/server/test-db-client.ts";
 import { currentDay } from "./daten.ts";
 import { databaseUrlFuer, ETSY_PORT } from "./durchlaeufe.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten } from "./einrichtung.ts";
-import { aufgeklappt, gehe } from "./warten.ts";
+import { aufgeklappt, fokusAuf, gehe } from "./warten.ts";
 
 /**
  * Etsy Payments (#1133) in eigener, leerer Datenbank (Projekt „etsy-abruf“, e2e/durchlaeufe.ts): Zugang speichern,
@@ -257,14 +257,58 @@ test("Konflikt klären an der Karte: Etsy liefert den Verkauf anders, nach „Bi
   expect(await axeVerstoesse(page), "Dialog „Konflikt klären“ an der Etsy-Karte").toEqual([]);
   await dialog.getByRole("button", { name: "Klären" }).click();
   await expect(dialog).toBeHidden();
-  await expect(karte().getByRole("status").filter({ hasText: "Geklärt; der nächste Abruf übernimmt das Konto wieder." })).toBeVisible();
+  await fokusAuf(page, karte().getByRole("status").filter({ hasText: "Konflikt geklärt." }));
 
   await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
   await expect(karte().getByText("Abruf durchgelaufen.")).toBeVisible();
   await expect(karte().getByRole("button", { name: /Konflikt/ })).toHaveCount(0);
-  await expect(karte().getByText("Geklärt; der nächste Abruf übernimmt das Konto wieder.")).toHaveCount(0);
+  await expect(karte().getByText("Konflikt geklärt.")).toHaveCount(0);
   expect(await mitDatenbank((sql) => sql`select decision from import_resolutions`)).toEqual([{ decision: "keep" }]);
   expect(await umsaetze()).toEqual(ERWARTET);
+});
+
+test("Konflikt an der Zeile des Kontos klären: Der Fokus geht auf die Meldung der Seite (#4267)", async () => {
+  verkauf = 2620;
+  await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
+  await zeile().getByRole("button", { name: "Klären" }).click();
+  await page.getByRole("dialog", { name: "Konflikt klären" }).getByRole("button", { name: "Klären" }).click();
+  await fokusAuf(page, page.getByRole("status").filter({ hasText: /^Etsy: Konflikt geklärt\.$/ }));
+});
+
+test("Neuer Konflikt beim Abruf an der Karte: „Konflikt geklärt.“ steht nicht mehr über den Konten (#4267)", async () => {
+  const meldung = page.getByRole("status").filter({ hasText: /^Etsy: Konflikt geklärt\.$/ });
+  await expect(meldung).toBeVisible();
+  verkauf = 2632;
+  await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
+  await expect(zeile().getByRole("button", { name: "Klären" })).toBeVisible();
+  await expect(meldung).toHaveCount(0);
+  // Der Test danach beginnt ohne offenen Konflikt
+  await zeile().getByRole("button", { name: "Klären" }).click();
+  await page.getByRole("dialog", { name: "Konflikt klären" }).getByRole("button", { name: "Klären" }).click();
+  await fokusAuf(page, meldung);
+});
+
+test("Konflikt klären nach dem Trennen: Der Fokus geht auf eine Meldung (#4267)", async () => {
+  verkauf = 2645;
+  await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
+  await expect(karte().getByRole("status").filter({ hasText: "Konflikt mit schon übernommenen Umsätzen" }).first()).toBeVisible();
+  await karte().getByRole("button", { name: "Trennen" }).click();
+  await expect(karte().getByText("Nicht verbunden. Schlüssel gespeichert, die Freigabe bei Etsy fehlt noch.")).toBeVisible();
+
+  // Der offene Konflikt bleibt und lässt sich klären; mit ihm verschwindet der Auslöser
+  await karte().getByRole("button", { name: "Konflikt klären" }).click();
+  const dialog = page.getByRole("dialog", { name: "Konflikt klären" });
+  await dialog.getByRole("button", { name: "Klären" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(karte().getByRole("button", { name: "Konflikt klären" })).toHaveCount(0);
+  await fokusAuf(page, karte().getByRole("status").filter({ hasText: "Konflikt geklärt." }));
+
+  // Wieder verbinden für den Test danach, weiter ohne den Anker (siehe oben)
+  await karte().getByRole("button", { name: "Verbinden" }).click();
+  await page.waitForURL("**/einstellungen?bereich=bank#etsy");
+  await expect(karte().getByText(`Verbunden mit Werkstatt Nord (${SHOP}).`)).toBeVisible();
+  await gehe(page, "/einstellungen?bereich=bank");
+  await aufklappen();
 });
 
 /** Der gespeicherte Zugang nach einem neuen HABEN_ENCRYPTION_KEY: Er lässt sich nicht mehr entschlüsseln */
@@ -319,13 +363,13 @@ test("Trennen behält den Schlüssel, Zugang entfernen löscht ihn", async () =>
   await karte().getByRole("button", { name: "Konflikt klären" }).click();
   const konflikt = page.getByRole("dialog", { name: "Konflikt klären" });
   await konflikt.getByRole("button", { name: "Klären" }).click();
-  await expect(karte().getByText("Geklärt; der nächste Abruf übernimmt das Konto wieder.")).toBeVisible();
+  await expect(karte().getByText("Konflikt geklärt.")).toBeVisible();
 
   await karte().getByRole("button", { name: "Trennen" }).click();
   await expect(karte().getByText("Verbindung getrennt. Der Schlüssel bleibt gespeichert.")).toBeVisible();
   await expect(karte().getByText("Nicht verbunden. Schlüssel gespeichert, die Freigabe bei Etsy fehlt noch.")).toBeVisible();
   await expect(karte().getByRole("button", { name: "Jetzt abrufen" })).toBeDisabled();
-  await expect(karte().getByText("Geklärt; der nächste Abruf übernimmt das Konto wieder.")).toHaveCount(0);
+  await expect(karte().getByText("Konflikt geklärt.")).toHaveCount(0);
 
   await karte().getByRole("button", { name: "Zugang entfernen" }).click();
   const dialog = page.getByRole("dialog", { name: "Etsy-Zugang entfernen?" });

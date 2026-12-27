@@ -2,6 +2,7 @@ import { ASSET_ACCOUNTS } from "./afa.ts";
 import { istAnlagenabgangKonto, istRechnungsErloesKonto } from "./anlagenverkauf.ts";
 import { kostenartOf } from "./bwa-kostenart.ts";
 import { DARLEHEN_KONTEN } from "./darlehen.ts";
+import { istSphaerenEinnahme, type SphaerenEinnahme } from "./sphaeren-einnahmen.ts";
 import { euerKostenanteile, saldierteKostenanteile, type EuerKostenanteil } from "./euer-kostenanteile.ts";
 import { istErgebnisverwendung } from "./ergebnisverwendung.ts";
 import { EUER_LABELS, type EuerLineKey } from "./euer.ts";
@@ -81,6 +82,7 @@ export type EuerHerkunft =
   | "importZahlung"
   | "kartenCashback"
   | "sonstigeErtraege"
+  | SphaerenEinnahme
   | "sonst";
 
 /**
@@ -159,8 +161,8 @@ function kontoZuordnung(
   if (account === a.schadenersatz) return steuerfrei;
   // Direkt als sonstiger betrieblicher Ertrag mit Umsatzsteuer gebucht (#2347); andere Buchungen auf dem Konto bleiben
   if (account === a.sonstigeErtraege && herkunft === "sonstigeErtraege") return "einnahmenSteuerpflichtig";
-  // Das Konto für sonstige betriebliche Erträge allein belegt keine nicht steuerbare Gutschrift.
-  if (account === a.kartenCashback && herkunft === "kartenCashback") return steuerfrei;
+  // Das Konto für sonstige betriebliche Erträge allein belegt keine nicht steuerbare Einnahme (Cashback, Spende, Zuschuss).
+  if (account === a.sonstigeErtraege && (herkunft === "kartenCashback" || istSphaerenEinnahme(herkunft))) return steuerfrei;
   const steuer = STEUER_KONTEN[kontenrahmen];
   if (account === a.zinsertraege || account === steuer.erstattungszinsen) return steuerfrei;
   if (account === a.kursErtrag) return "kursgewinne";

@@ -150,7 +150,9 @@ function EbilanzVermerk({
   closed: boolean;
   offenAnfangs: boolean;
 }) {
-  const [offen, setOffen] = useState(offenAnfangs);
+  // Nach dem Zurücknehmen steht die Meldung im Abschnitt, zugeklappt sähe sie niemand: Mit Vermerk ist er schon offen
+  const [offen, setOffen] = useState(offenAnfangs || vermerk !== null);
+  const aktion = useAction();
   const karte = (
     // Benannt nach der Überschrift: Ein Name mit „E-Bilanz <Jahr>“ träfe auch die Suche nach dem Abschnitt der E-Bilanz
     <section className="card" aria-labelledby="ebilanz-vermerk-heading">
@@ -164,7 +166,7 @@ function EbilanzVermerk({
         </p>
       )}
       {closed || vermerk ? (
-        <AbschlussVermerk art="ebilanz" year={year} stichtag={stichtag} vermerk={vermerk} />
+        <AbschlussVermerk art="ebilanz" year={year} stichtag={stichtag} vermerk={vermerk} aktion={aktion} />
       ) : (
         <p className="small" style={{ margin: 0 }}>
           Vermerken geht erst, wenn {year} abgeschlossen ist.

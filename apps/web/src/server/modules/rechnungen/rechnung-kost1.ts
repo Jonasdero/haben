@@ -32,7 +32,7 @@ import { abgegrenzteErloese } from "./bilanz-kost1.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
 import { gebuchteAusbuchungen, gebuchteBelegsteuer, gebuchteUmbuchungen, gebuchteZahlungen, satzZumErloesSchluessel } from "./kost1-gebucht.ts";
 import { korrekturenVon } from "./offene-korrekturen.ts";
-import { korrekturNachLeistung } from "./schluss-verteilung.ts";
+import { anzahlungenNachLeistung, korrekturNachLeistung } from "./schluss-verteilung.ts";
 import { verrechnetJeGegenrechnung, verrechnungsZeilen } from "./verrechnung-steuermix.ts";
 
 type Gewichte = Map<BasisPoints, readonly Kost1Betrag[]>;
@@ -72,10 +72,17 @@ async function buchungsErloese(q: Db | Tx, invoiceId: string): Promise<Map<Basis
   return gewichte.size > 0 ? gewichte : abgegrenzteErloese(q, invoiceId);
 }
 
-/** Die Erlöse des Belegs je Satz und KOST1, wie sie im Monat der Leistung zählen: gebucht, außer bei der Korrektur einer Schlussrechnung */
+/**
+ * Die Erlöse des Belegs je Satz und KOST1, wie sie im Monat der Leistung zählen: gebucht, bei einer Schlussrechnung und ihrem
+ * Storno samt den abgezogenen Anzahlungen (alle zu 0 %), bei ihrer Korrektur nach korrekturNachLeistung
+ */
 async function erloeseNachLeistung(q: Db | Tx, invoiceId: string): Promise<Gewichte> {
   const korrektur = await korrekturNachLeistung(q, invoiceId);
-  if (!korrektur) return buchungsErloese(q, invoiceId);
+  if (!korrektur) {
+    const erloese = await buchungsErloese(q, invoiceId);
+    const anzahlungen = await anzahlungenNachLeistung(q, invoiceId);
+    return anzahlungen.length > 0 ? new Map([...erloese, [0, [...(erloese.get(0) ?? []), ...anzahlungen]]]) : erloese;
+  }
   const teile = (rate: BasisPoints) => korrektur.filter(({ taxRate }) => taxRate === rate).map(({ kost1, net }) => ({ kost1: kost1 ?? null, betrag: net }));
   return new Map(korrektur.map(({ taxRate }) => [taxRate, teile(taxRate)]));
 }

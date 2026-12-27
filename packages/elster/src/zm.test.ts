@@ -1,3 +1,4 @@
+import { ZM_JAHR } from "@haben/core";
 import { describe, expect, it } from "vitest";
 import { checkXml } from "./fake-client.ts";
 import { datenartVersionFromXml, hasTestmerker } from "./xml.ts";
@@ -94,5 +95,7 @@ describe("zmZeitraumSchluessel (Element quart)", () => {
     expect(zmZeitraumSchluessel({ year: 2025, month: 44 })).toBe(4);
     expect(zmZeitraumSchluessel({ year: 2025, month: 1 })).toBe(21);
     expect(zmZeitraumSchluessel({ year: 2025, month: 12 })).toBe(32);
+    // Jahresmeldung nach § 18a Abs. 9 UStG
+    expect(zmZeitraumSchluessel({ year: 2025, month: ZM_JAHR })).toBe(5);
   });
 });

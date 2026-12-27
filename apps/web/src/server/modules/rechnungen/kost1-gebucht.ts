@@ -74,13 +74,15 @@ export async function gebuchteZahlungen(q: Db | Tx, invoiceIds: readonly string[
 /**
  * Was die Steuerumbuchungen von Rechnungen mit Anzahlungsplan gemeldet haben (steuerUmbuchungen), in ihrer Reihenfolge. Was eine
  * Änderung zugleich bucht, etwa zum Tag der Zahlung und der Leistung, zählt zusammen: Es trägt den Zeitpunkt ihrer Transaktion.
- * Von der eigenen Buchung der Rechnung mit derselben Herkunft unterscheidet sie nur ihr Buchungstext.
+ * Von der eigenen Buchung der Rechnung mit derselben Herkunft unterscheidet sie nur ihr Buchungstext. `bis`: nur die bis zu dieser
+ * Ausbuchung (write_offs), samt der einer Zahlung im selben Schritt; sie bucht zuerst (allocateWithRest, Kasse).
  */
-export async function einzelneUmbuchungen(q: Db | Tx, invoiceIds: readonly string[]): Promise<Kost1JeSatz[]> {
+export async function einzelneUmbuchungen(q: Db | Tx, invoiceIds: readonly string[], bis?: string): Promise<Kost1JeSatz[]> {
   const { advance, refund } = UMBUCHUNGSTEXTE.steuer;
+  const zeit = bis ? sql`e.created_at <= (select created_at from write_offs where id = ${bis})` : sql`true`;
   const alle = await buchungen(
     q,
-    sql`e.source_type = 'invoice' and e.source_id in ${invoiceIds}
+    sql`e.source_type = 'invoice' and e.source_id in ${invoiceIds} and ${zeit}
       and (starts_with(e.description, ${`${advance} `}) or starts_with(e.description, ${`${refund} `}))`,
   );
   const jeAenderung = new Map<string, Kost1JeSatz[]>();
@@ -92,7 +94,7 @@ export async function einzelneUmbuchungen(q: Db | Tx, invoiceIds: readonly strin
 }
 
 /** Die Steuerumbuchungen zusammen */
-export const gebuchteUmbuchungen = async (q: Db | Tx, invoiceIds: readonly string[]) => kost1Summe(...(await einzelneUmbuchungen(q, invoiceIds)));
+export const gebuchteUmbuchungen = async (...angaben: Parameters<typeof einzelneUmbuchungen>) => kost1Summe(...(await einzelneUmbuchungen(...angaben)));
 
 /** Die Umsatzsteuer, die Rechnung, Korrektur oder Storno mit der eigenen Buchung je KOST1 trägt; das Entgelt bleibt 0 */
 export async function gebuchteBelegsteuer(q: Db | Tx, invoiceId: string): Promise<Kost1JeSatz> {

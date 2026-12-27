@@ -1269,7 +1269,7 @@ section.elster-zu { gap: 4px; }
 .vorpruefung-erledigt li { display: flex; align-items: center; gap: 8px; }
 .vorpruefung-erledigt svg { flex: none; color: var(--accent-ink); }
 .todo-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; background: var(--muted); }
-.todo-body { display: flex; flex-direction: column; gap: 2px; flex-grow: 1; }
+.todo-body { display: flex; flex-direction: column; gap: 2px; flex-grow: 1; overflow-wrap: anywhere; }
 .todo-title { font-weight: 500; }
 .todo-action { font-size: 13px; color: var(--link); font-weight: 500; white-space: nowrap; }
 /* Am Handy steht der Punkt an der Innenkante der Karte wie ihr Titel, „n weitere“ und „Alle n …“ darunter ebenso; die Fläche beim
@@ -1296,6 +1296,9 @@ section.elster-zu { gap: 4px; }
 /* Zugeklappt nimmt der Rest keinen Abstand der Liste ein: `hidden="until-found"` blendet nur den Inhalt aus, das Element
    bliebe sonst ein Eintrag der Liste mit 0px Höhe und 12px Abstand davor */
 .trimmed-rest[hidden] { position: absolute; }
+/* Bleibt beim Scrollen stehen: Wer weit unten in der Liste etwas ändert, sieht das Ergebnis und bleibt an seiner Stelle */
+.trimmed-dialog-notice { position: sticky; top: 0; z-index: 1; padding-block: 8px; background: var(--surface); }
+.form-dialog > form:has(> .trimmed-dialog-notice) { scroll-padding-top: 88px; }
 .trimmed-dialog-items { display: flex; flex-direction: column; gap: 12px; }
 
 /* Kennzahlentabelle */

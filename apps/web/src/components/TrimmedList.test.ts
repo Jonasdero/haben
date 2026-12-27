@@ -1,15 +1,28 @@
-import { createElement } from "react";
+import { createElement, type ReactNode } from "react";
 import { renderToStaticMarkup } from "react-dom/server";
-import { describe, expect, it } from "vitest";
-import { TrimmedList, shownAtFirst, trimMode } from "./TrimmedList.tsx";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { Notice } from "../lib/use-action.ts";
 
-const liste = (anzahl: number) =>
+// Der FormDialog hängt sich nur im Browser an den body; mit `offen` steht sein Inhalt direkt im Markup
+const dialog = vi.hoisted(() => ({ offen: false }));
+vi.mock("./FormDialog.tsx", () => ({
+  FormDialog: ({ children }: { children: ReactNode }) => (dialog.offen ? createElement("div", { "data-dialog": true }, children) : null),
+}));
+
+const { TrimmedList, shownAtFirst, trimMode } = await import("./TrimmedList.tsx");
+
+beforeEach(() => {
+  dialog.offen = false;
+});
+
+const liste = (anzahl: number, notice?: Notice) =>
   renderToStaticMarkup(
     createElement(TrimmedList<number>, {
       items: Array.from({ length: anzahl }, (_, i) => i + 1),
       renderItem: (n) => createElement("p", { key: n }, `Eintrag ${n}`),
       noun: "Aufgaben",
       title: "Zu erledigen",
+      notice,
     }),
   );
 const eintraege = (html: string) => html.match(/<p>Eintrag \d+<\/p>/g)?.length ?? 0;
@@ -58,7 +71,16 @@ describe("TrimmedList", () => {
     const html = liste(21);
     expect(eintraege(html)).toBe(5);
     expect(html).toMatch(/aria-haspopup="dialog"[^>]*>Alle 21 Aufgaben<\/button>/);
-    expect(html).not.toContain("<dialog");
+    expect(html).not.toContain("data-dialog");
+  });
+
+  it("zeigt das Ergebnis einer Aktion nur im Dialog, nicht noch einmal in der Liste", () => {
+    const meldung: Notice = { tone: "ok", text: "Aufgabe erledigt." };
+    expect(liste(21, meldung)).not.toContain("Aufgabe erledigt.");
+    dialog.offen = true;
+    const [seite, imDialog] = liste(21, meldung).split("data-dialog");
+    expect(seite).not.toContain("Aufgabe erledigt.");
+    expect(imDialog).toMatch(/role="status"[^>]*>Aufgabe erledigt\.</);
   });
 
   it("baut kein natives Aufklappen", () => {

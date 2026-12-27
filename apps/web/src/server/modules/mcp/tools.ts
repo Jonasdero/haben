@@ -196,7 +196,7 @@ export const MCP_TOOLS: McpTool[] = [
     description:
       "Gespeicherte Antworten des BZSt zu USt-IdNrn. von EU-Kunden und -Lieferanten, je Nummer die letzte: Zeitpunkt, einfach oder qualifiziert, Status mit Meldung, " +
       "Ergebnis für Name, Straße, PLZ und Ort und ob sie frisch ist (höchstens 30 Tage alt). Mit ustid oder kontakt (Name oder Kundennummer) zu diesen; " +
-      "ohne beides die Nummern der nächsten Zusammenfassenden Meldung (oder des Quartals) ohne frische gültige Antwort. Fragt nie selbst beim BZSt.",
+      "ohne beides die Nummern der nächsten Zusammenfassenden Meldung (oder des Quartals oder Jahres in quartal) ohne frische gültige Antwort. Fragt nie selbst beim BZSt.",
     scope: "haben:lesen",
     input: ustidBestaetigungenInput,
     run: (args) => ustidBestaetigungen(args, link),

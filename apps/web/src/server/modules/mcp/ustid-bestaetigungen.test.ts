@@ -188,6 +188,17 @@ describe.skipIf(!testDatabaseUrl)("MCP-Werkzeug ustid_bestaetigungen (Postgres)"
     expect(await run({ quartal: "2026-Q2" })).toMatchObject({ zm: { quartal: "2026-Q2", nummern: 0 }, ohneFrischeGueltigeAntwort: [] });
   });
 
+  it("nimmt bei jährlicher Meldung das Kalenderjahr (§ 18a Abs. 9 UStG, #2717)", async () => {
+    await sql`insert into vat_frequencies (year, from_month, frequency, zm_jaehrlich) values (2026, 1, 'keine', true)`;
+    try {
+      const jahr = { quartal: "2026", bezeichnung: "Kalenderjahr 2026", frist: "2027-01-25" };
+      expect((await run()).zm).toMatchObject(jahr);
+      expect((await run({ quartal: "2026" })).zm).toMatchObject(jahr);
+    } finally {
+      await sql`delete from vat_frequencies`;
+    }
+  });
+
   it("sagt abgeschaltet, dass die Bestätigung aus ist, und zeigt die Antworten weiter", async () => {
     process.env.HABEN_EVATR = "off";
     expect(await run({ ustid: "ATU12345678" })).toMatchObject({

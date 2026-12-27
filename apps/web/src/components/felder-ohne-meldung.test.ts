@@ -90,7 +90,9 @@ describe("Feld mit Fehler nur mit Text am Feld (#2917)", () => {
   it("bar kassieren mit 0,00: nicht ungültig, das Formular meldet den Betrag beim Absenden", () => {
     const offen: Cents = 0;
     const rechnung = { id: "r1", number: "RE-2026-001", date: "2026-11-02", customer: "Muster GmbH", open: offen, skonto: [], offeneKorrektur: false };
-    const html = renderToStaticMarkup(createElement(CashInvoiceFields, { invoices: [rechnung], date: "2026-11-14", kleinunternehmer: false }));
+    const html = renderToStaticMarkup(
+      createElement(CashInvoiceFields, { invoices: [rechnung], date: "2026-11-14", kleinunternehmer: false, mitSphaeren: false }),
+    );
     expect(html).toContain('value="0,00"');
     expect(html).not.toContain(ungueltig);
   });

@@ -2,7 +2,7 @@ import { normalizeColumnName } from "../csv-import/mapping.ts";
 
 /**
  * Angaben, an denen Haben die Richtung eines Umsatzes erkennt (#521): DBIT und CRDT (ISO 20022, `CreditDebitCode`, wie in
- * der Beispieldatei im Issue), D und C (SWIFT MT940, Feld 61), S und H (DATEV, „Soll/Haben-Kennzeichen“), Soll und Haben
+ * der Beispieldatei im Issue), D und C (SWIFT MT940, Feld 61), S und H (kurz für Soll und Haben), Soll und Haben
  * (PayPal, „Auswirkung auf Guthaben“), Ausgang und Eingang (DKB, „Umsatztyp“). Debit und Credit sowie DR und CR stehen in
  * englischsprachigen Kontoauszügen; dafür liegt keine Beispieldatei vor. Alles andere ist ein Fehler in der Zeile, nie
  * still ein Eingang; auch RD und RC, die Stornos in MT940.
@@ -16,7 +16,22 @@ export function directionOf(value: string): "ausgang" | "eingang" | null {
   return EINGANG.includes(text) ? "eingang" : null;
 }
 
-/** Spalten, deren Name nur die Richtung meinen kann. „Soll/Haben“ kann auch ein Betrag sein, „Richtung“ etwas anderes. */
+/**
+ * „Soll/Haben-Kennzeichen“ in einem Kontoauszug nennt die Richtung, S ist dort üblicherweise ein Ausgang (keine
+ * Beispieldatei); ob die Datei es so meint, zeigt die Vorschau an der Zahl der Ausgänge und Eingänge. So heißt aber auch
+ * Feld 2 im DATEV-Buchungsstapel. Dazu die Formatbeschreibung: „Soll-/Haben-Kennzeichnung bezieht sich auf das Feld #7
+ * Konto“. Steht die Bank im Konto, ist S dort ein Eingang, steht sie im Gegenkonto (Feld 8), ein Ausgang. Der Name
+ * allein entscheidet es also nicht, deshalb ordnet die Person die Spalte selbst zu (unassignedDirection).
+ * https://developer.datev.de/de/file-formats/details/datev-format/format-description/booking-batch
+ */
+const KONTOBEZUG = normalizeColumnName("Soll/Haben-Kennzeichen");
+
+export const isDatevSideColumn = (name: string) => normalizeColumnName(name) === KONTOBEZUG;
+
+/**
+ * Spalten, deren Name sagt, dass sie eine Richtung nennen; welche Seite S im DATEV-Buchungsstapel meint, sagt er nicht
+ * (isDatevSideColumn). „Soll/Haben“ kann auch ein Betrag sein, „Richtung“ etwas anderes.
+ */
 const EINDEUTIG = ["CdtDbtInd", "Soll/Haben-Kennzeichen", "S/H", "Debit/Credit"].map(normalizeColumnName);
 
 /**

@@ -25,6 +25,7 @@ export function CashInvoiceFields({
   preselected,
   date,
   kleinunternehmer,
+  mitSphaeren,
   extraKostenstellen,
 }: {
   invoices: CashInvoiceOption[];
@@ -32,6 +33,7 @@ export function CashInvoiceFields({
   date: string;
   /** Stand am Ende des Monats der Bareinnahme, für die Steuer der weiteren Einnahme */
   kleinunternehmer: boolean;
+  mitSphaeren: boolean;
   /** Auswahl von KOST1 und KOST2 der weiteren Einnahme (#3770) */
   extraKostenstellen?: ReactNode;
 }) {
@@ -41,7 +43,7 @@ export function CashInvoiceFields({
   /** null: automatisch, gesetzt, wenn der Betrag einer Skontostufe in der Frist entspricht */
   const [skontoChoice, setSkontoChoice] = useState<boolean | null>(null);
   const [extraGewaehlt, setExtraSteuer] = useState<BareinnahmeAngabe | null>(null);
-  const extraSteuer = bareinnahmeWahl(extraGewaehlt, kleinunternehmer);
+  const extraSteuer = bareinnahmeWahl(extraGewaehlt, kleinunternehmer, mitSphaeren);
   const invoice = invoices.find((i) => i.id === invoiceId);
 
   if (!invoice) {
@@ -113,7 +115,7 @@ export function CashInvoiceFields({
           <legend className="section-label" style={{ float: "left", gridColumn: "1 / -1", padding: 0 }}>
             Weitere Einnahme über {formatEuro(-rest)}, etwa Trinkgeld
           </legend>
-          <BareinnahmeFelder kleinunternehmer={kleinunternehmer} value={extraSteuer} onChange={setExtraSteuer} />
+          <BareinnahmeFelder kleinunternehmer={kleinunternehmer} mitSphaeren={mitSphaeren} value={extraSteuer} onChange={setExtraSteuer} />
           <input type="hidden" name="extraSteuer" value={`${extraSteuer.behandlung}:${extraSteuer.steuersatz}`} />
           <Field label="Notiz zur weiteren Einnahme">{(control) => <input {...control} name="extraText" maxLength={250} placeholder="Trinkgeld" />}</Field>
           {extraKostenstellen}

@@ -3,6 +3,7 @@ import { and, eq, gte, inArray, isNotNull, isNull, lt, or } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import {
   anzahlungenBisZurRueckzahlung,
+  anzahlungenNachLeistung,
   anzahlungsAbzuege,
   invoiceTaxReader,
   nachLeistungBisZurRueckzahlung,
@@ -73,8 +74,11 @@ async function gehalten(period: VatPeriod, q: Db | Tx, jeKost1: boolean): Promis
   );
 }
 
-/** Bei Soll: die abgezogenen Anzahlungen einer Schlussrechnung (und ihres Stornos) an deren Tag in der Voranmeldung */
-async function anzahlungenDerSchlussrechnungBeiSoll(period: VatPeriod, q: Db | Tx): Promise<RevenueSource[]> {
+/**
+ * Bei Soll: die abgezogenen Anzahlungen einer Schlussrechnung (und ihres Stornos) an deren Tag in der Voranmeldung. Den Rest bucht das
+ * Journal schon je KOST1; darum trägt jede Quelle im Bericht je Betrieb die Teile der Anzahlungen allein (anzahlungenNachLeistung).
+ */
+async function anzahlungenDerSchlussrechnungBeiSoll(period: VatPeriod, q: Db | Tx, jeKost1: boolean): Promise<RevenueSource[]> {
   const { start, end } = periodRange(period);
   const i = schema.invoices;
   const l = schema.invoiceLines;
@@ -107,6 +111,7 @@ async function anzahlungenDerSchlussrechnungBeiSoll(period: VatPeriod, q: Db | T
     const date = r.kind === "rechnung" ? await taxes.date(r) : r.issueDate;
     if (date < start || date >= end) continue;
     result.push({
+      ...(jeKost1 && { kost1Teile: await anzahlungenNachLeistung(q, r.id) }),
       type: "invoice",
       date,
       invoiceId: r.id,
@@ -140,14 +145,14 @@ async function kettenNachLeistung(revenue: readonly RevenueSource[], q: Db | Tx)
 
 /**
  * Die Quellen, die Kz 43 und 48 im Zeitraum der Leistung zum Journal dazurechnen; beiIstZaehlt nimmt nur Belege, deren Kette in einem Jahr nach Ist beginnt.
- * Nur der Bericht je Betrieb (`jeKost1`) lässt die gehaltenen Minderungen je KOST1 teilen.
+ * Nur der Bericht je Betrieb (`jeKost1`) lässt die gehaltenen Minderungen und die abgezogenen Anzahlungen je KOST1 teilen.
  */
 async function neueQuellen(period: VatPeriod, ist: boolean, q: Db | Tx, jeKost1 = false): Promise<RevenueSource[]> {
   return [
     ...(await rechnungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
     ...(await ausbuchungenNachLeistung(period, STEUERFREI_NACH_LEISTUNG, beiIstZaehlt, q)),
     ...(await gehalten(period, q, jeKost1)),
-    ...(ist ? [] : await anzahlungenDerSchlussrechnungBeiSoll(period, q)),
+    ...(ist ? [] : await anzahlungenDerSchlussrechnungBeiSoll(period, q, jeKost1)),
   ];
 }
 
@@ -160,7 +165,7 @@ const alleSaetze = async (q: Db | Tx, invoiceId: string, ohneVerrechnung: boolea
  * ihrer Rechnung, geteilt nach deren Erlösen je KOST1 (nachKost1, rechnungKost1Gewichte). Der Umsatz einer Rechnung (und
  * einer Korrektur, mit ihren eigenen Zeilen) teilt nach ihren Erlösen ohne spätere Verrechnungen, denn er zählt im Monat der
  * Leistung und ändert sich nicht mehr; Ausbuchungen betreffen den Rest und teilen nach den Erlösen abzüglich der Verrechnungen.
- * Gehaltene Minderungen tragen ihre Teile selbst (`kost1Teile`, gehalteneMinderungen).
+ * Gehaltene Minderungen und bei Soll die abgezogenen Anzahlungen tragen ihre Teile selbst (`kost1Teile`).
  * Ohne KOST1 an den Erlösen der Rechnung steht der Teil bei `null`.
  */
 export async function steuerfreiNachLeistungJeKost1(period: VatPeriod, versteuerung: Versteuerung, q: Db | Tx): Promise<Map<string | null, Teil>> {

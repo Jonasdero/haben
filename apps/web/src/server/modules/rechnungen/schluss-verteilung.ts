@@ -1,7 +1,16 @@
-import { distribute, gewinnermittlungAmTag, korrekturNachStand, schlussErloesPositionen, type InvoiceRevenuePosition, type TaxBreakdown } from "@haben/core";
+import {
+  distribute,
+  gewinnermittlungAmTag,
+  korrekturNachStand,
+  nachKost1,
+  schlussErloesPositionen,
+  type InvoiceRevenuePosition,
+  type Kost1Betrag,
+  type TaxBreakdown,
+} from "@haben/core";
 import { and, asc, eq, inArray, lt, ne } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { anzahlungZurLeistung } from "./advance-deductions.ts";
+import { abzuegeZurLeistung, anzahlungZurLeistung } from "./advance-deductions.ts";
 import { bilanzWechsel } from "./advance-transition-plan.ts";
 import { family } from "./advance-vat-kette.ts";
 import { erloesKennung, erloesPositionen, fruehereVerteilung, gebuchteErloese } from "./erloese-wie-gebucht.ts";
@@ -214,4 +223,17 @@ export async function korrekturNachLeistung(q: Db | Tx, belegId: string): Promis
   const verteilt = await korrekturErloese(q, kette.schlussrechnung, korrektur, eingabe, anzahlungenZurLeistung);
   const erloese = erloesPositionen(verteilt, eingabe.taxes, eingabe.waehrung);
   return korrektur === beleg ? erloese : negiert(erloese);
+}
+
+/**
+ * Was eine Schlussrechnung in Kz 43 und 48 über ihre eigenen Erlöse hinaus zählt: die abgezogenen Anzahlungen in Euro, je KOST1 wie
+ * ihre Leistungen verteilt (schlussVerteilung). Bei ihrem Storno mit umgekehrtem Vorzeichen, leer für Belege ohne solchen Abzug.
+ */
+export async function anzahlungenNachLeistung(q: Db | Tx, belegId: string): Promise<Kost1Betrag[]> {
+  const abzuege = await abzuegeZurLeistung([belegId], q);
+  if (abzuege.length === 0) return [];
+  const beleg = await laden(q, belegId);
+  const { verteilung } = await schlussVerteilung(q, (await schlussrechnungVon(q, beleg))?.schlussrechnung ?? beleg);
+  const gewichte = (id: string) => (verteilung.get(id) ?? []).map(({ kost1, net }) => ({ kost1: kost1 ?? null, betrag: net }));
+  return abzuege.flatMap(({ anzahlungId, net }) => nachKost1(-net, gewichte(anzahlungId)));
 }

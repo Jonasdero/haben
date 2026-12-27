@@ -1,8 +1,8 @@
 ---
 title: "Kontakte: Kunden und Lieferanten"
 description: >-
-  Ein Verzeichnis für Kunden und Lieferanten in Haben: Felder, Ansprechpartner, Notizen, Lieferanschriften, USt-IdNr. beim BZSt
-  bestätigen, Rechnungen und Belege am Kontakt, SEPA-Lastschriftmandate.
+  Ein Verzeichnis für Kunden und Lieferanten in Haben: Felder, Ansprechpartner, Notizen, Unterlagen, Lieferanschriften,
+  USt-IdNr. beim BZSt bestätigen, Rechnungen und Belege am Kontakt, SEPA-Lastschriftmandate.
 ---
 
 # Kontakte
@@ -92,6 +92,19 @@ Unter den Karten eines Kontakts steht eingeklappt der Abschnitt **Notizen und Ve
 - **Umzug:** Aus [sevDesk](sevdesk.md#tags-kontaktfelder-und-verlauf) kommen die Notizen der Kontakte mit. Beim [Umzug in eine neue Instanz](einrichtung-echtbetrieb.md) gehen sie mit ihrer Zeit mit, als Autor steht dort, wer sie übernommen hat.
 - **Nicht dabei:** eine Erinnerung zu einem Datum, die REST-API und der KI-Assistent.
 
+## Unterlagen
+
+In der Karte **Unterlagen** neben dem Formular legst du ab, was zu keinem Beleg gehört, etwa Vertrag, Vollmacht oder Vertrag zur Auftragsverarbeitung (AVV).
+
+- **Hinzufügen:** **Unterlage hinzufügen**, Datei wählen, Bezeichnung und Datum eintragen. Es gehen PDF und Bilder (JPEG, PNG, WebP, HEIC) bis 20 MB. Als Bezeichnung schlägt Haben den Dateinamen vor, als Datum heute; die Liste zeigt das jüngste Datum zuerst. Dieselbe Datei nimmt ein Kontakt nur einmal.
+- **Ansehen und Herunterladen:** Die Bezeichnung öffnet die Datei in einem neuen Tab, **Herunterladen** speichert sie.
+- **Ändern:** Bezeichnung und Datum. Die Datei selbst tauschst du nicht aus, eine neue Fassung legst du daneben ab.
+- **Löschen** fragt nach, eine Sperre gibt es nicht. Haben entfernt die Datei, außer sie liegt noch an anderer Stelle, etwa als Beleg oder an einem zweiten Kontakt. In älteren [Backups](installation-backup.md) bleibt sie, bis diese ablaufen.
+- **Aufbewahrung:** Für Verträge und Geschäftsbriefe gelten mindestens sechs Jahre ab Jahresende, für Buchungsbelege acht, und länger, solange sie für eine offene Steuer zählen ([§ 147 AO](https://www.gesetze-im-internet.de/ao_1977/__147.html), [Fristen](exporte.md#aufbewahrung)). Haben prüft das hier nicht.
+- **Wer sie sieht:** in Haben nur Inhaber, nicht die [Steuerberatung](steuerberatung.md) und nicht Zugänge für Angebote und Rechnungen. Unterlagen gehen mit keiner E-Mail hinaus.
+- **Änderungsprotokoll:** Hochladen, Ändern und Löschen stehen im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll), auch Bezeichnung und Dateiname einer gelöschten Unterlage. Schreib deshalb nichts hinein, was du später ganz entfernen können musst. Im [Jahresarchiv](exporte.md#jahresexport) stehen dazu Zeitpunkt, Benutzer, Kontakt, Datum und Dateityp, aber weder Bezeichnung noch Dateiname; die Dateien liegen nicht darin.
+- **Nicht dabei:** Suche, REST-API, KI-Assistent und der [Umzug in eine neue Instanz](einrichtung-echtbetrieb.md). Lade Unterlagen vor dem Umzug herunter und in der neuen Instanz wieder hoch. Im [Backup](installation-backup.md) sind sie enthalten.
+
 ## Lieferanschriften
 
 Geht Ware oder Leistung an ein Lager, eine Filiale oder eine Baustelle, legst du auf der Detailseite eines Kunden in der Karte **Lieferanschriften** eine oder mehrere an, höchstens 50: Empfänger, Adresszusatz, Straße, PLZ, Ort und Land. Höchstens eine ist **Vorgabe für neue Belege**; die erste ist es gleich, den Haken nimmst du bei Bedarf heraus.
@@ -110,7 +123,7 @@ Geht Ware oder Leistung an ein Lager, eine Filiale oder eine Baustelle, legst du
 
 **Löschen.** Einen Kontakt, an dem noch nichts hängt, etwa einen doppelt angelegten, löschst du auf seiner Seite mit **Löschen**, nach einer Rückfrage.
 
-- **Der Knopf fehlt**, sobald etwas auf den Kontakt verweist: Rechnung, Angebot oder Beleg, auch als Entwurf, Auftragsbestätigung, Lieferschein, wiederkehrende Rechnung, Dauerbeleg, [Mandat](#sepa-lastschriftmandate), Zeiteintrag, Rabatt an einem Artikel, eigener Textbaustein, Beleg, Auftrag oder Mahnung aus einem Umzug, eine Ausgangsrechnung, die noch zum Übernehmen wartet, die App-Store-Anbindung oder ein Personenkonto, das schon in einem DATEV-Export stand. Dann archivierst du ihn.
+- **Der Knopf fehlt**, sobald etwas auf den Kontakt verweist: Rechnung, Angebot oder Beleg, auch als Entwurf, Auftragsbestätigung, Lieferschein, wiederkehrende Rechnung, Dauerbeleg, [Mandat](#sepa-lastschriftmandate), [Unterlage](#unterlagen), Zeiteintrag, Rabatt an einem Artikel, eigener Textbaustein, Beleg, Auftrag oder Mahnung aus einem Umzug, eine Ausgangsrechnung, die noch zum Übernehmen wartet, die App-Store-Anbindung oder ein Personenkonto, das schon in einem DATEV-Export stand. Dann archivierst du ihn.
 - **Ansprechpartner und Notizen** löscht Haben mit, die Tags selbst bleiben.
 - **Nach einem Umzug** legt ein erneuter Abruf oder Upload einen gelöschten Kontakt wieder an. Soll er wegbleiben, archivierst du ihn.
 - **Stehen bleiben** der letzte Stand im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll), die früheren Stände des Kontakts und Antworten des BZSt zu seiner USt-IdNr. Beides steht weiter im [Jahresarchiv](exporte.md#jahresexport). Seine Debitoren- und Kreditorennummer vergibt Haben nicht von selbst neu, du kannst sie aber beim richtigen Kontakt eintragen.

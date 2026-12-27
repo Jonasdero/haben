@@ -338,6 +338,12 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
     expect(meta("zm-z1")).toBe("Übermittlung");
   });
 
+  it("führt zur Zusammenfassenden Meldung für das Kalenderjahr (§ 18a Abs. 9 UStG, #2717)", () => {
+    const hit = { id: "z1", year: 2026, month: 45, kind: "send", ok: true, code: 0, createdAt: new Date("2027-01-10") } as const;
+    const sections = buildRemoteSections({ ...sampleResult, zmSubmissions: { hits: [hit], more: false } }, true);
+    expect(sections.flatMap((s) => s.items).find((item) => item.id === "zm-z1")).toMatchObject({ title: "ZM 2026", params: { quartal: "2026" } });
+  });
+
   it("gibt den Treffern aus Stufe 2 ihren Zustand für die Status-Komponente ihrer Seite", () => {
     const umsatz = (id: string, konto: string) => ({
       id,

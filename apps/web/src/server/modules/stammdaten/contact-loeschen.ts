@@ -18,6 +18,7 @@ export const CONTACT_REFERENCES: { label: string; columns: PgColumn[] }[] = [
   { label: "Lieferscheine", columns: [schema.deliveryNotes.contactId, schema.deliveryNoteDrafts.contactId, schema.deliveryNoteNumberCounters.contactId] },
   { label: "wiederkehrende Rechnungen", columns: [schema.recurringInvoices.contactId] },
   { label: "SEPA-Mandate", columns: [schema.sepaMandates.contactId] },
+  { label: "Unterlagen", columns: [schema.contactFiles.contactId] },
   { label: "Belege", columns: [schema.documents.supplierContactId] },
   { label: "Dauerbelege", columns: [schema.recurringDocuments.supplierContactId] },
   { label: "Zeiteinträge", columns: [schema.serviceEntries.contactId] },

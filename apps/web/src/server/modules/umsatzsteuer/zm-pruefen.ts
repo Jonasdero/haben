@@ -1,7 +1,8 @@
-import { gemeldeterStand, monthsOfPeriod, zmEuro, type VatPeriod } from "@haben/core";
+import { gemeldeterStand, isZmJahr, monthsOfPeriod, zmEuro, type VatPeriod } from "@haben/core";
 import { and, eq, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { computeVatFigures } from "./vat-figures.ts";
+import { quartaleVon } from "./zm-quellen.ts";
 import { sentMeldungen } from "./zm.ts";
 
 /*
@@ -10,7 +11,7 @@ import { sentMeldungen } from "./zm.ts";
  * innergemeinschaftliche Lieferung, die in der ZM nicht oder unrichtig steht, ist steuerpflichtig (Anleitung zur
  * Voranmeldung 2026, Zeile 19, mit UStAE 4.1.2 Abs. 2 und 3). Verglichen wird der Stand beim BZSt nach dem Vermerk einer
  * Abgabe außerhalb von Haben und allen echt übermittelten Meldungen des Quartals mit Kz 21 bzw. 41 des Quartals aus dem
- * Journal, beides in vollen Euro. Wie in der Vorprüfung der ZM (zmIssues) ist bis zu ein Euro je Zeile und Voranmeldung
+ * Journal, bei jährlicher Meldung (§ 18a Abs. 9 UStG) beides für das Kalenderjahr, beides in vollen Euro. Wie in der Vorprüfung der ZM (zmIssues) ist bis zu ein Euro je Zeile und Voranmeldung
  * Rundung.
  */
 
@@ -27,24 +28,30 @@ const KENNZAHL = { S: "kz21", L: "kz41" } as const;
 /** Quartal (41–44), in dem ein Monat bzw. Quartal der Voranmeldung liegt */
 export const quartalVon = (period: VatPeriod): VatPeriod => (period.month > 12 ? period : { year: period.year, month: 40 + Math.ceil(period.month / 3) });
 
-/** Abweichungen der gesendeten oder vermerkten ZM eines Quartals von Kz 21 und 41 aus dem Journal; leer ohne gemeldeten Stand */
-export async function zmAbweichungen(quartal: VatPeriod, q: Db | Tx = db): Promise<ZmAbweichung[]> {
-  const meldungen = await sentMeldungen(quartal, q);
+/** Abweichungen der gesendeten oder vermerkten ZM eines Quartals oder Kalenderjahres von Kz 21 und 41 aus dem Journal; leer ohne gemeldeten Stand */
+export async function zmAbweichungen(zeitraum: VatPeriod, q: Db | Tx = db): Promise<ZmAbweichung[]> {
+  const meldungen = await sentMeldungen(zeitraum, q);
   if (meldungen.length === 0) return [];
   const stand = gemeldeterStand(meldungen);
-  const figures = await computeVatFigures(quartal, q);
-  const voranmeldungen = monthsOfPeriod(quartal).length;
+  const journalwert = { kz21: 0, kz41: 0 };
+  for (const quartal of quartaleVon(zeitraum)) {
+    const figures = await computeVatFigures(quartal, q);
+    journalwert.kz21 += figures.kz21;
+    journalwert.kz41 += figures.kz41;
+  }
+  // Für das Jahr wird nur einmal auf volle Euro abgeschnitten, nicht je Voranmeldung
+  const voranmeldungen = isZmJahr(zeitraum) ? 1 : monthsOfPeriod(zeitraum).length;
   const result: ZmAbweichung[] = [];
   for (const art of ["S", "L"] as const) {
     const zeilen = stand.filter((z) => z.art === art);
     const gemeldet = zeilen.reduce((s, z) => s + zmEuro(z.betrag), 0);
-    const journal = zmEuro(figures[KENNZAHL[art]]);
-    if (Math.abs(gemeldet - journal) > zeilen.length + voranmeldungen) result.push({ period: quartal, art, gemeldet, journal });
+    const journal = zmEuro(journalwert[KENNZAHL[art]]);
+    if (Math.abs(gemeldet - journal) > zeilen.length + voranmeldungen) result.push({ period: zeitraum, art, gemeldet, journal });
   }
   return result;
 }
 
-/** Wie zmAbweichungen für alle Quartale eines Jahres mit gesendeter oder vermerkter ZM (zm-vermerk.ts) */
+/** Wie zmAbweichungen für alle Meldezeiträume eines Jahres mit gesendeter oder vermerkter ZM (zm-vermerk.ts) */
 export async function zmAbweichungenImJahr(year: number, q: Db | Tx = db): Promise<ZmAbweichung[]> {
   const z = schema.zmSubmissions;
   const f = schema.zmFilings;
@@ -55,9 +62,9 @@ export async function zmAbweichungenImJahr(year: number, q: Db | Tx = db): Promi
       .where(and(eq(z.year, year), eq(z.kind, "send"), eq(z.ok, true), sql`${z.month} > 40`)),
     q.select({ month: f.month }).from(f).where(eq(f.year, year)),
   ]);
-  const quartale = [...new Set([...gesendet, ...vermerkt].map((r) => r.month))].sort((a, b) => a - b);
+  const zeitraeume = [...new Set([...gesendet, ...vermerkt].map((r) => r.month))].sort((a, b) => a - b);
   const result: ZmAbweichung[] = [];
-  for (const month of quartale) result.push(...(await zmAbweichungen({ year, month }, q)));
+  for (const month of zeitraeume) result.push(...(await zmAbweichungen({ year, month }, q)));
   return result;
 }
 

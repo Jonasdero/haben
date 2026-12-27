@@ -9,6 +9,7 @@ import {
   parseEuro,
   parseExchangeRate,
   PRIVATENTNAHME,
+  restNachTrinkgeld,
   teilleistungenProblem,
   type BasisPoints,
   type Cents,
@@ -16,6 +17,7 @@ import {
 import { parseVorsteuerAnteil, satzGesperrt } from "../../../components/VorsteuerAnteil.tsx";
 import { isEuVatId, leistungsendeFehler, teilleistungenWaehlbar } from "../../../components/WeitereAngaben.tsx";
 import { averageRateConfirmed, taxRateDate, taxRateFieldError } from "../../../lib/tax-rate-field.ts";
+import { trinkgeldDerPositionen } from "./-beleg-bewirtung.ts";
 import { mitGeltenderSteuer } from "./-beleg-entnahme-steuer.ts";
 import type { DocumentFields, DocumentRows } from "./-beleg-felder.ts";
 import { leereMitKostenstelle } from "./-beleg-kostenstelle-vorgabe.ts";
@@ -108,7 +110,10 @@ export function documentFigures(f: DocumentFields, rowState: DocumentRows, data:
   // (`documentInput`), der Saldo bleibt stehen — so steht die Probe nach dem Neuladen wieder da.
   const saldoSoll = abrechnung ? abrechnung.saldo : null;
   const restBetrag = saldoSoll !== null && typeof gesamtBeleg === "number" ? gesamtBeleg - saldoSoll : null;
-  const rest = abrechnung ? restKosten : valid ? restZumBeleg(parsed, gesamtText, Boolean(reverseCharge)) : null;
+  const restOhneTrinkgeld = abrechnung ? restKosten : valid ? restZumBeleg(parsed, gesamtText, Boolean(reverseCharge)) : null;
+  // Trinkgeld neben der Rechnung (#4055) steht nicht im Gesamt laut Beleg; die Anzeige nennt es dazu
+  const { trinkgeld, uebrige } = trinkgeldDerPositionen(positionen);
+  const rest = restNachTrinkgeld(restOhneTrinkgeld, trinkgeld, uebrige);
   const euroGross = euroRows ? euroRows.reduce((s, e) => s + e.net + (reverseCharge ? 0 : e.tax), 0) : null;
   // Lieferant mit USt-IdNr. aus einem anderen EU-Land und keine Steuer auf dem Beleg: vermutlich § 13b
   const looksLikeReverseCharge = !reverseCharge && isEuVatId(f.supplierUstId) && parsed.every((p) => p.tax === 0) && parsed.some((p) => p.net);
@@ -123,6 +128,7 @@ export function documentFigures(f: DocumentFields, rowState: DocumentRows, data:
     gross,
     kostenGross,
     rest,
+    trinkgeldDaneben: rest === restOhneTrinkgeld ? 0 : trinkgeld,
     abrechnung,
     saldoSoll,
     restBetrag,

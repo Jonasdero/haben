@@ -57,8 +57,9 @@ export interface RevenueSource {
    */
   ohneKennzahl?: boolean;
   /**
-   * Bei bis zur Rückzahlung gehaltenen Minderungen im Bericht je Betrieb: `base` je KOST1 geteilt (Summe gleich `base`). Der Betrag
-   * folgt den Stornos und Korrekturen der Kette, die mindern, nicht der Rechnung (`invoiceId`, der Anfang der Kette).
+   * Im Bericht je Betrieb `base` je KOST1 geteilt (Summe gleich `base`). Eine bis zur Rückzahlung gehaltene Minderung folgt den Stornos
+   * und Korrekturen der Kette, die mindern, nicht der Rechnung (`invoiceId`, der Anfang der Kette); bei Soll sind es die Teile der
+   * Anzahlungen, die eine Schlussrechnung abzieht.
    */
   kost1Teile?: Kost1Betrag[];
 }

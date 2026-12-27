@@ -133,7 +133,7 @@ describe.skipIf(!testDatabaseUrl)("GbR: Gewerbesteuer der gewerblichen GbR (Post
     await jahreserklaerung.saveGbrGewerbesteuerAngaben(actor, 2025, { ...angaben, kuerzungen: 4_000_000 });
     expect(await jahreserklaerung.gbrGewstPflicht(2025)).toBe(false);
     const abgegeben = await jahreserklaerung.abgegebeneFeststellung(2025);
-    expect(abgegeben?.feststellung.gewst?.anteile[0]).toMatchObject({ number: 1, prozent: 5000, messbetrag: 59_500, gewst: 200_000 });
+    expect(abgegeben?.feststellung?.gewst?.anteile[0]).toMatchObject({ number: 1, prozent: 5000, messbetrag: 59_500, gewst: 200_000 });
     // Der Download zeigt auch nach dem Vermerk die aktuellen Werte und heißt deshalb nach dem heutigen Betrieb (#2535)
     await sql`update company set name = 'Müller & Söhne · Bau GbR' where id = 1`;
     expect((await feststellungCsv(2025)).filename).toBe("Feststellung-2025-Müller-&-Söhne-Bau-GbR.csv");

@@ -1,4 +1,4 @@
-import { boardLink } from "./projekt.ts";
+import { anleitungsLink, boardLink } from "./projekt.ts";
 import { ohneCode } from "./regel.ts";
 
 /*
@@ -12,7 +12,6 @@ export const TAGE_BIS_FREIGABE = 7;
 /** Unsichtbare Marke im Kommentar der Erinnerung, damit der nächste Lauf sie wiederfindet */
 export const MARKE_ERINNERUNG = "<!-- board:erinnerung -->";
 
-const ANLEITUNG = "[Etwas übernehmen](https://haben.app/mitwirken.html#etwas-übernehmen)";
 const TAG = 24 * 60 * 60 * 1000;
 
 export type Befehl = "übernehmen" | "freigeben";
@@ -65,7 +64,7 @@ export function textZugewiesen(person: string, status: string): string {
   return [
     `@${person} gehört dir! Das Issue ist dir zugewiesen, die Karte steht jetzt im ${boardLink()} unter „In Arbeit“.${spaeter}`,
     "",
-    `Ein kurzer Plan hier im Issue oder ein früher Entwurf als Pull Request hilft, wenn du unsicher bist, ob der Weg passt. Kommt 14 Tage nichts, fragen wir nach; aufhören geht jederzeit mit \`/freigeben\` (${ANLEITUNG}).`,
+    `Ein kurzer Plan hier im Issue oder ein früher Entwurf als Pull Request hilft, wenn du unsicher bist, ob der Weg passt. Kommt 14 Tage nichts, fragen wir nach; aufhören geht jederzeit mit \`/freigeben\` (${anleitungsLink()}).`,
   ].join("\n");
 }
 

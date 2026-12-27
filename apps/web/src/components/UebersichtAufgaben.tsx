@@ -1,8 +1,9 @@
-import { unterschreitungText, type Unterschreitung } from "@haben/core";
+import { formatEuro, unterschreitungText, type Unterschreitung } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useAction } from "../lib/use-action.ts";
 import { daysUntil, formatDate, formatLongDate, relativeDays } from "../lib/format.ts";
 import type { SettingsArea } from "../lib/settings-areas.ts";
+import type { UmsaetzeMitNeuemPreis } from "../server/modules/bank/index.ts";
 import { useBescheidAbhaken } from "../routes/_app/-uebersicht-abhaken.ts";
 import { TrimmedList } from "./TrimmedList.tsx";
 
@@ -117,6 +118,33 @@ export function angebotAufgaben(angebote: { id: string; number: string; validUnt
       detail: `Zuerst ${erstes.number} am ${formatDate(erstes.validUntil)} (${erstes.customer})`,
       action: "Ansehen",
       to: "/angebote",
+    },
+  ];
+}
+
+/**
+ * Anders abgebucht als im Dauerbeleg (#4053), bis Beleg oder Dauerbeleg angepasst ist. Ein Umsatz steht mit beiden Beträgen
+ * da, mehrere sind ein Eintrag mit dem ältesten; der Link führt zum Hinweis an diesem Umsatz
+ */
+export function dauerbelegAufgaben(umsaetze: UmsaetzeMitNeuemPreis | null): Todo[] {
+  if (!umsaetze) return [];
+  const { anzahl, preise } = umsaetze;
+  const [preis, ...weitere] = preise;
+  if (!preis) return [];
+  const text =
+    weitere.length === 0
+      ? `Dauerbeleg ${preis.name}: ${formatEuro(preis.neu)} statt ${formatEuro(preis.bisher)}`
+      : `${formatEuro(preis.neu)} abgebucht, Dauerbelege: ${preise.map((p) => `${p.name} (${formatEuro(p.bisher)})`).join(", ")}`;
+  const am = formatDate(umsaetze.bookingDate);
+  return [
+    {
+      id: "dauerbeleg-preis",
+      title: anzahl === 1 ? text : `${anzahl} Abbuchungen anders als im Dauerbeleg`,
+      detail: anzahl === 1 ? `Abgebucht am ${am}, Beleg noch nicht gebucht` : `Zuerst am ${am}: ${text}`,
+      action: "Prüfen",
+      tone: "info",
+      to: "/bank",
+      href: `/bank?konto=alle&umsatz=${umsaetze.umsatzId}`,
     },
   ];
 }

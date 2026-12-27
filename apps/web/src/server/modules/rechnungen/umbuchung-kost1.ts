@@ -41,7 +41,7 @@ async function eigeneErloese(q: Db | Tx, { totals, neu, invoices }: Kette, beleg
   return kost1DesBelegs(summen.taxes, erloeseJeKost1(positionen, summen.taxes) ?? new Map(), vonKorrektur(beleg, invoices));
 }
 
-/** Skonto und Forderungsausfall der Kette je KOST1, samt der Ausbuchung, deren eigene Buchung nach der Umbuchung folgt */
+/** Skonto und Forderungsausfall der Kette je KOST1 (19 %, 7 %), samt der Ausbuchung, deren Buchung erst nach der Umbuchung folgt */
 async function ausbuchungen(q: Db | Tx, { invoices }: Kette): Promise<Kost1JeSatz> {
   const ids = invoices.map((i) => i.id);
   const offen = await q.execute<{ invoice_id: string; tax_shares: TaxShare[] | null; reverses_id: string | null }>(sql`
@@ -58,20 +58,28 @@ async function ausbuchungen(q: Db | Tx, { invoices }: Kette): Promise<Kost1JeSat
   return kost1Summe(...staende);
 }
 
+/** Die Ausbuchungen der Kette gerechnet statt aus dem Journal; bei EÜR und Ist räumt eine über den ganzen Rest (ausbuchungKost1) */
+const gerechneteAusbuchungen = (q: Db | Tx, { abgegrenzt }: ManagedAdvancePlan, kette: Kette, belege: readonly Kost1JeSatz[], danach?: readonly TaxShare[]) =>
+  abgegrenzteAusbuchungen(q, kette, belege, { danach, raeumt: !abgegrenzt && !kette.ausgefuehrtAm });
+
+/** Zu 0 % hat eine Ausbuchung keine Steuerzeile mit KOST1; dieser Teil kommt darum aus gerechneteAusbuchungen (#4280) */
+const mitNullsatz = (gebucht: Kost1JeSatz, gerechnet: Kost1JeSatz): Kost1JeSatz => new Map([...gebucht, ...[...gerechnet].filter(([rate]) => rate === 0)]);
+
 /**
- * Die KOST1-Teile des Rests, den derselbe Schritt gleich nach der Zahlung ausbucht. Bei Bilanzierung stehen die früheren
+ * Die KOST1-Teile des Rests, den derselbe Schritt gleich nach der Zahlung ausbucht. Bei Bilanzierung und zu 0 % stehen die früheren
  * Ausbuchungen, die er ausgleicht, ohne KOST1 im Journal; dann zählt er wie sie (abgegrenzteAusbuchungen).
  */
 async function faelltAus(
   q: Db | Tx,
-  { abgegrenzt }: ManagedAdvancePlan,
+  plan: ManagedAdvancePlan,
   kette: Kette,
   belege: readonly Kost1JeSatz[],
   ausgebucht: Kost1JeSatz,
   ausfall?: Ausfall,
 ): Promise<Kost1JeSatz> {
   if (!ausfall?.kost1 || !kette.invoices.some(({ id }) => id === ausfall.invoiceId)) return new Map();
-  return abgegrenzt ? kost1Summe(await abgegrenzteAusbuchungen(q, kette, belege, ausfall.shares), minus(ausgebucht)) : ausfall.kost1;
+  const gerechnet = kost1Summe(await gerechneteAusbuchungen(q, plan, kette, belege, ausfall.shares), minus(ausgebucht));
+  return plan.abgegrenzt ? gerechnet : mitNullsatz(ausfall.kost1, gerechnet);
 }
 
 /** Zahlungen samt Ausbuchungen je KOST1, je Beleg nach dessen Erlösen; was ein Storno erstattet, kommt von der stornierten Rechnung */
@@ -250,7 +258,7 @@ export function mitNeuerKorrektur(changes: AdvanceVatChange[], davor: Kette | un
 /**
  * Wie sich die Umbuchungen auf KOST1 verteilen: ohne Korrektur nach den Erlösen der Rechnung (folgeKost1). Mit Korrektur stimmen
  * deren Anteile nicht mehr mit den früheren Umbuchungen überein; die letzte Umbuchung je Satz trägt darum je KOST1, was zum Ziel
- * fehlt. Passt die Summe nicht (Umbuchungen vor einer Berichtigung des Plans, Ausbuchungen zu 0 %), bleibt es bei den Erlösen.
+ * fehlt. Passt die Summe nicht (Umbuchungen vor einer Berichtigung des Plans), bleibt es bei den Erlösen.
  */
 export async function umbuchungKost1(
   q: Db | Tx,
@@ -269,7 +277,8 @@ export async function umbuchungKost1(
   }
   const belege = await Promise.all([kette.original, ...kette.korrekturen].map((beleg) => eigeneErloese(q, kette, beleg)));
   if (!belege.some(traegtKost1)) return (_, shares) => ({ shares });
-  const ausgebucht = await (plan.abgegrenzt ? abgegrenzteAusbuchungen(q, kette, belege) : ausbuchungen(q, kette));
+  const gerechnet = await gerechneteAusbuchungen(q, plan, kette, belege);
+  const ausgebucht = plan.abgegrenzt ? gerechnet : mitNullsatz(await ausbuchungen(q, kette), gerechnet);
   const mitAltem = await ziel(q, plan, kette, belege, ausgebucht, await faelltAus(q, plan, kette, belege, ausgebucht, ausfall));
   // Bei Bilanzierung auch die Sätze, die erst eine Korrektur bringt: Was zu ihnen früher ohne KOST1 gebucht ist, baut altesZuerst ab
   const zuordenbar = mitErloesOhneKost1(plan.abgegrenzt ? kost1AlsGewichte(kost1Summe(...belege)).entgelt : gewichte, belege);

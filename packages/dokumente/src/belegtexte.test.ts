@@ -22,6 +22,8 @@ describe("Belegtext-Vorlagen", () => {
   });
 
   it("erfordert alle für den Slug vorgesehenen Platzhalter", () => {
+    expect(belegtextProblem("Bitte bis {faellig} mit Kundennummer {kundennummer} zahlen.", "rechnung.zahlung.ueberweisung")).toBeNull();
+    expect(belegtextBeispiel("Customer no. {kundennummer}", "en")).toBe("Customer no. K-0001");
     expect(belegtextProblem("Bitte {faellig} zahlen.", "rechnung.zahlung.ueberweisung")).toBeNull();
     expect(belegtextProblem("Bitte zahlen.", "rechnung.zahlung.ueberweisung")).toMatch(/\{faellig\} fehlt/);
     expect(belegtextProblem("Bitte {faellig} und {unbekannt} zahlen.", "rechnung.zahlung.ueberweisung")).toMatch(/Unbekannter Platzhalter/);

@@ -21,7 +21,7 @@ function angebot(rechtsform: Rechtsform, purpose: "geschaeft" | "privat", provid
   const konto = { purpose, provider };
   return {
     directKinds: direktBuchungenFuerKonto(rechtsform, konto).map((value) => ({ value, label: directBookingLabel(value, rechtsform) })),
-    kategorien: direktKategorienFuerKonto(konto),
+    kategorien: direktKategorienFuerKonto(konto, false),
   };
 }
 

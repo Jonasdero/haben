@@ -231,12 +231,16 @@ async function scheitert(page: Page, knopf: Locator, ausloesen = () => knopf.pre
     await route.abort();
   };
   await page.route("**/_serverFn/**", ablehnen);
-  await ausloesen();
-  await expect(knopf).toBeEnabled();
-  await expect(knopf).toBeFocused();
-  await bilder(page);
-  await expect(page.getByRole("alert")).toBeInViewport();
-  await page.unroute("**/_serverFn/**", ablehnen);
+  try {
+    await ausloesen();
+    await expect(knopf).toBeEnabled();
+    await expect(knopf).toBeFocused();
+    await bilder(page);
+    await expect(page.getByRole("alert")).toBeInViewport();
+  } finally {
+    // Sonst scheitert nach einem Fehler auch das Aufräumen, und dessen Meldung verdeckt den Fehler
+    await page.unroute("**/_serverFn/**", ablehnen);
+  }
 }
 
 test("Planung: Scheitert eine Aktion, bleibt der Fokus am Knopf", async ({ page }) => {
@@ -247,6 +251,8 @@ test("Planung: Scheitert eine Aktion, bleibt der Fokus am Knopf", async ({ page 
     await page.getByRole("button", { name: `${AUFWAND} übernehmen` }).click();
     await scheitert(page, anlegen);
     await mitServerAufrufen(page, () => anlegen.click());
+    // Bis nach dem Neuladen sind die Knöpfe gesperrt, ein Tastendruck ginge verloren; danach nimmt sich die Meldung den Fokus
+    await expect(page.getByRole("status").filter({ hasText: `Plan ${JAHR} angelegt.` })).toBeFocused();
     try {
       await scheitert(page, page.getByRole("button", { name: `${AUFWAND} nicht einplanen` }));
       await scheitert(page, karte(page, "Nicht eingeplant").getByRole("button").first());

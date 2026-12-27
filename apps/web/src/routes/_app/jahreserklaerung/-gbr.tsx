@@ -61,6 +61,7 @@ export function GbrSection({ report, vermerkt }: { report: Report; vermerkt: boo
         Ergebnis laut Anlage EÜR <strong className="num">{formatEuro(report.gewinn)}</strong>
       </p>
       {report.abgegeben && <Abgegeben filedOn={report.abgegeben.filedOn} abweichungen={report.abweichungen} />}
+      {report.nichtFestgehalten && <NichtFestgehalten filedOn={report.nichtFestgehalten.filedOn} />}
       {hinweis && (
         <p className="small muted" style={{ margin: 0 }}>
           {hinweis}
@@ -197,6 +198,20 @@ function Abgegeben({ filedOn, abweichungen }: { filedOn: string; abweichungen: s
           ))}
         </ul>
       </div>
+    </div>
+  );
+}
+
+/**
+ * Der Vermerk hielt keine Feststellung fest (#2614). Das geht nur mit weniger als zwei Gesellschaftern
+ * (feststellungFestschreiben); vor #639 gab es in Haben noch keine.
+ */
+function NichtFestgehalten({ filedOn }: { filedOn: string }) {
+  return (
+    <div className="banner banner-info" role="note">
+      Stand bei Abgabe nicht festgehalten: Beim Vermerk der Anlage EÜR vom {formatDate(filedOn)} waren weniger als zwei Gesellschafter erfasst und kein
+      Verteilungsschlüssel gespeichert. Haben kann deshalb nicht anzeigen, was sich seitdem geändert hat. Hast du die Feststellungserklärung schon abgegeben,
+      vergleiche sie selbst mit den Werten hier.
     </div>
   );
 }

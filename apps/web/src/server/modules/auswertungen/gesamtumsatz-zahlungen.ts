@@ -1,10 +1,14 @@
 import {
+  BAREINNAHME_BEHANDLUNGEN,
   bareinnahmeAnteil,
   istDirekteinnahmeMitSteuersatz,
   istNichtSteuerbareDirekteinnahme,
+  istSphaerenEinnahme,
   kategorieAnteil,
+  kategorieText,
   NICHT_STEUERBARE_DIREKTEINNAHMEN,
   outgoingTaxClassification,
+  type DirektKategorie,
   type InvoiceTotals,
 } from "@haben/core";
 import { and, eq, gte, inArray, lt, ne, or } from "drizzle-orm";
@@ -131,7 +135,7 @@ function allocationItem(row: Allocation, date: string, data: PaymentData, cancel
       basisSource: "stored",
       classification: { kind: "not_turnover" },
       nonTaxableIncome: true,
-      label: refundInterest ? "Erstattungszinsen zur Umsatzsteuer" : row.category === "kartenCashback" ? "Karten-Cashback" : "Nicht steuerbare Einnahme",
+      label: refundInterest ? "Erstattungszinsen zur Umsatzsteuer" : kategorieText({ kategorie: row.category as DirektKategorie, steuersatz: 0 }),
       uncertainty: undefined,
     };
   if (cancelled.has(row.id)) return { ...item, net: 0, basisSource: "stored", classification: { kind: "not_turnover" }, label: "Aufgehobene Bankzuordnung" };
@@ -183,6 +187,17 @@ function cashItem(row: Cash, data: PaymentData): GesamtumsatzItem | null {
   if (row.kind === "import") return null; // Das Journal ist die Quelle; der Kassenbucheintrag ist nur dessen Spiegel.
   if (row.invoiceId) return invoicePayment("cash", row, row.date, data);
   const item = unknownTurnover("cash", row.id, row.text, row.date, row.amount, "Die Umsatzart der Kassenzeile ist ungeklärt.");
+  // Spende und Zuschuss (#3769): kein Leistungsaustausch, wie die gleichnamigen Kategorien der Bank
+  if (istSphaerenEinnahme(row.taxTreatment))
+    return {
+      ...item,
+      net: row.amount,
+      basisSource: "stored",
+      classification: { kind: "not_turnover" },
+      nonTaxableIncome: true,
+      label: `${row.text} · ${BAREINNAHME_BEHANDLUNGEN[row.taxTreatment]}`,
+      uncertainty: undefined,
+    };
   if (row.kind === "einnahme" && row.taxTreatment && row.taxRate !== null)
     return {
       ...item,

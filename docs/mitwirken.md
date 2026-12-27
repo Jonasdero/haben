@@ -144,7 +144,7 @@ Das [Project „Roadmap Haben“](https://github.com/orgs/Speicherstadt/projects
 | Eine fertige Version (kein Release Candidate) schließt diese Issues mit Link auf das Release (Job `issues-schliessen` in `release.yml`) | „Erledigt“ |
 
 - Fehlt danach etwas, kommt es in ein neues Issue mit Verweis auf das alte.
-- Die Workflows brauchen das Secret `PROJECT_TOKEN` (klassisches Token mit Scope `project`). Ein anderes Repository mit eigenem Board setzt dessen Nummer als Variable `BOARD_NUMMER` (am Repository, nicht an der Organisation); Haben braucht sie nicht.
+- Die Workflows brauchen das Secret `PROJECT_TOKEN` (klassisches Token mit Scope `project`). Board und Link auf „Etwas übernehmen“ stehen in `.github/werkbank.json` (`board`, `uebernehmen`); ein Fork trägt dort seine ein (das Project muss einer Organisation gehören). Die Variable `BOARD_NUMMER` (am Repository, nicht an der Organisation) geht für eine Übergangszeit vor.
 - Was die Automatik nicht sieht, also neue Issues einordnen, offene Gespräche und Übernahme-Wünsche finden und aufräumen, erledigt der Skill [`board-pflegen`](https://github.com/Speicherstadt/haben/blob/main/.agents/skills/board-pflegen/SKILL.md); jedes Issue bekommt dabei einen kurzen Kommentar mit dem Ergebnis.
 
 ## Was in einen Pull Request gehört

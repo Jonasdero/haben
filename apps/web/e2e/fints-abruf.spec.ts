@@ -3,7 +3,7 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testClient } from "../src/server/test-db-client.ts";
 import { databaseUrlFuer, FINTS_BANK_PORT, FINTS_PRODUKT_E2E } from "./durchlaeufe.ts";
 import { axeVerstoesse, bankVerbinden, bestaetigen, durchlaufSeite, einrichten, kontoVerbinden } from "./einrichtung.ts";
-import { gehe, mitServerAufrufen } from "./warten.ts";
+import { fokusAuf, gehe, mitServerAufrufen } from "./warten.ts";
 
 /**
  * Kontoabruf über FinTS (#654) in eigener, leerer Datenbank (Projekt „fints-abruf“, e2e/durchlaeufe.ts). Der Server
@@ -178,6 +178,8 @@ test("prüft den Zugang im Formular, bevor Haben die Bank fragt", async () => {
   // Ohne Konto und ohne Verbindung erscheint das Formular trotzdem im Bereich „Automatischer Abruf“
   await fintsVerbinden();
   const form = abruf().getByRole("form", { name: "Über FinTS verbinden" });
+  // Mit „Weiter“ schließt der Dialog, und das Formular setzt den Fokus selbst; der Dialog holt ihn nicht zurück (#4267)
+  await fokusAuf(page, form.getByLabel("Bankleitzahl"));
   await form.getByLabel("Bankleitzahl").fill("1203");
   await form.getByLabel("FinTS-Adresse der Bank").fill("http://bank.example/fints");
   await form.getByRole("button", { name: "Verbinden" }).click();

@@ -139,6 +139,10 @@ function elster(s: InstanzStand): string {
     : `Es ist kein ELSTER-Zertifikat hinterlegt; Voranmeldungen gibt der Betrieb außerhalb von Haben ab und vermerkt sie mit dem Übermittlungsprotokoll.${gesendet}`;
 }
 
+/** Bewirtungsbeleg (#4055): Der Ablauf gehört in die Verfahrensdokumentation (BMF vom 19.11.2025, BStBl I S. 1938, Rn. 22) */
+const BEWIRTUNG =
+  "Zu Belegen der Bewirtung von Geschäftspartnern lassen sich Anlass, Teilnehmer, Ort und Tag eintragen; die Höhe folgt aus den Positionen. Beim Bestätigen hält Haben das Benutzerkonto und den Zeitpunkt fest. Jede Änderung ist eine neue Fassung, frühere lassen sich weder ändern noch löschen; das gilt auch für Angaben, die nach dem Buchen ergänzt werden. Der Bewirtungsbeleg als PDF fügt Angaben und Rechnung zusammen und entsteht bei jedem Abruf aus der jüngsten Fassung; das Original der Rechnung bleibt unverändert gespeichert.";
+
 export function anwender(s: InstanzStand, angaben: ProcedureDetails): VerfahrensdokuAbschnitt {
   const c = s.company;
   const papier = angabenAbsaetze(angaben, ["papierbelege"]);
@@ -146,6 +150,7 @@ export function anwender(s: InstanzStand, angaben: ProcedureDetails): Verfahrens
   return abschnitt("2. Anwenderdokumentation: Erfassung und Verarbeitung", {
     absaetze: [
       "Rechnungen bekommen ihre Nummer beim Festschreiben aus einem fortlaufenden Nummernkreis; danach sind sie mit PDF und E-Rechnung versiegelt, eine Korrektur ist ein Storno oder eine neue Rechnung. Belege werden hochgeladen und unverändert gespeichert, im Datensatz mit ihrem SHA-256; beim Buchen werden sie festgeschrieben. Buchungen entstehen aus Rechnungen, Belegen, Bankumsätzen, Kasse und Anlagen nach dem gewählten Kontenrahmen; eine festgeschriebene Buchung wird nur durch eine Gegenbuchung korrigiert.",
+      BEWIRTUNG,
       s.postfach
         ? `Belege kommen außerdem aus dem Postfach ${s.postfach.username} auf ${s.postfach.host} (Ordner ${s.postfach.folder}); jede abgerufene Mail wird nur einmal übernommen.${s.postfach.outboundFolder ? ` Aus dem Ordner ${s.postfach.outboundFolder} holt Haben Ausgangsrechnungen eines Fremdsystems als PDF; gebucht werden sie erst, wenn die Angaben geprüft und bestätigt sind.` : ""}`
         : "",

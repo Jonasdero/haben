@@ -2,6 +2,7 @@ import {
   AUFLADUNG,
   aufladungFehler,
   aufladungPosting,
+  istSphaerenEinnahme,
   kategorieFehler,
   kategoriePosting,
   kategorieText,
@@ -10,9 +11,12 @@ import {
   type KategorieAngabe,
   type Kontenrahmen,
   type PostingLine,
+  type Rechtsform,
   type Section4Provision,
   inBasisPoints,
   kalenderjahr,
+  sphaerenAktiv,
+  sphaerenEinnahmeFehler,
 } from "@haben/core";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
@@ -103,12 +107,14 @@ async function pruefeLeistungsjahr(tx: Tx, tag: string) {
 /** Buchung eines Teils eines Umsatzes auf eine Kategorie; lehnt ab, was ohne Beleg nicht richtig zu buchen ist */
 export async function kategoriebuchung(
   tx: Tx,
-  kontenrahmen: Kontenrahmen,
+  company: { kontenrahmen: Kontenrahmen; rechtsform: Rechtsform; sphaeren: boolean },
   bank: { bookingDate: string; counterpartyName: string },
   eingabe: z.infer<typeof kategorieAngabeSchema>,
   amount: Cents,
   kostenstellen?: Pick<PostingLine, "kost1" | "kost2">,
 ): Promise<Kategoriebuchung> {
+  const ohneSphaeren = sphaerenEinnahmeFehler(eingabe.kategorie, sphaerenAktiv(company));
+  if (ohneSphaeren) throw new KategorieError(ohneSphaeren);
   // Eigenes Aufwandskonto (#270): geprüft an einer Stelle (Kontenrahmen, Elternkategorie, Archivstand), dann aufgelöst —
   // ohne stilles Zurückfallen auf das Konto der Kategorie
   const ownAccountId = eingabe.ownAccountId ?? null;
@@ -142,9 +148,11 @@ export async function kategoriebuchung(
   } else if (eingabe.serviceDate) {
     throw new KategorieError("Ein Leistungsdatum ist hier nur für steuerfreie Erlöse vorgesehen.");
   }
+  const [name, art] = [bank.counterpartyName || "Bankumsatz", kategorieText(angabe)];
   return {
-    lines: kategoriePosting(angabe, amount, kontenrahmen, kostenstellen),
-    description: `${bank.counterpartyName || "Bankumsatz"} · ${kategorieText(angabe)}`,
+    lines: kategoriePosting(angabe, amount, company.kontenrahmen, kostenstellen),
+    // Spende und Zuschuss teilen ihr Konto; vorn übersteht die Art die 60 Zeichen des DATEV-Buchungstexts (#3769)
+    description: istSphaerenEinnahme(angabe.kategorie) ? `${art} · ${name}` : `${name} · ${art}`,
     target,
   };
 }

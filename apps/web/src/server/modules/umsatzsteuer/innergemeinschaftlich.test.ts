@@ -257,7 +257,7 @@ describe.skipIf(!testDatabaseUrl)("Innergemeinschaftlicher Erwerb, Lieferung und
         expect(q3.quellen[0]).toMatchObject({ art: "L", invoiceId: igl.id });
         expect(q3.issues.filter((i) => i.tone === "error").map((i) => i.text)).toEqual([]);
         expect(q3.issues.some((i) => i.text.includes("§ 17a UStDV"))).toBe(true);
-        expect(await zm.zmQuartale()).toEqual([{ year: 2026, month: 43, sent: false }]);
+        expect(await zm.zmZeitraeume()).toEqual([{ year: 2026, month: 43, sent: false }]);
 
         // EÜR: steuerfreie Einnahmen ohne Umsatzsteuer
         const euer = await reports.euerForYear(2026);

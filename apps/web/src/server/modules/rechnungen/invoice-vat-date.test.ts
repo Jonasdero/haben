@@ -116,7 +116,7 @@ describe.skipIf(!testDatabaseUrl)("Neue Teilleistung: Steuerzeitpunkt und Verfah
     });
     await invoices.finalizeInvoice(actor, draft.id, kleinunternehmerStand);
     expect(await vat.computeVatFigures({ year: 2026, month: 41 })).toMatchObject({ kz21: 30_000 });
-    expect(await vat.zmQuartale()).toEqual([{ year: 2026, month: 41, sent: false }]);
+    expect(await vat.zmZeitraeume()).toEqual([{ year: 2026, month: 41, sent: false }]);
   });
 
   it("eine unter Ist erbrachte Teilleistung bleibt nach dem Wechsel zu Soll bei Zahlung steuerpflichtig", async () => {

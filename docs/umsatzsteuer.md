@@ -40,6 +40,7 @@ Auf der Seite **Umsatzsteuer** klappst du dafür unten **Fristen und Zeitraum ä
 | --- | --- |
 | Zeitraum | monatlich, vierteljährlich oder keine Voranmeldung (befreit) |
 | Gilt ab | Januar für das ganze Jahr; April, Juli oder Oktober für einen Wechsel im Jahr |
+| Zusammenfassende Meldung | nur bei **befreit** ab Januar: vierteljährlich oder [jährlich](#jährlich-bei-befreiung) |
 
 Der Vorschlag kommt aus der Steuer des Vorjahres laut Buchungen (Summe der Zahllast Kz 83):
 
@@ -146,6 +147,18 @@ Leistungen an Unternehmer im EU-Ausland mit Reverse Charge (Kz 21) und innergeme
 
 Die Seite **Umsatzsteuer › Zusammenfassende Meldung** erreichst du über den Hinweis auf der Voranmeldung, sobald es im Zeitraum Kz 21 oder 41 gibt, und über die Frist unter [Fristen](fristen.md). Quartale ohne solche Umsätze tauchen nirgends auf; eine Nullmeldung gibt es nicht.
 
+### Jährlich bei Befreiung
+
+Bist du das ganze Jahr von der Voranmeldung befreit, kannst du statt der Quartale das Kalenderjahr melden, bis zum 25. Januar des Folgejahres ([§ 18a Abs. 9 UStG](https://www.gesetze-im-internet.de/ustg_1980/__18a.html)). Das geht nur, wenn
+
+- deine Lieferungen und sonstigen Leistungen im Vorjahr höchstens 200.000 € betrugen und im laufenden Jahr voraussichtlich nicht darüber liegen,
+- die Lieferungen und Leistungen an Unternehmer im EU-Ausland, zusammen gerechnet, im Vorjahr höchstens 15.000 € betrugen und im laufenden Jahr voraussichtlich nicht darüber liegen,
+- du keine neuen Fahrzeuge an Kunden mit USt-IdNr. in andere EU-Länder lieferst.
+
+Du wählst es beim [Voranmeldungszeitraum](#voranmeldungszeitraum) unter **Zusammenfassende Meldung**. Liegen Vorjahr oder Jahr laut Buchungen über einer der beiden Grenzen, warnt Haben beim Speichern und auf der Seite der Meldung; Umsätze von vor Haben und neue Fahrzeuge kennt es nicht.
+
+Es gibt dann eine Frist und eine Meldung im Jahr, mit den Jahressummen je USt-IdNr. und Umsatzart. Wo diese Seite vom Quartal spricht, gilt das Kalenderjahr. Ist für das Jahr schon ein Quartal gemeldet, geht der Wechsel erst ab dem nächsten Jahr, ebenso zurück nach einer Jahresmeldung. Solange eine Meldung gesendet wird oder unklar ist, ob sie angekommen ist, lehnt Haben den Wechsel ab.
+
 ### Woher die Zeilen kommen
 
 | Umsatz | Quartal |
@@ -168,14 +181,17 @@ Haben fasst alles je USt-IdNr. des Kunden und Umsatzart zusammen und meldet voll
 | USt-IdNr. eines Kunden fehlt, ist deutsch, britisch, bei sonstigen Leistungen nordirisch (XI gilt nur für Lieferungen) oder ohne Länderkennzeichen eines anderen Mitgliedstaats | Senden gesperrt, mit Rechnung und Kunde |
 | USt-IdNr. eines Kunden passt nicht zum Aufbau in ihrem Land ([Übersicht des BZSt](https://www.bzst.de/SharedDocs/Downloads/DE/Merkblaetter/ust_idnr_aufbau.html), [FAQ der EU-Kommission zu VIES](https://ec.europa.eu/taxation_customs/vies/#/faq), Frage 11) | Warnung; Senden geht, eine schon gemeldete Nummer lässt sich mit einer Berichtigung zurücknehmen |
 | Zu einer gemeldeten USt-IdNr. fehlt die [Bestätigung des BZSt](kontakte.md#ust-idnr-beim-bzst-bestätigen), oder sie ist nicht „gültig“ | Warnung; **Beim BZSt bestätigen** in der Karte **Meldezeilen** fragt die Nummern ab. Senden geht. Rückwirkend bestätigt das BZSt nichts |
-| Voranmeldungen des Quartals noch nicht alle gesendet | Hinweis; der Abgleich mit Kz 21 folgt danach |
-| Summe weicht von Kz 21 bzw. Kz 41 der gesendeten Voranmeldungen ab | Warnung. Bis zu einem Euro je Zeile und Voranmeldung ist Rundung; mehr heißt: Voranmeldung oder Meldung braucht eine Berichtigung |
-| Mehr als 50.000 € Lieferungen im Quartal | Senden gesperrt: Die Meldung ist dann monatlich abzugeben (§ 18a Abs. 1 Satz 2 UStG), das kann Haben nicht; gib sie im BZStOnline-Portal ab |
-| Lieferungen im Quartal | Hinweis: Lagen sie in einem der vier vorangegangenen Quartale über 50.000 €, ist ebenfalls monatlich zu melden; für jede Lieferung gehört der Gelangensnachweis (§ 17a UStDV) zu den Unterlagen |
+| Voranmeldungen des Quartals noch nicht alle gesendet | Hinweis; der Abgleich mit Kz 21 folgt danach. Bei Befreiung entfällt er |
+| Summe weicht von Kz 21 bzw. Kz 41 der gesendeten Voranmeldungen ab | Warnung. Bis zu einem Euro je Zeile und Voranmeldung ist Rundung; mehr heißt: Voranmeldung oder Meldung braucht eine Berichtigung. Die Meldung für das Kalenderjahr vergleicht Haben mit der gesendeten Umsatzsteuererklärung |
+| [Jährliche Meldung](#jährlich-bei-befreiung) über einer ihrer Grenzen | Warnung; klär mit dem Bundeszentralamt für Steuern, ob du je Quartal melden musst |
+| Quartal, obwohl jährlich gemeldet wird, oder umgekehrt | Senden und Vermerken gesperrt, mit Link zum richtigen Zeitraum |
+| Kalenderjahr läuft noch | Hinweis; Senden geht, spätere Umsätze brauchen aber eine Berichtigung |
+| Mehr als 50.000 € Lieferungen im Quartal (nicht bei jährlicher Meldung) | Senden gesperrt: Die Meldung ist dann monatlich abzugeben (§ 18a Abs. 1 Satz 2 UStG), das kann Haben nicht; gib sie im BZStOnline-Portal ab |
+| Lieferungen im Quartal | Hinweis, bei jährlicher Meldung nur der Gelangensnachweis: Lagen sie in einem der vier vorangegangenen Quartale über 50.000 €, ist ebenfalls monatlich zu melden; für jede Lieferung gehört der Gelangensnachweis (§ 17a UStDV) zu den Unterlagen |
 
 ### Senden
 
-Wie die Voranmeldung über ERiC ([Abgabe an ELSTER](elster-abgabe.md#direkt-aus-haben)), mit demselben Zertifikat und eigener Hersteller-ID. Ein Quartal nimmt ERiC erst ab dem ersten Tag seines zweiten Monats an. Die Frist ist erledigt, sobald die Meldung echt übermittelt ist; danach ändert sie niemand mehr.
+Wie die Voranmeldung über ERiC ([Abgabe an ELSTER](elster-abgabe.md#direkt-aus-haben)), mit demselben Zertifikat und eigener Hersteller-ID. Ein Quartal nimmt ERiC erst ab dem ersten Tag seines zweiten Monats an; das Kalenderjahr sendest du am besten nach dem 31. Dezember. Die Frist ist erledigt, sobald die Meldung echt übermittelt ist; danach ändert sie niemand mehr.
 
 ### Außerhalb von Haben abgegeben
 

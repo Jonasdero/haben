@@ -9,7 +9,9 @@ import {
   documentCancellation,
   documentFileProblem,
   countDocuments,
+  currentHospitality,
   getDocument,
+  hospitalityVersions,
   inVorlageLautKi,
   kostenstellenDerPositionen,
   listDocuments,
@@ -49,6 +51,7 @@ type Loaded = NonNullable<Awaited<ReturnType<typeof getDocument>>> &
     betriebe: Awaited<ReturnType<typeof betriebeDerPositionen>>;
     ohneSphaere: string | null;
     kostenstellen: Awaited<ReturnType<typeof kostenstellenDerPositionen>>;
+    bewirtung: ReturnType<typeof currentHospitality>;
   };
 
 export const DOCUMENT_NOT_FOUND = "Beleg nicht gefunden.";
@@ -95,7 +98,7 @@ function summaryOut(row: ListRow, baseUrl: string): z.output<typeof documentSumm
 }
 
 function documentOut(
-  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, referenzen, betriebe, ohneSphaere, assets, kostenstellen }: Loaded,
+  { document, amounts, positionen, cancellation, reentryId, company, inVorlage, referenzen, betriebe, ohneSphaere, assets, kostenstellen, bewirtung }: Loaded,
   request: ApiRequest,
 ): z.output<typeof documentSchema> {
   // Vorlagegrundlagen (#3298) haben keine Buchungspositionen: Kategorie und Zeilen bleiben leer, die Splits nur gespeichert
@@ -150,6 +153,7 @@ function documentOut(
           vorsteuerAnteil: position.vorsteuerAnteil ?? null,
           assetNumber: position.assetNumber ?? null,
         })),
+    hospitality: bewirtung && { ...bewirtung, confirmedAt: bewirtung.confirmedAt?.toISOString() ?? null },
     issues: document.lockedAt ? [] : bookingIssues({ ...document, inVorlage }, amounts, request.today, positionen, { ...company, betriebe, ohneSphaere }),
     replacedById: reentryId,
     replacesId: document.replacesDocumentId,
@@ -177,6 +181,7 @@ async function load(id: string): Promise<Loaded | null> {
     ohneSphaere: await belegOhneSphaere(db, company, loaded.positionen),
     kostenstellen: await kostenstellenDerPositionen(db, loaded.positionen, false),
     assets: await assetsOfDocument(id),
+    bewirtung: currentHospitality(await hospitalityVersions(id), loaded.positionen, { ...loaded.document, amounts: loaded.amounts }),
   };
 }
 

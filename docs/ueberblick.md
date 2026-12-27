@@ -65,7 +65,7 @@ Den Rundgang in Bildern gibt die [Startseite](index.md). Hier der Einstieg je Be
 
     Belege hochladen, E-Rechnungen direkt und PDFs per KI auslesen, prüfen und buchen; dazu Pauschalen, Kasse und Anlagen.
 
-    [Belege bezahlen](belege-bezahlen.md) · [Pauschalen](pauschalen.md) · [Kassenbuch](kasse.md) · [Anlagen und AfA](anlagen.md)
+    [Belege bezahlen](belege-bezahlen.md) · [Bewirtung](belege-bewirtung.md) · [Pauschalen](pauschalen.md) · [Kassenbuch](kasse.md) · [Anlagen und AfA](anlagen.md)
 
 - :material-bank-outline:{ .lg .middle } **[Bank](bank.md)**
 

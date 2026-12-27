@@ -1,11 +1,11 @@
--- Zählungen der Kasse (#3364): nur anhängen, jede im Änderungsprotokoll.
-CREATE TRIGGER cash_counts_append_only BEFORE UPDATE OR DELETE ON cash_counts
+-- Angaben zur Bewirtung (#4055): nur anhängen, jede Fassung steht im Audit-Log. Beleg, Buchung und Siegel bleiben unberührt.
+CREATE TRIGGER document_hospitality_append_only BEFORE UPDATE OR DELETE ON document_hospitality
   FOR EACH ROW EXECUTE FUNCTION haben_append_only();
 --> statement-breakpoint
-CREATE TRIGGER cash_counts_audit AFTER INSERT ON cash_counts
+CREATE TRIGGER document_hospitality_audit AFTER INSERT ON document_hospitality
   FOR EACH ROW EXECUTE FUNCTION haben_audit();
 --> statement-breakpoint
-CREATE TRIGGER cash_counts_no_truncate BEFORE TRUNCATE ON cash_counts
+CREATE TRIGGER document_hospitality_no_truncate BEFORE TRUNCATE ON document_hospitality
   FOR EACH STATEMENT EXECUTE FUNCTION haben_reject_truncate();
 --> statement-breakpoint
 CREATE OR REPLACE FUNCTION haben_audited_append_only_tables() RETURNS text[]
@@ -30,7 +30,6 @@ LANGUAGE sql IMMUTABLE AS $$
     'bank_neutralizations',
     'bank_opening_balances',
     'bank_transactions',
-    'cash_counts',
     'cash_entry_files',
     'contact_versions',
     'datev_bookings',
@@ -38,6 +37,7 @@ LANGUAGE sql IMMUTABLE AS $$
     'delivery_note_cancellations',
     'delivery_notes',
     'dividends',
+    'document_hospitality',
     'document_iban_decisions',
     'document_settlements',
     'dunnings',

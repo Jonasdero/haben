@@ -1,4 +1,4 @@
-import { periodLabel, type VatPeriod, type ZmZeile, zmEuro } from "@haben/core";
+import { isZmJahr, periodLabel, type VatPeriod, type ZmZeile, zmEuro } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
@@ -50,6 +50,8 @@ function ZmAbgabeVermerken({ period, zeilen }: Angaben) {
     kennung: kennung.trim() === "" ? "Trag das Transferticket oder die Vorgangsnummer aus dem Protokoll ein." : null,
     file: file ? null : "Wähle das Übermittlungsprotokoll.",
   });
+  // Statt einer Jahresmeldung gibt es keine Monatsmeldungen
+  const jahr = isZmJahr(period);
   const summe = zeilen.reduce((s, z) => s + zmEuro(z.betrag), 0);
 
   const onSubmit = (event: FormEvent) => {
@@ -81,7 +83,7 @@ function ZmAbgabeVermerken({ period, zeilen }: Angaben) {
         dann erledigt, und spätere Änderungen gehen als Berichtigung. Vergleiche vorher die Meldezeilen mit dem Protokoll; weichen sie ab, korrigiere erst
         Rechnungen oder Kontakte.
       </p>
-      <Field label="Tag der Abgabe" hint="Bei Monatsmeldungen der Tag der letzten." error={error("filedOn")}>
+      <Field label="Tag der Abgabe" hint={jahr ? undefined : "Bei Monatsmeldungen der Tag der letzten."} error={error("filedOn")}>
         {(control) => <DatumFeld {...control} value={filedOn} max={today} onChange={(wert) => setFiledOn(wert)} required />}
       </Field>
       <Field label="Transferticket oder Vorgangsnummer" error={error("kennung")}>
@@ -97,7 +99,7 @@ function ZmAbgabeVermerken({ period, zeilen }: Angaben) {
           />
         )}
       </Field>
-      <Field label="Übermittlungsprotokoll (PDF)" hint="Bei Monatsmeldungen die Protokolle der Monate in einer PDF." error={error("file")}>
+      <Field label="Übermittlungsprotokoll (PDF)" hint={jahr ? undefined : "Bei Monatsmeldungen die Protokolle der Monate in einer PDF."} error={error("file")}>
         {(control) => <FilePicker {...control} accept="application/pdf,.pdf" onChange={(event) => setFile(event.target.files?.[0] ?? null)} required />}
       </Field>
       <div className="actions">

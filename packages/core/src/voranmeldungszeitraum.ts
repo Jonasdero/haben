@@ -33,6 +33,8 @@ export interface VatFrequencySetting {
   year: number;
   fromMonth: number;
   frequency: VatFrequency;
+  /** Befreit und die Zusammenfassende Meldung nur einmal im Jahr (§ 18a Abs. 9 UStG, zm-zeitraum.ts); sonst je Quartal */
+  zmJaehrlich?: boolean;
 }
 
 /** Ohne Einstellung gilt die monatliche Abgabe, wie in Haben vor dieser Einstellung. */
@@ -41,16 +43,20 @@ export const DEFAULT_VAT_FREQUENCY: VatFrequency = "monatlich";
 const order = (s: Pick<VatFrequencySetting, "year" | "fromMonth">) => s.year * 100 + s.fromMonth;
 
 /**
- * Zeitraum, der in einem Monat gilt: die letzte Einstellung bis dahin. Ein Jahr ohne eigene Einstellung übernimmt die des
- * Vorjahres; das Finanzamt ändert den Zeitraum nur, wenn sich die Steuer des Vorjahres ändert.
+ * Einstellung, die in einem Monat gilt: die letzte bis dahin. Ein Jahr ohne eigene Einstellung übernimmt die des Vorjahres; das
+ * Finanzamt ändert den Zeitraum nur, wenn sich die Steuer des Vorjahres ändert.
  */
-export function frequencyAt(settings: readonly VatFrequencySetting[], { year, month }: VatPeriod): VatFrequency {
+export function settingAt(settings: readonly VatFrequencySetting[], { year, month }: VatPeriod): VatFrequencySetting | undefined {
   const at = year * 100 + month;
   // Bei gleichem Beginn gilt die erste Einstellung
-  const found = settings
+  return settings
     .filter((setting) => order(setting) <= at)
     .reduce<VatFrequencySetting | undefined>((latest, setting) => (!latest || order(setting) > order(latest) ? setting : latest), undefined);
-  return found?.frequency ?? DEFAULT_VAT_FREQUENCY;
+}
+
+/** Zeitraum, der in einem Monat gilt (`settingAt`); ohne Einstellung monatlich */
+export function frequencyAt(settings: readonly VatFrequencySetting[], month: VatPeriod): VatFrequency {
+  return settingAt(settings, month)?.frequency ?? DEFAULT_VAT_FREQUENCY;
 }
 
 /** Der Voranmeldungszeitraum, zu dem ein Monat gehört; null ohne Voranmeldung */

@@ -4499,15 +4499,50 @@
     {
       "idx": 642,
       "version": "7",
-      "when": 1798368716856,
-      "tag": "0642_good_shinko_yamashiro",
+      "when": 1798368718473,
+      "tag": "0642_bewirtung_angaben",
       "breakpoints": true
     },
     {
       "idx": 643,
       "version": "7",
-      "when": 1798368729247,
-      "tag": "0643_kasse_zaehlungen_trigger",
+      "when": 1798368743967,
+      "tag": "0643_bewirtung_angaben_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 644,
+      "version": "7",
+      "when": 1798381674656,
+      "tag": "0644_kontakt_unterlagen",
+      "breakpoints": true
+    },
+    {
+      "idx": 645,
+      "version": "7",
+      "when": 1798381686864,
+      "tag": "0645_kontakt_unterlagen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 646,
+      "version": "7",
+      "when": 1798396771851,
+      "tag": "0646_zm_jaehrlich",
+      "breakpoints": true
+    },
+    {
+      "idx": 647,
+      "version": "7",
+      "when": 1798400464410,
+      "tag": "0647_good_shinko_yamashiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 648,
+      "version": "7",
+      "when": 1798400468408,
+      "tag": "0648_kasse_zaehlungen_trigger",
       "breakpoints": true
     }
   ]

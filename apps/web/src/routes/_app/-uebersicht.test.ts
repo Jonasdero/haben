@@ -9,6 +9,7 @@ const state = vi.hoisted(() => ({
   ausgeblendet: [] as string[],
 }));
 vi.mock("../../server/functions/backup.ts", () => ({}));
+vi.mock("../../server/functions/bank-dauerbelege.ts", () => ({}));
 vi.mock("../../server/functions/invoices.ts", () => ({}));
 vi.mock("../../server/functions/vat.ts", () => ({}));
 vi.mock("../../server/functions/liquiditaet.ts", () => ({}));
@@ -62,6 +63,7 @@ function fixture() {
     /** Offene Belege für die Aufgabe „N Belege zu prüfen“ (getOverview) */
     belegeOffen: 0,
     angebote: [],
+    dauerbelegPreise: null,
     invoices: {
       openTotal: 0,
       openCount: 0,

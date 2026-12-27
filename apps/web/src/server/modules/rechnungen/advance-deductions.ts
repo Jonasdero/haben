@@ -353,17 +353,21 @@ export const abzugNettoInEuro = (abschlag: typeof schema.invoices) =>
     else (select round(${schema.invoiceLines.net}::numeric * t.base / nullif(t.original_base, 0)) from invoice_taxes t
       where t.invoice_id = ${abschlag.id} and t.rate = ${schema.invoiceLines.taxRate}) end`.mapWith(Number);
 
-/** Je Rechnung die Summe ihrer Abzugspositionen für Anzahlungen zur Leistung (negativ, anzahlungZurLeistung) */
-export async function anzahlungsAbzuege(ids: string[], q: Db | Tx): Promise<Map<string, number>> {
-  if (ids.length === 0) return new Map();
+/** Die Abzugspositionen der Belege für Anzahlungen zur Leistung (anzahlungZurLeistung), negativ, im Storno positiv */
+export async function abzuegeZurLeistung(ids: string[], q: Db | Tx): Promise<{ invoiceId: string; anzahlungId: string; net: number }[]> {
+  if (ids.length === 0) return [];
   const l = schema.invoiceLines;
   const abschlag = schema.invoices;
-  const rows = await q
-    .select({ invoiceId: l.invoiceId, net: abzugNettoInEuro(abschlag) })
+  return q
+    .select({ invoiceId: l.invoiceId, anzahlungId: abschlag.id, net: abzugNettoInEuro(abschlag) })
     .from(l)
     .innerJoin(abschlag, eq(abschlag.id, l.deductionOf))
     .where(and(inArray(l.invoiceId, ids), anzahlungZurLeistung(abschlag)));
+}
+
+/** Je Rechnung die Summe ihrer Abzugspositionen für Anzahlungen zur Leistung (abzuegeZurLeistung) */
+export async function anzahlungsAbzuege(ids: string[], q: Db | Tx): Promise<Map<string, number>> {
   const result = new Map<string, number>();
-  for (const r of rows) result.set(r.invoiceId, (result.get(r.invoiceId) ?? 0) + r.net);
+  for (const r of await abzuegeZurLeistung(ids, q)) result.set(r.invoiceId, (result.get(r.invoiceId) ?? 0) + r.net);
   return result;
 }

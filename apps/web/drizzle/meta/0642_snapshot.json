@@ -1,5 +1,5 @@
 {
-  "id": "42c6f9d5-1e2a-4e56-8f14-10225a661225",
+  "id": "9a8406dd-a1e5-4b66-aaea-aeb8ae5c081c",
   "prevId": "e5c79a5c-81ec-4582-91b0-fb7fb32bf5ee",
   "version": "7",
   "dialect": "postgresql",
@@ -5750,75 +5750,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.cash_counts": {
-      "name": "cash_counts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "counted_at": {
-          "name": "counted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "clock_timestamp()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pieces": {
-          "name": "pieces",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "counted": {
-          "name": "counted",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expected": {
-          "name": "expected",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_cash_number": {
-          "name": "last_cash_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "cash_counts_counted": {
-          "name": "cash_counts_counted",
-          "value": "\"cash_counts\".\"counted\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.cash_entries": {
       "name": "cash_entries",
       "schema": "",
@@ -9626,6 +9557,141 @@
       },
       "policies": {},
       "checkConstraints": {},
+      "isRLSEnabled": false
+    },
+    "public.document_hospitality": {
+      "name": "document_hospitality",
+      "schema": "",
+      "columns": {
+        "id": {
+          "name": "id",
+          "type": "uuid",
+          "primaryKey": true,
+          "notNull": true,
+          "default": "gen_random_uuid()"
+        },
+        "seq": {
+          "name": "seq",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true,
+          "identity": {
+            "type": "always",
+            "name": "document_hospitality_seq_seq",
+            "schema": "public",
+            "increment": "1",
+            "startWith": "1",
+            "minValue": "1",
+            "maxValue": "9223372036854775807",
+            "cache": "1",
+            "cycle": false
+          }
+        },
+        "document_id": {
+          "name": "document_id",
+          "type": "uuid",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "occasion": {
+          "name": "occasion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "participants": {
+          "name": "participants",
+          "type": "text[]",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "place": {
+          "name": "place",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "day": {
+          "name": "day",
+          "type": "date",
+          "primaryKey": false,
+          "notNull": false
+        },
+        "gross": {
+          "name": "gross",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "tip": {
+          "name": "tip",
+          "type": "bigint",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "currency": {
+          "name": "currency",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "confirmed": {
+          "name": "confirmed",
+          "type": "boolean",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_by": {
+          "name": "created_by",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true
+        },
+        "created_at": {
+          "name": "created_at",
+          "type": "timestamp with time zone",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "now()"
+        }
+      },
+      "indexes": {
+        "document_hospitality_document": {
+          "name": "document_hospitality_document",
+          "columns": [
+            {
+              "expression": "document_id",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            },
+            {
+              "expression": "seq",
+              "isExpression": false,
+              "asc": true,
+              "nulls": "last"
+            }
+          ],
+          "isUnique": false,
+          "concurrently": false,
+          "method": "btree",
+          "with": {}
+        }
+      },
+      "foreignKeys": {},
+      "compositePrimaryKeys": {},
+      "uniqueConstraints": {},
+      "policies": {},
+      "checkConstraints": {
+        "document_hospitality_laenge": {
+          "name": "document_hospitality_laenge",
+          "value": "char_length(\"document_hospitality\".\"occasion\") <= 500 and char_length(\"document_hospitality\".\"place\") <= 200 and cardinality(\"document_hospitality\".\"participants\") <= 100"
+        },
+        "document_hospitality_bestaetigt": {
+          "name": "document_hospitality_bestaetigt",
+          "value": "not \"document_hospitality\".\"confirmed\" or (\"document_hospitality\".\"occasion\" <> '' and \"document_hospitality\".\"place\" <> '' and \"document_hospitality\".\"day\" is not null and cardinality(\"document_hospitality\".\"participants\") >= 2)"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.document_iban_decisions": {

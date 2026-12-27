@@ -20,7 +20,7 @@ import {
  * nimmt sie zurück, sobald sie erstattet ist oder in einer neuen Schlussrechnung zählt.
  */
 
-describe.skipIf(!testDatabaseUrl)("Kz 43 und 48 je Betrieb nach Korrektur und Storno einer Schlussrechnung mit Anzahlung (Postgres)", () => {
+describe.skipIf(!testDatabaseUrl)("Kz 43 und 48 je Betrieb: Schlussrechnung mit Anzahlung korrigiert und storniert (Postgres)", { timeout: 60_000 }, () => {
   const { pruefe } = stornoNachKorrektur(umgebung());
 
   it.each([

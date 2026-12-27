@@ -9,7 +9,9 @@ const { lage, menues, freiePunkte } = vi.hoisted(() => ({
   freiePunkte: [] as string[],
 }));
 vi.mock("@tanstack/react-router", () => ({
-  Link: ({ children }: { children: unknown }) => createElement("a", { href: "#" }, children as never),
+  // Ziel, Kennung und Suche als Adresse, damit ein Test sieht, wohin ein Link führt
+  Link: ({ children, to = "#", params, search }: { children: unknown; to?: string; params?: { id?: string }; search?: { betrag?: number } }) =>
+    createElement("a", { href: to.replace("$id", params?.id ?? "$id") + (search?.betrag ? `?betrag=${search.betrag}` : "") }, children as never),
   getRouteApi: () => ({
     useLoaderData: () => ({ accounts: [], kostenstellen: [], allAccounts: false, gemeldeteMonate: [], gbrPartners: lage.gbrPartners, kontenrahmen: "SKR03" }),
     useRouteContext: () => ({ rechtsform: lage.gbrPartners ? "gbr" : "einzelunternehmen", wirtschaftsjahrBeginn: 1 }),
@@ -71,6 +73,7 @@ const detail = (d: object) =>
     candidates: [],
     splitCandidates: [],
     dauerbelege: [],
+    dauerbelegPreise: [],
     freieGegenbuchungen: [],
     neutralization: { candidates: [], active: null, reversed: [] },
     direct: null,
@@ -165,6 +168,50 @@ describe("Review #3666: Zuordnungspanel mit Vorschlag, der einen eigenen Knopf h
     };
     expect(panel({ direct })).toContain("Gegenkonto ist ein eigenes Konto");
     expect(panel({ direct, dauerbelege: [beleg(false)] })).toContain("Gegenkonto ist ein eigenes Konto");
+  });
+});
+
+describe("Anders abgebucht als im Dauerbeleg (#4053)", () => {
+  const preis = (felder: object = {}) => ({
+    belegId: "b1",
+    dauerbelegId: "d1",
+    name: "Software",
+    termin: "2026-06-12",
+    bisher: 49_00,
+    neu: 59_00,
+    dauerbelegAngepasst: false,
+    uebernehmbar: true,
+    ...felder,
+  });
+  const text = (html: string) => html.replace(/<[^>]*>/g, "");
+
+  it("nennt beide Beträge und zwei Wege, ohne einen Knopf, der bucht", () => {
+    const html = panel({ dauerbelegPreise: [preis()] });
+    expect(text(html)).toContain("Dauerbeleg Software: 59,00\u00a0€ statt 49,00\u00a0€");
+    expect(text(html)).toContain("Ab jetzt 59,00\u00a0€");
+    expect(html).toContain('<a href="/belege/b1">Beleg prüfen</a>');
+    expect(html).toContain('<a href="/dauerbelege/d1?betrag=5900">');
+    expect(html).not.toContain("Buchen und zuordnen");
+  });
+
+  it("zwei Dauerbelege: beide mit ihrem Betrag, Haben wählt keinen", () => {
+    const markup = panel({ dauerbelegPreise: [preis(), preis({ belegId: "b2", dauerbelegId: "d2", name: "Hosting", bisher: 45_00 })] });
+    for (const ziel of ["/belege/b1", "/dauerbelege/d1?betrag=5900", "/belege/b2", "/dauerbelege/d2?betrag=5900"]) expect(markup).toContain(`href="${ziel}"`);
+    const html = text(markup);
+    expect(html).toContain("Mehrere Dauerbelege");
+    expect(html).toContain("Dauerbeleg Software: 59,00\u00a0€ statt 49,00\u00a0€");
+    expect(html).toContain("Dauerbeleg Hosting: 59,00\u00a0€ statt 45,00\u00a0€");
+  });
+
+  it("trägt der Dauerbeleg den Betrag schon, bleibt nur der Beleg", () => {
+    const html = text(panel({ dauerbelegPreise: [preis({ dauerbelegAngepasst: true, uebernehmbar: false })] }));
+    expect(html).toContain("trägt den neuen Betrag schon");
+    expect(html).toContain("Beleg prüfen");
+    expect(html).not.toContain("Ab jetzt");
+  });
+
+  it("ohne Abweichung kein Hinweis", () => {
+    expect(panel({})).not.toContain("Anderer Betrag als im Dauerbeleg");
   });
 });
 

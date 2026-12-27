@@ -1,84 +1,58 @@
 import {
   aggregateZm,
   gemeldeterStand,
+  frequencyAt,
   isValidGermanUstId,
+  isZmJahr,
   monthsOfPeriod,
-  normalizeUstId,
   periodKey,
   periodLabel,
   ustIdAufbauProblem,
   ustIdProblem,
   zmBerichtigung,
   zmEuro,
-  zmFrist,
+  zmFristVon,
+  zmJaehrlich,
+  zmZeitraumDesMonats,
+  monthOfDate,
   type Cents,
-  type TaxTreatment,
+  type VatFrequencySetting,
   type VatPeriod,
-  type ZmArt,
   type ZmZeile,
-  kalenderjahr,
 } from "@haben/core";
 import { buildZmXml, type ElsterClient, type ElsterResult } from "@haben/elster";
 import { and, asc, desc, eq, inArray, isNull, ne, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { type Abgabeart, PRODUKT_VERSION, protokollSpalten, SPERRE, uebermitteln, type ElsterVorgang } from "../elster/index.ts";
-import { loadCompany } from "../stammdaten/index.ts";
-import { vatFiguresContext, computeVatFigures } from "./vat-figures.ts";
+import { loadCompany, loadFrequencies } from "../stammdaten/index.ts";
+import { today } from "../../today.ts";
+import { vatFiguresContext } from "./vat-figures.ts";
 import { VatError } from "./vat.ts";
 import { zmBestaetigung, zuBestaetigendeNummern } from "./zm-bestaetigung.ts";
+import { gemeldeteZmZeitraeume } from "./zm-gemeldet.ts";
+import { jahrLaeuftNoch, kennzahlenDerErklaerung, zmJahrGrenzen } from "./zm-jahr.ts";
+import { zmQuellen, type ZmQuelle } from "./zm-quellen.ts";
+
+export type { ZmQuelle };
 
 /*
  * Zusammenfassende Meldung (§ 18a UStG) an das BZSt. Haben meldet die sonstigen Leistungen an Unternehmer im übrigen
  * Gemeinschaftsgebiet (§ 3a Abs. 2 UStG, Rechnungen mit Reverse Charge, Umsatzart S) und die innergemeinschaftlichen
- * Lieferungen (§ 18a Abs. 6 Nr. 1 UStG, Umsatzart L) je Kalendervierteljahr (§ 18a Abs. 1 und 2 UStG), aus denselben
+ * Lieferungen (§ 18a Abs. 6 Nr. 1 UStG, Umsatzart L) je Kalendervierteljahr (§ 18a Abs. 1 und 2 UStG), bei Befreiung von der
+ * Voranmeldung auf Wunsch je Kalenderjahr (§ 18a Abs. 9 UStG, zm-jahr.ts), aus denselben
  * Umsätzen und Zeiträumen wie Kz 21 und 41 der Voranmeldung (§ 18a Abs. 8 UStG). Stornos, Gutschriften,
  * Skonto und Forderungsausfall mindern im Zeitraum, in dem sie anfallen (§ 18a Abs. 7 Satz 2 mit § 17 UStG).
  * Dreiecksgeschäfte (Umsatzart D) und Monatsmeldungen bei Lieferungen über 50.000 € im Quartal unterstützt Haben nicht.
  */
 
-/** Ein Umsatz der Meldung mit seiner Rechnung, zum Nachvollziehen in der Oberfläche */
-export interface ZmQuelle {
-  invoiceId: string;
-  number: string;
-  customer: string;
-  date: string;
-  type: "invoice" | "ausbuchung";
-  ustId: string;
-  /** S für Reverse Charge, L für innergemeinschaftliche Lieferungen */
-  art: ZmArt;
-  base: Cents;
-}
-
-/** Steuerfall der Rechnung → Umsatzart der Meldung */
-const ZM_ARTEN: Partial<Record<TaxTreatment, ZmArt>> = { reverse_charge: "S", ig_lieferung: "L" };
-
 /** Lieferungen über diesem Betrag im Quartal verlangen eine Monatsmeldung (§ 18a Abs. 1 Satz 2 UStG) */
 const MONATSMELDUNG_AB: Cents = 50_000_00;
-
-async function zmQuellen(period: VatPeriod, q: Db | Tx, context?: ReturnType<typeof vatFiguresContext>): Promise<ZmQuelle[]> {
-  const revenue = (await computeVatFigures(period, q, context)).revenue.filter(
-    (r): r is typeof r & { type: "invoice" | "ausbuchung" } => r.treatment in ZM_ARTEN && (r.type === "invoice" || r.type === "ausbuchung"),
-  );
-  const ids = [...new Set(revenue.map((r) => r.invoiceId))];
-  const buyers = ids.length
-    ? await q.select({ id: schema.invoices.id, buyer: schema.invoices.buyer }).from(schema.invoices).where(inArray(schema.invoices.id, ids))
-    : [];
-  const ustIdOf = new Map(buyers.map((b) => [b.id, normalizeUstId(b.buyer?.ustId ?? "")]));
-  return revenue.map((r) => ({
-    invoiceId: r.invoiceId,
-    number: r.number,
-    customer: r.customer,
-    date: r.date,
-    type: r.type,
-    ustId: ustIdOf.get(r.invoiceId) ?? "",
-    art: ZM_ARTEN[r.treatment]!,
-    base: r.base,
-  }));
-}
 
 export interface ZmIssue {
   tone: "error" | "warn" | "info";
   text: string;
+  /** Der Meldezeitraum, der stattdessen gilt; die Seite verlinkt ihn */
+  zeitraum?: VatPeriod;
 }
 
 /**
@@ -127,7 +101,7 @@ async function kennzahlGesendet(period: VatPeriod, kz: "kz21" | "kz41", q: Db | 
 
 /**
  * Vorprüfung: eigene USt-IdNr. und Anschrift, die USt-IdNr. jedes Kunden wie ERiC sie prüft und nach dem Aufbau je Land, und der Abgleich mit Kz 21
- * (sonstige Leistungen) und Kz 41 (Lieferungen) der gesendeten Voranmeldungen. Die Kennzahlen werden je Voranmeldung auf
+ * (sonstige Leistungen) und Kz 41 (Lieferungen) der gesendeten Voranmeldungen, für das Kalenderjahr der Umsatzsteuererklärung. Die Kennzahlen werden je Voranmeldung auf
  * volle Euro abgeschnitten, die Meldung je Zeile; bis zu einem Euro je Zeile und Voranmeldung ist deshalb Rundung.
  */
 export function zmIssues(input: {
@@ -138,6 +112,10 @@ export function zmIssues(input: {
   /** Kz 41 der gesendeten Voranmeldungen; ohne Angabe kein Abgleich der Lieferungen */
   kz41?: Cents | null;
   voranmeldungen: number;
+  /** Von der Voranmeldung befreit: Es kommen keine, auf die der Abgleich warten könnte */
+  befreit?: boolean;
+  /** Meldung für das Kalenderjahr: abgeglichen wird mit der Umsatzsteuererklärung */
+  jahr?: boolean;
 }): ZmIssue[] {
   const issues: ZmIssue[] = [];
   if (!isValidGermanUstId(input.company.ustId)) {
@@ -160,11 +138,14 @@ export function zmIssues(input: {
   }
   const gemeldet = input.zeilen.filter((z) => z.art === "S").reduce((s, z) => s + zmEuro(z.betrag), 0);
   if (input.kz21 === null) {
-    issues.push({ tone: "info", text: "Die Voranmeldungen des Quartals sind noch nicht alle gesendet; der Abgleich mit Kz 21 folgt danach." });
+    if (!input.befreit && !input.jahr)
+      issues.push({ tone: "info", text: "Die Voranmeldungen des Quartals sind noch nicht alle gesendet; der Abgleich mit Kz 21 folgt danach." });
   } else if (Math.abs(gemeldet - zmEuro(input.kz21)) > input.zeilen.length + input.voranmeldungen) {
     issues.push({
       tone: "warn",
-      text: `Summe der Meldung ${gemeldet} € weicht von Kz 21 der gesendeten Voranmeldungen (${zmEuro(input.kz21)} €) ab. Stimmt die Voranmeldung noch, oder fehlt eine Berichtigung?`,
+      text: input.jahr
+        ? `Sonstige Leistungen in der Meldung ${gemeldet} € weichen von der gesendeten Umsatzsteuererklärung (${zmEuro(input.kz21)} €) ab. Stimmt die Erklärung noch, oder fehlt eine Berichtigung?`
+        : `Summe der Meldung ${gemeldet} € weicht von Kz 21 der gesendeten Voranmeldungen (${zmEuro(input.kz21)} €) ab. Stimmt die Voranmeldung noch, oder fehlt eine Berichtigung?`,
     });
   }
   issues.push(...lieferungIssues(input));
@@ -175,7 +156,7 @@ export function zmIssues(input: {
  * Innergemeinschaftliche Lieferungen: Abgleich mit Kz 41, die Grenze für Monatsmeldungen (§ 18a Abs. 1 Satz 2 UStG: mehr
  * als 50.000 € im Quartal oder in einem der vier vorangegangenen) und der Gelangensnachweis (§ 17a UStDV) als Erinnerung
  */
-function lieferungIssues(input: { zeilen: readonly ZmZeile[]; kz41?: Cents | null; voranmeldungen: number }): ZmIssue[] {
+function lieferungIssues(input: { zeilen: readonly ZmZeile[]; kz41?: Cents | null; voranmeldungen: number; jahr?: boolean }): ZmIssue[] {
   const lieferungen = input.zeilen.filter((z) => z.art === "L");
   if (lieferungen.length === 0 && !input.kz41) return [];
   const issues: ZmIssue[] = [];
@@ -183,8 +164,15 @@ function lieferungIssues(input: { zeilen: readonly ZmZeile[]; kz41?: Cents | nul
   if (input.kz41 !== undefined && input.kz41 !== null && Math.abs(summe - zmEuro(input.kz41)) > lieferungen.length + input.voranmeldungen) {
     issues.push({
       tone: "warn",
-      text: `Lieferungen in der Meldung ${summe} € weichen von Kz 41 der gesendeten Voranmeldungen (${zmEuro(input.kz41)} €) ab. Stimmt die Voranmeldung noch, oder fehlt eine Berichtigung?`,
+      text: input.jahr
+        ? `Lieferungen in der Meldung ${summe} € weichen von der gesendeten Umsatzsteuererklärung (${zmEuro(input.kz41)} €) ab. Stimmt die Erklärung noch, oder fehlt eine Berichtigung?`
+        : `Lieferungen in der Meldung ${summe} € weichen von Kz 41 der gesendeten Voranmeldungen (${zmEuro(input.kz41)} €) ab. Stimmt die Voranmeldung noch, oder fehlt eine Berichtigung?`,
     });
+  }
+  if (input.jahr) {
+    // Die Grenze für Monatsmeldungen gilt je Quartal; weit darunter endet schon die jährliche Abgabe (zmJahrGrenzen)
+    if (lieferungen.length > 0) issues.push({ tone: "info", text: "Für jede Lieferung gehört der Gelangensnachweis (§ 17a UStDV) zu den Unterlagen." });
+    return issues;
   }
   // Die Grenze gilt für die Summe der Bemessungsgrundlagen, nicht für die je Zeile auf volle Euro abgeschnittenen Beträge
   if (lieferungen.reduce((s, z) => s + z.betrag, 0) > MONATSMELDUNG_AB) {
@@ -222,27 +210,55 @@ export async function zmSubmissions(period: VatPeriod) {
 
 const zmZeilen = (quellen: readonly ZmQuelle[]) => aggregateZm(quellen.map((r) => ({ ustId: r.ustId, art: r.art, base: r.base })));
 
-/** Stand eines Quartals: was zu melden ist, was gemeldet ist, und was eine Übermittlung jetzt senden würde */
+/** Quartal oder Kalenderjahr, je nach Einstellung; für den anderen Zeitraum nur noch Berichtigungen */
+export function zmZeitraumProblem(settings: readonly VatFrequencySetting[], period: VatPeriod): ZmIssue | null {
+  if (zmJaehrlich(settings, period.year) === isZmJahr(period)) return null;
+  const text = isZmJahr(period)
+    ? `Für ${period.year} ist die Zusammenfassende Meldung je Quartal eingestellt.`
+    : `Für ${period.year} ist die jährliche Zusammenfassende Meldung eingestellt (§ 18a Abs. 9 UStG); das Quartal meldest du nicht einzeln.`;
+  return { tone: "error", text, zeitraum: zmZeitraumDesMonats(settings, monthsOfPeriod(period)[0]!) };
+}
+
+/** Was nur für das Kalenderjahr oder nur für den falschen Zeitraum zu sagen ist */
+async function zeitraumIssues(settings: readonly VatFrequencySetting[], period: VatPeriod, sent: boolean, q: Db | Tx): Promise<ZmIssue[]> {
+  const problem = sent ? null : zmZeitraumProblem(settings, period);
+  if (problem) return [problem];
+  if (!isZmJahr(period)) return [];
+  const laeuft = sent ? null : jahrLaeuftNoch(period.year, today());
+  return [
+    ...(laeuft ? [{ tone: "info" as const, text: laeuft }] : []),
+    ...(await zmJahrGrenzen(period.year, q)).map((text) => ({ tone: "warn" as const, text })),
+  ];
+}
+
+/** Stand eines Quartals oder Kalenderjahres: was zu melden ist, was gemeldet ist, und was eine Übermittlung jetzt senden würde */
 export async function zmOverview(period: VatPeriod, q: Db | Tx = db) {
-  const [quellen, company, meldungen, kz21] = await Promise.all([
+  const jahr = isZmJahr(period);
+  const [quellen, company, meldungen, settings, erklaerung] = await Promise.all([
     zmQuellen(period, q),
     loadCompany(q),
     sentMeldungen(period, q),
-    kennzahlGesendet(period, "kz21", q),
+    loadFrequencies(q),
+    jahr ? kennzahlenDerErklaerung(period.year, q) : null,
   ]);
+  const kennzahl = async (kz: "kz21" | "kz41") => (jahr ? (erklaerung?.[kz] ?? null) : kennzahlGesendet(period, kz, q));
   const zeilen = zmZeilen(quellen);
   const sent = meldungen.length > 0;
   const gemeldet = gemeldeterStand(meldungen);
   const naechsteZeilen = sent ? zmBerichtigung(gemeldet, zeilen) : zeilen;
   // Nur was als Nächstes gesendet würde: eine Bestätigung von heute belegt ein schon gemeldetes Quartal nicht (FAQ des BZSt)
-  const [kz41, bestaetigung] = await Promise.all([
-    kennzahlGesendet(period, "kz41", q),
+  const [kz21, kz41, vomZeitraum, bestaetigung] = await Promise.all([
+    kennzahl("kz21"),
+    kennzahl("kz41"),
+    zeitraumIssues(settings, period, sent, q),
     naechsteZeilen.length ? zmBestaetigung([...zuBestaetigendeNummern(naechsteZeilen)]) : { moeglich: false, offen: 0, issues: [] },
   ]);
-  const voranmeldungen = monthsOfPeriod(period).length;
+  // Die Umsatzsteuererklärung schneidet einmal auf volle Euro ab, jede Voranmeldung für sich
+  const voranmeldungen = jahr ? 1 : monthsOfPeriod(period).length;
+  const befreit = monthsOfPeriod(period).every((m) => frequencyAt(settings, m) === "keine");
   return {
     period,
-    frist: zmFrist(period.year, period.month - 40),
+    frist: zmFristVon(period),
     quellen,
     /** Aktuelle Zeilen aus den Rechnungen */
     zeilen,
@@ -255,21 +271,21 @@ export async function zmOverview(period: VatPeriod, q: Db | Tx = db) {
     kz41,
     /** Bestätigung der gemeldeten USt-IdNrn. beim BZSt (#1385) */
     bestaetigung: { moeglich: bestaetigung.moeglich, offen: bestaetigung.offen },
-    issues: [...zmIssues({ company, quellen, zeilen, kz21, kz41, voranmeldungen }), ...bestaetigung.issues],
+    issues: [...vomZeitraum, ...zmIssues({ company, quellen, zeilen, kz21, kz41, voranmeldungen, befreit, jahr }), ...bestaetigung.issues],
   };
 }
 
 export type ZmOverview = Awaited<ReturnType<typeof zmOverview>>;
 
 /**
- * Quartale mit Umsätzen für die Meldung: Rechnungen mit Reverse Charge oder innergemeinschaftlicher Lieferung oder Ausbuchungen dazu (ohne aus Lexoffice
- * übernommene, deren Steuer dort gemeldet ist), sofern sie eine Meldezeile ergeben, dazu jedes Quartal, für das schon eine
- * Meldung übermittelt oder die Abgabe außerhalb von Haben vermerkt ist.
+ * Quartale, bei jährlicher Meldung Kalenderjahre, mit Umsätzen für die Meldung: Rechnungen mit Reverse Charge oder
+ * innergemeinschaftlicher Lieferung oder Ausbuchungen dazu (ohne aus Lexoffice übernommene, deren Steuer dort gemeldet ist),
+ * sofern sie eine Meldezeile ergeben, dazu jeder Zeitraum, für den schon eine Meldung übermittelt oder die Abgabe außerhalb
+ * von Haben vermerkt ist.
  */
-export async function zmQuartale(q: Db | Tx = db): Promise<(VatPeriod & { sent: boolean })[]> {
+export async function zmZeitraeume(q: Db | Tx = db): Promise<(VatPeriod & { sent: boolean })[]> {
   const rc = and(inArray(schema.invoices.taxTreatment, ["reverse_charge", "ig_lieferung"]), isNull(schema.invoices.lexofficeVoucherId));
-  const quarter = (date: string) => ({ year: kalenderjahr(date), month: 40 + Math.ceil(Number(date.slice(5, 7)) / 3) });
-  const [issued, writeOffs, sent, vermerkt] = await Promise.all([
+  const [issued, writeOffs, gemeldet, settings] = await Promise.all([
     q
       .selectDistinct({
         date: schema.invoices.issueDate,
@@ -284,22 +300,21 @@ export async function zmQuartale(q: Db | Tx = db): Promise<(VatPeriod & { sent: 
       .from(schema.writeOffs)
       .innerJoin(schema.invoices, eq(schema.invoices.id, schema.writeOffs.invoiceId))
       .where(and(rc, ne(schema.writeOffs.kind, "kursdifferenz"))),
-    q
-      .selectDistinct({ year: schema.zmSubmissions.year, month: schema.zmSubmissions.month })
-      .from(schema.zmSubmissions)
-      .where(and(eq(schema.zmSubmissions.kind, "send"), eq(schema.zmSubmissions.ok, true))),
-    q.select({ year: schema.zmFilings.year, month: schema.zmFilings.month }).from(schema.zmFilings),
+    gemeldeteZmZeitraeume(q),
+    loadFrequencies(q),
   ]);
-  const quartale = new Map<string, VatPeriod & { sent: boolean }>();
+  const zeitraeume = new Map<string, VatPeriod & { sent: boolean }>();
   // Die Folgemonatsfrist einer Lieferung kann in ein drittes Quartal zwischen Leistung und Rechnung fallen.
   for (const date of [...issued.flatMap((i) => [i.date, i.serviceFrom, i.serviceTo, i.igDeliveryReportDate]), ...writeOffs.map((r) => r.date)]) {
-    if (date) quartale.set(periodKey(quarter(date)), { ...quarter(date), sent: false });
+    if (!date) continue;
+    const zeitraum = zmZeitraumDesMonats(settings, monthOfDate(date));
+    zeitraeume.set(periodKey(zeitraum), { ...zeitraum, sent: false });
   }
-  // Heben sich die Umsätze eines Quartals auf, ist keine Meldung abzugeben (keine Nullmeldung, § 18a Abs. 1 UStG)
+  // Heben sich die Umsätze eines Zeitraums auf, ist keine Meldung abzugeben (keine Nullmeldung, § 18a Abs. 1 UStG)
   const context = vatFiguresContext(q);
-  for (const [k, quartal] of quartale) if (zmZeilen(await zmQuellen(quartal, q, context)).length === 0) quartale.delete(k);
-  for (const s of [...sent, ...vermerkt]) quartale.set(periodKey(s), { ...s, sent: true });
-  return [...quartale.values()].sort((a, b) => a.year - b.year || a.month - b.month);
+  for (const [k, zeitraum] of zeitraeume) if (zmZeilen(await zmQuellen(zeitraum, q, context)).length === 0) zeitraeume.delete(k);
+  for (const s of gemeldet) zeitraeume.set(periodKey(s), { ...s, sent: true });
+  return [...zeitraeume.values()].sort((a, b) => a.year - b.year || a.month - b.month);
 }
 
 export interface ZmSubmitOptions {
@@ -319,7 +334,7 @@ export const zmAbgabe: Abgabeart<{ period: VatPeriod; berichtigt: boolean; zeile
 };
 
 /**
- * Prüft oder übermittelt die Meldung eines Quartals. Nach der ersten Echtübermittlung geht jede weitere als Berichtigung
+ * Prüft oder übermittelt die Meldung eines Quartals oder Kalenderjahres. Nach der ersten Echtübermittlung geht jede weitere als Berichtigung
  * mit den geänderten Zeilen; stimmt der gemeldete Stand, gibt es nichts mehr zu senden. Jeder Versuch landet in
  * zm_submissions, das nur anhängt.
  */
@@ -366,5 +381,5 @@ export async function loadZmProtocol(id: string) {
     .from(schema.zmSubmissions)
     .where(eq(schema.zmSubmissions.id, id));
   if (!row?.pdf) return null;
-  return { pdf: row.pdf, filename: `ZM-${row.year}-Q${row.month - 40}${row.berichtigt ? "-Berichtigung" : ""}-Protokoll.pdf` };
+  return { pdf: row.pdf, filename: `ZM-${periodKey(row)}${row.berichtigt ? "-Berichtigung" : ""}-Protokoll.pdf` };
 }

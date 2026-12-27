@@ -4,19 +4,21 @@ import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { DauerbelegForm } from "../../../components/DauerbelegForm.tsx";
-import { Icon } from "../../../components/Icon.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { type DauerbelegValues, dauerbelegFormData, zeitraumText } from "../../../lib/dauerbeleg.ts";
-import { mitFremdemKonto, ohneFremdeKonten } from "../../../lib/dauerbeleg-werte.ts";
+import { mitNeuemBetrag, neuerBetragSuche } from "../../../lib/dauerbeleg-neuer-betrag.ts";
+import { ohneFremdeKonten } from "../../../lib/dauerbeleg-werte.ts";
 import { formatDate, formatDateTime, formatSize } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { getDauerbelegDetail, pruefeVorlagegrundlagen, saveDauerbeleg } from "../../../server/functions/dauerbelege.ts";
 import { BeendetFormular } from "./-beendet-formular.tsx";
+import { DauerbelegHinweise } from "./-dauerbeleg-hinweise.tsx";
 import { useDauerbelegKopf } from "./-dauerbeleg-kopf.tsx";
 import { HistorieAngaben } from "./-historie.tsx";
 
 export const Route = createFileRoute("/_app/dauerbelege/$id")({
+  validateSearch: neuerBetragSuche,
   loader: ({ params }) => getDauerbelegDetail({ data: params.id }),
   head: ({ loaderData }) => ({ meta: [{ title: tabTitel(loaderData?.vorlage.name ?? "Dauerbeleg") }] }),
   component: DauerbelegDetailPage,
@@ -31,6 +33,7 @@ const STATUS_TEXT = {
 function DauerbelegDetailPage() {
   const { vorlage, belege, sevdesk, suppliers, categories, ownAccounts, kostenstellen, kleinunternehmer } = Route.useLoaderData();
   const { rechtsform } = Route.useRouteContext();
+  const { betrag } = Route.useSearch();
   const router = useRouter();
   const save = useServerFn(saveDauerbeleg);
   const pruefeVorlage = useServerFn(pruefeVorlagegrundlagen);
@@ -39,7 +42,8 @@ function DauerbelegDetailPage() {
   // nach (#1805). Beenden stoppt die Vorlage, fortsetzen geht danach wieder (#3111)
   const [dirty, setDirty] = useState(false);
 
-  const initial = dauerbelegWerte({ vorlage, ownAccounts });
+  // Bei beendet steht kein Formular da, in das der Betrag käme
+  const { werte: initial, neuerBetrag } = mitNeuemBetrag(dauerbelegWerte({ vorlage, ownAccounts }), vorlage.status === "beendet" ? undefined : betrag);
 
   const vertrag =
     vorlage.sha256 && vorlage.filename && vorlage.size !== null
@@ -47,7 +51,7 @@ function DauerbelegDetailPage() {
       : null;
   // Vertragszeitraum der beendeten Vorlage in ihrem Block ohne Formular (#3274); offene zeigen ihn im Kopf
   const zeitraum = zeitraumText(vorlage.startDate, vorlage.endDate);
-  const { kopf, leiste } = useDauerbelegKopf({ vorlage, ohneBelege: belege.length === 0, dirty, busy, run });
+  const { kopf, leiste } = useDauerbelegKopf({ vorlage, ohneBelege: belege.length === 0, dirty: dirty || Boolean(neuerBetrag?.eingetragen), busy, run });
 
   const seite = (
     <>
@@ -100,15 +104,7 @@ function DauerbelegDetailPage() {
         </div>
       )}
       <NoticeBanner notice={notice} />
-      {vorlage.status !== "beendet" && vorlage.amounts.some((a) => mitFremdemKonto(a, ownAccounts)) && (
-        <div className="banner" role="status">
-          <Icon name="alert" />
-          <span>
-            Ein eigenes Konto dieses Dauerbelegs gehört zu einem anderen Kontenrahmen. Es gilt nur noch die Kategorie: Reicht sie, speichere den Dauerbeleg.
-            Sonst wähle an der Position ein neues Konto. Positionen mit gleicher Kategorie und gleichem Satz fasst du zusammen.
-          </span>
-        </div>
-      )}
+      <DauerbelegHinweise vorlage={vorlage} ownAccounts={ownAccounts} neuerBetrag={neuerBetrag} />
       <p className="small" style={{ margin: 0 }}>
         {STATUS_TEXT[vorlage.status]}
       </p>
@@ -162,6 +158,9 @@ function DauerbelegDetailPage() {
           }}
           onSubmit={async (values, file) => {
             await save({ data: dauerbelegFormData(vorlage.id, values, file) });
+            // Der Betrag aus der Adresse ist damit erledigt; sonst stünde er nach dem Speichern wieder im Formular (#4053)
+            if (betrag !== undefined)
+              await router.navigate({ to: "/dauerbelege/$id", params: { id: vorlage.id }, search: {}, replace: true, resetScroll: false });
             await router.invalidate({ sync: true });
           }}
         />

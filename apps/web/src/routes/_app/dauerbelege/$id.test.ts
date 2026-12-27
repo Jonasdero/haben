@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const state = vi.hoisted(() => ({
   data: {} as Record<string, unknown>,
+  search: {} as { betrag?: number },
   context: { rechtsform: "einzelunternehmen" },
 }));
 
@@ -24,11 +25,24 @@ vi.mock("../../../server/functions/contacts.ts", () => ({ getContactDetail: vi.f
 vi.mock("../../../server/functions/company.ts", () => ({ getKontaktVorgaben: vi.fn() }));
 vi.mock("../../../server/functions/bankverbindungen.ts", () => ({ getBankverbindungAuswahl: vi.fn() }));
 vi.mock("../../../server/functions/markenprofile.ts", () => ({ getMarkenprofilAuswahl: vi.fn() }));
+// Der Kopf bleibt echt; festgehalten wird, ob er vor ungespeicherten Änderungen warnt
+const kopf = vi.hoisted(() => ({ dirty: false }));
+vi.mock("./-dauerbeleg-kopf.tsx", async (original) => {
+  const echt = await original<typeof import("./-dauerbeleg-kopf.tsx")>();
+  return {
+    ...echt,
+    useDauerbelegKopf: (angaben: Parameters<typeof echt.useDauerbelegKopf>[0]) => {
+      kopf.dirty = angaben.dirty;
+      return echt.useDauerbelegKopf(angaben);
+    },
+  };
+});
 vi.mock("@tanstack/react-start", () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock("@tanstack/react-router", () => ({
   createFileRoute: () => (options: unknown) => ({
     options,
     useLoaderData: () => state.data,
+    useSearch: () => state.search,
     useRouteContext: () => state.context,
   }),
   notFound: () => new Error("notFound"),
@@ -138,5 +152,61 @@ describe("Eigenes Konto aus einem anderen Kontenrahmen (#3673)", () => {
     expect(renderDetail()).not.toContain("anderen Kontenrahmen");
     state.data = mit([], { status: "beendet" });
     expect(renderDetail()).not.toContain("anderen Kontenrahmen");
+  });
+});
+
+describe("Betrag aus dem Link am Hinweis im Bankabgleich (#4053)", () => {
+  const software = { taxRate: 1900, net: 41_18, tax: 7_82, category: "software" } as Vorlage["amounts"][number];
+  const zeige = (betrag: number | undefined, felder: Partial<Vorlage> = {}) => {
+    state.search = betrag === undefined ? {} : { betrag };
+    state.data = detail(vorlage({ amounts: [software], ...felder }));
+    return renderDetail();
+  };
+  /** Wert des Felds mit diesem Namen, etwa „Netto Position 1 in Euro“ */
+  const feld = (html: string, name: string) => {
+    const [eingabe] = [...html.matchAll(/<input[^>]*>/g)].map(([tag]) => tag).filter((tag) => tag.includes(`aria-label="${name}"`));
+    return /value="([^"]*)"/.exec(eingabe ?? "")?.[1];
+  };
+  beforeEach(() => {
+    state.search = {};
+  });
+
+  it("trägt 59,00 € statt 49,00 € ein, bürgt nicht für den Betrag und sagt, dass noch nichts gespeichert ist", () => {
+    const html = zeige(59_00);
+    expect(html).toContain("Betrag aus dem Link zu dieser Seite: 59,00\u00a0€ statt 49,00\u00a0€. Vergleiche ihn vor dem Speichern mit der Abbuchung");
+    expect(html).not.toContain("aus dem Bankabgleich");
+    expect(html).toContain("noch nicht gespeichert");
+    expect(feld(html, "Netto Position 1 in Euro")).toBe("49,58");
+    expect(feld(html, "Umsatzsteuer Position 1 in Euro")).toBe("9,42");
+  });
+
+  it("ohne Betrag oder mit dem geltenden bleibt die Seite wie bisher", () => {
+    for (const html of [zeige(undefined), zeige(49_00)]) {
+      expect(html).not.toContain("Betrag aus dem Link");
+      expect(feld(html, "Netto Position 1 in Euro")).toBe("41,18");
+    }
+  });
+
+  it("mehrere Positionen: Beträge bleiben, der Hinweis nennt den neuen", () => {
+    const html = zeige(70_00, { amounts: [software, { ...software, taxRate: 700, net: 10_00, tax: 70 } as Vorlage["amounts"][number]] });
+    expect(html).toContain("Betrag aus dem Link zu dieser Seite: 70,00\u00a0€ statt 59,70\u00a0€. Vergleiche ihn");
+    expect(html).toContain("mehrere Positionen");
+    expect(feld(html, "Netto Position 1 in Euro")).toBe("41,18");
+  });
+
+  it("beendet: kein Formular, also auch kein Hinweis", () => {
+    expect(zeige(59_00, { status: "beendet" })).not.toContain("Betrag aus dem Link");
+  });
+
+  it.each([
+    ["eingetragen", 59_00, {}, true],
+    ["eingetragen, pausiert", 59_00, { status: "pausiert" }, true],
+    ["beendet, also ohne Formular", 59_00, { status: "beendet" }, false],
+    ["ohne Betrag", undefined, {}, false],
+    ["der geltende Betrag", 49_00, {}, false],
+    ["mehrere Positionen, nichts eingetragen", 59_00, { amounts: [software, software] }, false],
+  ] as const)("Rückfrage zu ungespeicherten Änderungen, %s", (_fall, betrag, felder, erwartet) => {
+    zeige(betrag, felder as Partial<Vorlage>);
+    expect(kopf.dirty).toBe(erwartet);
   });
 });

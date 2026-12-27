@@ -1,4 +1,4 @@
-import { bareinnahmeAnteil, istNichtSteuerbareDirekteinnahme, kategorieAnteil, kategorieArt, section4Note } from "@haben/core";
+import { bareinnahmeAnteil, istNichtSteuerbareDirekteinnahme, istSphaerenEinnahme, kategorieAnteil, kategorieArt, section4Note } from "@haben/core";
 import { and, eq, gte, lt, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import type { RevenueSource } from "./vat-figures.ts";
@@ -67,7 +67,8 @@ export async function bareinnahmeQuellen(q: Db | Tx, start: string, end: string)
     .from(schema.cashEntries)
     .where(and(eq(schema.cashEntries.kind, "einnahme"), gte(schema.cashEntries.date, start), lt(schema.cashEntries.date, end)));
   for (const r of rows) {
-    if (!r.treatment || r.rate === null) continue;
+    // Spende und Zuschuss (#3769) sind kein Umsatz, wie in direktKategorieQuellen
+    if (!r.treatment || r.rate === null || istSphaerenEinnahme(r.treatment)) continue;
     const { base, tax } = bareinnahmeAnteil({ behandlung: r.treatment, steuersatz: r.rate }, r.amount);
     revenue.push({
       type: "kasse",

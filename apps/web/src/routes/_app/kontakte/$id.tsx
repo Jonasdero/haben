@@ -4,6 +4,7 @@ import { Link, createFileRoute, useNavigate, useRouter } from "@tanstack/react-r
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
 import { z } from "zod/mini";
+import { ContactFilesCard } from "../../../components/ContactFilesCard.tsx";
 import { ContactForm } from "../../../components/ContactForm.tsx";
 import { ContactHistory } from "../../../components/ContactHistory.tsx";
 import { ContactNotes } from "../../../components/ContactNotes.tsx";
@@ -25,6 +26,7 @@ import { getBankverbindungAuswahl } from "../../../server/functions/bankverbindu
 import { getMarkenprofilAuswahl } from "../../../server/functions/markenprofile.ts";
 import { getKontaktVorgaben } from "../../../server/functions/company.ts";
 import { archiveContact, getContactDetail, getContactHistory } from "../../../server/functions/contacts.ts";
+import { getContactFiles } from "../../../server/functions/contact-files.ts";
 import { getContactNotes } from "../../../server/functions/contact-notes.ts";
 import { getContactPersons } from "../../../server/functions/contact-persons.ts";
 import { getCustomerNumbering } from "../../../server/functions/invoices.ts";
@@ -43,21 +45,37 @@ export const Route = createFileRoute("/_app/kontakte/$id")({
   }),
   loaderDeps: ({ search }) => ({ jahr: search.jahr }),
   loader: async ({ params, deps }) => {
-    const [detail, mandates, personen, notizen, history, ustid, kreise, service, bankverbindungen, rabatte, vorgaben, markenprofile] = await Promise.all([
-      getContactDetail({ data: params.id }),
-      getMandates({ data: params.id }),
-      getContactPersons({ data: params.id }),
-      getContactNotes({ data: params.id }),
-      getContactHistory({ data: { id: params.id, year: deps.jahr } }),
-      getUstIdBestaetigungen({ data: params.id }),
-      getCustomerNumbering({ data: { contactId: params.id } }),
-      getContactServiceSummary({ data: params.id }),
-      getBankverbindungAuswahl(),
-      getArticleDiscounts({ data: params.id }),
-      getKontaktVorgaben(),
-      getMarkenprofilAuswahl(),
-    ]);
-    return { ...detail, ...mandates, ...personen, ...notizen, history, ustid, kreise, service, bankverbindungen, rabatte, ...vorgaben, markenprofile };
+    const [detail, mandates, personen, notizen, unterlagen, history, ustid, kreise, service, bankverbindungen, rabatte, vorgaben, markenprofile] =
+      await Promise.all([
+        getContactDetail({ data: params.id }),
+        getMandates({ data: params.id }),
+        getContactPersons({ data: params.id }),
+        getContactNotes({ data: params.id }),
+        getContactFiles({ data: params.id }),
+        getContactHistory({ data: { id: params.id, year: deps.jahr } }),
+        getUstIdBestaetigungen({ data: params.id }),
+        getCustomerNumbering({ data: { contactId: params.id } }),
+        getContactServiceSummary({ data: params.id }),
+        getBankverbindungAuswahl(),
+        getArticleDiscounts({ data: params.id }),
+        getKontaktVorgaben(),
+        getMarkenprofilAuswahl(),
+      ]);
+    return {
+      ...detail,
+      ...mandates,
+      ...personen,
+      ...notizen,
+      ...unterlagen,
+      history,
+      ustid,
+      kreise,
+      service,
+      bankverbindungen,
+      rabatte,
+      ...vorgaben,
+      markenprofile,
+    };
   },
   head: ({ loaderData }) => ({
     meta: [{ title: tabTitel(loaderData?.contact.name ?? "Kontakt") }],
@@ -158,7 +176,7 @@ function ContactPage() {
 
 /** Karten neben dem Formular; nachSpeichern: nach dem Anlegen oder Speichern einmal beim BZSt nachfragen (#1385) */
 function ContactCards({ nachSpeichern, onNachSpeichernErledigt }: { nachSpeichern: boolean; onNachSpeichernErledigt: () => void }) {
-  const { contact, versions, mandates, persons, today, ustid, kreise, rabatte } = Route.useLoaderData();
+  const { contact, versions, mandates, persons, files, today, ustid, kreise, rabatte } = Route.useLoaderData();
   const artikel = useBereichAktiv("/artikel");
   return (
     <div className="stack">
@@ -198,6 +216,7 @@ function ContactCards({ nachSpeichern, onNachSpeichernErledigt }: { nachSpeicher
       )}
       <ContactPersonsCard contactId={contact.id} persons={persons} />
       {contact.isCustomer && <LieferanschriftenCard contactId={contact.id} lieferanschriften={contact.lieferanschriften} />}
+      <ContactFilesCard key={contact.id} contactId={contact.id} files={files} today={today} />
       <MandateCard
         contactId={contact.id}
         contactName={contact.name}

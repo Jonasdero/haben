@@ -1,4 +1,4 @@
-import { isQuarter, isValidGermanUstId, ustIdProblem, zmEuro, type VatPeriod, type ZmZeile } from "@haben/core";
+import { isQuarter, isZmJahr, isValidGermanUstId, ustIdProblem, zmEuro, type VatPeriod, type ZmZeile } from "@haben/core";
 import { splitStrasse } from "./nachricht.ts";
 import { element, ElsterEingabeError, elsterXml, TESTMERKER } from "./xml.ts";
 import { zeichenErsetzen } from "./zeichensatz.ts";
@@ -10,7 +10,7 @@ import { zeichenErsetzen } from "./zeichensatz.ts";
  * bestätigt (eric-echt.test.ts).
  */
 export interface ZmXmlInput {
-  /** Meldezeitraum: Kalendermonat 1–12 oder Kalendervierteljahr 41–44 (Schlüssel der Voranmeldung) */
+  /** Meldezeitraum: Kalendermonat 1–12, Kalendervierteljahr 41–44 (Schlüssel der Voranmeldung) oder Kalenderjahr 45 (ZM_JAHR) */
   period: VatPeriod;
   /** Eigene USt-IdNr. (DE und neun Ziffern) */
   ustId: string;
@@ -24,11 +24,11 @@ export interface ZmXmlInput {
 }
 
 /**
- * Schlüssel des Meldezeitraums im Element quart laut Schema: 1–4 Kalendervierteljahre, 21–32 Kalendermonate (5 Jahresmeldung
- * und 11–14 Zweimonatsmeldungen nutzt Haben nicht).
+ * Schlüssel des Meldezeitraums im Element quart laut Schema: 1–4 Kalendervierteljahre, 5 Jahresmeldung (§ 18a Abs. 9 UStG),
+ * 21–32 Kalendermonate (11–14 Zweimonatsmeldungen nutzt Haben nicht).
  */
 export function zmZeitraumSchluessel(period: VatPeriod): number {
-  return isQuarter(period) ? period.month - 40 : period.month + 20;
+  return isQuarter(period) || isZmJahr(period) ? period.month - 40 : period.month + 20;
 }
 
 function zeilenProblem(input: ZmXmlInput): string | null {

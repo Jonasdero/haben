@@ -1,5 +1,5 @@
 import type { ElsterResult } from "@haben/elster";
-import { and, eq, inArray, isNotNull, isNull, or } from "drizzle-orm";
+import { and, eq, inArray, isNotNull, isNull, or, sql } from "drizzle-orm";
 import { decrypt, encrypt } from "../../crypto.ts";
 import { isReadOnly, withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
@@ -158,6 +158,33 @@ export const nurNachtragen = (result: ElsterAntwort | null, ciphertext: Uint8Arr
 /** Bedingung für Aufträge, die noch jemand klären muss */
 export const ungeklaert = and(eq(schema.elsterJobs.status, "unknown"), isNull(schema.elsterJobs.acknowledgedAt));
 
+/** ERiC bekam die Daten, ein Ergebnis steht noch nicht da */
+const ohneAntwort = and(eq(schema.elsterJobs.status, "running"), isNotNull(schema.elsterJobs.handedOverAt), isNull(schema.elsterJobs.result));
+
+/**
+ * Für Einstellungen, von denen abhängt, was abzugeben ist: Hält die Sendesperren bis zum Ende der Transaktion, sodass eine
+ * Übermittlung erst danach beginnt und die neue Einstellung sieht. Lehnt ab, statt zu warten, solange unter einer davon
+ * gesendet wird oder eine Übermittlung ungeklärt ist.
+ */
+export async function sendesperrenFreiHalten(tx: Tx, sperren: readonly string[]): Promise<void> {
+  if (sperren.length === 0) return;
+  const zeilen = sql.join(
+    sperren.map((sperre) => sql`(${sperre})`),
+    sql`, `,
+  );
+  const [{ frei } = { frei: false }] = await tx.execute<{ frei: boolean }>(
+    sql`select bool_and(pg_try_advisory_xact_lock(hashtext(s.sperre))) as frei from (values ${zeilen}) as s(sperre)`,
+  );
+  if (!frei) throw new UserError("Eine Meldung, die davon abhängt, wird gerade gesendet. Warte auf das Ergebnis und speichere dann noch einmal.");
+  const j = schema.elsterJobs;
+  const [offen] = await tx
+    .select({ titel: j.title })
+    .from(j)
+    .where(and(inArray(j.lockKey, [...sperren]), or(ungeklaert, ohneAntwort)))
+    .limit(1);
+  if (offen) throw new UserError(`Ob die Übermittlung „${offen.titel ?? ""}“ angekommen ist, ist unklar. Kläre das zuerst an der Abgabe.`);
+}
+
 /**
  * Die unklare Übermittlung je Sendesperre, sonst null; der Schlüssel ist frei, etwa das Formular. Aufträge, deren Prozess weg
  * ist, werden vorher abgeschlossen.
@@ -198,7 +225,6 @@ const zeitpunkt = (am: Date) => `${am.toLocaleString("de-DE", { timeZone: "Europ
 export async function unklareAblehnen(sperre: string): Promise<void> {
   if (!isReadOnly()) await verwaisteAbschliessen({ sendesperren: [sperre] });
   const j = schema.elsterJobs;
-  const ohneAntwort = and(eq(j.status, "running"), isNotNull(j.handedOverAt), isNull(j.result));
   // Eine Abfrage für beides: Sonst könnte ein Auftrag dazwischen unklar enden und keiner der zwei auffallen
   const [offen] = await db
     .select({ titel: j.title, am: j.handedOverAt, result: j.result })

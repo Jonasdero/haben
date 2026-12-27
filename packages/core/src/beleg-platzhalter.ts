@@ -32,6 +32,7 @@ export const BELEG_PLATZHALTER = {
   gueltig: { label: "Gültig bis", group: "Beleg", description: "nur im Angebot" },
   leistungszeitraum: { label: "Leistungszeitraum", group: "Beleg", description: "oder Leistungsdatum, leer ohne Angabe" },
   kunde: { label: "Name des Kunden", group: "Kunde und Firma" },
+  kundennummer: { label: "Kundennummer", group: "Kunde und Firma", description: "aus dem Beleg, leer ohne Angabe" },
   ansprechpartner: { label: "Ansprechpartner beim Kunden", group: "Kunde und Firma", description: "leer ohne gewählte Person" },
   anrede: {
     label: "Persönliche Anrede",
@@ -46,11 +47,16 @@ export const BELEG_PLATZHALTER = {
 
 export type BelegPlatzhalter = keyof typeof BELEG_PLATZHALTER;
 
-/** Mahnungen kennen im Belegtext nur den Ansprechpartner der Rechnung. */
-export const MAHNUNG_PLATZHALTER = { ansprechpartner: BELEG_PLATZHALTER.ansprechpartner } as const;
+/** Platzhalter für die Mahnung, mit Werten aus der festgeschriebenen Rechnung. */
+export const MAHNUNG_PLATZHALTER = {
+  ansprechpartner: BELEG_PLATZHALTER.ansprechpartner,
+  kundennummer: BELEG_PLATZHALTER.kundennummer,
+} as const;
 
-export function mahnText(text: string, ansprechpartner: string): string {
-  return text.replaceAll("{ansprechpartner}", () => ansprechpartner);
+type MahnPlatzhalter = keyof typeof MAHNUNG_PLATZHALTER;
+
+export function mahnText(text: string, werte: Record<MahnPlatzhalter, string>): string {
+  return text.replace(/\{(ansprechpartner|kundennummer)\}/g, (_treffer, name: MahnPlatzhalter) => werte[name]);
 }
 
 /** Was in einer Rechnung gilt: alles außer {gueltig}, das dort leer bliebe */

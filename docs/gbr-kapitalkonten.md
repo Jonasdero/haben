@@ -16,6 +16,8 @@ Bei einer GbR verteilt Haben den Gewinn der EÜR auf die Gesellschafter und füh
 
 Der Vermerk der Anlage EÜR hält die Feststellung fest; ohne gespeicherten Schlüssel nimmt Haben bei mindestens zwei erfassten Gesellschaftern gleiche Teile ([§ 709 Abs. 3 Satz 3 BGB](https://www.gesetze-im-internet.de/bgb/__709.html), nur ohne vereinbarte Beteiligungsverhältnisse). Im Jahresexport liegt danach der abgegebene Stand unter `steuer/feststellung.csv`. Ändert sich danach etwas, etwa durch eine später gebuchte Barentnahme oder eine [nachträgliche Zuordnung](#nachträglich-zuordnen), nennt die Seite je Gesellschafter die Abweichung vom abgegebenen Stand.
 
+Sind beim Vermerk weniger als zwei Gesellschafter erfasst, hält er keine Feststellung fest. Die Seite zeigt für das Jahr dann den Hinweis **Stand bei Abgabe nicht festgehalten**, auch wenn du die übrigen Gesellschafter später erfasst. Abweichungen nennt sie nicht, und im Jahresexport liegt der heutige Stand, sobald es einen Schlüssel gibt.
+
 Ist unter **Einstellungen › Firma** als Einkunftsart **Gewerbebetrieb** eingetragen, rechnet Haben unter der Feststellung auch die Gewerbesteuer der GbR: [Gewerbesteuer der gewerblichen GbR](gbr-gewerbesteuer.md).
 
 Haben bildet einen gemeinsamen Schlüssel für Gewinn und Verlust je Kalenderjahr ab. Den [Sonderbetrieb](gbr-sonderbetrieb.md) erfasst du je Gesellschafter. Vorabgewinne bildet Haben nicht ab ([Vorabgewinn](gbr-sonderbetrieb.md#vorabgewinn)). Sonderbetriebsvermögen und Ergänzungsrechnungen erfasst du außerhalb von Haben. Die EÜR setzt voraus, dass die GbR nicht zur Buchführung verpflichtet ist ([§ 4 Abs. 3 EStG](https://www.gesetze-im-internet.de/estg/__4.html), [§ 141 AO](https://www.gesetze-im-internet.de/ao_1977/__141.html)); das prüft Haben nicht.
@@ -44,7 +46,7 @@ Einlagen und Entnahmen ohne Gesellschafter stehen in der Feststellung unter **Oh
 - Steht der Gesellschafter schon an der Buchung, stornierst du sie und buchst sie neu.
 - Ein Storno folgt der Zuordnung. Steht er erst im Folgejahr, ordnest du die Buchung in ihrem eigenen Jahr zu.
 
-Ist die Anlage EÜR des Jahres als abgegeben vermerkt, warnt der Abschnitt vor dem Zuordnen. Gesperrt ist es nicht: Die Feststellung nennt die Zuordnung danach als Abweichung vom abgegebenen Stand; Kapitalkonten und Vortrag ändern sich mit.
+Ist die Anlage EÜR des Jahres als abgegeben vermerkt, warnt der Abschnitt vor dem Zuordnen. Gesperrt ist es nicht: Die Feststellung nennt die Zuordnung danach als Abweichung vom abgegebenen Stand, sofern er [festgehalten](#feststellung-für-die-gbr) ist; Kapitalkonten und Vortrag ändern sich mit.
 
 ## Kapitalkonten und Privatkonten
 

@@ -167,7 +167,9 @@ export const DURCHLAEUFE = {
   // Ansprechpartner und Anrede aus rechnungen-kasse getrennt, damit beide unter 240 s bleiben (e2e/dauern.ts). 116 bis 123
   // bleiben frei: Ab dem Standard 3100 sind das die festen Ports der SSO-Specs
   "rechnungen-ansprechpartner": 124,
-  // Abschlag, Lieferscheine und Verrechnung aus rechnungen-abrechnung getrennt, ebenso; 125 bleibt für einen offenen Pull Request frei
+  // Angaben zur Bewirtung am Beleg (#4055), der ganze Weg am Handy; in belege-steuern-handy läge der Abschnitt zu nah an 240 s
+  "belege-steuern-bewirtung": 125,
+  // Abschlag, Lieferscheine und Verrechnung aus rechnungen-abrechnung getrennt, ebenso
   "rechnungen-lieferscheine": 126,
   // Liste der eigenen Layouts aus layouts.spec.ts getrennt, damit „mit-daten“ unter 280 s bleibt (e2e/dauern.ts)
   "gestaltung-layouts": 127,
@@ -193,6 +195,7 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
   "belege-steuern-einstellungen": "belege-steuern",
   "belege-steuern-steuersatz": "belege-steuern",
   "belege-steuern-handy": "belege-steuern",
+  "belege-steuern-bewirtung": "belege-steuern",
   "belege-steuern-positionen": "belege-steuern",
   "belege-steuern-vorsteuer": "belege-steuern",
   "belege-steuern-kostenstellen": "belege-steuern",
@@ -254,6 +257,7 @@ export const MIT_DATEN_DATEIEN = [
   "datumsfelder.spec.ts",
   "einstellungen-export.spec.ts",
   "firmenname.spec.ts",
+  "formular-dialog.spec.ts",
   "formularhinweise.spec.ts",
   "fundstellen.spec.ts",
   "handy-felder.spec.ts",
@@ -262,6 +266,7 @@ export const MIT_DATEN_DATEIEN = [
   "kontakt-e-rechnung.spec.ts",
   "kontakt-notizen.spec.ts",
   "kontakt-umsatzsteuer.spec.ts",
+  "kontakt-unterlagen.spec.ts",
   "kontakt-zahlungsziel.spec.ts",
   "kopfzeile.spec.ts",
   "kundenauswertung.spec.ts",

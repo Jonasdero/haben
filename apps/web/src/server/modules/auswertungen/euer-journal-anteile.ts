@@ -1,5 +1,6 @@
 import { euerKostenanteile, istAusbuchung, istEuerSteueranteil, saldierterKostenstand, zahlungsStand, type BasisPoints, type Kontenrahmen } from "@haben/core";
 import { satzZumErloesSchluessel } from "../rechnungen/index.ts";
+import { ohneKostenstelle } from "./euer-beleg-kosten.ts";
 import type { KorrigierteRechnung, Verrechnung } from "./euer-journal-ausgleiche.ts";
 import type { Buchung, Zeile } from "./euer-journal-buchungen.ts";
 import {
@@ -96,12 +97,9 @@ function restNachVerrechnungen(
         return;
       }
       const korrektur = euerKostenanteile(quelle.kostenanteile, a);
-      if (korrektur) {
-        const bisher = kosten[ziel] ?? [{ kost1: null, kost2: null, betrag: saldo[ziel]! }];
-        kosten[ziel] = kostenZusammen(bisher, korrektur);
-      } else if (kosten[ziel]) {
-        kosten[ziel] = euerKostenanteile(kosten[ziel], saldo[ziel]! + a);
-      }
+      // Die Korrektur berichtigt den Umsatz, für den sie gilt (§ 17 Abs. 1 Satz 1 UStG). Ohne Kostenstelle ist das wie im Journal der Umsatz
+      // „ohne“ (Vorgabe von Haben, #4289); was in der Rechnung eine trägt, bleibt ungekürzt
+      if (korrektur || kosten[ziel]) kosten[ziel] = kostenZusammen(kosten[ziel] ?? [ohneKostenstelle(saldo[ziel]!)], korrektur ?? [ohneKostenstelle(a)]);
       saldo[ziel] = saldo[ziel]! + a;
       abgezogen += a;
     });
@@ -128,7 +126,7 @@ export function unbezahlterTeil(
   const gezahlteKosten = [...(kosten?.values() ?? [])];
   const offen = zeilen.map((z, i) => {
     const saldo = gezahlt.reduce((rest, anteil) => rest - anteil[i]!, z.debit - z.credit);
-    const alle = z.kostenanteile ?? (kosten?.size ? [{ kost1: null, kost2: null, betrag: z.debit - z.credit }] : undefined);
+    const alle = z.kostenanteile ?? (kosten?.size ? [ohneKostenstelle(z.debit - z.credit)] : undefined);
     const kostenanteile = gezahlteKosten.reduce((rest, teil) => kostenZusammen(rest, teil[i], -1), alle);
     return { ...z, debit: Math.max(saldo, 0), credit: Math.max(-saldo, 0), kostenanteile };
   });

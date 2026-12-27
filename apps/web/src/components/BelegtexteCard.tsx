@@ -46,7 +46,7 @@ export function BelegtexteCard({
   return (
     <section className="card" aria-labelledby="belegtexte-heading">
       <h2 id="belegtexte-heading">Belegtexte</h2>
-      <p className="small muted">Ein Text wird nur gespeichert, wenn alle für seinen Slug aufgeführten Platzhalter mindestens einmal vorkommen.</p>
+      <p className="small muted">Ein Text wird nur gespeichert, wenn alle Pflichtplatzhalter mindestens einmal vorkommen.</p>
       {(markenprofile.length > 1 || markenprofile.some((p) => Object.keys(p.belegtexte).length > 0)) && (
         <MarkenprofilWahl
           profile={markenprofile}
@@ -112,7 +112,8 @@ function BelegtextDialog({
   const { busy, notice, run } = useAction();
   const [werte, setWerte] = useState<Record<BelegtextSprache, string>>({ de: texte?.de ?? "", en: texte?.en ?? "" });
   const [feldFehler, setFeldFehler] = useState<Partial<Record<BelegtextSprache, string>>>({});
-  const platzhalter = belegtextPlatzhalter(vorlage.platzhalter);
+  const optional = "optionalePlatzhalter" in vorlage ? vorlage.optionalePlatzhalter : [];
+  const platzhalter = belegtextPlatzhalter([...vorlage.platzhalter, ...optional]);
   const profil = marke?.id ?? null;
   const speichernUndSchliessen = (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
@@ -152,6 +153,14 @@ function BelegtextDialog({
         {vorlage.platzhalter.length > 0 && (
           <p className="small">
             {vorlage.platzhalter.map((name) => (
+              <code key={name}>{`{${name}} `}</code>
+            ))}
+          </p>
+        )}
+        {optional.length > 0 && (
+          <p className="small muted">
+            Optional:{" "}
+            {optional.map((name) => (
               <code key={name}>{`{${name}} `}</code>
             ))}
           </p>

@@ -64,6 +64,11 @@ belege/                  Eingangsrechnungen und Quittungen als Originaldatei,
                          Name: Datum_Lieferant_Kurz-ID; belege.csv mit Beträgen je
                          Steuersatz, Status, Storno (Datum und Grund), SHA-256 und
                          ursprünglichem Dateinamen.
+belege/bewirtung/        Nur wenn vorhanden: Bewirtungsbelege als PDF, Angaben und
+                         Rechnung zusammen, beim Export erzeugt.
+belege/bewirtung.csv     Nur wenn vorhanden: jede Fassung der Angaben zur Bewirtung
+                         mit Anlass, Teilnehmern, Ort, Tag, Höhe und Trinkgeld,
+                         dazu Person, Zeitpunkt und ob sie nach dem Buchen kam.
 belege/verrechnungen.csv Nur wenn vorhanden: Verrechnungen zweier Eingangsbelege ohne
                          Zahlung (etwa eine Gutschrift gegen eine Rechnung), je
                          Verrechnung beide Seiten mit Datum, Betrag und Grund;

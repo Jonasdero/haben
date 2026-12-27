@@ -13,6 +13,7 @@ import {
 } from "@haben/core";
 import { z } from "zod";
 import { today } from "../../today.ts";
+import { hospitalitySchema } from "./bewirtung.ts";
 import { MAX_POSITIONEN, positionInputSchema } from "./splits.ts";
 
 const isoDate = z.iso.date();
@@ -144,6 +145,8 @@ const documentFields = z.object({
     })
     .nullable()
     .optional(),
+  /** Angaben zur Bewirtung (#4055); fehlt das Feld, bleibt der gespeicherte Stand */
+  hospitality: hospitalitySchema.optional(),
   /**
    * Sätze, deren Steuer laut Beleg die Auslesung gelesen hat, ohne dass eine Position sie hat, und die im Formular
    * korrigiert oder entfernt sind (#1975, „Satz falsch ausgelesen“): Sie fallen aus `documents.extraction`

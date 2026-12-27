@@ -1,5 +1,5 @@
 import { expect, type FileChooser, type Locator, type Page } from "@playwright/test";
-import { bilder } from "./warten.ts";
+import { abgearbeitet, bilder } from "./warten.ts";
 
 /**
  * Prüfungen für die zwei Muster der Dateiauswahl (DESIGN.md, „Datei-Felder“): `FilePicker` in einem `Field` und
@@ -14,6 +14,9 @@ export async function genauEinDialog(page: Page, aktion: () => Promise<unknown>,
     dialoge += 1;
   };
   page.on("filechooser", zaehlen);
+  // Der Browser fängt den Dialog erst ab, wenn er diese Anmeldung verarbeitet hat; Playwright wartet darauf nicht. Enter kann
+  // sie sonst überholen: Der Dialog geht auf, ohne dass der Test ihn sieht (#4301)
+  await abgearbeitet(page);
   const [chooser] = await Promise.all([page.waitForEvent("filechooser", { timeout: 5_000 }), aktion()]);
   // Ein zweiter Dialog aus demselben Klick käme in derselben Aufgabe hinterher
   await bilder(page);

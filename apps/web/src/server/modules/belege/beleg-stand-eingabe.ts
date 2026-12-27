@@ -8,7 +8,8 @@ import type { Belegposition } from "./positionen.ts";
  * Ein PATCH ändert nur die genannten Felder und speichert den Rest über updateDocumentIn so, wie er steht. Nur für Belege
  * ohne Abrechnung über einen Zeitraum (#3005) und ohne Bestätigung § 24; die API lehnt die anderen vorher ab. Bei
  * Fremdwährung stehen Netto je Position und Steuer je Satz in Belegwährung, Euro rechnet das Speichern mit dem Kurs.
- * Gesamt laut Beleg und Abrechnung fehlen in der Eingabe: Ohne Feld behält updateDocumentIn den gespeicherten Wert.
+ * Gesamt laut Beleg, Abrechnung und Angaben zur Bewirtung (#4055) fehlen in der Eingabe: Ohne Feld behält updateDocumentIn
+ * den gespeicherten Wert.
  */
 
 /** Felder der Eingabe, die der gespeicherte Stand nicht nennt: seit #1975 entfallen, nur Eingabe oder ohne Angabe behalten */
@@ -22,7 +23,8 @@ type OhneStand =
   | "averageTaxRate"
   | "statedGross"
   | "abrechnung"
-  | "lautBelegVerworfen";
+  | "lautBelegVerworfen"
+  | "hospitality";
 
 /**
  * Kurs, den das Speichern bekommt, wie kursFuerSpeichern im Formular: keinen, wenn er aus der Kurstabelle stammt, denn dann

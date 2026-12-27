@@ -69,6 +69,16 @@ describe.skipIf(!testDatabaseUrl)("Umsatzsteuer je KOST1 bei Bilanzierung mit Le
       },
     },
     {
+      name: "Korrektur nimmt „LEHRE“ zurück, davon 25,00 € netto ausgebucht",
+      faellig: { PV: 19_000, LEHRE: 475 },
+      ablauf: async (id) => {
+        const gegen = await korrektur(id);
+        await buche("skonto", gegen, -2_975);
+        await zahle(gegen, -8_925, "2026-10-06");
+        await zahle(id, 130_900, "2026-10-07");
+      },
+    },
+    {
       name: "bezahlt, der Rest fällt aus",
       faellig: { PV: 9_500, LEHRE: 950 },
       ablauf: async (id) => {

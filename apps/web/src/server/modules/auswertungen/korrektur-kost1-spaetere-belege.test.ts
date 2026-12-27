@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { testDatabaseUrl } from "../../test-db.ts";
-import { FAELLE, kost1Korrektur, LEHRE, minus, type Position, PV } from "./test-kost1-korrektur.ts";
+import { FAELLE, kost1Korrektur, LEHRE, minus, NACHGETRAGEN, OHNE, type Position, PV, SIEBEN } from "./test-kost1-korrektur.ts";
 import { actor, umgebung, umsatz } from "./test-korrektur-ausbuchung.ts";
 
 // Wie in korrektur-kost1-zahlung-und-rest.test.ts: Mit `an` bucht der gemeinsame Schritt wie vor #4180
@@ -79,6 +79,14 @@ describe.skipIf(!testDatabaseUrl)("Spätere Buchungen ändern die EÜR eines fr�
     60_000,
   );
 
+  /** `erhalten` kommen, der Rest wird im selben Schritt zum Forderungsausfall; 2027 folgt eine Korrektur, die gleich erstattet wird */
+  async function erstattungImFolgejahr(id: string, erhalten: number) {
+    const transactionId = await umsatz(u, erhalten, "2026-10-06");
+    await u.bank.allocateWithRest(actor, { transactionId, offen: erhalten, target: { kind: "invoice", invoiceId: id }, rest: "forderungsausfall" });
+    await zahle(await beleg([{ ...PV, netto: -10_000 }], "2027-01-10", id), -11_900, "2027-01-15");
+  }
+
+  // Nach der Korrektur bleiben 1.309,00 €, die Hälfte davon kommt
   it.each(IST)(
     "$kontenrahmen/Ist, Leistung $leistung: Eine Erstattung im Folgejahr ändert einen Schritt ohne erstattete Korrektur nicht",
     async (fall) => {
@@ -86,10 +94,21 @@ describe.skipIf(!testDatabaseUrl)("Spätere Buchungen ändern die EÜR eines fr�
       const ohne: Position = { netto: 100_000, satz: 1900 };
       const id = await rechnung([PV, LEHRE, ohne]);
       await verrechne(id, await korrektur(id, [minus(ohne)]), 119_000);
-      const transactionId = await umsatz(u, 65_450, "2026-10-06");
-      await u.bank.allocateWithRest(actor, { transactionId, offen: 65_450, target: { kind: "invoice", invoiceId: id }, rest: "forderungsausfall" });
-      await zahle(await beleg([{ ...PV, netto: -10_000 }], "2027-01-10", id), -11_900, "2027-01-15");
-      expect(await euer(2026)).toEqual({ PV: [52_381, 9_952], LEHRE: [2_619, 498] });
+      await erstattungImFolgejahr(id, 65_450);
+      expect(await euer(2026)).toEqual({ PV: [50_000, 9_500], LEHRE: [5_000, 950] });
+    },
+    60_000,
+  );
+
+  // Nach der Korrektur bleiben 1.362,50 €, bei „LEHRE“ von 100,00 € also 1.000,00 / 1.362,50. Zählte die Erstattung 2027 mit, wären es 0,02 € weniger
+  it.each(IST)(
+    "$kontenrahmen/Ist, Leistung $leistung: Eine Erstattung im Folgejahr ändert einen Schritt nach umgehängter Kostenstelle nicht",
+    async (fall) => {
+      await firma(fall);
+      const id = await rechnung([PV, OHNE, SIEBEN]);
+      await verrechne(id, await korrektur(id, NACHGETRAGEN), 5_350);
+      await erstattungImFolgejahr(id, 100_000);
+      expect(await euer(2026)).toEqual({ PV: [77_065, 14_202], LEHRE: [7_339, 1_394] });
     },
     60_000,
   );

@@ -2,10 +2,9 @@ import { CASH_BOOKINGS, cashEntryLabel, type CashBooking, germanDay, takesCashFi
 import { buildCashVoucherPdf, type CashVoucher, companyFilename } from "@haben/dokumente";
 import { asc, eq, inArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
+import { gepruefteDateiAblegen } from "../../datei-pruefen.ts";
 import { withActor } from "../../db/actor.ts";
-import { lockFileUse } from "../../db/file-in-use.ts";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
-import { storeFile } from "../../storage.ts";
 import { gbrPartnerDerBuchung, loadCompany } from "../stammdaten/index.ts";
 import { BankError } from "./bank-error.ts";
 import { lockCash } from "./cash-lock.ts";
@@ -30,13 +29,8 @@ async function entryWithReversal(q: Db | Tx, id: string) {
   return row && takesCashFiles({ ...row.entry, reversed: row.reversalId !== null }) ? row.entry : null;
 }
 
-/** Geprüfte Datei ablegen; wer dazu bucht, ruft es vor dem ersten Audit-Eintrag auf (lockFileUse vor der Sperre der Hash-Kette) */
-export async function storeCashFile(tx: Tx, file: BankDatei) {
-  const checked = dateiPruefen(file, "Beleg");
-  await lockFileUse(tx, checked.sha256);
-  await storeFile(file.bytes);
-  return { ...checked, size: file.bytes.byteLength };
-}
+/** Datei prüfen und ablegen; wer dazu bucht, ruft es vor dem ersten Audit-Eintrag auf (Dateisperre vor der Sperre der Hash-Kette) */
+export const storeCashFile = (tx: Tx, file: BankDatei) => gepruefteDateiAblegen(tx, file, dateiPruefen(file, "Beleg"));
 
 /** Beleg nachträglich an eine Kassenzeile hängen; ersetzen und löschen geht nicht, auch nicht in der Datenbank */
 export async function addCashEntryFile(actor: string, cashEntryId: string, file: BankDatei): Promise<void> {

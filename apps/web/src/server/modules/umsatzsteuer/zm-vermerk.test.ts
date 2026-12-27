@@ -129,7 +129,7 @@ describe.skipIf(!testDatabaseUrl)("Zusammenfassende Meldung: Abgabe vermerken (P
         zeilen: overview.zeilen,
       });
       expect(new TextDecoder().decode((await vermerk.loadZmVermerkProtocol(id))!.pdf)).toContain("Übermittlungsprotokoll ZM");
-      expect((await zm.zmQuartale()).find((q) => q.month === 43)).toMatchObject({ sent: true });
+      expect((await zm.zmZeitraeume()).find((q) => q.month === 43)).toMatchObject({ sent: true });
 
       const audit = await sql`select actor from audit_log where table_name = 'zm_filings' and new_value ->> 'id' = ${id}`;
       expect(audit).toEqual([expect.objectContaining({ actor })]);

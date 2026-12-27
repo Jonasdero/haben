@@ -2,6 +2,7 @@ import { addDays } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import { formatDate } from "../lib/format.ts";
+import { useAction } from "../lib/use-action.ts";
 import type { HinterlegungStand } from "../server/modules/jahreserklaerung/index.ts";
 import { Icon } from "./Icon.tsx";
 import { Field } from "./Field.tsx";
@@ -182,6 +183,7 @@ function Maengel({ maengel }: { maengel: string[] }) {
 
 /** Vermerk „Hinterlegt“ unter dem Formular (#2174): nach dem Abschluss vermerken, danach Tag und Zurücknehmen */
 function Hinterlegt({ year, stichtag, hinterlegt }: { year: number; stichtag: string; hinterlegt: HinterlegungStand["hinterlegt"] }) {
+  const aktion = useAction();
   return (
     <section className="stack" style={{ gap: 8, maxWidth: 760 }} aria-labelledby="hinterlegt-heading">
       <h3 id="hinterlegt-heading" style={{ margin: 0 }}>
@@ -192,7 +194,7 @@ function Hinterlegt({ year, stichtag, hinterlegt }: { year: number; stichtag: st
           Hast du die Bilanz hochgeladen oder hat die Steuerberatung sie hinterlegt, hältst du hier den Tag fest. Der Schritt „Hinterlegen“ ist damit erledigt.
         </p>
       )}
-      <AbschlussVermerk art="hinterlegung" year={year} stichtag={stichtag} vermerk={hinterlegt} />
+      <AbschlussVermerk art="hinterlegung" year={year} stichtag={stichtag} vermerk={hinterlegt} aktion={aktion} />
     </section>
   );
 }

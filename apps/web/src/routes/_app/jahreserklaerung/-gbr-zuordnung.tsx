@@ -32,9 +32,15 @@ export function zuordnungFehler(gewaehlt: number | undefined, bisher: number | n
   return gewaehlt === bisher ? "Die Buchung ist diesem Gesellschafter schon zugeordnet." : null;
 }
 
-/** Warnung vor dem Zuordnen in einem Jahr mit Vermerk der Anlage EÜR: nicht gesperrt, aber die Feststellung weicht dann ab */
-export function nachAbgabeHinweis(year: number): string {
-  return `Die Anlage EÜR ${year} ist als abgegeben vermerkt. Eine Zuordnung ändert danach Feststellung, Kapitalkonten und Vortrag ins Folgejahr; die Feststellung nennt die Abweichung vom abgegebenen Stand.`;
+/**
+ * Warnung vor dem Zuordnen in einem Jahr mit Vermerk der Anlage EÜR: nicht gesperrt, aber die Feststellung weicht dann ab.
+ * Eine Abweichung nennt sie nur, wenn der Vermerk ihren Stand festgehalten hat (#2614).
+ */
+export function nachAbgabeHinweis(year: number, festgehalten: boolean): string {
+  const abweichung = festgehalten
+    ? "die Feststellung nennt die Abweichung vom abgegebenen Stand"
+    : "die Abweichung vom abgegebenen Stand kann Haben nicht nennen, weil er nicht festgehalten ist";
+  return `Die Anlage EÜR ${year} ist als abgegeben vermerkt. Eine Zuordnung ändert danach Feststellung, Kapitalkonten und Vortrag ins Folgejahr; ${abweichung}.`;
 }
 
 /**
@@ -42,14 +48,12 @@ export function nachAbgabeHinweis(year: number): string {
  * Dauerbelegen: Hier ordnet man sie zu. Die Buchung bleibt, wie sie ist; die Zuordnung steht mit Protokoll daneben.
  */
 export function GbrZuordnungSection({
-  year,
+  report: { year, rows: partners, abgegeben },
   buchungen,
-  partners,
   vermerkt,
 }: {
-  year: number;
+  report: Pick<NonNullable<Data["gbr"]>, "year" | "abgegeben"> & { rows: readonly Partner[] };
   buchungen: readonly Buchung[];
-  partners: readonly Partner[];
   vermerkt: boolean;
 }) {
   if (buchungen.length === 0) return null;
@@ -64,7 +68,7 @@ export function GbrZuordnungSection({
       </p>
       {vermerkt && (
         <div className="banner banner-warn" role="note">
-          {nachAbgabeHinweis(year)}
+          {nachAbgabeHinweis(year, abgegeben !== null)}
         </div>
       )}
       <ul className="stack" style={{ listStyle: "none", margin: 0, padding: 0 }}>

@@ -1,5 +1,5 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { formatEuro, parsePeriodKey, periodKey, periodLabel, type VatPeriod, ZM_ART_LABEL, zmEuro } from "@haben/core";
+import { formatEuro, isZmJahr, parseZmKey, periodKey, periodLabel, type VatPeriod, ZM_ART_LABEL, zmEuro } from "@haben/core";
 import { Link, createFileRoute, notFound, useNavigate, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { ElsterSubmit } from "../../../components/ElsterSubmit.tsx";
@@ -15,13 +15,13 @@ import { getZm, submitZmMeldung } from "../../../server/functions/zm.ts";
 import { ZmVermerkAbschnitt } from "../../../components/umsatzsteuer/ZmAbgabeVermerken.tsx";
 import { ZmBestaetigung } from "../../../components/umsatzsteuer/ZmBestaetigung.tsx";
 import { ZeitraumAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
-import { IM_KALENDERJAHR, zeitraumSchritt } from "../../../lib/jahre.ts";
+import { ERSTES_JAHR, LETZTES_JAHR } from "../../../lib/jahre.ts";
 import { useElsterAuftrag } from "../../../lib/use-elster-auftrag.ts";
 
 export const Route = createFileRoute("/_app/umsatzsteuer/zm/$quartal")({
   loader: ({ params }) => {
-    const period = parsePeriodKey(params.quartal);
-    if (!period || period.month < 41) throw notFound();
+    const period = parseZmKey(params.quartal);
+    if (!period) throw notFound();
     return getZm({ data: period });
   },
   head: ({ loaderData }) => ({ meta: [{ title: tabTitel(`Zusammenfassende Meldung ${loaderData ? periodLabel(loaderData.period) : ""}`) }] }),
@@ -31,35 +31,48 @@ export const Route = createFileRoute("/_app/umsatzsteuer/zm/$quartal")({
 type Data = Awaited<ReturnType<typeof getZm>>;
 type Zeile = Data["zeilen"][number];
 
-/** Quartal im Seitenkopf; die Pfeile blättern um ein Quartal, die Seite entsteht beim Wechsel neu, Auswahl und Pfeil behalten den Fokus */
-function QuartalImKopf({ period, quartale }: { period: VatPeriod; quartale: VatPeriod[] }) {
+/**
+ * Pfeil zum Meldezeitraum daneben, etwa „Vorquartal 4. Quartal 2025“ oder „Vorjahr 2025“; null jenseits der gültigen Jahre.
+ * Von einem Quartal, das nicht einzeln gemeldet wird, führt er zu dessen eigenem „Kalenderjahr 2025“.
+ */
+function nachbarPfeil(gezeigt: VatPeriod, ziel: VatPeriod, richtung: "Vor" | "Folge") {
+  if (ziel.year < ERSTES_JAHR || ziel.year > LETZTES_JAHR) return null;
+  const label = !isZmJahr(ziel) ? `${richtung}quartal ${periodLabel(ziel)}` : ziel.year === gezeigt.year ? periodLabel(ziel) : `${richtung}jahr ${ziel.year}`;
+  return { label, link: { to: "/umsatzsteuer/zm/$quartal" as const, params: { quartal: periodKey(ziel) } } };
+}
+
+/**
+ * Quartal oder, bei jährlicher Meldung, Kalenderjahr im Seitenkopf; die Pfeile blättern um einen Meldezeitraum, die Seite entsteht
+ * beim Wechsel neu, Auswahl und Pfeil behalten den Fokus
+ */
+function ZeitraumImKopf({ data, zeitraeume }: { data: Data; zeitraeume: VatPeriod[] }) {
   const navigate = useNavigate();
-  const zeitraum = { jahr: period.year, code: period.month };
-  const zurueck = zeitraumSchritt(zeitraum, -1, IM_KALENDERJAHR);
-  const vor = zeitraumSchritt(zeitraum, 1, IM_KALENDERJAHR);
-  const ziel = (z: { jahr: number; code: number }) => periodKey({ year: z.jahr, month: z.code });
   return (
     <Zeitraumwahl
-      label="Quartal wählen"
+      label="Zeitraum wählen"
       fokus="zm-quartal"
-      zurueck={zurueck ? { label: zurueck.label, link: { to: "/umsatzsteuer/zm/$quartal", params: { quartal: ziel(zurueck.ziel) } } } : null}
-      vor={vor ? { label: vor.label, link: { to: "/umsatzsteuer/zm/$quartal", params: { quartal: ziel(vor.ziel) } } } : null}
+      zurueck={nachbarPfeil(data.period, data.zurueck, "Vor")}
+      vor={nachbarPfeil(data.period, data.vor, "Folge")}
     >
       <ZeitraumAuswahl
-        label="Quartal"
-        wert={periodKey(period)}
-        optionen={quartale.map((option) => ({ value: periodKey(option), label: periodLabel(option) }))}
+        // Ein Name für Quartal und Jahr: Unter ihm behält die Auswahl den Fokus, wenn die Seite dazwischen wechselt
+        label="Zeitraum"
+        wert={periodKey(data.period)}
+        optionen={zeitraeume.map((option) => ({ value: periodKey(option), label: periodLabel(option) }))}
         onWahl={(quartal) => void navigate({ to: "/umsatzsteuer/zm/$quartal", params: { quartal } })}
       />
     </Zeitraumwahl>
   );
 }
 
-/** Zusammenfassende Meldung eines Quartals (§ 18a UStG): Zeilen aus den Rechnungen, Vorprüfung, Übermittlung und Verlauf */
+/** Zusammenfassende Meldung eines Quartals oder Kalenderjahres (§ 18a UStG): Zeilen aus den Rechnungen, Vorprüfung, Übermittlung und Verlauf */
 function ZmPage() {
   const data = Route.useLoaderData();
   const key = periodKey(data.period);
-  const options = data.quartale.some((q) => periodKey(q) === key) ? data.quartale : [...data.quartale, data.period];
+  const options = data.zeitraeume.some((z) => periodKey(z) === key) ? data.zeitraeume : [...data.zeitraeume, data.period];
+
+  const jahr = isZmJahr(data.period);
+  const falscherZeitraum = data.issues.some((issue) => issue.zeitraum);
 
   return (
     <>
@@ -69,7 +82,7 @@ function ZmPage() {
           <h1>{periodLabel(data.period)}</h1>
         </div>
         <div className="actions">
-          <QuartalImKopf period={data.period} quartale={options} />
+          <ZeitraumImKopf data={data} zeitraeume={options} />
         </div>
       </div>
 
@@ -87,6 +100,14 @@ function ZmPage() {
                 </Link>
               </>
             )}
+            {issue.zeitraum && (
+              <>
+                {" "}
+                <Link to="/umsatzsteuer/zm/$quartal" params={{ quartal: periodKey(issue.zeitraum) }}>
+                  Zur Meldung {periodLabel(issue.zeitraum)}
+                </Link>
+              </>
+            )}
           </span>
         </div>
       ))}
@@ -96,12 +117,13 @@ function ZmPage() {
           <h2 id="zm-zeilen-heading">Meldezeilen</h2>
           <p className="small muted" style={{ margin: 0 }}>
             Sonstige Leistungen an Unternehmer im EU-Ausland (Reverse Charge, § 3a Abs. 2 UStG) und innergemeinschaftliche Lieferungen, je USt-IdNr. des Kunden
-            und Umsatzart in vollen Euro. Fällig am {formatLongDate(data.frist)}.
-            {data.kz21 !== null && ` Kz 21 der gesendeten Voranmeldungen: ${formatEuro(data.kz21)}.`}
-            {data.kz41 !== null && data.kz41 !== 0 && ` Kz 41: ${formatEuro(data.kz41)}.`}
+            und Umsatzart in vollen Euro.{!falscherZeitraum && ` Fällig am ${formatLongDate(data.frist)}.`}
+            {data.kz21 !== null &&
+              ` ${jahr ? "Sonstige Leistungen in der gesendeten Umsatzsteuererklärung" : "Kz 21 der gesendeten Voranmeldungen"}: ${formatEuro(data.kz21)}.`}
+            {data.kz41 !== null && data.kz41 !== 0 && ` ${jahr ? "Lieferungen" : "Kz 41"}: ${formatEuro(data.kz41)}.`}
           </p>
           {data.zeilen.length === 0 ? (
-            <p style={{ margin: 0 }}>Keine Umsätze im Quartal; ohne Umsätze ist keine Meldung abzugeben.</p>
+            <p style={{ margin: 0 }}>Keine Umsätze im {jahr ? "Kalenderjahr" : "Quartal"}; ohne Umsätze ist keine Meldung abzugeben.</p>
           ) : (
             <ZeilenTable zeilen={data.zeilen} caption={`Meldezeilen ${periodLabel(data.period)}`} />
           )}
@@ -178,6 +200,8 @@ function ZmSenden({ data }: { data: Data }) {
   const { naechste } = data;
   const fehler = data.issues.some((i) => i.tone === "error");
   const nichtsZuSenden = naechste.zeilen.length === 0;
+  // Gemeldet wird ein anderer Zeitraum; der Hinweis oben führt hin, hier gibt es nichts zu senden oder zu vermerken
+  const falscherZeitraum = data.issues.some((issue) => issue.zeitraum);
 
   const onSubmit = (kind: ElsterKind, pin?: string) =>
     action.run(async () => {
@@ -195,12 +219,12 @@ function ZmSenden({ data }: { data: Data }) {
           <p className="small" style={{ margin: 0 }}>
             {nichtsZuSenden
               ? "Die Meldung ist beim BZSt und stimmt mit den Rechnungen überein. Ändert sich etwas, sendest du hier eine Berichtigung."
-              : `Seit der Abgabe haben sich Zeilen geändert. Berichtige die Meldung innerhalb eines Monats (§ 18a Abs. 10 UStG); gesendet werden nur diese Zeilen, eine entfallene mit 0 €.${data.vermerk ? " Hast du monatlich gemeldet, berichtige die Monatsmeldung dort, wo du sie abgegeben hast: Haben berichtigt nur das Quartal." : ""}`}
+              : `Seit der Abgabe haben sich Zeilen geändert. Berichtige die Meldung innerhalb eines Monats (§ 18a Abs. 10 UStG); gesendet werden nur diese Zeilen, eine entfallene mit 0 €.${data.vermerk && !isZmJahr(data.period) ? " Hast du monatlich gemeldet, berichtige die Monatsmeldung dort, wo du sie abgegeben hast: Haben berichtigt nur das Quartal." : ""}`}
           </p>
           {!nichtsZuSenden && <ZeilenTable zeilen={naechste.zeilen} caption="Zeilen der Berichtigung" />}
         </section>
       )}
-      {!(data.sent && nichtsZuSenden) && data.zeilen.length + naechste.zeilen.length > 0 && (
+      {!falscherZeitraum && !(data.sent && nichtsZuSenden) && data.zeilen.length + naechste.zeilen.length > 0 && (
         <ElsterSubmit
           setup={data}
           title={naechste.berichtigt ? "Berichtigung an das BZSt" : "Meldung an das BZSt"}
@@ -220,7 +244,7 @@ function ZmSenden({ data }: { data: Data }) {
           onSubmit={onSubmit}
         />
       )}
-      {!data.sent && !data.unklar && data.zeilen.length > 0 && (
+      {!falscherZeitraum && !data.sent && !data.unklar && data.zeilen.length > 0 && (
         <ZmVermerkAbschnitt period={data.period} zeilen={data.zeilen} gesperrt={fehler || !data.herstellerIdConfigured} />
       )}
       {(data.submissions.length > 0 || data.vermerk) && (

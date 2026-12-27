@@ -139,19 +139,25 @@ test("Der Rücksetzlink der Rechnungssuche leert nur den gewählten Tab", async 
   await expect(zaehler).toHaveText("0 von 1 Rechnung");
 });
 
-test("Mahnung bietet in Einleitung und Schluss nur den Ansprechpartner an", async () => {
+test("Mahnung bietet in Einleitung und Schluss Ansprechpartner und Kundennummer an (#4168)", async () => {
   await _go("/rechnungen/mahnwesen");
   await page.getByRole("link", { name: "Zahlungserinnerung", exact: true }).click();
   for (const feld of ["Einleitung", "Schluss"]) {
     const text = page.getByRole("textbox", { name: feld, exact: true });
+    const menue = page.getByRole("button", { name: `Platzhalter für ${feld}` });
     await text.fill("Hallo ");
-    await page.getByRole("button", { name: `Platzhalter für ${feld}` }).click();
-    const eintrag = page.getByRole("menuitem");
-    await expect(eintrag).toHaveCount(1);
-    await expect(eintrag).toContainText("{ansprechpartner}");
-    await expect(eintrag).toContainText("Ansprechpartner beim Kunden");
-    await eintrag.click();
+    await menue.click();
+    await expect(page.getByRole("menuitem")).toHaveCount(2);
+    const ansprechpartner = page.getByRole("menuitem", { name: /\{ansprechpartner\}/ });
+    const kundennummer = page.getByRole("menuitem", { name: /\{kundennummer\}/ });
+    await expect(ansprechpartner).toContainText("Ansprechpartner beim Kunden");
+    await expect(kundennummer).toContainText("Kundennummer");
+    await ansprechpartner.click();
     await expect(text).toHaveValue("Hallo {ansprechpartner}");
+    await text.fill("Kundennummer: ");
+    await menue.click();
+    await kundennummer.click();
+    await expect(text).toHaveValue("Kundennummer: {kundennummer}");
   }
 });
 

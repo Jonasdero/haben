@@ -305,6 +305,36 @@ test("Voranmeldung vierteljährlich: Zeitraum einstellen, Quartal prüfen und te
   await expect(page.getByText(`Für 1. Quartal ${next} passt die Voranmeldung nicht zum eingestellten Zeitraum (monatlich).`)).toBeVisible();
 });
 
+test("Befreit: Zusammenfassende Meldung jährlich einstellen, die Seite zeigt das Kalenderjahr", async () => {
+  // Zwei Jahre voraus, damit die übrigen Seiten und die Meldungen des Folgejahres beim Quartal bleiben
+  const jahr = YEAR + 2;
+  await go(`/umsatzsteuer/${jahr}-01`);
+  await fristenOeffnen(page);
+  const card = page.getByRole("form", { name: `Voranmeldungszeitraum ${jahr}` });
+  const meldung = card.getByRole("combobox", { name: "Zusammenfassende Meldung" });
+  await expect(meldung).toBeHidden();
+  await card.getByRole("combobox", { name: "Zeitraum" }).selectOption("keine");
+  await meldung.click();
+  await card.getByRole("option", { name: /^jährlich/ }).click();
+  await card.getByRole("button", { name: "Zeitraum speichern" }).click();
+  await expect(card).toContainText("Eingestellt: keine Voranmeldung (befreit), Zusammenfassende Meldung jährlich");
+
+  // Das Quartal führt zum Kalenderjahr, der Pfeil zurück zum letzten Quartal des Vorjahres
+  await go(`/umsatzsteuer/zm/${jahr}-Q1`);
+  await expect(page.getByRole("navigation", { name: "Zeitraum wählen" }).getByRole("link", { name: `Kalenderjahr ${jahr}`, exact: true })).toBeVisible();
+  await page.getByRole("link", { name: `Zur Meldung Kalenderjahr ${jahr}` }).click();
+  await expect(page.getByRole("heading", { level: 1, name: `Kalenderjahr ${jahr}` })).toBeVisible();
+  await expect(page.getByText(/Fällig am/)).toContainText(`Januar ${jahr + 1}`);
+  await page.getByRole("link", { name: `Vorquartal 4. Quartal ${jahr - 1}` }).click();
+  await expect(page.getByRole("heading", { level: 1, name: `4. Quartal ${jahr - 1}` })).toBeVisible();
+
+  await go(`/umsatzsteuer/${jahr}-01`);
+  await fristenOeffnen(page);
+  await card.getByRole("combobox", { name: "Zeitraum" }).selectOption("monatlich");
+  await card.getByRole("button", { name: "Zeitraum speichern" }).click();
+  await expect(card).toContainText("Eingestellt: monatlich");
+});
+
 test("Dauerfristverlängerung: Sondervorauszahlung prüfen und testweise senden, Kz 39 im Dezember", async () => {
   // Im Folgejahr, damit die übrigen Seiten und Bilder ohne Dauerfristverlängerung bleiben
   const next = YEAR + 1;

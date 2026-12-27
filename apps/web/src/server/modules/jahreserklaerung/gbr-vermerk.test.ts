@@ -38,12 +38,11 @@ describe.skipIf(!testDatabaseUrl)("GbR: Feststellung mit dem Vermerk der Anlage 
     await leeren(sql)`truncate cash_entries, annual_submissions, year_closings, journal_entries, gbr_partners, gbr_shares, company cascade`;
   });
 
-  /** GbR mit zwei Gesellschaftern und einem Erlös von 119,00 €: Gewinn laut EÜR 11.900 Cent (wie gbr.test.ts) */
-  async function gbrMitGewinn(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll") {
+  /** GbR mit zwei Gesellschaftern (oder den genannten) und einem Erlös von 119,00 €: Gewinn laut EÜR 11.900 Cent (wie gbr.test.ts) */
+  async function gbrMitGewinn(kontenrahmen: "SKR03" | "SKR04", versteuerung: "ist" | "soll", gesellschafter = ["Testperson A", "Testperson B"]) {
     await sql`insert into company (id, name, strasse, plz, ort, steuernummer, bundesland, rechtsform, kontenrahmen, versteuerung)
       values (1, 'Testgesellschaft GbR', 'Musterstraße 1', '93047', 'Regensburg', '198/113/10010', 'BY', 'gbr', ${kontenrahmen}, ${versteuerung})`;
-    await stammdaten.saveGbrPartner(actor, { number: 1, name: "Testperson A" });
-    await stammdaten.saveGbrPartner(actor, { number: 2, name: "Testperson B" });
+    for (const [i, name] of gesellschafter.entries()) await stammdaten.saveGbrPartner(actor, { number: i + 1, name });
     const [privat, erloes] = kontenrahmen === "SKR03" ? ["1800", "8400"] : ["2100", "4400"];
     await buchhaltung.createManualEntry(
       actor,
@@ -109,7 +108,9 @@ describe.skipIf(!testDatabaseUrl)("GbR: Feststellung mit dem Vermerk der Anlage 
         { number: 2, gewicht: 2, gewinnanteil: 7_933 },
       ],
     });
-    expect((await jahreserklaerung.gbrFeststellung(2025, 11_900)).abweichungen).toEqual([]);
+    const { abweichungen, nichtFestgehalten } = await jahreserklaerung.gbrFeststellung(2025, 11_900);
+    expect(abweichungen).toEqual([]);
+    expect(nichtFestgehalten).toBeNull();
   });
 
   it("ein nach dem Vermerk erfasster Gesellschafter ändert die Feststellung nicht", async () => {
@@ -301,21 +302,7 @@ describe.skipIf(!testDatabaseUrl)("GbR: Feststellung mit dem Vermerk der Anlage 
 
   // Mit weniger als zwei Gesellschaftern beim Vermerk gibt es keine Feststellung, die als abgegeben gelten kann (TDD-Review Runde 2)
   it("archiviert die Feststellung, wenn beim Vermerk noch kein Schlüssel möglich war (SKR03, Soll)", async () => {
-    await sql`insert into company (id, name, strasse, plz, ort, steuernummer, bundesland, rechtsform, kontenrahmen, versteuerung)
-      values (1, 'Testgesellschaft GbR', 'Musterstraße 1', '93047', 'Regensburg', '198/113/10010', 'BY', 'gbr', 'SKR03', 'soll')`;
-    await stammdaten.saveGbrPartner(actor, { number: 1, name: "Testperson A" });
-    await buchhaltung.createManualEntry(
-      actor,
-      {
-        date: "2025-09-04",
-        description: "Testerlös für die GbR",
-        lines: [
-          { account: "1800", debit: 11_900, credit: 0 },
-          { account: "8400", debit: 0, credit: 11_900, taxCode: "USt19" },
-        ],
-      },
-      HEUTE,
-    );
+    await gbrMitGewinn("SKR03", "soll", ["Testperson A"]);
     await euerVermerken();
     await stammdaten.saveGbrPartner(actor, { number: 2, name: "Testperson B" });
     await stammdaten.saveGbrShares(actor, 2025, [
@@ -327,6 +314,35 @@ describe.skipIf(!testDatabaseUrl)("GbR: Feststellung mit dem Vermerk der Anlage 
     expect(feststellung.abweichungen).toEqual([]);
     expect(await archivCsv()).toContain("2025;2;Testperson B;2;3;79,33;");
   }, 60_000);
+
+  // Der Vermerk geht durch, hält aber nichts fest; die Seite sagt das, auch wenn der Schlüssel später dazukommt (#2614)
+  for (const [kontenrahmen, versteuerung, gesellschafter] of [
+    ["SKR03", "ist", ["Testperson A"]],
+    ["SKR04", "soll", []],
+  ] as const) {
+    it(`meldet eine nicht festgehaltene Feststellung nach einem Vermerk mit ${gesellschafter.length} Gesellschaftern (${kontenrahmen}, ${versteuerung})`, async () => {
+      await gbrMitGewinn(kontenrahmen, versteuerung, [...gesellschafter]);
+      const stand = async () => {
+        const { abgegeben, abweichungen, nichtFestgehalten } = await jahreserklaerung.gbrFeststellung(2025, 11_900);
+        return { abgegeben, abweichungen, nichtFestgehalten };
+      };
+      expect(await stand()).toEqual({ abgegeben: null, abweichungen: [], nichtFestgehalten: null });
+      await euerVermerken();
+      const erwartet = { abgegeben: null, abweichungen: [], nichtFestgehalten: { filedOn: "2026-01-10" } };
+      expect(await stand()).toEqual(erwartet);
+      await stammdaten.saveGbrPartner(actor, { number: 8, name: "Testperson C" });
+      await stammdaten.saveGbrPartner(actor, { number: 9, name: "Testperson D" });
+      expect(await stand()).toEqual(erwartet);
+      await stammdaten.saveGbrShares(actor, 2025, [
+        { partnerNumber: 8, weight: 1 },
+        { partnerNumber: 9, weight: 2 },
+      ]);
+      expect(await stand()).toEqual(erwartet);
+      // Am Vermerk ändert sich nichts nachträglich, und ein anderes Jahr ist nicht betroffen
+      expect(await abgelegt()).toBeNull();
+      expect((await jahreserklaerung.gbrFeststellung(2024, 0)).nichtFestgehalten).toBeNull();
+    });
+  }
 
   // Die Sperre in gleicheTeileFestschreiben: ein laufendes Speichern des Schlüssels wird abgewartet, nicht überschrieben
   it("wartet beim Vermerk auf ein laufendes Speichern des Schlüssels", async () => {
@@ -369,6 +385,7 @@ describe.skipIf(!testDatabaseUrl)("GbR: Feststellung mit dem Vermerk der Anlage 
     ]);
     const feststellung = await jahreserklaerung.gbrFeststellung(2025, 11_900);
     expect(feststellung.abgegeben).toBeNull();
+    expect(feststellung.nichtFestgehalten).toEqual({ filedOn: "2026-01-10" });
     expect(feststellung.abweichungen).toEqual([]);
     expect(feststellung.rows.map((row) => row.gewinnanteil)).toEqual([3_967, 7_933]);
     expect(await archivCsv()).toContain("2025;2;Testperson B;2;3;79,33;");

@@ -94,6 +94,7 @@ export { copyInvoice } from "./rechnung-kopieren.ts";
 export { satzZumErloesSchluessel } from "./kost1-gebucht.ts";
 export { offeneKorrekturen } from "./offene-korrekturen.ts";
 export { type Ausfall, ausbuchungKost1, korrekturUmgehaengt, rechnungKost1, rechnungKost1Gewichte } from "./rechnung-kost1.ts";
+export { anzahlungenNachLeistung } from "./schluss-verteilung.ts";
 export { correctionBasis, invoiceDocumentTotals, invoiceTotalsById, storeInvoiceTaxes } from "./invoice-taxes.ts";
 export {
   invoiceTaxReader,

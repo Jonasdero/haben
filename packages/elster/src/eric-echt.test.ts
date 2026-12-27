@@ -12,7 +12,7 @@ import { EricProcessClient } from "./process-client.ts";
 import { parseWorkerCommand } from "./factory.ts";
 import { ericMeldungen } from "./rueckgabepuffer.ts";
 import { ericTestTimeout } from "../test-fixtures/eric-zeit.ts";
-import { ART_DES_BETRIEBS_MAX, computeUstva } from "@haben/core";
+import { ART_DES_BETRIEBS_MAX, computeUstva, ZM_JAHR } from "@haben/core";
 import { buildUstvaXml, datenartVersionFromXml, type UstvaXmlInput } from "./xml.ts";
 import { hatJahresPlugin } from "./eric-plugins.ts";
 import { buildDauerfristXml } from "./dauerfrist.ts";
@@ -679,6 +679,7 @@ const faelle: [string, () => string][] = [
     }),
   ],
   [`ZM ${zmJahr} Dezember (Monatsmeldung)`, zm({ period: { year: zmJahr, month: 12 } })],
+  [`ZM ${zmJahr} Kalenderjahr (§ 18a Abs. 9 UStG)`, zm({ period: { year: zmJahr, month: ZM_JAHR } })],
   [`ZM ${zmJahr} Berichtigung, Zeile zurückgenommen`, zm({ berichtigt: true, zeilen: [{ ustId: "ATU12345678", art: "S", betrag: 0 }] })],
   [`ZM ${zmJahr} Straße ohne Hausnummer`, zm({ anschrift: { ...absender, strasse: "Am Markt" } })],
   // Nachrichten an das Finanzamt

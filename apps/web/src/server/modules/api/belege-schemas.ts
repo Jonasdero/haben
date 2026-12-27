@@ -204,6 +204,16 @@ export const documentSchema = z
       .describe(
         "Positionen des Belegs (Kontierung); je Satz ergeben sie Netto und Steuer aus amounts. Ein gebuchter Beleg aus der Zeit vor den Positionen hat eine je Satz; mit kost1 oder kost2 hochgeladen steht bis zu den Beträgen eine leere mit den Kostenstellen da",
       ),
+    hospitality: z
+      .object({
+        occasion: z.string().describe("Anlass"),
+        participants: z.array(z.string()).describe("Teilnehmer, auch wer bewirtet hat"),
+        place: z.string(),
+        day: isoDate.nullable(),
+        confirmedAt: timestamp.nullable().describe("Wann jemand diesen Stand in Haben bestätigt hat; null, solange er nicht bestätigt ist"),
+      })
+      .nullable()
+      .describe("Angaben zur Bewirtung von Geschäftspartnern (Kategorie bewirtung), nur zum Lesen; eintragen und bestätigen in Haben; null ohne"),
     issues: z.array(z.string()).describe("Was vor dem Buchen noch fehlt; leer, wenn bereit oder gebucht"),
     replacedById: z.uuid().nullable().describe("Bei einem stornierten Beleg: der neu erfasste Beleg mit derselben Datei"),
     replacesId: z.uuid().nullable().describe("Bei einer Neuerfassung: der stornierte Beleg, den dieser ersetzt"),

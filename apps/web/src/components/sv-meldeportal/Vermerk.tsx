@@ -2,7 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { type FormEvent, useRef, useState } from "react";
 import { formatDate, formatSize } from "../../lib/format.ts";
-import { useAction } from "../../lib/use-action.ts";
+import { type Notice, useAction } from "../../lib/use-action.ts";
 import { vermerkenFn, zuruecknehmenFn } from "../../server/functions/sv-meldungen.ts";
 import { NoticeBanner } from "../NoticeBanner.tsx";
 import { Field } from "../Field.tsx";
@@ -27,7 +27,7 @@ export interface VermerkStandDaten {
 export function Vermerk({ gegenstand, titel, stand, heute }: { gegenstand: string; titel: string; stand: VermerkStandDaten; heute: string }) {
   const router = useRouter();
   const vermerken = useServerFn(vermerkenFn);
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
   const [datum, setDatum] = useState(heute);
   const [notiz, setNotiz] = useState("");
   const datei = useRef<HTMLInputElement>(null);
@@ -53,7 +53,7 @@ export function Vermerk({ gegenstand, titel, stand, heute }: { gegenstand: strin
   return (
     <div className="stack" style={{ gap: 8 }}>
       {stand.vermerke.map((v) => (
-        <VermerkZeile key={v.id} v={v} titel={titel} />
+        <VermerkZeile key={v.id} v={v} titel={titel} melden={setNotice} />
       ))}
       {stand.zurueckgenommen.map((z) => (
         <p key={z.id} className="small muted" style={{ margin: 0 }}>
@@ -88,7 +88,16 @@ export function Vermerk({ gegenstand, titel, stand, heute }: { gegenstand: strin
   );
 }
 
-function VermerkZeile({ v, titel }: { v: VermerkStandDaten["vermerke"][number]; titel: string }) {
+function VermerkZeile({
+  v,
+  titel,
+  melden,
+}: {
+  v: VermerkStandDaten["vermerke"][number];
+  titel: string;
+  /** Mit dem Vermerk verschwindet die Zeile, die Meldung steht unter dem Formular */
+  melden: (meldung: Notice) => void;
+}) {
   const router = useRouter();
   const zuruecknehmen = useServerFn(zuruecknehmenFn);
   const { busy, notice, run } = useAction();
@@ -100,8 +109,9 @@ function VermerkZeile({ v, titel }: { v: VermerkStandDaten["vermerke"][number]; 
     void run(async () => {
       await zuruecknehmen({ data: { id: v.id, grund } });
       // Erst neu laden, dann schließen: Scheitert das Laden, steht die Meldung im noch offenen Dialog
-      await router.invalidate();
+      await router.invalidate({ sync: true });
       setFragen(false);
+      melden({ tone: "ok", text: "Vermerk zurückgenommen.", fokus: true });
     });
   }
 
@@ -126,7 +136,7 @@ function VermerkZeile({ v, titel }: { v: VermerkStandDaten["vermerke"][number]; 
           Vermerk zurücknehmen
         </button>
       </div>
-      <FormDialog open={fragen} title={`Vermerk zurücknehmen: ${titel}`} onClose={() => setFragen(false)}>
+      <FormDialog open={fragen} title={`Vermerk zurücknehmen: ${titel}`} onClose={() => setFragen(false)} gesperrt={busy}>
         <form noValidate onSubmit={nachPruefung(absenden)}>
           <p style={{ margin: 0 }}>Der Vermerk bleibt mit dem Grund im Verlauf stehen; gelöscht wird nichts.</p>
           <Field label="Grund">
@@ -134,7 +144,7 @@ function VermerkZeile({ v, titel }: { v: VermerkStandDaten["vermerke"][number]; 
           </Field>
           <NoticeBanner notice={notice} />
           <div className="actions">
-            <button type="button" className="btn" onClick={() => setFragen(false)}>
+            <button type="button" className="btn" disabled={busy} onClick={() => setFragen(false)}>
               Abbrechen
             </button>
             <button type="submit" className="btn btn-danger" disabled={busy}>

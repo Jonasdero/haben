@@ -42,6 +42,7 @@ const report = (rows: Zeile[], gewinn: number, posten: number): Report => ({
   sonderergebnis: rows.reduce((summe, row) => summe + row.sonderbetrieb.ergebnis, 0),
   sonderposten: Array.from({ length: posten }, () => ({})) as unknown as Report["sonderposten"],
   abgegeben: null,
+  nichtFestgehalten: null,
   abweichungen: [],
 });
 

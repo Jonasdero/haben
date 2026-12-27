@@ -34,6 +34,7 @@ const TYPEN: { pfad: RegExp; zahlen: string[]; daten: string[] }[] = [
     zahlen: ["Netto 19 %", "Vorsteuer 19 %", "Netto 7 %", "Vorsteuer 7 %", "Netto 0 %", "Netto", "Vorsteuer", "Brutto"],
     daten: ["Datum", "Fällig"],
   },
+  { pfad: /^belege\/bewirtung\.csv$/, zahlen: ["Höhe", "Trinkgeld"], daten: ["Tag"] },
   { pfad: /^buchungen\/journal\.csv$/, zahlen: ["Soll", "Haben", "Bemessungsgrundlage"], daten: ["Datum"] },
   { pfad: /^bank\/[^/]+\/umsaetze\.csv$/, zahlen: ["Betrag", "Zugeordnet", "Offen"], daten: ["Buchungsdatum", "Wertstellung"] },
   { pfad: /^bank\/zuordnungen\.csv$/, zahlen: ["Betrag"], daten: ["Buchungsdatum"] },
@@ -117,7 +118,11 @@ export function indexXml(info: IndexInfo & { tabellen: Tabelle[] }): string {
  * haben ein fremdes Format, die index.xml beschreibt sie nicht. Anhänge unter anhaenge/ sind immer PDF; die anhaenge.csv
  * dort schreibt Haben selbst.
  */
-const ORIGINALE = [/^lexoffice\/(originale|belege)\//, /^(sevdesk|fastbill|moco|papierkram)\/auftraege\//, /^belege\/(?!belege\.csv$|verrechnungen\.csv$)/];
+const ORIGINALE = [
+  /^lexoffice\/(originale|belege)\//,
+  /^(sevdesk|fastbill|moco|papierkram)\/auftraege\//,
+  /^belege\/(?!(belege|bewirtung|verrechnungen)\.csv$)/,
+];
 
 const istEigeneCsv = (path: string) => path.endsWith(".csv") && !ORIGINALE.some((muster) => muster.test(path));
 

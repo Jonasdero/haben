@@ -1,14 +1,16 @@
+import { zmNachbar } from "@haben/core";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { elsterClient, elsterMode, loadActiveCertificate, SPERRE, starteAuftrag, unklareUebermittlung } from "../modules/elster/index.ts";
 import {
   bestaetigeZmNummern,
+  loadFrequencies,
   submitZm,
   VatError,
   vermerkeZmAbgabe,
   ZM_KENNUNG_MAX,
   zmOverview,
-  zmQuartale,
+  zmZeitraeume,
   zmSubmissions,
   zmVermerk,
 } from "../modules/umsatzsteuer/index.ts";
@@ -17,18 +19,19 @@ import { UserError } from "../errors.ts";
 import { MAX_DOCUMENT_SIZE } from "../grenzen.ts";
 import { authMiddleware } from "../middleware.ts";
 
-/** Meldezeitraum der Zusammenfassenden Meldung: ein Kalendervierteljahr (41–44 wie in der Voranmeldung) */
-const quarterSchema = z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(41).max(44) });
+/** Meldezeitraum der Zusammenfassenden Meldung: ein Kalendervierteljahr (41–44 wie in der Voranmeldung) oder das Kalenderjahr (45) */
+const zmPeriodSchema = z.object({ year: z.number().int().min(2000).max(2100), month: z.number().int().min(41).max(45) });
 
 export const getZm = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator(quarterSchema)
+  .validator(zmPeriodSchema)
   .handler(async ({ data: period }) => {
-    const [overview, submissions, vermerk, quartale, certificate, unklar] = await Promise.all([
+    const [overview, submissions, vermerk, zeitraeume, settings, certificate, unklar] = await Promise.all([
       zmOverview(period),
       zmSubmissions(period),
       zmVermerk(period),
-      zmQuartale(),
+      zmZeitraeume(),
+      loadFrequencies(),
       loadActiveCertificate(),
       unklareUebermittlung(SPERRE.zm(period)),
     ]);
@@ -38,18 +41,21 @@ export const getZm = createServerFn({ method: "GET" })
       unklar,
       /** Abgabe außerhalb von Haben, falls vermerkt (#2727) */
       vermerk,
-      /** Quartale mit Umsätzen für die Meldung, zur Auswahl */
-      quartale,
+      /** Quartale bzw. Kalenderjahre mit Umsätzen für die Meldung, zur Auswahl */
+      zeitraeume,
+      /** Meldezeitraum davor und danach nach der Einstellung, zum Blättern */
+      zurueck: zmNachbar(settings, period, -1),
+      vor: zmNachbar(settings, period, 1),
       certificate: certificate ? { filename: certificate.filename, validUntil: certificate.validUntil } : null,
       mode: elsterMode(),
       herstellerIdConfigured: Boolean(env().ELSTER_HERSTELLER_ID) && elsterMode() === "eric",
     };
   });
 
-/** Zusammenfassende Meldung eines Quartals prüfen oder übermitteln; nach der ersten Übermittlung als Berichtigung */
+/** Zusammenfassende Meldung eines Zeitraums prüfen oder übermitteln; nach der ersten Übermittlung als Berichtigung */
 export const submitZmMeldung = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(z.object({ period: quarterSchema, kind: z.enum(["validate", "test", "send"]), pin: z.string().max(64).optional() }))
+  .validator(z.object({ period: zmPeriodSchema, kind: z.enum(["validate", "test", "send"]), pin: z.string().max(64).optional() }))
   .handler(({ data, context }) =>
     starteAuftrag({
       schluessel: `zm.${JSON.stringify(data.period)}`,
@@ -62,10 +68,10 @@ export const submitZmMeldung = createServerFn({ method: "POST" })
     }),
   );
 
-/** Gemeldete USt-IdNrn. des Quartals beim BZSt bestätigen, die keine frische gültige Antwort haben (#1385) */
+/** Gemeldete USt-IdNrn. des Zeitraums beim BZSt bestätigen, die keine frische gültige Antwort haben (#1385) */
 export const bestaetigeZmNummernFn = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator(quarterSchema)
+  .validator(zmPeriodSchema)
   .handler(async ({ data: period, context }) => bestaetigeZmNummern(context.user.id, await zmOverview(period)));
 
 const zeileSchema = z.object({ ustId: z.string().max(32), art: z.enum(["L", "S", "D"]), betrag: z.number().int() });
@@ -86,8 +92,8 @@ export const vermerkeZmAbgabeFn = createServerFn({ method: "POST" })
     }
     const fields = z
       .object({
-        year: z.coerce.number().pipe(quarterSchema.shape.year),
-        month: z.coerce.number().pipe(quarterSchema.shape.month),
+        year: z.coerce.number().pipe(zmPeriodSchema.shape.year),
+        month: z.coerce.number().pipe(zmPeriodSchema.shape.month),
         filedOn: z.iso.date("Bitte den Tag der Abgabe angeben."),
         kennung: z.string().trim().min(1, "Bitte das Transferticket oder die Vorgangsnummer angeben.").max(ZM_KENNUNG_MAX),
         zeilen: z.array(zeileSchema).max(10_000),

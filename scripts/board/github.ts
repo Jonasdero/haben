@@ -1,4 +1,4 @@
-import { BOARD_INHABER, boardNummer } from "./projekt.ts";
+import { boardInhaber, boardNummer } from "./projekt.ts";
 import type { Status } from "./regel.ts";
 
 /*
@@ -60,7 +60,7 @@ export async function projekt(token: string, status: readonly Status[]): Promise
     `query($owner: String!, $number: Int!) {
       organization(login: $owner) { projectV2(number: $number) { id
         field(name: "Status") { ... on ProjectV2SingleSelectField { id options { id name } } } } } }`,
-    { owner: BOARD_INHABER, number: boardNummer() },
+    { owner: boardInhaber(), number: boardNummer() },
   );
   const { id, field } = daten.organization.projectV2;
   if (!field) throw new Error("Das Project hat kein Feld „Status“.");

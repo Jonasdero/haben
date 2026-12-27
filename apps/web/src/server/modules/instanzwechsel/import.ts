@@ -49,6 +49,7 @@ const frequencySchema = z.object({
   year: z.number().int().min(2000).max(2100),
   fromMonth: z.union([z.literal(1), z.literal(4), z.literal(7), z.literal(10)]),
   frequency: z.enum(["monatlich", "vierteljaehrlich", "keine"]),
+  zmJaehrlich: z.boolean().optional(),
 });
 
 const ownAccountSchema = z.object({

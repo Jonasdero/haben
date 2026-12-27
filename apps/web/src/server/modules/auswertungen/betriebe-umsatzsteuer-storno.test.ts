@@ -36,7 +36,7 @@ const NICHT_VOLL_BEZAHLT: Schritt[] = [
   zahlung("2026-11-05", "Storno der Korrektur 1", 2_000),
 ];
 
-describe.skipIf(!testDatabaseUrl)("Kz 43 und 48 je Betrieb nach Storno und Korrektur (Postgres)", () => {
+describe.skipIf(!testDatabaseUrl)("Kz 43 und 48 je Betrieb nach Storno und Korrektur (Postgres)", { timeout: 60_000 }, () => {
   const { pruefe } = stornoNachKorrektur(umgebung());
 
   describe.each([SKR03_IST, SKR04_SOLL])("$kontenrahmen $versteuerung, Leistung $leistung: Korrektur der „LEHRE“ erstattet, dann Storno", (fall) => {

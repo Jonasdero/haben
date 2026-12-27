@@ -1,3 +1,4 @@
+import { istSphaerenEinnahme, SPHAEREN_EINNAHMEN } from "./sphaeren-einnahmen.ts";
 import type { InvoiceTotals } from "./invoice.ts";
 import { taxIncluded, type BasisPoints, type Cents } from "./money.ts";
 import { ACCOUNTS, side, type Kontenrahmen, type PostingLine } from "./posting.ts";
@@ -14,12 +15,16 @@ import { ACCOUNTS, side, type Kontenrahmen, type PostingLine } from "./posting.t
  * - Steuerfrei: nur Umsätze nach § 4 Nr. 8 bis 29 UStG ohne Vorsteuerabzug (etwa Heilbehandlung, Unterricht), Kz 48 wie
  *   bei einer Rechnung mit der Behandlung „steuerfrei“. Innergemeinschaftliche Lieferungen und Ausfuhren (§ 4 Nr. 1 UStG)
  *   brauchen Rechnung und Nachweise und bleiben bei den Rechnungen.
+ * - Spende und Zuschuss ohne Gegenleistung (#3769): kein Umsatz, wie die gleichnamigen Kategorien der Bank
+ *   (sphaeren-einnahmen.ts). Ohne Kennzahl und nur mit eingeschalteten Sphären.
  */
 
 export const BAREINNAHME_BEHANDLUNGEN = {
   regulaer: "Regulär besteuert (19 % oder 7 %)",
   kleinunternehmer: "Kleinunternehmer (§ 19 UStG)",
   steuerfrei: "Steuerfrei nach § 4 Nr. 8 bis 29 UStG",
+  spendeErhalten: SPHAEREN_EINNAHMEN.spendeErhalten.label,
+  zuschuss: SPHAEREN_EINNAHMEN.zuschuss.label,
 } as const;
 
 export type BareinnahmeBehandlung = keyof typeof BAREINNAHME_BEHANDLUNGEN;
@@ -39,7 +44,10 @@ const SAETZE = [1900, 700] as const;
 /** Was die Bareinnahme verhindert; null = buchbar. kleinunternehmer: Stand am Tag der Bareinnahme */
 export function bareinnahmeFehler(angabe: BareinnahmeAngabe, kleinunternehmer: boolean): string | null {
   if (angabe.behandlung !== "regulaer") {
-    if (angabe.steuersatz !== 0) return "Kleinunternehmer und steuerfreie Umsätze buchst du ohne Steuer (0 %).";
+    if (angabe.steuersatz !== 0)
+      return istSphaerenEinnahme(angabe.behandlung)
+        ? "Spenden und Zuschüsse buchst du ohne Steuer (0 %)."
+        : "Kleinunternehmer und steuerfreie Umsätze buchst du ohne Steuer (0 %).";
     if (angabe.behandlung === "kleinunternehmer" && !kleinunternehmer) {
       return "Am Tag der Bareinnahme bist du nicht Kleinunternehmer; bitte regulär besteuert oder steuerfrei buchen.";
     }
@@ -64,9 +72,10 @@ export function bareinnahmeTotals(angabe: BareinnahmeAngabe, amount: Cents): Inv
 
 /**
  * Buchung: Kasse an Erlöse und fällige Umsatzsteuer (kein „nicht fällig“, auch bei Ist), an das Erlöskonto für
- * Kleinunternehmer oder für steuerfreie Umsätze. Ein Storno (negativ) dreht die Seiten. Prüft den Kleinunternehmer-Stand
- * nicht; das macht der Aufrufer mit bareinnahmeFehler. Kostenstellen wie bei „Direkt buchen“ (kategoriePosting): KOST1 und
- * KOST2 am Erlös, an der Umsatzsteuer nur die KOST1 (#484).
+ * Kleinunternehmer oder für steuerfreie Umsätze, eine Spende oder ein Zuschuss an sonstige betriebliche Erträge. Ein
+ * Storno (negativ) dreht die Seiten. Prüft den Kleinunternehmer-Stand nicht; das macht der Aufrufer mit
+ * bareinnahmeFehler. Kostenstellen wie bei „Direkt buchen“ (kategoriePosting): KOST1 und KOST2 am Erlös, an der
+ * Umsatzsteuer nur die KOST1 (#484).
  */
 export function bareinnahmePosting(
   angabe: BareinnahmeAngabe,
@@ -83,6 +92,8 @@ export function bareinnahmePosting(
     lines.push(erloes(accounts.erloeseSonder.kleinunternehmer, amount, false, "KU"));
   } else if (angabe.behandlung === "steuerfrei") {
     lines.push(erloes(accounts.erloeseSonder.steuerfrei, amount, false, "Steuerfrei"));
+  } else if (istSphaerenEinnahme(angabe.behandlung)) {
+    lines.push(erloes(accounts.sonstigeErtraege, amount, false, null));
   } else {
     const rate = angabe.steuersatz as (typeof SAETZE)[number];
     const { base, tax } = bareinnahmeAnteil(angabe, amount);
@@ -93,9 +104,10 @@ export function bareinnahmePosting(
   return lines.filter((line) => line.debit !== 0 || line.credit !== 0);
 }
 
-/** Kurz für Kassenbuch und Buchungstext: „19 %“, „Kleinunternehmer (§ 19 UStG)“, „steuerfrei (§ 4 Nr. 8 bis 29 UStG)“ */
+/** Kurz für Kassenbuch und Buchungstext: „19 %“, „Kleinunternehmer (§ 19 UStG)“, „steuerfrei (§ 4 Nr. 8 bis 29 UStG)“, „Spende (erhalten)“ */
 export function bareinnahmeText(angabe: BareinnahmeAngabe): string {
   if (angabe.behandlung === "kleinunternehmer") return "Kleinunternehmer (§ 19 UStG)";
   if (angabe.behandlung === "steuerfrei") return "steuerfrei (§ 4 Nr. 8 bis 29 UStG)";
+  if (istSphaerenEinnahme(angabe.behandlung)) return BAREINNAHME_BEHANDLUNGEN[angabe.behandlung];
   return `${angabe.steuersatz / 100} %`;
 }

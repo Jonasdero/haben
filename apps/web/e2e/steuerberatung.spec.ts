@@ -1,6 +1,6 @@
 import AxeBuilder from "@axe-core/playwright";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { ANONYMOUS, firstLink, SESSION, USER, YEAR } from "./daten.ts";
+import { ANONYMOUS, BELEG_GRUNDBESTAND, firstLink, SESSION, USER, YEAR } from "./daten.ts";
 import { sitzungAuffrischen } from "./frische-sitzung.ts";
 import { gehe, warteAufHydrierung } from "./warten.ts";
 
@@ -138,7 +138,7 @@ test("Einladung, lesen ja, ändern nein, sperren", async ({ page: owner, browser
   // Die Herkunft „Bank“ dieser Zahlung ist für die Steuerberatung nur Text: Die Bank sieht sie nicht (#1855)
   await expect(stb.locator('tr[aria-current] td[data-label="Herkunft"]')).toHaveText("Bank");
   await expect(stb.locator("tr[aria-current]").getByRole("link", { name: "Bank", exact: true })).toHaveCount(0);
-  const beleg = await firstLink(stb, "/belege", /^\/belege\/[0-9a-f-]{36}$/);
+  const beleg = await firstLink(stb, BELEG_GRUNDBESTAND, /^\/belege\/[0-9a-f-]{36}$/);
   expect(beleg, "Der Grundbestand hat einen Beleg gebucht").not.toBeNull();
   await gehe(stb, beleg!);
   // Im Menü `⋯` des Kopfs nur, was nichts ändert: herunterladen, kein Löschen und kein neu Auslesen (#1975)

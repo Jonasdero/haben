@@ -36,8 +36,12 @@ describe("Zuordnung von Einlagen und Entnahmen", () => {
 
   // Vor dem Zuordnen in einem abgegebenen Jahr warnen, nicht sperren
   it("warnt in einem vermerkten Jahr, dass die Zuordnung die abgegebene Feststellung ändert", () => {
-    expect(nachAbgabeHinweis(2025)).toBe(
+    expect(nachAbgabeHinweis(2025, true)).toBe(
       "Die Anlage EÜR 2025 ist als abgegeben vermerkt. Eine Zuordnung ändert danach Feststellung, Kapitalkonten und Vortrag ins Folgejahr; die Feststellung nennt die Abweichung vom abgegebenen Stand.",
+    );
+    // Ohne festgehaltenen Stand verspricht der Satz keine Abweichung (#2614)
+    expect(nachAbgabeHinweis(2025, false)).toBe(
+      "Die Anlage EÜR 2025 ist als abgegeben vermerkt. Eine Zuordnung ändert danach Feststellung, Kapitalkonten und Vortrag ins Folgejahr; die Abweichung vom abgegebenen Stand kann Haben nicht nennen, weil er nicht festgehalten ist.",
     );
   });
 
@@ -51,10 +55,18 @@ describe("Zuordnung von Einlagen und Entnahmen", () => {
       partnerNumber: null,
       protokoll: [],
     };
-    const abschnitt = (vermerkt: boolean) => renderToStaticMarkup(createElement(GbrZuordnungSection, { year: 2025, buchungen: [buchung], partners, vermerkt }));
-    expect(abschnitt(true)).toContain(nachAbgabeHinweis(2025));
-    expect(abschnitt(false)).toContain("Einlagen und Entnahmen zuordnen 2025");
-    expect(abschnitt(false)).not.toContain("als abgegeben vermerkt");
+    const abschnitt = (vermerkt: boolean, festgehalten: boolean) =>
+      renderToStaticMarkup(
+        createElement(GbrZuordnungSection, {
+          report: { year: 2025, rows: partners, abgegeben: festgehalten ? { filedOn: "2026-01-10" } : null },
+          buchungen: [buchung],
+          vermerkt,
+        }),
+      );
+    expect(abschnitt(true, true)).toContain(nachAbgabeHinweis(2025, true));
+    expect(abschnitt(true, false)).toContain(nachAbgabeHinweis(2025, false));
+    expect(abschnitt(false, false)).toContain("Einlagen und Entnahmen zuordnen 2025");
+    expect(abschnitt(false, false)).not.toContain("als abgegeben vermerkt");
   });
 
   it("nennt im Protokoll Zeitpunkt, Person, nachher und vorher", () => {

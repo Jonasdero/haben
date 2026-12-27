@@ -182,7 +182,7 @@ describe.skipIf(!testDatabaseUrl)("Zusammenfassende Meldung (Postgres)", () => {
       expect(await sql`select date::text from journal_entries where source_id = ${lieferung.id}`).toEqual([{ date: "2026-04-30" }]);
       expect((await zm.zmOverview({ year: 2026, month: 41 })).zeilen).toEqual([{ ustId: "ATU12345678", art: "S", betrag: 21_000 }]);
       expect((await zm.zmOverview({ year: 2026, month: 42 })).zeilen).toEqual([{ ustId: "ATU12345678", art: "L", betrag: 40_000 }]);
-      expect((await zm.zmQuartale()).map((q) => q.month)).toEqual([41, 42]);
+      expect((await zm.zmZeitraeume()).map((q) => q.month)).toEqual([41, 42]);
     },
     60_000,
   );
@@ -248,7 +248,7 @@ describe.skipIf(!testDatabaseUrl)("Zusammenfassende Meldung (Postgres)", () => {
     expect((await figures.computeVatFigures({ year: 2026, month: 4 })).kz41).toBe(0);
     expect((await figures.computeVatFigures({ year: 2026, month: 10 })).kz41).toBe(40_000);
     expect((await zm.zmOverview(q4)).zeilen).toEqual([{ ustId: "ATU12345678", art: "L", betrag: 40_000 }]);
-    expect(await zm.zmQuartale()).toEqual([{ ...q4, sent: false }]);
+    expect(await zm.zmZeitraeume()).toEqual([{ ...q4, sent: false }]);
   });
 
   it.each([
@@ -458,7 +458,7 @@ describe.skipIf(!testDatabaseUrl)("Zusammenfassende Meldung (Postgres)", () => {
     kunden.clear();
     await rechnung("2026-04-10", 50_000, { name: "Inlandskunde GmbH", land: "DE", ustId: "", treatment: "regulaer" });
     await rechnung("2026-08-10", 50_000);
-    expect(await zm.zmQuartale()).toEqual([{ year: 2026, month: 43, sent: false }]);
+    expect(await zm.zmZeitraeume()).toEqual([{ year: 2026, month: 43, sent: false }]);
     const ids = (await fristen.listFristen("2026-07-01")).filter((f) => f.art === "zm").map((f) => f.id);
     expect(ids).toEqual(["zm-2026-Q3"]);
   }, 60_000);

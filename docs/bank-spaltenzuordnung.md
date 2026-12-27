@@ -32,6 +32,11 @@ Manche Banken und Kreditkarten schreiben Ausgänge nicht mit einem Minus:
 
     Fehlt die Angabe oder kennt Haben sie nicht, übernimmt es die Zeile nicht. Dasselbe gilt für einen Betrag, der neben der Richtung ein Plus oder Minus trägt: Er könnte ein Storno sein.
 
+    Heißt die Spalte „Soll/Haben-Kennzeichen“ und sagt das Vorzeichen am Betrag nicht schon dasselbe, ordnest du sie selbst zu; der Dialog weist darauf hin. Was `S` heißt, hängt von der Datei ab:
+
+    - **Kontoauszug:** `S` steht üblicherweise für einen Ausgang, und so liest Haben es. Prüfe danach die Vorschau: An der Zahl der Ausgänge und Eingänge siehst du, ob die Datei es auch so meint.
+    - **DATEV-Buchungsstapel:** Das Kennzeichen bezieht sich auf das Feld „Konto“ ([DATEV-Format, Buchungsstapel](https://developer.datev.de/de/file-formats/details/datev-format/format-description/booking-batch), Feld 2). Steht dort das Bankkonto, ist `S` ein Eingang, steht es im Gegenkonto, ein Ausgang. Importiere stattdessen den Kontoauszug der Bank.
+
     Gilt das Vorzeichen in der ganzen Datei, stelle **Richtung** auf **nicht übernehmen**. Tragen alle Ausgänge ein Minus, genügt das. Tragen stattdessen die Eingänge eins, etwa Erstattungen, setzt du zusätzlich **Vorzeichen umkehren**.
 
 - **Vorzeichen umkehren:** Stehen Ausgänge ohne Minus in der Datei und Eingänge mit, wie bei manchen Kreditkarten, setzt du diesen Haken. Mit einer Richtung oder mit Soll und Haben gibt es ihn nicht, dort steht schon fest, was ein Ausgang ist.
@@ -54,7 +59,11 @@ Den Export **für sevDesk/Lexware** erkennt Haben auch. Den Verwendungszweck lie
 
 - **Gespeichert am Konto:** Der nächste Export mit genau derselben Kopfzeile geht ohne Dialog durch, wenn du ihn direkt in dieses Konto importierst ([So gehst du vor](bank.md#so-gehst-du-vor)); [Dubletten](bank.md#dubletten) erkennt Haben wie bei jeder anderen Datei.
 - **Zuordnung ändern** in der Meldung eines solchen Imports öffnet den Dialog mit der gespeicherten Zuordnung; eine geänderte gilt ab diesem Import. Lädt die Kontenliste dabei noch, trägt Haben die gespeicherte Zuordnung nach und wählt das Konto, falls das Feld leer blieb. Änderst du vorher selbst Konto, Kopfzeile, eine Spalte, das Vorzeichen oder das Zahlenformat, lädt Haben die gespeicherte Zuordnung nicht mehr nach; beim Import ersetzt das, was im Dialog steht, die gespeicherte.
-- **Dubletten nach einer Änderung:** Änderst du Buchungstag, Betrag, Richtung, Vorzeichen, IBAN, Verwendungszweck oder Zahlenformat, erkennt Haben schon importierte Umsätze nicht mehr als Dubletten; der Dialog weist darauf hin.
+- **Anderes Konto wählen:** Hat es eine Zuordnung für diese Kopfzeile, gilt sie. Sonst beginnt der Dialog wieder mit dem Vorschlag; ändert sich dadurch etwas, steht das unter **Konto**. Vom vorigen Konto bleibt nur, was du selbst geändert hast, und was dazugehört:
+    - Hast du Betrag, Richtung, Soll, Haben, **Vorzeichen umkehren** oder das Zahlenformat geändert, bleibt all das wie vor dem Wechsel.
+    - Würde Haben für ein anderes Feld eine schon vergebene Spalte vorschlagen, bleibt auch dieses, wie es war; gehört es zum Betrag, dann mit allem aus dem ersten Punkt.
+    - **Vorzeichen umkehren** aus der Zuordnung des vorigen Kontos bleibt also nur zusammen mit dem Betrag; dann steht am Haken, woher er kommt.
+- **Dubletten nach einer Änderung:** Änderst du Buchungstag, Betrag, Richtung, Vorzeichen, IBAN, Verwendungszweck oder Zahlenformat, erkennt Haben schon importierte Umsätze nicht mehr als Dubletten; der Dialog weist darauf hin, bei Richtung und Vorzeichen mit einer eigenen Warnung.
 - **Richtung oder Vorzeichen nachträglich geändert:** siehe [Mit falschem Vorzeichen importiert](#mit-falschem-vorzeichen-importiert).
 - **Neue Spalten der Bank:** Haben meldet wieder „Haben kennt diese Bank nicht“, und du ordnest neu zu.
 - **Keine Salden:** Die [Saldenprüfung](bank.md#saldenprüfung) entfällt.

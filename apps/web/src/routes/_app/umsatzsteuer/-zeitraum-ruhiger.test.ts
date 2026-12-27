@@ -50,6 +50,7 @@ const zero = computeUstva({ kz81: 0, kz86: 0, kz66: 0 });
 function seite(overrides: Record<string, unknown> = {}) {
   const data = {
     period: { year: 2026, month: 10 },
+    zmZeitraum: { year: 2026, month: 44 },
     current: null,
     returns: [],
     periods: [{ year: 2026, month: 10 }],

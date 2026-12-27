@@ -1,15 +1,20 @@
 import { OHNE_SONDERBETRIEB } from "@haben/core";
+import { createElement } from "react";
+import { renderToStaticMarkup } from "react-dom/server";
 import { describe, expect, it, vi } from "vitest";
-import { schluesselHinweis, schluesselKurz } from "./-gbr.tsx";
+import { GbrSection, schluesselHinweis, schluesselKurz } from "./-gbr.tsx";
 
-// Der Abschnitt holt Server-Funktionen; hier zählt nur der Satz
+// Der Abschnitt holt Server-Funktionen; hier zählen nur die Sätze
 vi.mock("../../../server/functions/gbr.ts", () => ({
   getGbrReportCsv: vi.fn(),
   saveGbrPartnerFn: vi.fn(),
   saveGbrSharesFn: vi.fn(),
   saveGbrSpecialItemFn: vi.fn(),
   deleteGbrSpecialItemFn: vi.fn(),
+  getGbrBelegeFn: vi.fn(),
 }));
+vi.mock("@tanstack/react-start", () => ({ useServerFn: () => async () => ({}) }));
+vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({ invalidate: async () => {} }) }));
 
 /* Ohne Schlüssel kündigt die Seite gleiche Teile nur an, wenn der Vermerk der Anlage EÜR sie noch festschreiben wird (#639) */
 
@@ -35,6 +40,7 @@ const report = (rows: Report["rows"]): Report => ({
   sonderergebnis: 0,
   sonderposten: [],
   abgegeben: null,
+  nichtFestgehalten: null,
   abweichungen: [],
 });
 
@@ -58,6 +64,26 @@ describe("schluesselHinweis", () => {
 
   it("entfällt mit gespeichertem Schlüssel", () => {
     expect(schluesselHinweis(report([gesellschafter(1, 1), gesellschafter(2, 2)]), false)).toBeNull();
+  });
+});
+
+describe("Stand bei Abgabe", () => {
+  const abschnitt = (r: Report) => renderToStaticMarkup(createElement(GbrSection, { report: r, vermerkt: true }));
+  const mitSchluessel = report([gesellschafter(1, 1), gesellschafter(2, 2)]);
+  const NICHT_FESTGEHALTEN = "Stand bei Abgabe nicht festgehalten";
+
+  it("sagt, dass nichts festgehalten ist, auch wenn inzwischen ein Schlüssel gespeichert ist (#2614)", () => {
+    for (const r of [report([gesellschafter(1)]), mitSchluessel])
+      expect(abschnitt({ ...r, nichtFestgehalten: { filedOn: "2026-01-10" } })).toContain(
+        "Stand bei Abgabe nicht festgehalten: Beim Vermerk der Anlage EÜR vom 10.01.2026 waren weniger als zwei Gesellschafter erfasst und kein Verteilungsschlüssel gespeichert.",
+      );
+  });
+
+  it("schweigt bei festgehaltener Feststellung und ohne Vermerk", () => {
+    const festgehalten = abschnitt({ ...mitSchluessel, abgegeben: { filedOn: "2026-01-10" } });
+    expect(festgehalten).toContain("Festgehalten mit dem Vermerk der Anlage EÜR vom 10.01.2026.");
+    expect(festgehalten).not.toContain(NICHT_FESTGEHALTEN);
+    expect(abschnitt(mitSchluessel)).not.toContain(NICHT_FESTGEHALTEN);
   });
 });
 

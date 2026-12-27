@@ -9,6 +9,7 @@ import type { Store } from "../../db/schema.ts";
 import { gbrPartnerNumberSchema } from "../stammdaten/index.ts";
 import { STORE_LABELS } from "./connections.ts";
 import { archivedSettlements } from "./import.ts";
+import { googlePayoutFits, googlePayoutOpening } from "./payout-opening.ts";
 
 /*
  * Auszahlung eines App-Stores auf das Bankkonto. Keiner der Berichte nennt sie: Google zahlt den Monatsbetrag einige
@@ -16,7 +17,7 @@ import { archivedSettlements } from "./import.ts";
  * deshalb aus dem Bankeingang die Auszahlung im Konto des Stores an und verbindet beide als Geldtransit. Welche
  * Monatsumsätze die Auszahlung bezahlt, wählst du; Haben schlägt die ältesten noch nicht ausgezahlten vor.
  *
- * - Google zahlt in Euro genau den Monatsbetrag; weicht die Summe ab, passt die Auswahl nicht.
+ * - Bei Google darf der Eingang die gewählten Monatsbeträge um Guthaben aus dem Anfangsbestand übersteigen.
  * - Apple: Die Monatsumsätze sind mit dem Umsatzsteuer-Umrechnungskurs umgerechnet, die Zahlung mit Apples Kurs. Die
  *   Differenz bucht Haben als Kursdifferenz (Ertrag oder Aufwand) im Konto des Stores, damit es auf null geht. Eine
  *   Differenz über 10 % der Summe nimmt Haben nicht an: Dann fehlt meist ein Monat oder es ist einer zu viel gewählt.
@@ -71,21 +72,30 @@ async function unpaidMonths(q: typeof db | Tx, store: Store, accountId: string) 
 }
 
 /**
- * Vorschlag: bei Google die ältesten Monate, deren Summe genau den Eingang ergibt; bei Apple alle Umsätze der ältesten
- * Monate, bis die Summe dem Eingang am nächsten kommt.
+ * Vorschlag: bei Google zuerst die ältesten Monate mit genau passender Summe, sonst mit der kleinsten gedeckten Abweichung.
+ * Bei Apple alle Umsätze der ältesten Monate, bis die Summe dem Eingang am nächsten kommt.
  */
-function suggest(store: Store, months: { id: string; amount: number; bookingDate: string }[], payout: number): string[] {
+function suggest(
+  store: Store,
+  months: { id: string; amount: number; bookingDate: string }[],
+  payout: number,
+  openingBalance: Awaited<ReturnType<typeof googlePayoutOpening>>,
+): string[] {
   let sum = 0;
+  // let: Die laufende Summe nach dem Stichtag gehört zum selben Abbruchpunkt wie die Gesamtsumme.
+  let monthsAfterCutoff = 0;
   let best: { count: number; distance: number } = { count: 0, distance: Math.abs(payout) };
   for (const [i, month] of months.entries()) {
     sum += month.amount;
+    if (openingBalance && month.bookingDate > openingBalance.cutoff) monthsAfterCutoff += month.amount;
     // Umsätze desselben Tages (Apple: Währungen eines Fiskalmonats) gehören zusammen
     if (months[i + 1]?.bookingDate === month.bookingDate) continue;
     const distance = Math.abs(payout - sum);
     if (store === "googleplay" && distance === 0) return months.slice(0, i + 1).map((m) => m.id);
-    if (store === "appstore" && distance < best.distance) best = { count: i + 1, distance };
+    if (store === "googleplay" && !googlePayoutFits(sum, monthsAfterCutoff, payout, openingBalance?.amount ?? 0)) continue;
+    if (distance < best.distance) best = { count: i + 1, distance };
   }
-  return store === "appstore" ? months.slice(0, best.count).map((m) => m.id) : [];
+  return months.slice(0, best.count).map((m) => m.id);
 }
 
 /** Für die Bankseite: Kann dieser Umsatz als Auszahlung eines Stores übernommen werden, und welche Monate stehen offen? */
@@ -94,6 +104,7 @@ export async function storePayoutView(transactionId: string) {
     .select({
       id: schema.bankTransactions.id,
       amount: schema.bankTransactions.amount,
+      bookingDate: schema.bankTransactions.bookingDate,
       counterpartyName: schema.bankTransactions.counterpartyName,
       text: schema.bankTransactions.purpose,
       purpose: schema.bankAccounts.purpose,
@@ -106,14 +117,17 @@ export async function storePayoutView(transactionId: string) {
   const store = storeOfInflow(bank.counterpartyName, bank.text);
   if (!store) return null;
   const account = await storeAccount(db, store);
-  if (!account) return { store, label: STORE_LABELS[store], accountName: null, privat: bank.purpose === "privat", months: [] };
+  if (!account) return { store, label: STORE_LABELS[store], accountName: null, privat: bank.purpose === "privat", openingBalance: null, months: [] };
   const { months, blockedDates } = await unpaidMonths(db, store, account.id);
+  const openingBalance = store === "googleplay" ? await googlePayoutOpening(db, account.id, bank.bookingDate) : null;
   const firstBlocked = [...blockedDates].sort()[0];
-  const suggested = new Set(suggest(store, firstBlocked ? months.filter((month) => month.bookingDate < firstBlocked) : months, bank.amount));
+  const allowedMonths = firstBlocked ? months.filter((month) => month.bookingDate < firstBlocked) : months;
+  const suggested = new Set(suggest(store, allowedMonths, bank.amount, openingBalance));
   return {
     store,
     label: STORE_LABELS[store],
     accountName: account.name,
+    openingBalance,
     /** Privatkonto: Der Eingang wird als Privatentnahme gebucht, nicht gegen die Bank (#2461) */
     privat: bank.purpose === "privat",
     months: months.map((m) => ({ id: m.id, bookingDate: m.bookingDate, amount: m.amount, purpose: m.purpose, suggested: suggested.has(m.id) })),
@@ -213,6 +227,32 @@ async function storeInflow(tx: Tx, transactionId: string) {
   return { bank, store };
 }
 
+async function exchangeDifference(
+  tx: Tx,
+  store: Store,
+  accountId: string,
+  bank: { amount: number; bookingDate: string },
+  chosen: { amount: number; bookingDate: string }[],
+  sum: number,
+): Promise<number> {
+  const difference = bank.amount - sum;
+  if (store === "googleplay") {
+    // chosenMonths hält hier die Kontosperre. Zwei Auszahlungen können denselben Bestand nicht zugleich nutzen.
+    const opening = difference > 0 ? await googlePayoutOpening(tx, accountId, bank.bookingDate) : null;
+    const afterCutoff = opening ? chosen.reduce((total, month) => total + (month.bookingDate > opening.cutoff ? month.amount : 0), 0) : 0;
+    if (googlePayoutFits(sum, afterCutoff, bank.amount, opening?.amount ?? 0)) return 0;
+    throw new BankError(
+      `Die gewählten Monate ergeben ${formatEuro(sum)}, der Eingang ${formatEuro(bank.amount)}. Der Eingang muss zu den Monatsbeträgen und einem gegebenenfalls verfügbaren Guthaben aus dem Anfangsbestand passen.`,
+    );
+  }
+  if (sum <= 0 || Math.abs(difference) > Math.abs(sum) * MAX_DIFFERENCE_SHARE) {
+    throw new BankError(
+      `Die gewählten Monate ergeben ${formatEuro(sum)}, der Eingang ${formatEuro(bank.amount)}. Eine so große Kursdifferenz nimmt Haben nicht an; fehlt ein Monat oder ist einer zu viel gewählt?`,
+    );
+  }
+  return difference;
+}
+
 /**
  * Legt aus dem Bankeingang die Auszahlung im Konto des Stores an, verbindet beide als Geldtransit und bucht bei Apple die
  * Kursdifferenz. Alles in einer Transaktion: Passt etwas nicht, bleibt nichts zurück.
@@ -226,17 +266,7 @@ export async function takeOverStorePayout(actor: string, input: z.input<typeof s
     if (!account) throw new BankError(`Für ${label} gibt es noch kein Konto. Lege es unter Bank › Konto verbinden › Zahlungsdienstleister hinzufügen an.`);
     const chosen = await chosenMonths(tx, store, account.id, data.monthIds);
     const sum = chosen.reduce((s, m) => s + m.amount, 0);
-    const difference = bank.amount - sum;
-    if (store === "googleplay" && difference !== 0) {
-      throw new BankError(
-        `Die gewählten Monate ergeben ${formatEuro(sum)}, der Eingang ${formatEuro(bank.amount)}. Google zahlt in Euro genau die Monatsbeträge.`,
-      );
-    }
-    if (sum <= 0 || Math.abs(difference) > Math.abs(sum) * MAX_DIFFERENCE_SHARE) {
-      throw new BankError(
-        `Die gewählten Monate ergeben ${formatEuro(sum)}, der Eingang ${formatEuro(bank.amount)}. Eine so große Kursdifferenz nimmt Haben nicht an; fehlt ein Monat oder ist einer zu viel gewählt?`,
-      );
-    }
+    const difference = await exchangeDifference(tx, store, account.id, bank, chosen, sum);
 
     const months = chosen.map((m) => m.reference);
     const payoutReference = `${store}-payout-${bank.id}`;

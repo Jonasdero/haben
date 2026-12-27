@@ -22,7 +22,7 @@ const VERMERKT: JahresvermerkStand = {
 };
 
 const render = (vermerkt: JahresvermerkStand) =>
-  renderToStaticMarkup(createElement(AbgabeVermerken, { art: "ust", year: 2025, berechnet: 123456, vermerkt, abweichung: null, onAbweichung: () => {} }));
+  renderToStaticMarkup(createElement(AbgabeVermerken, { art: "ust", year: 2025, berechnet: 123456, vermerkt, meldung: null, melden: () => {} }));
 
 /** Die erste Zeile, darunter Begründung und Protokoll */
 const kopf = (html: string) => html.slice(0, html.indexOf("</p>"));

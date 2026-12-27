@@ -18,8 +18,8 @@ export function verwaisteDateienText({ orphanCount, orphanBytes }: Pick<FileChec
 /** „und 1 weiterer Datensatz“, wenn mehrere Datensätze auf dieselbe Datei verweisen, sonst leer */
 export const weitereText = (weitere: number) => (weitere === 0 ? "" : ` (und ${weitere} ${weitere === 1 ? "weiterer Datensatz" : "weitere Datensätze"})`);
 
-/** Ein Befund als Zeile: „Beleg hosting.pdf: fehlt“ */
-export const dateiBefund = (p: FileProblem) => `${p.art} ${p.datei}: ${p.befund}${weitereText(p.weitere)}`;
+/** Ein Befund als Zeile der Wochenmail: „Beleg hosting.pdf: fehlt“; den Namen einer Unterlage am Kontakt nennt nur die Seite, die der Inhaber sieht (#4066) */
+export const dateiBefund = (p: FileProblem) => `${p.art}${p.tabelle === "contact_files" ? "" : ` ${p.datei}`}: ${p.befund}${weitereText(p.weitere)}`;
 
 /** Anfang des Befunds, wenn haben_integrity_problems abbricht (auswertungen/integrity.ts, #1604, #1716) */
 export const PRUEFUNG_ABGEBROCHEN = "Prüfung von Kette und Siegeln abgebrochen";

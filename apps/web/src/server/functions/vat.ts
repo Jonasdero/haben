@@ -13,6 +13,7 @@ import {
   periodRange,
   VAT_FREQUENCIES,
   zeitraumZaehlt,
+  zmZeitraumDesMonats,
   inCents,
   KENNZAHL_GRENZE,
 } from "@haben/core";
@@ -99,6 +100,8 @@ export const getVatPeriod = createServerFn({ method: "GET" })
     const kleinunternehmer = await kleinunternehmerForMonth(last.year, last.month);
     return {
       period,
+      /** Meldezeitraum der Zusammenfassenden Meldung dazu: Quartal oder Kalenderjahr */
+      zmZeitraum: zmZeitraumDesMonats(settings, last),
       // Mit Dauerfristverlängerung einen Monat später (§ 46 UStDV)
       dueDate: dueDate(period, company.bundesland, dauerfrist.active),
       /** Dauerfristverlängerung und Sondervorauszahlung des Jahres */
@@ -298,6 +301,8 @@ export const saveVatFrequency = createServerFn({ method: "POST" })
       year: z.number().int().min(2000).max(2100),
       fromMonth: z.union(FREQUENCY_START_MONTHS.map((m) => z.literal(m))),
       frequency: z.enum(VAT_FREQUENCIES),
+      /** Zusammenfassende Meldung jährlich (§ 18a Abs. 9 UStG); ohne Angabe bleibt es, wie es ist */
+      zmJaehrlich: z.boolean().optional(),
     }),
   )
   .handler(async ({ data, context }) => saveFrequency(context.user.id, data));

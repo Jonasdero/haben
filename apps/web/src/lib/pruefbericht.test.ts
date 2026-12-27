@@ -68,6 +68,8 @@ describe("Prüfbericht", () => {
 
   it("beschreibt einen Befund mit Art, Dateiname und weiteren Datensätzen", () => {
     expect(dateiBefund(fehlt)).toBe("Beleg hosting.pdf: fehlt");
+    // Den Namen einer Unterlage am Kontakt sieht nur der Inhaber, die Mail kann woanders ankommen (#4066)
+    expect(dateiBefund({ ...fehlt, tabelle: "contact_files", art: "Unterlage am Kontakt", datei: "Vollmacht.pdf" })).toBe("Unterlage am Kontakt: fehlt");
     expect(dateiBefund({ ...fehlt, weitere: 1 })).toBe("Beleg hosting.pdf: fehlt (und 1 weiterer Datensatz)");
     expect(dateiBefund({ ...fehlt, weitere: 36 })).toBe("Beleg hosting.pdf: fehlt (und 36 weitere Datensätze)");
   });

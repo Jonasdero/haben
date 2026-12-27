@@ -1,5 +1,7 @@
 import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import type { Notice } from "../lib/use-action.ts";
 import { FormDialog } from "./FormDialog.tsx";
+import { NoticeBanner } from "./NoticeBanner.tsx";
 
 /** Bis zu so vielen Einträgen steht die Liste ganz da */
 export const ALL_UP_TO = 6;
@@ -26,11 +28,26 @@ export const shownAtFirst = (count: number) => (trimMode(count) === "all" ? coun
 /**
  * Liste, die sich nach ihrer Länge kürzt (`trimMode`). Die Einträge stehen ohne eigenen Rahmen nebeneinander im Elternteil,
  * wie die Zeilen von „Zu erledigen“; für Tabellen ist sie nicht gedacht. `noun` ist die Mehrzahl für „Alle 24 Aufgaben“,
- * `title` die Überschrift des Dialogs.
+ * `title` die Überschrift des Dialogs. `notice` ist die Meldung der Seite: Kommt sie bei offenem Dialog dazu, steht sie auch
+ * darin, denn auf der Seite liegt sie dahinter.
  */
-export function TrimmedList<T>({ items, renderItem, noun, title }: { items: readonly T[]; renderItem: (item: T) => ReactNode; noun: string; title: string }) {
+export function TrimmedList<T>({
+  items,
+  renderItem,
+  noun,
+  title,
+  notice = null,
+}: {
+  items: readonly T[];
+  renderItem: (item: T) => ReactNode;
+  noun: string;
+  title: string;
+  notice?: Notice;
+}) {
   const [restOpen, setRestOpen] = useState(false);
   const [dialogOpen, setDialogOpen] = useState(false);
+  // Eine Meldung von vor dem Öffnen gehört zu keiner Aktion im Dialog
+  const [earlierNotice, setEarlierNotice] = useState<Notice>(null);
   const mode = trimMode(items.length);
   const anchor = useId();
   const closeRef = useRef<HTMLButtonElement>(null);
@@ -40,6 +57,10 @@ export function TrimmedList<T>({ items, renderItem, noun, title }: { items: read
     const close = closeRef.current;
     if (dialogOpen && close && !close.closest("dialog")?.contains(document.activeElement)) close.focus();
   }, [dialogOpen, items.length]);
+  function openDialog() {
+    setEarlierNotice(notice);
+    setDialogOpen(true);
+  }
   function closeDialog() {
     setDialogOpen(false);
     // Gibt es den Auslöser nicht mehr (unter 21 gefallen), fiele der Fokus auf den Seitenanfang: dann auf „n weitere“
@@ -61,7 +82,7 @@ export function TrimmedList<T>({ items, renderItem, noun, title }: { items: read
           aria-expanded={mode === "inline" ? restOpen : undefined}
           aria-controls={mode === "inline" ? restId : undefined}
           aria-haspopup={mode === "dialog" ? "dialog" : undefined}
-          onClick={() => (mode === "inline" ? setRestOpen(!restOpen) : setDialogOpen(true))}
+          onClick={() => (mode === "inline" ? setRestOpen(!restOpen) : openDialog())}
         >
           {mode === "inline" ? `${items.length - LEADING} weitere` : `Alle ${items.length} ${noun}`}
         </button>
@@ -71,6 +92,11 @@ export function TrimmedList<T>({ items, renderItem, noun, title }: { items: read
           ihn jemand schließt, statt samt Fokus aus dem Dokument zu fallen */}
       <FormDialog open={dialogOpen} title={title} onClose={closeDialog}>
         <form method="dialog" noValidate className="trimmed-dialog">
+          {notice && notice !== earlierNotice && (
+            <div className="trimmed-dialog-notice">
+              <NoticeBanner notice={notice} />
+            </div>
+          )}
           <div className="trimmed-dialog-items">{items.map(renderItem)}</div>
           <div className="actions">
             <button ref={closeRef} type="submit" className="btn">

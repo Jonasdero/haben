@@ -17,7 +17,7 @@ import {
   umzugSchritt,
 } from "./einrichtung.ts";
 import { sitzungAuffrischen } from "./frische-sitzung.ts";
-import { abgearbeitet, gehe, mitServerAufrufen, serverAufrufe, warteAufSeite } from "./warten.ts";
+import { abgearbeitet, fokusAuf, gehe, mitServerAufrufen, serverAufrufe, warteAufSeite } from "./warten.ts";
 
 /**
  * Rückfragen vor Aktionen, die früher mit einem Klick auslösten (#404), in eigener, leerer Datenbank (Projekt
@@ -575,10 +575,13 @@ test("Einstellungen › Bank: ein aufgelöstes Konto stilllegen und wieder aufne
   await stilllegen("Zweitkonto alt");
   await expect(dialog).toContainText("Gelöscht wird nichts");
   await dialog.getByRole("button", { name: "Abbrechen", exact: true }).click();
+  await fokusAuf(page, konten.filter({ hasText: "Zweitkonto alt" }).getByRole("button", { name: /^Weitere Aktionen für / }));
   await expect(konten).toHaveCount(3);
   await stilllegen("Zweitkonto alt");
   await dialog.getByRole("button", { name: "Konto stilllegen", exact: true }).click();
   await expect(konten).toHaveCount(2);
+  // Mit der Zeile verschwindet ⋯, der Fokus geht auf die Meldung
+  await fokusAuf(page, page.getByRole("status").filter({ hasText: "„Zweitkonto alt“ ist stillgelegt und steht jetzt unter „Stillgelegte Konten“." }));
   const liste = page.getByRole("region", { name: "Stillgelegte Konten" });
   await liste.getByRole("button", { name: "Stillgelegte Konten", exact: true }).click();
   await expect(liste).toContainText("Zweitkonto alt");
@@ -594,6 +597,43 @@ test("Einstellungen › Bank: ein aufgelöstes Konto stilllegen und wieder aufne
   await expect(konten).toHaveCount(3);
   await expect(liste).toHaveCount(0);
   // Die Tests danach zählen die Konten: das leere Konto wieder entfernen
+  await sql.begin(async (tx) => {
+    await tx`select set_config('haben.actor', 'e2e', true)`;
+    await tx`delete from bank_accounts where iban = 'DE02120300000000202051'`;
+  });
+});
+
+test("Einstellungen › Bank: „Wieder aufnehmen“ ersetzt die Meldung zum stillgelegten Konto (#4267)", async () => {
+  await sql.begin(async (tx) => {
+    await tx`select set_config('haben.actor', 'e2e', true)`;
+    await tx`insert into bank_accounts (name, iban) values ('Zweitkonto alt', 'DE02120300000000202051')`;
+  });
+  await go("/einstellungen?bereich=bank");
+  const konten = page.getByRole("region", { name: "Banken", exact: true }).locator("tbody tr");
+  await konten
+    .filter({ hasText: "Zweitkonto alt" })
+    .getByRole("button", { name: /^Weitere Aktionen für / })
+    .click();
+  await page.getByRole("menuitem", { name: "Konto stilllegen …" }).click();
+  await page.getByRole("dialog", { name: "Konto stilllegen", exact: true }).getByRole("button", { name: "Konto stilllegen", exact: true }).click();
+  const meldung = page.getByRole("status").filter({ hasText: "„Zweitkonto alt“ ist stillgelegt" });
+  await expect(meldung).toBeVisible();
+
+  // Ohne Neuladen, wie nach einem Fehlgriff: Das Konto läuft wieder, dann darf dort nicht „ist stillgelegt“ stehen
+  const liste = page.getByRole("region", { name: "Stillgelegte Konten" });
+  await liste.getByRole("button", { name: "Stillgelegte Konten", exact: true }).click();
+  const aufnehmen = liste.getByRole("button", { name: "Zweitkonto alt wieder aufnehmen" });
+  // Scheitert es, bleibt der Knopf, und der Fokus steht wieder darauf
+  await page.route("**/_serverFn/**", (route) => (route.request().method() === "POST" ? route.abort() : route.fallback()));
+  await aufnehmen.press("Enter");
+  await expect(liste.getByRole("alert")).toBeVisible();
+  await fokusAuf(page, aufnehmen);
+  await page.unrouteAll({ behavior: "wait" });
+  await aufnehmen.press("Enter");
+  await expect(konten.filter({ hasText: "Zweitkonto alt" })).toHaveCount(1);
+  // Mit dem Eintrag verschwindet der Knopf, der Fokus geht auf die Meldung
+  await fokusAuf(page, page.getByRole("status").filter({ hasText: "„Zweitkonto alt“ ist wieder aufgenommen." }));
+  await expect(meldung).toHaveCount(0);
   await sql.begin(async (tx) => {
     await tx`select set_config('haben.actor', 'e2e', true)`;
     await tx`delete from bank_accounts where iban = 'DE02120300000000202051'`;

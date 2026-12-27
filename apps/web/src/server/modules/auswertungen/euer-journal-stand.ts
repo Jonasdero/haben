@@ -9,6 +9,7 @@ import {
   type TaxShare,
 } from "@haben/core";
 import { satzZumErloesSchluessel } from "../rechnungen/index.ts";
+import { ohneKostenstelle } from "./euer-beleg-kosten.ts";
 import { offenerPosten, type Buchung, type Zeile } from "./euer-journal-buchungen.ts";
 
 /*
@@ -77,8 +78,7 @@ export const zeilenDerKorrektur = (zeilen: readonly Zeile[]): Zeile[] => zeilen.
 const kostenBei = (rahmen: Rahmen, betrag: number, anteile: readonly number[]): Kostenanteile =>
   rahmen.zeilen.map(
     (z, i) =>
-      euerKostenanteile(z.kostenanteile, anteile[i]!) ??
-      saldierterKostenstand(z.kostenanteile, rahmen.gesamt, betrag) ?? [{ kost1: null, kost2: null, betrag: anteile[i]! }],
+      euerKostenanteile(z.kostenanteile, anteile[i]!) ?? saldierterKostenstand(z.kostenanteile, rahmen.gesamt, betrag) ?? [ohneKostenstelle(anteile[i]!)],
   );
 
 /** Anteil an den Zeilen, wenn `betrag` ausgeglichen ist */
@@ -117,7 +117,7 @@ export function steuerJeSchluessel(kr: Kontenrahmen, zeilen: readonly Zeile[]) {
     quellen.map((q) => (q.length > 0 ? q.reduce<Kostenanteile[number]>((s, i) => kostenZusammen(s, werte[i]), undefined) : []));
 
   const saldo = zeilen.map((z) => z.debit - z.credit);
-  const kostenJeZeile = kosten(zeilen.map((z, i) => z.kostenanteile ?? [{ kost1: null, kost2: null, betrag: saldo[i]! }]));
+  const kostenJeZeile = kosten(zeilen.map((z, i) => z.kostenanteile ?? [ohneKostenstelle(saldo[i]!)]));
   return {
     zeilen: summe(saldo).map((betrag, i) => ({
       ...zeilen[i]!,
@@ -157,7 +157,7 @@ export const kostenNachVorlagen = (vorlagen: Vorlagen, betrag: number, anteile: 
     const [ausRest, ...sonst] = vorlagen.map(({ zeilen }) => euerKostenanteile(zeilen[i]!.kostenanteile, anteil));
     // Heben sich die Kostenstellen einer Zeile im Rest auf, kommt zu deren Verschiebung, was die Zeile noch trägt
     const verschoben = saldierterKostenstand(vorlagen[0].zeilen[i]!.kostenanteile, vorlagen[0].gesamt, betrag);
-    return ausRest ?? kostenZusammen(verschoben, sonst.find(Boolean) ?? [{ kost1: null, kost2: null, betrag: anteil }]);
+    return ausRest ?? kostenZusammen(verschoben, sonst.find(Boolean) ?? [ohneKostenstelle(anteil)]);
   });
 
 type Gebucht = Pick<Buchung, "kontenrahmen" | "zeilen">;
@@ -168,7 +168,7 @@ function jeSatzUndKost1(buchungen: readonly Gebucht[], art: "steuer" | "entgelt"
   for (const { kontenrahmen, zeilen } of buchungen)
     for (const z of zeilen) {
       if (!z.taxCode || istEuerSteueranteil(kontenrahmen, z, "sonst") !== (art === "steuer")) continue;
-      const teile = z.kostenanteile ?? [{ kost1: null, kost2: null, betrag: z.debit - z.credit }];
+      const teile = z.kostenanteile ?? [ohneKostenstelle(z.debit - z.credit)];
       jeSatz.set(satzDer(z), [...(jeSatz.get(satzDer(z)) ?? []), ...teile]);
     }
   return jeSatz;

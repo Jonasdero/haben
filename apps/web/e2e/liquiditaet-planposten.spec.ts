@@ -4,7 +4,7 @@ import { formatDate } from "../src/lib/format.ts";
 import { currentDay, SESSION } from "./daten.ts";
 import { axeVerstoesse } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
-import { gehe } from "./warten.ts";
+import { fokusAuf, gehe } from "./warten.ts";
 
 /*
  * Planposten der Liquiditätsvorschau (#2760): eintragen, im Verlauf sehen und von dort ändern, im Szenario weglassen, am Handy ohne
@@ -85,6 +85,7 @@ test("Planposten: eintragen, im Verlauf sehen und von dort ändern", async ({ pa
   await expect(neu.getByLabel("Text")).toBeFocused();
   await neu.getByRole("button", { name: "Abbrechen" }).click();
   await expect(neu).toHaveCount(0);
+  await fokusAuf(page, karte(page).getByRole("button", { name: "Planposten hinzufügen" }));
 
   await hinzufuegen(page, { text: LAPTOP, betrag: "2.500,00", termin: TERMIN });
   await expect(zeile(page, LAPTOP)).toContainText(`einmalig am ${formatDate(TERMIN)}`);
@@ -111,6 +112,7 @@ test("Planposten: eintragen, im Verlauf sehen und von dort ändern", async ({ pa
   await zeile(page, LAPTOP).getByRole("button", { name: "Ändern" }).click();
   await aendern.getByRole("button", { name: "Abbrechen" }).click();
   await expect(aendern).toHaveCount(0);
+  await fokusAuf(page, zeile(page, LAPTOP).getByRole("button", { name: "Ändern" }));
   expect(await verlauf()).toBe(vorher);
 });
 

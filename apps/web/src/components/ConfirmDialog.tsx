@@ -1,5 +1,6 @@
 import { type ReactNode, type RefObject, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
+import { fokusZurueck } from "../lib/fokus-zurueck.ts";
 import { useSwipeToClose } from "../lib/use-swipe-to-close.ts";
 import { SheetGrip } from "./SheetGrip.tsx";
 
@@ -47,23 +48,6 @@ export function isDialogOpen(): boolean {
 /** Felder, in denen Tastenkürzel der Seite nicht gelten; die Auswahl (role="combobox") ist ein Knopf, nimmt aber Buchstaben */
 export const INPUT_SELECTOR = 'input, select, textarea, [contenteditable], [role="combobox"]';
 
-/** Die bestätigte Aktion sperrt den Auslöser, solange sie läuft; einen gesperrten Knopf kann niemand fokussieren */
-function returnFocus(trigger: HTMLElement) {
-  if (!trigger.matches(":disabled")) {
-    trigger.focus();
-    return;
-  }
-  const observer = new MutationObserver(() => {
-    if (trigger.matches(":disabled")) return;
-    observer.disconnect();
-    // Hat die Seite den Fokus inzwischen selbst gesetzt, etwa nach einem Seitenwechsel, bleibt er dort
-    if (document.activeElement === document.body) trigger.focus();
-  });
-  // Ein Feld, aus dem Enter den Dialog geöffnet hat, sperrt sein Fieldset; am Feld selbst ändert sich dabei nichts
-  const fieldset = trigger.closest("fieldset[disabled]");
-  for (const element of fieldset ? [trigger, fieldset] : [trigger]) observer.observe(element, { attributes: true, attributeFilter: ["disabled"] });
-}
-
 /** Wie die Breite in styles.css, ab der der Dialog ein Blatt von unten ist */
 const SHEET_MEDIA = "(max-width: 640px)";
 
@@ -106,9 +90,9 @@ function OpenConfirmDialog({
       const ausloeser = fokusDanach?.current;
       // Verloren heißt: auf body oder, in Safari nach einem Klick, auf <main>. Beide enthalten den Auslöser
       const ziel = ausloeser && trigger?.contains(ausloeser) ? ausloeser : trigger;
-      if (ziel instanceof HTMLElement) returnFocus(ziel);
+      if (ziel instanceof HTMLElement) fokusZurueck(ziel);
       // Das Element kann inzwischen weg oder versteckt sein, etwa in einem Flyout, das sich mit dem Öffnen geschlossen hat
-      if (ausloeser && ziel !== ausloeser && document.activeElement === document.body) returnFocus(ausloeser);
+      if (ausloeser && ziel !== ausloeser && document.activeElement === document.body) fokusZurueck(ausloeser);
     };
   }, [fokusDanach]);
 

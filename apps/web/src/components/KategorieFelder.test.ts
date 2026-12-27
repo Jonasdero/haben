@@ -45,6 +45,18 @@ describe("KategorieFelder", () => {
     expect(html).toContain("Gutschrift ohne Leistungsaustausch");
   });
 
+  it.each([
+    ["spendeErhalten", "Spende (erhalten)", /Sponsoring/],
+    ["zuschuss", "Zuschuss (ohne Gegenleistung)", /Investitionszuschüsse.*rückzahlbare Mittel/],
+  ] as const)("zeigt %s ohne Steuersatz und grenzt sie im Hinweis ab (#3769)", (kategorie, label, abgrenzung) => {
+    const html = render(false, { kategorie, steuersatz: 0 });
+    expect(html).toContain(`value="${label}"`);
+    expect(html).not.toContain("Steuersatz");
+    expect(html).toMatch(abgrenzung);
+    expect(html).toContain("ohne Umsatzsteuer, nicht in der Voranmeldung");
+    expect(html).not.toContain("Gutschrift");
+  });
+
   it("bietet sonstige betriebliche Erträge mit Steuersatz an, Kleinunternehmern nicht (#2347)", () => {
     const werte = (kleinunternehmer: boolean, gewaehlt?: string) =>
       kategorieAngebot({ kategorien: direktKategorienFuer(), kleinunternehmer }, gewaehlt).map((e) => e.value);
