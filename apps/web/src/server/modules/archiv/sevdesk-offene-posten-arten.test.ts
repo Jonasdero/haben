@@ -23,6 +23,7 @@ const KONTEN: Record<string, [string, string]> = {
   ID_PRIVAT: ["1800", "2100"],
   ID_DARLEHEN: ["0630", "3150"],
   ID_GEWST: ["4320", "7610"],
+  ID_MASCHINE: ["0210", "0440"],
   ID_ERLOES: ["8400", "4400"],
 };
 
@@ -76,6 +77,7 @@ const BELEGE = [
   beleg("7105", "B-2025-0105", "C", ["ID_BUERO", "ID_PRIVAT"]),
   beleg("7106", "E-2025-0106", "D", ["ID_ERLOES"], "350.00"),
   beleg("7107", "B-2025-0107", "C", ["ID_BUERO", "ID_GEWST"]),
+  beleg("7108", "B-2025-0108", "C", ["ID_MASCHINE"]),
 ];
 
 /** Beträge der Gutschriften: 100 € netto zu 19 %; die anonymisierte Fixture nennt 100 € Steuer */
@@ -190,8 +192,17 @@ describe.skipIf(!testDatabaseUrl).each([
   });
 
   it("sperrt einen Beleg, der nur teils auf einem solchen Konto steht", () => {
-    expect(item("B-2025-0105")?.blocker).toMatch(/^teils Privates, Darlehen, Umsatzsteuer an das Finanzamt oder Steuern vom Einkommen – /);
-    expect(item("B-2025-0107")?.blocker).toMatch(/^teils Privates, Darlehen, Umsatzsteuer an das Finanzamt oder Steuern vom Einkommen – /);
+    expect(item("B-2025-0105")?.blocker).toMatch(
+      /^teils Privates, Gesellschafter, Darlehen, Geldtransit, Umsatzsteuer an das Finanzamt oder Steuern vom Einkommen – /,
+    );
+    expect(item("B-2025-0107")?.blocker).toMatch(
+      /^teils Privates, Gesellschafter, Darlehen, Geldtransit, Umsatzsteuer an das Finanzamt oder Steuern vom Einkommen – /,
+    );
+  });
+
+  it("sperrt bei EÜR ein Anlagegut, dessen Konto nur der Kontostamm nennt (#3629)", () => {
+    if (rechtsform === "gmbh") expect(item("B-2025-0108")).toMatchObject({ blocker: null });
+    else expect(item("B-2025-0108")?.blocker).toMatch(/^Anlagegut – /);
   });
 
   it("zeigt einen offenen Einnahmebeleg mit Grund statt ohne", () => {
@@ -254,11 +265,12 @@ describe.skipIf(!testDatabaseUrl).each([
   let sql: postgres.Sql;
   let legacy: typeof import("./legacy-open.ts");
 
-  async function lexBeleg(type: string, direction: "einnahme" | "ausgabe", number: string, gross: number, category = "") {
+  async function lexBeleg(type: string, direction: "einnahme" | "ausgabe", number: string, gross: number, category = "", weitere = "") {
+    const categories = [category, weitere].filter(Boolean);
     await sql`insert into lexoffice_vouchers (source, lexoffice_id, import_id, type, direction, number, date, due_date, status, contact_name, net, tax, gross, taxes, categories, payment, raw)
       values ('lexoffice', ${crypto.randomUUID()}, (select id from lexoffice_imports limit 1), ${type}, ${direction}, ${number}, '2025-12-15', '2025-12-29', 'open',
         'Kontor Hansen', ${gross}, 0, ${gross}, ${JSON.stringify([{ rate: 0, net: gross, tax: 0 }])}::jsonb,
-        ${JSON.stringify(category ? [{ categoryId: "k", name: category, rate: 0, net: gross, tax: 0 }] : [])}::jsonb,
+        ${JSON.stringify(categories.map((name) => ({ categoryId: "k", name, rate: 0, net: gross / categories.length, tax: 0 })))}::jsonb,
         ${JSON.stringify({ status: "open", openAmount: gross, paidDate: null, items: [] })}::jsonb, '{}'::jsonb)`;
   }
 
@@ -277,6 +289,11 @@ describe.skipIf(!testDatabaseUrl).each([
     await lexBeleg("purchaseinvoice", "ausgabe", "GewSt-2024", 32_000, "Gewerbesteuer");
     await lexBeleg("purchaseinvoice", "ausgabe", "ESt-2024", 64_900, "Einkommensteuer");
     await lexBeleg("purchaseinvoice", "ausgabe", "LSt-2025", 41_000, "Lohn- und Kirchensteuer");
+    await lexBeleg("purchaseinvoice", "ausgabe", "PE-2025", 20_000, "Privatentnahme");
+    await lexBeleg("purchaseinvoice", "ausgabe", "ZI-2025", 3_000, "Zinsen Darlehen");
+    await lexBeleg("purchaseinvoice", "ausgabe", "GewSt-Büro", 40_000, "Gewerbesteuer", "Bürobedarf");
+    await lexBeleg("purchaseinvoice", "ausgabe", "PE-Büro", 40_000, "Bürobedarf", "Privatentnahme");
+    await lexBeleg("purchaseinvoice", "ausgabe", "Maschine", 300_000, "Maschinen");
   }, 30_000);
 
   afterAll(async () => {
@@ -285,9 +302,7 @@ describe.skipIf(!testDatabaseUrl).each([
 
   it("zeigt Gutschriften und Einnahmebelege; die Gutschrift an einen Kunden ist eine Verbindlichkeit, die vom Lieferanten eine Forderung", async () => {
     const items = await legacy.openLegacyItems("2025-12-31");
-    expect(
-      items.filter((i) => !["KSt-2024", "DL-2025", "GewSt-2024", "ESt-2024", "LSt-2025"].includes(i.number)).map((i) => [i.number, i.claim, i.open, i.blocker]),
-    ).toEqual([
+    expect(items.filter((i) => /^(GS|E)-L-/.test(i.number)).map((i) => [i.number, i.claim, i.open, i.blocker])).toEqual([
       ["E-L-3", "receivable", 20_000, expect.stringMatching(/^Einnahmebeleg – /)],
       // Übernehmbar als Korrektur bzw. wie ein Eingangsbeleg (legacy-open-gutschrift.test.ts); hier fehlt nur die Datei
       ["GS-L-1", "payable", 11_900, "keine Datei aus Lexoffice"],
@@ -301,10 +316,27 @@ describe.skipIf(!testDatabaseUrl).each([
     else expect(item.blocker).toBe("keine Datei aus Lexoffice");
   });
 
-  it("nennt bei der Tilgung eines Darlehens in GmbH und UG das Darlehen im Bankabgleich, nicht nur das Stammkapital", async () => {
+  it("nennt bei der Tilgung eines Darlehens das Darlehen im Bankabgleich, in GmbH und UG nicht nur das Stammkapital", async () => {
     const item = (await legacy.openLegacyItems("2025-12-31")).find((i) => i.number === "DL-2025")!;
-    if (rechtsform === "ug") expect(item.blocker).toMatch(/Darlehen – kein offener Posten; .*„Darlehen“/);
-    else expect(item.blocker).toBe("keine Datei aus Lexoffice");
+    expect(item.blocker).toMatch(
+      rechtsform === "ug" ? /^Stammkapital oder Darlehen – kein offener Posten; .*„Darlehen“/ : /^Darlehen – kein offener Posten; .*„Darlehen“/,
+    );
+  });
+
+  it("sperrt Privates am Namen der Kategorie, Zinsen bleiben Ausgabe (#3629)", async () => {
+    const items = await legacy.openLegacyItems("2025-12-31");
+    const blocker = (number: string) => items.find((i) => i.number === number)!.blocker;
+    expect(blocker("PE-2025")).toMatch(rechtsform === "ug" ? /^Gesellschafter – kein offener Posten/ : /^Privatentnahme – kein offener Posten; .*„Privat“/);
+    expect(blocker("ZI-2025")).toBe("keine Datei aus Lexoffice");
+    // Neben einer Ausgabe lässt sich der Beleg nicht als Ganzes übernehmen
+    for (const number of ["GewSt-Büro", "PE-Büro"])
+      expect(blocker(number), number).toMatch(/^teils Privates, .* – in Lexoffice prüfen, nur den betrieblichen Teil von Hand erfassen und /);
+  });
+
+  it("sperrt ein Anlagegut bei EÜR; mit Bilanz steht es in den alten Büchern (#3629)", async () => {
+    const item = (await legacy.openLegacyItems("2025-12-31")).find((i) => i.number === "Maschine")!;
+    if (rechtsform === "ug") expect(item.blocker).toBe("keine Datei aus Lexoffice");
+    else expect(item.blocker).toMatch(/^Anlagegut – /);
   });
 
   it("sperrt Gewerbesteuer und im Einzelunternehmen die Einkommensteuer am Namen der Kategorie", async () => {

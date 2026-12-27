@@ -130,7 +130,10 @@ export function VerbindungFormular({
   const { busy, notice, run } = useAction();
   const zugangFehler = useZugangFehler(anbieter, busy);
   const belegt = new Set(daten.verbindungen.filter((v) => v.id !== verbindung.id).map((v) => v.bankAccountId));
-  const konten = daten.konten.filter((k) => k.provider === verbindung.provider && !belegt.has(k.id));
+  // Testdaten (#4175) bleiben in ihrem eigenen Konto
+  const konten = daten.konten.filter((k) =>
+    verbindung.testdaten ? k.id === verbindung.bankAccountId : k.provider === verbindung.provider && !belegt.has(k.id),
+  );
   const pruefung = useSubmitCheck(einstellungFehler(werte, daten.heute));
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -167,11 +170,11 @@ export function VerbindungFormular({
         werte={werte}
         setWerte={setWerte}
         konten={konten}
-        automatisch="Automatisch: ein freies Konto des Anbieters, sonst ein neues"
+        automatisch={verbindung.testdaten ? "Automatisch: ein eigenes Konto für Testdaten" : "Automatisch: ein freies Konto des Anbieters, sonst ein neues"}
         heute={daten.heute}
         fehler={pruefung.error}
       />
-      {anbieter && <ZugangFelder anbieter={anbieter} gespeichert config={config} setConfig={setConfig} fehler={zugangFehler.fehler} />}
+      {anbieter && <ZugangFelder anbieter={anbieter} gespeichert={!verbindung.unlesbar} config={config} setConfig={setConfig} fehler={zugangFehler.fehler} />}
       {anbieter?.oauth && <ZahlungsdienstleisterOAuth anbieter={anbieter} config={config} form={zugangFehler.form} verbindungId={verbindung.id} nebenaktion />}
       {/* Vor der Knopfzeile: Sie bleibt als letztes Element im Dialog unten stehen */}
       <NoticeBanner notice={notice} />
@@ -240,6 +243,7 @@ export function ZugangFelder({
   fehler = null,
 }: {
   anbieter: PspAnbieter;
+  /** Geheime Felder behalten leer den gespeicherten Wert; nicht bei neuen Verbindungen und nicht mehr lesbaren Zugängen (#4189) */
   gespeichert: boolean;
   config: Config;
   setConfig: (config: Config) => void;

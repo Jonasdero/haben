@@ -1,5 +1,5 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { firstLink, SESSION, YEAR } from "./daten.ts";
+import { BELEG_GRUNDBESTAND, firstLink, SESSION, YEAR } from "./daten.ts";
 import { neuenKontaktOeffnen } from "./einrichtung.ts";
 import { vermerkDialog } from "./elster-senden.ts";
 import { gehe, warteAufSeite } from "./warten.ts";
@@ -148,7 +148,7 @@ test("Formulare, die erst nach einem Klick aufgehen: Hauptaktion zuletzt", async
 
 test("Knopfzeilen auf den Seiten mit Formularen und Rückfragen", async ({ page }) => {
   const befunde: string[] = [];
-  const beleg = await firstLink(page, "/belege", /^\/belege\/[0-9a-f-]{36}$/);
+  const beleg = await firstLink(page, BELEG_GRUNDBESTAND, /^\/belege\/[0-9a-f-]{36}$/);
   for (const url of [
     "/kontakte/neu",
     "/rechnungen/neu",

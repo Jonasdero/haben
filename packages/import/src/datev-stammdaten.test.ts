@@ -189,6 +189,18 @@ describe("parseDatevStammdaten", () => {
     ]);
   });
 
+  it("nimmt Telefonnummern mit Bindestrich nach dem Plus an und lehnt Formeln weiter ab (#4166)", () => {
+    const nummern = ["+49-171-2345678", "+49 (0)171/234-5678", "=1+1", "@SUM(A1)", "+Partner"];
+    const { rows } = parsed(
+      utf8(...nummern.map((Telefon, i) => row({ Konto: String(10020 + i), "Name (Adressatentyp Unternehmen)": "Erfundene Werkstatt", Telefon }))),
+    );
+    expect(rows.slice(0, 2).map((r) => [r.errors, r.telefon])).toEqual([
+      [[], "+49-171-2345678"],
+      [[], "+49 (0)171/234-5678"],
+    ]);
+    for (const r of rows.slice(2)) expect(r.errors).toEqual(["Telefon: nur Ziffern, Leerzeichen und + ( ) / - ."]);
+  });
+
   it("meldet eine Telefonnummer, die nach dem Apostroph keine ist", () => {
     const { rows } = parsed(utf8(row({ Konto: "10016", "Name (Adressatentyp Unternehmen)": "Erfundene Werkstatt", Telefon: "'abc" })));
     expect(rows[0]!.errors).toEqual(["Telefon: nur Ziffern, Leerzeichen und + ( ) / - ."]);

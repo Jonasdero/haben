@@ -191,7 +191,7 @@ const OHNE_BLATT: PositionBlattSteuerung = { zeigen: () => {}, schliessen: () =>
 function RestBox({ f, blatt }: { f: DocumentFormState; blatt: PositionBlattSteuerung }) {
   // Abrechnung über einen Zeitraum (#3005): zwei Proben, jede mit ihrer eigenen Bezugsgröße
   if (f.abrechnung) return <AbrechnungProben f={f} />;
-  const { rest, gesamt, readOnly, error, saetze } = f;
+  const { rest, gesamt, readOnly, error, saetze, trinkgeldDaneben } = f;
   const fehler = error("gesamt");
   if (fehler) {
     return (
@@ -215,7 +215,7 @@ function RestBox({ f, blatt }: { f: DocumentFormState; blatt: PositionBlattSteue
     return (
       <div id="beleg-rest" className="banner banner-ok">
         <Icon name="check" size={16} />
-        <span>Stimmt mit dem Beleg</span>
+        <span>Stimmt mit dem Beleg{trinkgeldDaneben > 0 && `, dazu ${betrag(f, trinkgeldDaneben)} Trinkgeld`}</span>
       </div>
     );
   }

@@ -26,25 +26,22 @@ export async function importFastbillCustomers(actor: string, client: FastbillCli
     const details = mapFbCustomerDetails(raw);
     let problems: string[] = [];
     await withActor(actor, async (tx) => {
+      const vorher = await vorhandenerKunde(tx, contact);
       // Ein Debitor wird unter der Sperre der Vergabe geprüft und gesetzt, vor dem ersten Schreiben (lockLedgerAccounts)
-      if (details.debitorNr !== null) await lockLedgerAccounts(tx);
-      const [known] = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.fastbillId, contact.fastbillId));
-      if (known) {
+      if (details.debitorNr !== null) await lockLedgerAccounts(tx, vorher ? [vorher.id] : []);
+      // Noch einmal suchen: Während des Wartens kann ihn jemand von Hand angelegt haben
+      const vorhanden = vorher ?? (await vorhandenerKunde(tx, contact));
+      if (vorhanden?.fastbillId) {
         await tx
           .update(schema.contacts)
           .set({ isCustomer: true })
-          .where(and(eq(schema.contacts.id, known.id), eq(schema.contacts.isCustomer, false)));
-        problems = await fillEmpty(tx, known.id, details);
+          .where(and(eq(schema.contacts.id, vorhanden.id), eq(schema.contacts.isCustomer, false)));
+        problems = await fillEmpty(tx, vorhanden.id, details);
         return;
       }
-      const [sameName] = await tx
-        .select({ id: schema.contacts.id })
-        .from(schema.contacts)
-        .where(and(isNull(schema.contacts.fastbillId), sql`lower(${schema.contacts.name}) = lower(${contact.name})`))
-        .limit(1);
-      if (sameName) {
-        await tx.update(schema.contacts).set({ fastbillId: contact.fastbillId, isCustomer: true }).where(eq(schema.contacts.id, sameName.id));
-        problems = await fillEmpty(tx, sameName.id, details);
+      if (vorhanden) {
+        await tx.update(schema.contacts).set({ fastbillId: contact.fastbillId, isCustomer: true }).where(eq(schema.contacts.id, vorhanden.id));
+        problems = await fillEmpty(tx, vorhanden.id, details);
         progress.contactsLinked += 1;
         return;
       }
@@ -66,6 +63,20 @@ export async function importFastbillCustomers(actor: string, client: FastbillCli
   }
   await importFastbillTags(actor, tags, progress);
   await importFastbillContactPersons(actor, client, save);
+}
+
+/** Kunde aus einem früheren Abruf, sonst ein Kontakt gleichen Namens ohne Herkunft aus FastBill */
+async function vorhandenerKunde(tx: Tx, contact: { fastbillId: string; name: string }) {
+  const c = schema.contacts;
+  const spalten = { id: c.id, fastbillId: c.fastbillId };
+  const [known] = await tx.select(spalten).from(c).where(eq(c.fastbillId, contact.fastbillId));
+  if (known) return known;
+  const [sameName] = await tx
+    .select(spalten)
+    .from(c)
+    .where(and(isNull(c.fastbillId), sql`lower(${c.name}) = lower(${contact.name})`))
+    .limit(1);
+  return sameName;
 }
 
 /** Tags aller Kunden in einem Schritt; `null` steht für Tags in einer Form, die Haben nicht kennt */

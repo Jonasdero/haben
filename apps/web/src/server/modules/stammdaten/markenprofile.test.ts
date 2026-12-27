@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { sperrtest } from "../../testdaten/test-banksperren.ts";
 
 /*
  * Markenprofile (#245): je Marke eigene Gestaltung, Logo, Briefpapier, Kontaktangaben und Zahlungskonto. Ohne Angabe gilt
@@ -240,5 +241,19 @@ describe.skipIf(!testDatabaseUrl)("Markenprofile (Postgres, #245)", () => {
     await markenprofile.markenprofilAendern(actor, id, profil(keine));
     expect(await gespeichert()).toMatchObject(keine);
     await expect(markenprofile.markenprofilAendern(actor, id, profil({ defaultKost2Id: kost2 }))).rejects.toThrow("archiviert");
+  });
+
+  it("Löschen mit eigenem Standard-Textbaustein verklemmt sich nicht mit einer Änderung am Kontakt, der das Profil nutzt (#4049)", async () => {
+    const id = await markenprofile.markenprofilAnlegen(actor, profil());
+    const kunde = await contacts.createContact(actor, kontakt({ letterheadProfileId: id }));
+    await sql`insert into text_blocks (name, text, kind, standard_fuer, letterhead_profile_id) values ('Fuß', 'Danke', 'fuss', 'rechnung', ${id})`;
+    const { gleichzeitig, protokoll } = sperrtest(sql);
+    const fehler = await gleichzeitig(
+      protokoll,
+      () => markenprofile.markenprofilLoeschen(actor, id),
+      () => contacts.updateContact(actor, kunde.id, kontakt({ ort: "Hamburg" })),
+    );
+    expect(fehler).toEqual([]);
+    expect(await sql`select ort, letterhead_profile_id from contacts`).toEqual([{ ort: "Hamburg", letterhead_profile_id: null }]);
   });
 });

@@ -113,6 +113,21 @@ describe("suggestMatches", () => {
     expect(best?.reasons).toEqual(["Betrag stimmt exakt", "Rechnungsnummer im Verwendungszweck", "Name passt", "Datum passt (± 5 Tage)"]);
   });
 
+  it.each([
+    ["2026-03-04", false],
+    ["2026-03-05", true],
+    ["2026-03-15", true],
+    ["2026-03-16", false],
+    ["2026-04-04", false],
+    ["2026-04-05", true],
+    ["2026-04-15", true],
+    ["2026-04-16", false],
+  ])("Beleg vom 10.03., fällig am 10.04., bezahlt am %s: Der fünfte Tag zählt noch zum Datum (%s)", (bookingDate, passt) => {
+    const doc: OpenItem = { type: "document", id: "b3", number: "B-3", date: "2026-03-10", dueDate: "2026-04-10", open: -5_000, partyName: "", partyIbans: [] };
+    const [best] = suggestMatches({ bookingDate, amount: -5_000, counterpartyName: "", purpose: "" }, [doc]);
+    expect(best?.reasons).toEqual(["Betrag stimmt exakt", ...(passt ? ["Datum passt (± 5 Tage)"] : [])]);
+  });
+
   describe("Überweisung aus Haben (SEPA-Datei)", () => {
     const doc = (over: Partial<OpenItem> = {}): OpenItem => ({
       type: "document",

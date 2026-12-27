@@ -28,6 +28,8 @@ const stundeText = (stunde: number) => `${String(stunde).padStart(2, "0")}:00`;
 /** Statuszeile des automatischen Abrufs; die Zeit ist ein Richtwert, weil der Scheduler stündlich läuft */
 function zeitplanZeilen(data: Data): string[] {
   const zeilen = [data.lastCheckAt ? `Letzter Abruf: ${formatDateTime(data.lastCheckAt)}.` : "Noch kein Abruf."];
+  // Den nicht lesbaren Zugang (#4189) nennt der Hinweis der Karte; bis er neu eingetragen ist, gibt es keinen nächsten Abruf
+  if (data.unlesbar) return zeilen;
   if (data.lastError) {
     zeilen.push(`Letzter Abruf fehlgeschlagen: ${data.lastError}`);
     // Ein Zeitlimit setzt unvollstaendig; bei aktivem Zeitplan macht der nächste stündliche Lauf weiter, auch nach einem Fehler dabei
@@ -84,7 +86,8 @@ export function AmazonSpApiCard({
     setStunde(data.pruefStunde);
     setAktiv(data.aktiv);
   }, [data.pruefIntervall, data.pruefStunde, data.aktiv]);
-  const behalten = data.configured ? " (leer lassen zum Behalten)" : "";
+  const noetig = !data.configured || data.unlesbar;
+  const behalten = noetig ? "" : " (leer lassen zum Behalten)";
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -115,6 +118,11 @@ export function AmazonSpApiCard({
         „Finance and Accounting“. Amazon erzeugt die Reports selbst; Haben sieht nach Zeitplan nach, ob fertige Reports bereitliegen. Amazon hält sie 90 Tage ab
         Erzeugung bereit; ältere importierst du als Datei.
       </p>
+      {data.unlesbar && (
+        <div className="banner banner-danger" role="status">
+          {data.lastError}
+        </div>
+      )}
       {data.zeitplanUpdatedAt && (
         <p className="small muted" style={{ margin: 0 }}>
           Zeitplan zuletzt geändert: {formatDateTime(data.zeitplanUpdatedAt)}.
@@ -180,14 +188,16 @@ export function AmazonSpApiCard({
       )}
       <form noValidate className="stack" onSubmit={nachPruefung(onSubmit)}>
         <Field label={`Client-ID${behalten}`} hint="Aus der App im Solution Provider Portal; alle drei Werte liegen verschlüsselt in der Datenbank.">
-          {(control) => <input {...control} name="clientId" type="text" autoComplete="off" />}
+          {(control) => <input {...control} name="clientId" type="text" autoComplete="off" required={noetig} />}
         </Field>
-        <Field label={`Client-Secret${behalten}`}>{(control) => <input {...control} name="clientSecret" type="password" autoComplete="off" />}</Field>
+        <Field label={`Client-Secret${behalten}`}>
+          {(control) => <input {...control} name="clientSecret" type="password" autoComplete="off" required={noetig} />}
+        </Field>
         <Field
           label={`Refresh-Token${behalten}`}
           hint="Erscheint beim Autorisieren der App. Amazon schaltet eine länger als 365 Tage ungenutzte Autorisierung ab; dann neu autorisieren und den neuen Wert eintragen."
         >
-          {(control) => <input {...control} name="refreshToken" type="password" autoComplete="off" />}
+          {(control) => <input {...control} name="refreshToken" type="password" autoComplete="off" required={noetig} />}
         </Field>
         <div className="actions">
           <button type="button" className="btn btn-danger" disabled={busy || !data.configured} onClick={() => setConfirmingRemove(true)}>

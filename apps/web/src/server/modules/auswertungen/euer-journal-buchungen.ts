@@ -37,6 +37,8 @@ export interface Buchung {
   position?: number;
   /** Ausgleich einer Rechnung: sein gespeicherter Anteil (tax_shares); fehlt ohne Anteil zu dieser Rechnung */
   anteile?: readonly TaxShare[];
+  /** Ausgleich einer Rechnung: der Zeitpunkt seines Schritts; eine Zahlung und der mit ihr ausgebuchte Rest haben denselben */
+  schritt?: string;
   /** Datum im Journal, wenn die EÜR die Buchung an einem anderen Tag zählt (verschobeneBuchungen); sonst gleich `date` */
   buchungsdatum?: string;
 }

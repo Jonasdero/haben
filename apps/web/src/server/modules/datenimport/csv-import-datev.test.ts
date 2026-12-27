@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { sperrtest } from "../../testdaten/test-banksperren.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 /*
@@ -219,6 +220,25 @@ describe.skipIf(!testDatabaseUrl)("CSV-Import: Kontakte aus DATEV-Stammdaten (Po
     expect(await csv.runCsvImport(actor, datei, options({ confirm: [3] }))).toEqual({ created: 0, assigned: 1, duplicates: 0, failed: 0, unconfirmed: 0 });
     const rows = await sql`select id, kreditor_nr, is_customer, is_supplier from contacts`;
     expect(rows.map((r) => ({ ...r }))).toEqual([{ id: papier!.id, kreditor_nr: 70001, is_customer: true, is_supplier: true }]);
+  });
+
+  it("vergibt die Nummer auch neben einer Änderung am selben Kontakt, die selbst eine vergibt (#4049)", async () => {
+    const { updateContact } = await import("../stammdaten/index.ts");
+    const [c] = await sql`insert into contacts (name, is_customer, is_supplier) values ('Papierwerk Süd AG', true, true) returning id`;
+    const datei = gpStamm(firma("70001", "Papierwerk Süd AG"));
+    const aenderung = {
+      ...{ kundennummer: "", name: "Papierwerk Süd AG", strasse: "", plz: "", ort: "Hamburg", land: "DE", email: "", ustId: "", iban: "", leitwegId: "" },
+      ...{ defaultFormat: null, isCustomer: true, isSupplier: true },
+    };
+    const fehler = await sperrtest(sql).gleichzeitig(
+      (halter) => halter`select id from company where id = 1 for update`,
+      () => csv.runCsvImport(actor, datei, options({ confirm: [3] })),
+      () => updateContact(actor, c!.id, aenderung, undefined, ["debitor"]),
+    );
+    expect(fehler).toEqual([]);
+    expect(await sql`select ort, debitor_nr is not null as debitor, kreditor_nr from contacts`).toEqual([
+      { ort: "Hamburg", debitor: true, kreditor_nr: 70001 },
+    ]);
   });
 
   it("lehnt einen GP-Stamm unter Artikeln ab und nennt den Grund einer anderen Sachkontenlänge", async () => {

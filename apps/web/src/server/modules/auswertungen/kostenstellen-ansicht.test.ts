@@ -62,7 +62,8 @@ describe.skipIf(!testDatabaseUrl)("Kostenstellenauswertung über mehrere Jahre (
     const daten = await ansicht.kostenstellenAnsicht({ jahr: 2026, kost1: "ALT" }, 1);
     expect(daten.auswahl.kost1).toEqual([{ code: "ALT", name: "Alte Werkstatt", archiviert: true }]);
     expect([daten.gruppen.length, daten.kombinationen]).toEqual([0, 1]);
-    const datei = await ansicht.kostenstellenDatei({ jahr: 2026, kost1: "ALT" });
+    const datei = await ansicht.kostenstellenDatei({ jahr: 2026, kost1: "ALT" }, "csv", "2026-12-26");
+    if (datei.format !== "csv") throw new Error("CSV erwartet");
     expect(datei.csv).toContain("KOST1;ALT · Alte Werkstatt");
     expect(datei.filename).toBe("Kostenstellen-2026-01-01-bis-2026-12-31-Musterwerkstatt.csv");
   });

@@ -2,28 +2,21 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { validateXML } from "xmllint-wasm";
 import { collectionDateFor, isTargetDay, pain008, sepaDirectDebitProblems, type SepaDirectDebitOrder } from "./sepa-lastschrift.ts";
-import { loadVerifiedSchema } from "./sepa-test-schema.ts";
+import { loadDkSchemas } from "./sepa-test-schema.ts";
 
 /*
  * Schemas für die Prüfung der Lastschriftdatei:
  * - ISO 20022 pain.008.001.08 (test-fixtures/sepa/pain.008.001.08.xsd): von iso20022.org, laut deren Nutzungsbedingungen
  *   frei weiterzugeben; übernommen aus raphaelm/python-sepaxml (Commit 0728809), SHA-256 7edf4e4c…
- * - Technical Validation Subset der Deutschen Kreditwirtschaft pain.008.001.08_GBIC_5.xsd (Anlage 3 des DFÜ-Abkommens,
- *   Version 3.9, Stand 01.04.2025; gilt mit Version 26.11 ab 15.11.2026 weiter): veröffentlicht auf ebics.de ohne
- *   Lizenzangabe, deshalb nicht im Repository. Der Test lädt es von einem festen Commit eines Projekts, das es unverändert
- *   führt (gleicher SHA-256 wie die Datei im ZIP DK-TVS_SEPA_GBIC_5zzglISO_Originale von ebics.de).
+ * - Technical Validation Subset der Deutschen Kreditwirtschaft pain.008.001.08_GBIC_5.xsd: nicht im Repository, Herkunft
+ *   und Grund in sepa-test-schema.ts
  */
 const ISO_XSD = readFileSync(new URL("../test-fixtures/sepa/pain.008.001.08.xsd", import.meta.url), "utf8");
-const DK_XSD_URL =
-  "https://raw.githubusercontent.com/MeinGrundeinkommen/konfipay/f6e1704d5bc93e77b995f9c0e8ccb75b59baa544/spec/schemas/pain.008.001.08_GBIC_5.xsd";
-const DK_XSD_SHA256 = "f0d9429a114f496d78644a0b734452aa0e33ad4ae082fcbf806923fe138ad754";
 
 let dkXsd: string | null = null;
 
 beforeAll(async () => {
-  dkXsd = await loadVerifiedSchema(DK_XSD_URL, DK_XSD_SHA256);
-  // In der CI muss das Schema der DK da sein; lokal ohne Netz wird die Prüfung übersprungen
-  if (!dkXsd && process.env.CI) throw new Error(`Schema der DK nicht geladen: ${DK_XSD_URL}`);
+  dkXsd = (await loadDkSchemas())?.lastschrift ?? null;
 }, 30_000);
 
 async function schemaErrors(xml: string, xsd: string): Promise<string[]> {

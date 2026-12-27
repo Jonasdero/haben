@@ -247,4 +247,4 @@ Eine falsche Eingabe hebst du mit **Stornieren** auf. Die Rückfrage nennt Datum
 - Das Original bleibt durchgestrichen stehen.
 - Danach trägst du die Pauschale richtig neu ein.
 
-Ändern oder Löschen geht nicht (GoBD). Ein Datum bzw. bei Homeoffice und Wegen zur Betriebsstätte ein Monat in der Zukunft ist nicht möglich. Im [Jahresarchiv](auswertungen.md) stehen die Pauschalen mit allen Angaben außer der Kostenstelle in `pauschalen/pauschalen.csv`.
+Ändern oder Löschen geht nicht (GoBD). Ein Datum bzw. bei Homeoffice und Wegen zur Betriebsstätte ein Monat in der Zukunft ist nicht möglich. Im [Jahresarchiv](exporte.md#jahresexport) stehen die Pauschalen mit allen Angaben und der KOST1 in `pauschalen/pauschalen.csv`.

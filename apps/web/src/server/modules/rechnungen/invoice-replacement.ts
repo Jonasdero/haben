@@ -6,6 +6,7 @@ import { confirmationRebilledProblem } from "./confirmation-rebilled.ts";
 import { InvoiceError } from "./invoice-error.ts";
 import type { Invoice } from "./invoices.ts";
 import { replacementReferenceProblem } from "./replacement-references.ts";
+import { vergleichbareSteuerangaben } from "./tax-details.ts";
 import { paidByTarget } from "./zahlungsstand.ts";
 
 /** Die Spalte ist auch Teil des bisherigen Schlussrechnungsverfahrens. Hier geht es nur um normale Rechnungen. */
@@ -96,7 +97,7 @@ export async function replacementProblem(invoice: Invoice, original: Invoice | u
     invoice.contactId !== original.contactId ||
     invoice.currency !== original.currency ||
     invoice.taxTreatment !== original.taxTreatment ||
-    JSON.stringify(invoice.taxDetails) !== JSON.stringify(original.taxDetails) ||
+    vergleichbareSteuerangaben(invoice.taxDetails) !== vergleichbareSteuerangaben(original.taxDetails) ||
     !samePerformance(invoice, original)
   ) {
     return "Kunde, Steuerbehandlung, Währung und Leistungszeitraum müssen mit der ersetzten Rechnung übereinstimmen";

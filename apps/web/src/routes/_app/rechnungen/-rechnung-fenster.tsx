@@ -7,14 +7,21 @@ import { KeineZahlung, ZahlungZeilen } from "../../../components/Zahlungen.tsx";
 import { formatSaetze } from "../../../lib/dokument-vorschau.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { zeigtZahlungskarte } from "../../../lib/invoice.ts";
-import { getInvoiceDetail, type getInvoices } from "../../../server/functions/invoices.ts";
-
-type Rechnung = Awaited<ReturnType<typeof getInvoices>>[number];
+import { getInvoiceDetail } from "../../../server/functions/invoices.ts";
+import type { Rechnungszeile } from "./-rechnungsliste-daten.ts";
 
 const ladeRechnung = (id: string) => getInvoiceDetail({ data: id });
 
 /** Das Fenster zu einer Rechnung der Liste (#2253) */
-export function RechnungFenster({ rechnungen, fenster, rolle }: { rechnungen: Rechnung[]; fenster: ReturnType<typeof useVorschauFenster>; rolle: string }) {
+export function RechnungFenster({
+  rechnungen,
+  fenster,
+  rolle,
+}: {
+  rechnungen: Rechnungszeile[];
+  fenster: ReturnType<typeof useVorschauFenster>;
+  rolle: string;
+}) {
   const invoice = rechnungen.find((r) => r.id === fenster.offen);
   if (!invoice) return null;
   return (
@@ -39,7 +46,7 @@ export function RechnungFenster({ rechnungen, fenster, rolle }: { rechnungen: Re
   );
 }
 
-function RechnungAngaben({ invoice, rolle }: { invoice: Rechnung; rolle: string }) {
+function RechnungAngaben({ invoice, rolle }: { invoice: Rechnungszeile; rolle: string }) {
   const { daten, fehler } = useVorschauDaten(invoice.id, ladeRechnung, JSON.stringify(invoice));
   const { wort } = belegartWorte(invoice.documentType);
   return (

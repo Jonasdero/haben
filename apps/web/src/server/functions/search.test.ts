@@ -6,6 +6,18 @@ import { parseEuroSearchRange } from "@haben/core";
 import { leeren, setupTestDb, testDatabaseUrl } from "../test-db.ts";
 import { kleinunternehmerStand } from "../modules/auswertungen/test-umsatz-stand.ts";
 
+type Knoten = { "Node Type": string; "Relation Name"?: string; "Index Name"?: string; "Total Cost": number; Plans?: Knoten[] };
+const knoten = (k: Knoten): Knoten[] => [k, ...(k.Plans ?? []).flatMap(knoten)];
+
+/** Alle Knoten des Plans, den PostgreSQL für die Abfrage wählt, die Wurzel zuerst */
+async function abfrageplan(sql: postgres.Sql, query: { sql: string; params: unknown[] }): Promise<Knoten[]> {
+  const [row] = await sql.unsafe(`explain (format json) ${query.sql}`, query.params as never[]);
+  return knoten((row as unknown as { "QUERY PLAN": { Plan: Knoten }[] })["QUERY PLAN"][0]!.Plan);
+}
+
+/** Tabellen, die der Plan ganz liest */
+const ganzGelesen = (plan: Knoten[]) => plan.filter((k) => k["Node Type"] === "Seq Scan").map((k) => k["Relation Name"]);
+
 describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", () => {
   let search: typeof import("./search-query.ts");
   let contacts: typeof import("../modules/stammdaten/contacts.ts");
@@ -88,8 +100,9 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     await quotes.finalizeQuote(actor, quoteDraft.id);
 
     // Beleg direkt anlegen: mit Lieferantenname, Belegnummer und Bruttobetrag 45,90 €
-    await sql`insert into documents (supplier_name, invoice_number, filename, mime_type, size, sha256, document_date, category, gross, currency, status)
-      values ('Bergblick Cloud AG', 'BLG-991', 'bergblick-oktober.pdf', 'application/pdf', 1234, 'deadbeef', '2026-10-04', 'software', 4590, 'EUR', 'gebucht')`;
+    await sql`with beleg as (insert into documents (supplier_name, invoice_number, filename, mime_type, size, sha256, document_date, gross, currency, status)
+      values ('Bergblick Cloud AG', 'BLG-991', 'bergblick-oktober.pdf', 'application/pdf', 1234, 'deadbeef', '2026-10-04', 4590, 'EUR', 'gebucht') returning id)
+      insert into document_splits (document_id, position, category, tax_rate, net, tax) select id, 1, 'software', 1900, 3857, 733 from beleg`;
 
     expect(draftInvoice.status).toBe("draft");
   });
@@ -348,15 +361,16 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
     await sql`insert into contacts (name, kundennummer, is_customer)
       select 'Kontakt ' || i, 'K-' || (10000 + i), true from generate_series(1, 5000) i`;
     await sql`vacuum analyze contacts`;
+    // Ansprechpartner und Notizen sind hier leer. Sobald PostgreSQL das weiß, liest es sie ganz, denn das kostet nichts. Ob es
+    // das weiß, hinge sonst davon ab, ob Autovacuum nach früheren Testdateien in dieser Datenbank schon gelaufen ist.
+    await sql`vacuum analyze contact_persons, contact_notes`;
     // Die Abfrage der Palette erklaeren, nicht eine nachgebaute Bedingung: sie sucht in der Vergleichsform (#3447)
     const { contactsPart } = await import("../modules/stammdaten/contact-search.ts");
     const { searchPartsQuery } = await import("../db/search-parts.ts");
     const { PgDialect } = await import("drizzle-orm/pg-core");
-    const query = new PgDialect().sqlToQuery(searchPartsQuery({ contacts: contactsPart("Muller", 5) }));
-    const [row] = await sql.unsafe(`explain (format json) ${query.sql}`, query.params as never[]);
-    const text = JSON.stringify(row);
-    expect(text).toContain("contacts_name_suchform_trgm_idx");
-    expect(text).not.toContain("Seq Scan");
+    const plan = await abfrageplan(sql, new PgDialect().sqlToQuery(searchPartsQuery({ contacts: contactsPart("Muller", 5) })));
+    expect(plan.map((k) => k["Index Name"])).toContain("contacts_name_suchform_trgm_idx");
+    expect(ganzGelesen(plan)).not.toContain("contacts");
   }, 15000);
 
   it("findet Kontakte, Bankumsätze und Buchungen über die Vergleichsform ohne Punkt („ABC“ findet „A.B.C.“, #3447)", async () => {
@@ -764,8 +778,6 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche nach Rolle (Postgres)", 
 });
 
 describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche: Indexpläne bei großen Beständen (Postgres)", () => {
-  type Knoten = { "Node Type": string; "Relation Name"?: string; "Index Name"?: string; "Total Cost"?: number; Plans?: Knoten[] };
-  const knoten = (k: Knoten): Knoten[] => [k, ...(k.Plans ?? []).flatMap(knoten)];
   let search: typeof import("./search-query.ts");
   let bookingEntriesQuery: typeof import("../modules/buchhaltung/search.ts").bookingEntriesQuery;
   let sql: postgres.Sql;
@@ -784,6 +796,9 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche: Indexpläne bei großen
       await tx`insert into journal_lines (entry_id, account, debit, credit)
         select md5('jb' || i)::uuid, a.account, case when a.debit > 0 then a.debit + i else 0 end, case when a.credit > 0 then a.credit + i else 0 end
         from generate_series(1, 20000) i, (values ('4930', 5000, 0), ('1200', 0, 5000)) a(account, debit, credit)`;
+      // Autovacuum sieht die Zeilen dieser offenen Transaktion nicht und merkt sich beide Tabellen womöglich als leer. Das Siegel
+      // jeder Buchung liest dann alle Buchungszeilen, und das Festschreiben dauert Minuten statt Sekunden.
+      await tx`analyze journal_entries, journal_lines`;
       await tx`update journal_entries set locked_at = now() where locked_at is null`;
     });
     const [ba] = await sql`insert into bank_accounts (name, iban, purpose) values ('Konto', 'DE89370400440532013000', 'geschaeft') returning id`;
@@ -806,30 +821,23 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche: Indexpläne bei großen
     // Mit Cent genau, mit ganzem Euro als Bereich (between): beide über die Indizes auf Soll und Haben
     for (const betrag of ["123,45", "1190"]) {
       const { select } = await bookingEntriesQuery(betrag, 5);
-      const query = select.toSQL();
-      const [row] = await sql.unsafe(`explain (format json) ${query.sql}`, query.params as never[]);
-      const alle = knoten((row as unknown as { "QUERY PLAN": { Plan: Knoten }[] })["QUERY PLAN"][0]!.Plan);
-      expect({ betrag, seqScans: alle.filter((k) => k["Node Type"] === "Seq Scan").map((k) => k["Relation Name"]) }).toEqual({ betrag, seqScans: [] });
+      expect({ betrag, seqScans: ganzGelesen(await abfrageplan(sql, select.toSQL())) }).toEqual({ betrag, seqScans: [] });
     }
   });
 
   it("nutzt bei 20.000 Buchungen den Trigramm-Index des Buchungstexts statt alle Buchungszeilen zu lesen", async () => {
     const { select } = await bookingEntriesQuery("Hosting", 5);
-    const query = select.toSQL();
-    const [row] = await sql.unsafe(`explain (format json) ${query.sql}`, query.params as never[]);
-    const alle = knoten((row as unknown as { "QUERY PLAN": { Plan: Knoten }[] })["QUERY PLAN"][0]!.Plan);
-    expect(alle.map((k) => k["Index Name"])).toContain("journal_entries_description_suchform_trgm_idx");
-    expect(alle.filter((k) => k["Node Type"] === "Seq Scan").map((k) => k["Relation Name"])).toEqual([]);
+    const plan = await abfrageplan(sql, select.toSQL());
+    expect(plan.map((k) => k["Index Name"])).toContain("journal_entries_description_suchform_trgm_idx");
+    expect(ganzGelesen(plan)).toEqual([]);
   });
 
   it("bleibt bei einer Kontonummer mit 20.000 Buchungszeilen unter der Grenze für JIT (#617)", async () => {
     // „4930“ ist Konto und ganzer Euro zugleich; das Übersetzen mit JIT kostete hier rund 100 ms, die Abfrage selbst 10 ms
     const { select } = await bookingEntriesQuery("4930", 5);
-    const query = select.toSQL();
-    const [row] = await sql.unsafe(`explain (format json) ${query.sql}`, query.params as never[]);
+    const [wurzel] = await abfrageplan(sql, select.toSQL());
     const [grenze] = await sql`select current_setting('jit_above_cost')::float as jit_above_cost`;
-    const kosten = (row as unknown as { "QUERY PLAN": { Plan: { "Total Cost": number } }[] })["QUERY PLAN"][0]!.Plan["Total Cost"];
-    expect(kosten).toBeLessThan(grenze!.jit_above_cost);
+    expect(wurzel!["Total Cost"]).toBeLessThan(grenze!.jit_above_cost);
   });
 
   it("nutzt bei 100.000 Bankumsätzen die Trigramm-Indizes", async () => {
@@ -854,12 +862,11 @@ describe.skipIf(!testDatabaseUrl)("Befehlspalette-Suche: Indexpläne bei großen
     const { searchPartsQuery } = await import("../db/search-parts.ts");
     const { PgDialect } = await import("drizzle-orm/pg-core");
     const query = new PgDialect().sqlToQuery(searchPartsQuery(bankSearchParts("Hosting", ["bankTransactions", "loans", "cashEntries"], 5)));
-    const [row] = await sql.unsafe(`explain (format json) ${query.sql}`, query.params as never[]);
-    const alle = knoten((row as unknown as { "QUERY PLAN": { Plan: Knoten }[] })["QUERY PLAN"][0]!.Plan);
-    expect(alle.map((k) => k["Index Name"])).toEqual(
+    const plan = await abfrageplan(sql, query);
+    expect(plan.map((k) => k["Index Name"])).toEqual(
       expect.arrayContaining(["bank_transactions_counterparty_name_suchform_trgm_idx", "bank_transactions_purpose_suchform_trgm_idx"]),
     );
-    expect(alle.filter((k) => k["Node Type"] === "Seq Scan").map((k) => k["Relation Name"])).not.toContain("bank_transactions");
+    expect(ganzGelesen(plan)).not.toContain("bank_transactions");
     const treffer = await search.runCommandPaletteSearch("Gegenseite 4711", "inhaber");
     expect(treffer.bankTransactions.hits.length).toBe(5);
     expect(treffer.bankTransactions.more).toBe(true);

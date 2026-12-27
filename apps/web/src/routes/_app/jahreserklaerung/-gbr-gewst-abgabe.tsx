@@ -37,25 +37,28 @@ function Abgabe({ data, daten, ungespeichert }: AbgabeProps) {
         Die Gewerbesteuererklärung {year} ist übermittelt. Den Nachweis findest du im Jahresarchiv. Berichtigungen gibst du in Mein ELSTER ab.
       </p>
     );
-  const vermerk = !data.unklar.gewst && <VermerkAbschnitt art="gewst" year={year} berechnet={0} vermerkt={abgegeben ?? null} />;
-  if (abgegeben) return vermerk;
-  if (data.laufend || !daten.stand || !daten.steuer) return null;
-  if (ungespeichert) return <p role="status">Speichere die Änderungen vor der Abgabe.</p>;
-  const erlaubt = daten.jahre.some((j) => j === year) && (!daten.steuer.kuerzungen || year === 2025);
-  const senden = erlaubt ? (
-    <Senden key={daten.stand} data={data} stand={daten.stand} steuer={daten.steuer} />
-  ) : (
-    <p className="small">
-      Gib die Erklärung in Mein ELSTER ab. Haben unterstützt für die GbR {daten.jahre.join(" und ")} ohne Kürzungen sowie 2025 mit Grundsteuer als einziger
-      Kürzung.
-    </p>
-  );
+  if (!abgegeben) {
+    if (data.laufend || !daten.stand || !daten.steuer) return null;
+    if (ungespeichert) return <p role="status">Speichere die Änderungen vor der Abgabe.</p>;
+  }
+  const senden = !abgegeben && <SendenOderPortal data={data} daten={daten} />;
   return (
     <>
       {data.herstellerIdConfigured && senden}
-      {vermerk}
+      {/* Vor und nach dem Vermerk an derselben Stelle: Sonst entstünde der Abschnitt neu und verlöre seine Meldung */}
+      {!data.unklar.gewst && <VermerkAbschnitt art="gewst" year={year} berechnet={0} vermerkt={abgegeben ?? null} />}
       {!data.herstellerIdConfigured && senden}
     </>
+  );
+}
+
+function SendenOderPortal({ data, daten: { stand, steuer, jahre } }: Pick<AbgabeProps, "data" | "daten">) {
+  if (!stand || !steuer) return null;
+  if (jahre.some((j) => j === data.year) && (!steuer.kuerzungen || data.year === 2025)) return <Senden key={stand} data={data} stand={stand} steuer={steuer} />;
+  return (
+    <p className="small">
+      Gib die Erklärung in Mein ELSTER ab. Haben unterstützt für die GbR {jahre.join(" und ")} ohne Kürzungen sowie 2025 mit Grundsteuer als einziger Kürzung.
+    </p>
   );
 }
 

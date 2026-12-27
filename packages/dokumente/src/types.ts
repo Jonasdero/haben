@@ -64,8 +64,8 @@ export interface Seller extends Address {
 }
 
 /**
- * Ansprechpartner des Käufers (#424), Stand beim Festschreiben. Im PDF steht nur der Name („z. Hd. …“), in der E-Rechnung
- * der Name als BT-56; E-Mail, Telefon und Funktion dienen Haben (Kontaktseite, Auswahl), nicht dem Beleg. Die Anrede (#3129)
+ * Ansprechpartner des Käufers (#424), Stand beim Festschreiben. Im PDF stehen Abteilung (#3958) und Name, in der
+ * E-Rechnung der Name als BT-56; E-Mail, Telefon und Funktion dienen Haben (Kontaktseite, Auswahl), nicht dem Beleg. Die Anrede (#3129)
  * dient nur dem Platzhalter {anrede} in den Texten des Belegs: Sie steht weder im PDF noch in der E-Rechnung und fehlt, wo
  * keine hinterlegt ist.
  */
@@ -74,6 +74,7 @@ export interface Ansprechpartner {
   email?: string;
   telefon?: string;
   funktion?: string;
+  abteilung?: string;
   anrede?: string;
 }
 

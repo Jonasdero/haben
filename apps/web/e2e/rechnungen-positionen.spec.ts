@@ -532,3 +532,47 @@ test("Leistungen: Eine alte Meldung des Formulars bleibt nicht neben der Meldung
 test("Keine Fehler im Browser", async () => {
   expect(pageErrors).toEqual([]);
 });
+
+test("Zeiteintrag mit Artikel: Satz aus dem Artikel, je Artikel eine Position im Entwurf (#2920)", async () => {
+  await go("/artikel");
+  await page.locator(".page-head").getByRole("button", { name: "Neuer Artikel" }).click();
+  const artikel = page.getByRole("form", { name: "Neuer Artikel" });
+  await artikel.getByLabel("Bezeichnung").fill("Beratung je Stunde");
+  await artikel.getByLabel("Einheit").selectOption("Std.");
+  await artikel.getByLabel("Preis (€)").fill("120,00");
+  await artikel.getByRole("button", { name: "Anlegen" }).click();
+  await expect(page.locator(".table-row").filter({ hasText: "Beratung je Stunde" })).toBeVisible();
+
+  await go("/leistungen");
+  for (const [dauer, mitArtikel] of [
+    ["2:00", true],
+    ["1:00", false],
+  ] as const) {
+    await page.locator(".page-head").getByRole("button", { name: "Neuer Eintrag" }).click();
+    const neu = page.getByRole("form", { name: "Neuer Eintrag" });
+    await neu.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
+    await neu.getByLabel("Dauer", { exact: true }).fill(dauer);
+    await neu.getByLabel(/Projekt/).fill("Artikelprojekt");
+    if (mitArtikel) {
+      const wahl = neu.getByLabel("Artikel (optional)");
+      await wahl.selectOption((await wahl.locator("option", { hasText: "Beratung je Stunde" }).getAttribute("value"))!);
+      await expect(neu.getByLabel(/Stundensatz/)).toBeDisabled();
+      await expect(neu.getByLabel(/Stundensatz/)).toHaveValue("120,00");
+      expect(await axeVerstoesse(page)).toEqual([]);
+    } else await neu.getByLabel(/Stundensatz/).fill("95");
+    await neu.getByRole("button", { name: "Anlegen" }).click();
+    await expect(page.getByText("Eintrag angelegt.")).toBeVisible();
+  }
+
+  await page.getByRole("button", { name: "Abrechnen", exact: true }).click();
+  const filter = page.getByRole("search", { name: "Zeiteinträge filtern" });
+  await filter.getByLabel("Kunde").selectOption({ label: "Rheinpixel GmbH" });
+  await filter.getByLabel("Projekt").fill("Artikelprojekt");
+  const abrechnen = page.getByRole("form", { name: "Leistungen abrechnen" });
+  await expect(abrechnen).toContainText("2 Einträge gewählt, 3:00 Std., zusammen 335,00");
+  await expect(abrechnen).toContainText("Position: Beratung je Stunde, 2 Std. zu 120,00");
+  await abrechnen.getByRole("button", { name: "Rechnungsentwurf anlegen" }).click();
+  await expect(page).toHaveURL(/\/rechnungen\/[0-9a-f-]{36}/);
+  await expect(bezeichnungFeld(page, 1)).toHaveValue("Leistungen");
+  await expect(bezeichnungFeld(page, 2)).toHaveValue("Beratung je Stunde");
+});

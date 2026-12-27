@@ -1,5 +1,5 @@
 import { addDays } from "@haben/core";
-import { and, eq, gte, inArray, isNotNull, max, ne, notInArray, sql } from "drizzle-orm";
+import { and, eq, gte, inArray, isNotNull, max, ne, sql } from "drizzle-orm";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { letzterEintragVonHand } from "./datei-von-hand.ts";
 
@@ -88,6 +88,7 @@ export async function cutoverFor(
  */
 export async function otherImports(tx: Tx, accountId: string, dates: string[], aliased: string[], since?: Date): Promise<Map<string, string[]>> {
   if (dates.length === 0) return new Map();
+  const verbunden = new Set(aliased);
   const rows = await tx
     .select({ id: schema.bankTransactions.id, date: schema.bankTransactions.bookingDate, amount: schema.bankTransactions.amount })
     .from(schema.bankTransactions)
@@ -98,13 +99,12 @@ export async function otherImports(tx: Tx, accountId: string, dates: string[], a
         ne(schema.bankImports.format, "enablebanking"),
         inArray(schema.bankTransactions.bookingDate, [...new Set(dates)]),
         sql`not exists (select 1 from import_movements m where m.transaction_id = ${schema.bankTransactions.id})`,
-        ...(aliased.length > 0 ? [notInArray(schema.bankTransactions.id, aliased)] : []),
         ...(since ? [gte(schema.bankTransactions.createdAt, since)] : []),
       ),
     )
     .orderBy(schema.bankTransactions.createdAt, schema.bankTransactions.id);
   const ids = new Map<string, string[]>();
-  for (const r of rows) ids.set(`${r.date}|${r.amount}`, [...(ids.get(`${r.date}|${r.amount}`) ?? []), r.id]);
+  for (const r of rows.filter(({ id }) => !verbunden.has(id))) ids.set(`${r.date}|${r.amount}`, [...(ids.get(`${r.date}|${r.amount}`) ?? []), r.id]);
   return ids;
 }
 

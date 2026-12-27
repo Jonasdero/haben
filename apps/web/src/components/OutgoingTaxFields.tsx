@@ -12,6 +12,7 @@ import { land } from "../lib/land.ts";
 import { useId } from "react";
 import { Select, type SelectGroup } from "./Select.tsx";
 import { Field } from "./Field.tsx";
+import { EuKundeFields } from "./EuKundeFields.tsx";
 import { ForeignTaxFields } from "./ForeignTaxFields.tsx";
 import { treatmentHint } from "./treatment-hint.ts";
 import { ExemptionFields, VorsteuerBefreiungField } from "./BefreiungFelder.tsx";
@@ -104,6 +105,8 @@ export interface TaxFieldsProps {
   error?: string;
   reasonError?: string;
   describedBy?: string | undefined;
+  /** Land eines Kunden im EU-Ausland, für das eine Rechnung oder Serie nach Privatkunde und Leistung fragt (euFrage, #3656) */
+  euLand?: string | undefined;
   onTreatmentChange: (value: TaxTreatment) => void;
   onDetailsChange: (value: OutgoingTaxDetails) => void;
   onReasonChange: (value: string) => void;
@@ -126,6 +129,7 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
     disabled = false,
     error,
     describedBy,
+    euLand,
     onTreatmentChange,
     onDetailsChange,
     onReasonChange,
@@ -174,6 +178,7 @@ export function OutgoingTaxFields(props: TaxFieldsProps) {
       {treatment === "steuerfrei" && <ExemptionFields {...detailsProps} kleinunternehmer={kuRegelnGelten} onReasonChange={onReasonChange} />}
       {treatment === "steuerfrei_vorsteuer" && <VorsteuerBefreiungField {...detailsProps} exemptionReason={exemptionReason} onReasonChange={onReasonChange} />}
       {foreign && <ForeignTaxFields {...detailsProps} treatment={treatment} kleinunternehmer={kuRegelnGelten} />}
+      {euLand && <EuKundeFields {...detailsProps} land={euLand} treatment={treatment} />}
       <TaxNoteField {...props} />
       <AssetDisposalField {...detailsProps} />
       {treatment === "steuerfrei" && <TurnoverFields {...detailsProps} />}

@@ -1,6 +1,7 @@
 import { EXPENSE_CATEGORIES, formatEuro } from "@haben/core";
 import { Link, createFileRoute, useNavigate } from "@tanstack/react-router";
 import { z } from "zod/mini";
+import { AbbuchungsreihenKarte } from "../../components/Abbuchungsreihe.tsx";
 import { KennzahlKarte } from "../../components/KennzahlKarte.tsx";
 import { FilterLeiste, zaehlerText } from "../../components/ListenFilter.tsx";
 import { MarkenprofilFilter } from "../../components/MarkenprofilFilter.tsx";
@@ -31,7 +32,7 @@ export const Route = createFileRoute("/_app/auswertungen_/vertraege")({
 const KATEGORIEN = new Map<string, string>(Object.entries(EXPENSE_CATEGORIES).map(([key, { label }]) => [key, label]));
 
 function VertraegePage() {
-  const { summen, einnahmen, ausgaben, markenprofile } = Route.useLoaderData();
+  const { summen, einnahmen, ausgaben, markenprofile, abbuchungsreihen } = Route.useLoaderData();
   const { marke } = Route.useSearch();
   const profil = markenprofile.length > 1 ? markenprofile.find((p) => p.id === marke) : undefined;
   return (
@@ -53,6 +54,7 @@ function VertraegePage() {
         <KennzahlKarte label="Feste Ausgaben je Monat" cent={summen.ausgaben.monat} detail={`${formatEuro(summen.ausgaben.jahr)} im Jahr`} />
         <KennzahlKarte label="Differenz je Monat" cent={summen.differenz.monat} detail={`${formatEuro(summen.differenz.jahr)} im Jahr`} />
       </div>
+      <AbbuchungsreihenKarte reihen={abbuchungsreihen} />
       {markenprofile.length > 1 && einnahmen.length > 0 && <MarkenFilter markenprofile={markenprofile} einnahmen={einnahmen} profil={profil} />}
       <Einnahmen einnahmen={einnahmen} profil={profil} />
       <Ausgaben ausgaben={ausgaben} />

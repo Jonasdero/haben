@@ -75,6 +75,7 @@ export {
   regelbesteuerungAngaben,
 } from "./kleinunternehmer-verlauf.ts";
 export { setContactIbanIfEmpty } from "./contact-iban.ts";
+export { lockContacts } from "./contact-sperre.ts";
 export { kommunikationSchema } from "./kommunikation.ts";
 export { extractionLimitsSchema, saveExtractionLimits, setExtractionPaused, type ExtractionLimitsInput } from "./ki-grenzen.ts";
 export { activeUnitLabels, articleOptions, editorArticles, editorContext, gestaltungFuerEditor, kontaktFuerRolle } from "./editor-context.ts";
@@ -113,6 +114,7 @@ export {
   contactsLastUsed,
   eInvoiceSupplier,
   listContactChoices,
+  listCustomerChoicesWithCountry,
   listCustomerChoicesWithDelivery,
   listSupplierChoicesWithEInvoice,
   type ContactChoice,
@@ -159,7 +161,9 @@ export {
   markenAbsenderSpeichern,
   markenversand,
   markenversandFuerBeleg,
+  markenSignaturSetzen,
   markenVorlagenSetzen,
+  mailSignaturSchema,
   type MarkenAbsender,
   type MarkenVersand,
 } from "./markenprofil-versand.ts";

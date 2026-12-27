@@ -26,10 +26,10 @@ import {
   SYSTEM_ACTOR,
 } from "./extraction-queue.ts";
 import { loadFile, sniff } from "../../storage.ts";
-import { documentFileProblem } from "./belegdatei.ts";
+import { dateiname, documentFileProblem } from "./belegdatei.ts";
 import { belegHinweis, detectBeleg, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
 import { pdfTextLines } from "./pdf-text.ts";
-import { textebeneNachUpload } from "../textebene/index.ts";
+import { ocrTextZuDatei, textebeneNachUpload } from "../textebene/index.ts";
 import { mitPositionsvorschlag, vorschlaege } from "./vorschlaege.ts";
 import { euroAmounts } from "./belegbetraege.ts";
 import { totalsOf } from "./belegbuchung.ts";
@@ -122,7 +122,7 @@ async function applyFields(
     }
     // Neu ausgelesen gilt die ausgelesene Kategorie als Position je Satz, der Privatanteil der Firmendaten gleich
     // abgespalten (#1975); frühere Positionen passten zu den alten Beträgen, nur ihre Kostenstelle bleibt (#3501)
-    const kontierung = { category, privateShare, fremd: fields.currency !== "EUR" };
+    const kontierung = { category, privateShare, fremd: fields.currency !== "EUR", abrechnung: Boolean(fields.abrechnung) };
     const zeilen = mitPositionsvorschlag((fields.positionen ?? []).map(mitSatz), positionen, { ...fields, reverseCharge }, company.privateShares);
     await schreibePositionenMitVorgabe(tx, id, vorgabe, kontierung, amounts, zeilen);
     await tx
@@ -230,7 +230,7 @@ async function extractQueued(id: string, gate: RequestGate): Promise<void> {
     const sniffed = sniff(bytes);
     if (!sniffed) throw new DocumentError("Dateityp unbekannt");
     const [{ extraction, fields }, lines] = await Promise.all([
-      extractDocument(bytes, sniffed.kind, undefined, undefined, gate),
+      extractDocument(bytes, sniffed.kind, undefined, undefined, gate, await ocrTextZuDatei(doc.sha256)),
       textLinesOf(bytes, sniffed.kind),
     ]);
     const gross = totalsOf(fields.amounts).gross;
@@ -264,10 +264,12 @@ export async function uploadDocument(actor: string, file: { bytes: Uint8Array; f
     actor,
     {
       bytes: file.bytes,
-      filename: file.filename.slice(0, 200),
+      filename: dateiname(file.filename),
       mimeType: type.mimeType,
       note: options.note ?? "",
       reference: options.reference ?? null,
+      // Eine XML-Datei ist selbst Text und geht nie an die KI
+      ocrText: type.kind === "xml" ? undefined : options.ocrText,
     },
     options.fields ?? null,
     options.kostenstellen,
@@ -275,11 +277,11 @@ export async function uploadDocument(actor: string, file: { bytes: Uint8Array; f
   if (result.duplicate) return result;
   const { id } = result;
 
-  // Textebene für die Suche (#2160), neben Auslesung und Erkennung; was hier ausfällt, holt der Nachlauf nach
-  if (type.kind === "pdf") {
+  // Textebene für die Suche (#2160), neben Auslesung und Erkennung; was hier ausfällt, holt der Nachlauf nach.
+  // Mitgespeicherter OCR-Text (#1685) bleibt immer stehen, deshalb spart ein gespeicherter OCR-Text den MuPDF-Lauf.
+  if (type.kind === "pdf" && !result.hatOcrText) {
     const text = textebeneNachUpload({ quelle: "beleg", id }, file.bytes);
-    if (options.background) options.background(text);
-    else await text;
+    await (options.background ? options.background(text) : text);
   }
   if (options.fields) {
     await merkeERechnung(actor, id, { ...file, mimeType: type.mimeType });
@@ -329,8 +331,7 @@ export async function uploadDocument(actor: string, file: { bytes: Uint8Array; f
   if (ai && (type.kind === "pdf" || type.kind === "jpeg" || type.kind === "png" || type.kind === "webp")) {
     // Vorn in die Warteschlange, wie die Liste ihn oben zeigt: Ausgelesen wird dort von oben nach unten
     const { work } = await queueExtraction(actor, [id], { first: true });
-    if (options.background) options.background(work);
-    else await work;
+    await (options.background ? options.background(work) : work);
   }
   return { id, duplicate: false };
 }

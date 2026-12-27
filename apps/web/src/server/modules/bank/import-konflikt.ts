@@ -3,6 +3,7 @@ import { z } from "zod";
 import { type ImportMovement, knownMovement, type ParsedStatement, type ParsedTransaction, type StatementFormat, withDedupHashes } from "@haben/import";
 import { withActor } from "../../db/actor.ts";
 import { bankAccountIncludedSql, bankOpenAmountSql } from "../../db/bank-open.ts";
+import { inBloecken, ZEILEN_JE_BLOCK } from "../../db/in-bloecken.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { sha256Of } from "../../storage.ts";
 import { BankError } from "./bank-error.ts";
@@ -50,22 +51,26 @@ export async function recordRefusedBatch(tx: Tx, accountId: string, input: Store
   const empty: ParsedStatement = { format, currency, accountIban, accountName, transactions: [], warnings: [error.message] };
   const { importId } = await insertStatement(tx, accountId, empty, input.source, [], 0);
   const conflicts = error instanceof MovementConflictError ? error.conflicts : [];
-  if (conflicts.length === 0) return;
-  await tx
-    .insert(schema.importConflicts)
-    .values(
-      conflicts.map(({ movementId, movement }) => ({
-        movementId,
-        kind: movement.kind,
-        bookingDate: movement.bookingDate,
-        amount: movement.amount,
-        currency: movement.currency,
-        details: knownMovement(movement).details,
-        transaction: transactionOf(input, movement),
-        bankImportId: importId,
-      })),
-    )
-    .onConflictDoNothing();
+  await inBloecken(
+    conflicts,
+    (block) =>
+      tx
+        .insert(schema.importConflicts)
+        .values(
+          block.map(({ movementId, movement }) => ({
+            movementId,
+            kind: movement.kind,
+            bookingDate: movement.bookingDate,
+            amount: movement.amount,
+            currency: movement.currency,
+            details: knownMovement(movement).details,
+            transaction: transactionOf(input, movement),
+            bankImportId: importId,
+          })),
+        )
+        .onConflictDoNothing(),
+    ZEILEN_JE_BLOCK,
+  );
 }
 
 /** Offene Konflikte aller einbezogenen Konten, ältester zuerst, mit dem bisherigen Umsatz und dem gelieferten */

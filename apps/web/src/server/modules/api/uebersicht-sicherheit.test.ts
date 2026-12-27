@@ -234,9 +234,11 @@ describe.skipIf(!testDatabaseUrl)("REST-API Übersicht und offene Posten: Angrif
   it("nennt in den offenen Posten weder Entwürfe noch ungeprüfte oder bar bezahlte Belege", async () => {
     await offeneRechnung();
     await entwurf("Vertrauliche Entwurfsposition");
-    await sql`insert into documents (filename, sha256, mime_type, size, status, payment, supplier_name, invoice_number, category, document_date, due_date, net, tax, gross)
-      values ('pruefen.pdf', 'sha-s1', 'application/pdf', 1, 'neu', 'bank', 'Ungeprüfter Lieferant', 'R-NEU-GEHEIM', 'telefon', '2026-03-01', '2026-03-31', 1000, 0, 1000),
-             ('bar.pdf', 'sha-s2', 'application/pdf', 1, 'gebucht', 'bar', 'Barzahlung Lieferant', 'R-BAR-GEHEIM', 'telefon', '2026-03-01', '2026-03-31', 1000, 0, 1000)`;
+    await sql`with beleg as (insert into documents (filename, sha256, mime_type, size, status, payment, supplier_name, invoice_number, document_date, due_date, net, tax, gross)
+      values ('pruefen.pdf', 'sha-s1', 'application/pdf', 1, 'neu', 'bank', 'Ungeprüfter Lieferant', 'R-NEU-GEHEIM', '2026-03-01', '2026-03-31', 1000, 0, 1000),
+             ('bar.pdf', 'sha-s2', 'application/pdf', 1, 'gebucht', 'bar', 'Barzahlung Lieferant', 'R-BAR-GEHEIM', '2026-03-01', '2026-03-31', 1000, 0, 1000)
+      returning id, net, tax)
+      insert into document_splits (document_id, position, category, tax_rate, net, tax) select id, 1, 'telefon', 0, net, tax from beleg`;
     const t = await token(["uebersicht:lesen"]);
     const antwort = await anfrage("/offene-posten?limit=500", mit(t));
     expect(antwort.status).toBe(200);
@@ -285,14 +287,14 @@ describe.skipIf(!testDatabaseUrl)("REST-API Übersicht und offene Posten: Angrif
       payment: "bank",
       supplier_name: "Nordlicht Technik GmbH",
       invoice_number: `R-${String(i).padStart(4, "0")}`,
-      category: "telefon",
       document_date: "2026-03-01",
       due_date: "2026-03-31",
       net: 1000,
       tax: 0,
       gross: 1000,
     }));
-    await sql`insert into documents ${sql(zeilen)}`;
+    await sql`with beleg as (insert into documents ${sql(zeilen)} returning id, net, tax)
+      insert into document_splits (document_id, position, category, tax_rate, net, tax) select id, 1, 'telefon', 0, net, tax from beleg`;
     const t = await token(["uebersicht:lesen"]);
     for (const query of [
       "limit=501",

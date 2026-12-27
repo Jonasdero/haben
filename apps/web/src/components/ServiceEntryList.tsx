@@ -11,10 +11,12 @@ import type { ServiceEntryRow } from "./ServiceEntryForm.tsx";
 import { useVertrieb } from "../lib/use-rolle.tsx";
 
 type Customers = Awaited<ReturnType<typeof getServiceEntries>>["customers"];
+type Articles = Awaited<ReturnType<typeof getServiceEntries>>["articles"];
 
 /** Der Filter der Liste, wie er in der Adresse steht */
 export type ServiceEntrySearch = {
   kunde?: string | undefined;
+  artikel?: string | undefined;
   von?: string | undefined;
   bis?: string | undefined;
   stand?: "offen" | "abgerechnet" | "nicht-abrechenbar" | undefined;
@@ -26,11 +28,13 @@ export type ServiceEntrySearch = {
 export function LeistungsFilter({
   search,
   customers,
+  articles,
   filter,
   standFest,
   gezeigt,
 }: {
   search: ServiceEntrySearch;
+  articles: Articles;
   customers: Customers;
   filter: (patch: Partial<ServiceEntrySearch>, replace?: boolean) => void;
   standFest: boolean;
@@ -73,7 +77,7 @@ export function LeistungsFilter({
           ),
         )}
       </div>
-      <Field label="Kunde" hideLabel>
+      <Field label="Kunde" hideLabel className="filter-halb">
         {(control) => (
           <select {...control} value={search.kunde ?? ""} onChange={(e) => filter({ kunde: e.target.value || undefined })}>
             <option value="">Alle Kunden</option>
@@ -87,7 +91,21 @@ export function LeistungsFilter({
           </select>
         )}
       </Field>
-      <Field label="Projekt" hideLabel>
+      {articles.length > 0 && (
+        <Field label="Artikel" hideLabel className="filter-halb">
+          {(control) => (
+            <select {...control} value={search.artikel ?? ""} onChange={(e) => filter({ artikel: e.target.value || undefined })}>
+              <option value="">Alle Artikel</option>
+              {articles.map((a) => (
+                <option key={a.id} value={a.id}>
+                  {a.description}
+                </option>
+              ))}
+            </select>
+          )}
+        </Field>
+      )}
+      <Field label="Projekt" hideLabel className="filter-halb">
         {(control) => <input {...control} type="search" placeholder="Projekt" value={projekt} onChange={(e) => setProjekt(e.target.value)} maxLength={200} />}
       </Field>
     </FilterLeiste>

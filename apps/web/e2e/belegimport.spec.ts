@@ -652,13 +652,16 @@ test("Kleinunternehmer: Gründungsdatum speichern und bei 25.000 Euro warnen", a
   await bezeichnungFeld(page, 1).fill("Beratung");
   await page.getByLabel(/Einzelpreis (?:netto |brutto )?Position 1/).fill("2000");
   const frage = page.getByRole("dialog", { name: /möglicher Überschreitung der Umsatzgrenze/ });
+  const festschreiben = page.getByRole("button", { name: "Festschreiben", exact: true });
   for (const aktion of ["Abbrechen", "Trotzdem festschreiben"]) {
-    await page.getByRole("button", { name: "Festschreiben", exact: true }).click();
+    await festschreiben.click();
     await page.getByRole("dialog", { name: "Rechnung festschreiben?" }).getByRole("button", { name: "Festschreiben", exact: true }).click();
     await expect(frage).toBeVisible();
     await expect(frage).toContainText("25.000");
     await frage.getByRole("button", { name: aktion, exact: true }).click();
     await expect(frage).toHaveCount(0);
+    // Nach dem Abbruch zurück auf den Knopf, nicht an den Seitenanfang (#4135)
+    if (aktion === "Abbrechen") await expect(festschreiben).toBeFocused();
   }
   await expect(page.getByText(/Festgeschrieben/).first()).toBeVisible();
   await gehe(page, "/");

@@ -2,8 +2,7 @@ import { tabTitel } from "../../lib/tab-titel.ts";
 import { formatEuro, parseEuro, type DarlehenLaufzeit, type DarlehenZweck, type Darlehensgeber } from "@haben/core";
 import { Link, createFileRoute, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useRef, useState, type FormEvent } from "react";
-import { flushSync } from "react-dom";
+import { useState, type FormEvent } from "react";
 import { DatumFeld } from "../../components/DatumFeld.tsx";
 import { NoticeBanner } from "../../components/NoticeBanner.tsx";
 import { ScrollTable } from "../../components/ScrollTable.tsx";
@@ -53,12 +52,6 @@ function Liste({ loans, kostenstellen }: { loans: Data["loans"]; kostenstellen: 
   const waehlbar = kostenstellen.some((k) => !k.archivedAt);
   const hatVorgabe = (l: Data["loans"][number]) => Boolean(l.defaultKost1Id || l.defaultKost2Id);
   const mitKostenstellen = waehlbar || loans.some(hatVorgabe);
-  const ausloeser = useRef<HTMLButtonElement | null>(null);
-  // Der Dialog verschwindet ohne close() aus dem Dokument: Den Fokus gibt dann niemand an „Ändern“ zurück
-  function schliessen() {
-    flushSync(() => setAendern(null));
-    ausloeser.current?.focus();
-  }
   return (
     <section className="card" aria-labelledby="darlehen-heading">
       <h2 id="darlehen-heading" style={{ margin: 0, fontSize: 16 }}>
@@ -111,15 +104,7 @@ function Liste({ loans, kostenstellen }: { loans: Data["loans"]; kostenstellen: 
                 {mitKostenstellen && (
                   <td>
                     {(waehlbar || hatVorgabe(l)) && (
-                      <button
-                        type="button"
-                        className="btn btn-sm"
-                        aria-label={`Ändern: Kostenstellen von ${l.name}`}
-                        onClick={(e) => {
-                          ausloeser.current = e.currentTarget;
-                          setAendern(l);
-                        }}
-                      >
+                      <button type="button" className="btn btn-sm" aria-label={`Ändern: Kostenstellen von ${l.name}`} onClick={() => setAendern(l)}>
                         Ändern
                       </button>
                     )}
@@ -130,7 +115,7 @@ function Liste({ loans, kostenstellen }: { loans: Data["loans"]; kostenstellen: 
           </tbody>
         </ScrollTable>
       )}
-      {aendern && <KostenstellenDialog loan={aendern} kostenstellen={kostenstellen} onClose={schliessen} />}
+      {aendern && <KostenstellenDialog loan={aendern} kostenstellen={kostenstellen} onClose={() => setAendern(null)} />}
     </section>
   );
 }

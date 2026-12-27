@@ -14,7 +14,7 @@ import {
 import { testDatabaseUrl } from "../../test-db.ts";
 
 /*
- * TDD-Review Runde 3 zu #2360 (#2136): offener Teil einer Korrektur als Ergänzung (offenerTeil), wenn die Korrektur teils
+ * TDD-Review Runde 3 zu #2360 (#2136): offener Teil einer Korrektur als Ergänzung (rest-nach-korrekturen.ts), wenn die Korrektur teils
  * erstattet und teils verrechnet ist. Erwartet je Satz: Entgelt nach der Korrektur minus Erhaltenes (Zahlungen auf die
  * Rechnung abzüglich Erstattungen auf die Korrektur, mit ihren gespeicherten Anteilen) ist genau die Ausbuchung.
  */

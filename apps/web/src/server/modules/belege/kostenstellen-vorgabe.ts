@@ -55,7 +55,7 @@ export async function ladeVorgabe(tx: Tx, documentId: string): Promise<Vorgabe> 
   return vorgabe;
 }
 
-type Kontierung = Pick<Belegposition, "category"> & { privateShare: Prozent; fremd: boolean };
+type Kontierung = Pick<Belegposition, "category"> & { privateShare: Prozent; fremd: boolean; abrechnung?: boolean };
 type Betrag = { taxRate: BasisPoints; net: Cents; tax: Cents; originalNet?: Cents | null; originalTax?: Cents | null };
 
 /**

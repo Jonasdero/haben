@@ -9,7 +9,8 @@ import { MailError } from "./errors.ts";
 import { loadReminderSettings, systemRecipient } from "./owner.ts";
 import { loadMailSettings } from "./settings.ts";
 import { ablegen, CHECK_INSTANCE, zusammensetzen } from "./ablage.ts";
-import { type Sender, type OutgoingMail, transportFor } from "./transport.ts";
+import { ladeSignatur, mitSignatur } from "./signatur.ts";
+import { type MailBild, type Sender, type OutgoingMail, transportFor } from "./transport.ts";
 
 export { MailError } from "./errors.ts";
 export {
@@ -18,14 +19,17 @@ export {
   mailCommonSchema,
   mailSettingsSchema,
   mailSettingsSummary,
-  mailTemplatesSchema,
   putMailTemplates,
   mailTargetChanged,
   saveMailSettings,
+  saveMailSignature,
   saveMailTemplates,
   SMTP_PRESETS,
 } from "./settings.ts";
-export type { MailSettingsInput, MailTemplatesInput } from "./settings.ts";
+export type { MailSettingsInput } from "./settings.ts";
+export { mailSignatureSchema, mailTemplatesSchema } from "./vorlagen-schema.ts";
+export { escapeHtml } from "./html.ts";
+export { ladeSignatur, mitSignatur, signaturText } from "./signatur.ts";
 export { setMailTransportForTests } from "./transport.ts";
 export { setSentFolderForTests } from "./ablage.ts";
 
@@ -47,6 +51,8 @@ export interface Message {
   text: string;
   html: string;
   attachments?: { filename: string; content: Buffer | string; contentType: string }[];
+  /** Eingebettete Bilder des HTML-Teils (#4021); sie stehen nicht als Anhang im Protokoll */
+  bilder?: MailBild[];
   reminderKeys?: string[];
   /** Beim Zusammenstellen der Nachricht gewählter Weg für Mails an den Inhaber. */
   systemversand?: boolean;
@@ -124,20 +130,26 @@ async function senderFor(message: Message): Promise<Sender | null> {
     if (gewechselt || gestoppt) throw new MailError("Die E-Mail-Einstellungen haben sich geändert. Die Nachricht wurde nicht gesendet.");
   }
   if (settings) return mitAbsender(settings, message.absender);
-  if (!["test", "fristen", "pruefwert"].includes(message.kind) || message.cc || message.bcc || message.attachments?.length) return null;
+  if (!["test", "fristen", "pruefwert"].includes(message.kind) || message.cc || message.bcc || message.attachments?.length || message.bilder?.length)
+    return null;
   const { HABEN_SYSTEM_SMTP_URL: system, HABEN_SYSTEM_MAIL_FROM: fromAddress } = env();
   if (!system || !fromAddress || message.to !== (await systemRecipient())) return null;
   return { system, transport: "smtp", fromAddress, fromName: "Haben", replyTo: "" };
+}
+
+/** Nur lesen: loadCompany legt die Zeile an und schriebe so beim Versand ins Änderungsprotokoll */
+async function firmenname(): Promise<string> {
+  const [company] = await db.select({ name: schema.company.name }).from(schema.company).where(eq(schema.company.id, 1));
+  return company?.name ?? "";
 }
 
 /** Sendet und protokolliert; Fehler des Servers kommen als Ergebnis zurück, nicht als Ausnahme, ebenso eine gescheiterte Ablage */
 export async function send(actor: string, message: Message): Promise<{ ok: boolean; error: string | null; sentFolderError: string | null }> {
   const settings = await senderFor(message);
   if (!settings) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet.");
-  // Nur lesen: loadCompany legt die Zeile an und schriebe so beim Versand ins Änderungsprotokoll
-  const [company] = await db.select({ name: schema.company.name }).from(schema.company).where(eq(schema.company.id, 1));
+  const anhaenge = [...(message.attachments ?? []), ...(message.bilder ?? [])];
   const { error, sentFolder, sentFolderError } = await versenden(settings, {
-    from: { name: senderName(settings.fromName, company?.name ?? ""), address: settings.fromAddress },
+    from: { name: senderName(settings.fromName, await firmenname()), address: settings.fromAddress },
     to: message.to,
     ...(message.cc ? { cc: message.cc } : {}),
     ...(message.bcc ? { bcc: message.bcc } : {}),
@@ -145,7 +157,7 @@ export async function send(actor: string, message: Message): Promise<{ ok: boole
     subject: message.subject,
     text: message.text,
     html: message.html,
-    ...(message.attachments ? { attachments: message.attachments } : {}),
+    ...(anhaenge.length > 0 ? { attachments: anhaenge } : {}),
   });
   await withActor(actor, async (tx) => {
     if (error === null && message.kind === "rechnung" && message.invoiceId) await melden(tx, "rechnung.versendet", message.invoiceId);
@@ -170,7 +182,6 @@ export async function send(actor: string, message: Message): Promise<{ ok: boole
   return { ok: error === null, error, sentFolderError };
 }
 
-export const escapeHtml = (value: string) => value.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 export const baseUrl = () => env().BETTER_AUTH_URL.replace(/\/$/, "");
 
 const markenTestText = (name: string, { managed, fromAddress }: { managed?: boolean; fromAddress: string }) =>
@@ -179,7 +190,10 @@ const markenTestText = (name: string, { managed, fromAddress }: { managed?: bool
     ? ". Die Absenderadresse gibt die Konfiguration der Instanz vor."
     : `: ${fromAddress}. Steht dort eine andere Adresse, hat dein E-Mail-Anbieter sie ersetzt.`);
 
-/** Test-Mail an die Adresse für Erinnerungen; mit `profil` unter dem Absender des Markenprofils (#245), dafür braucht es den eigenen Zugang */
+/**
+ * Test-Mail an die Adresse für Erinnerungen, über den eigenen Zugang mit der Signatur (#4021), die Kunden sehen. Mit `profil`
+ * unter Absender und Signatur des Markenprofils (#245), dafür braucht es den eigenen Zugang.
+ */
 export async function sendTestMail(actor: string, profil?: string) {
   const settings = await loadReminderSettings();
   const zugang = settings && "system" in settings ? null : settings;
@@ -195,8 +209,7 @@ export async function sendTestMail(actor: string, profil?: string) {
     systemversand: !zugang,
     ...(marke ? { absender: marke } : {}),
     subject: marke ? `Haben: Test-Mail für „${marke.name}“` : "Haben: Test-Mail",
-    text,
-    html: `<p>${escapeHtml(text)}</p>`,
+    ...mitSignatur(text, await ladeSignatur(zugang, marke, await firmenname())),
   });
   // Empfänger und Zugang sind dieselben wie bei der Test-Mail des Zugangs. Am Beleg läge es auch am Kunden oder am Anhang, dort bleibt es bei der Meldung.
   if (!result.error || !marke?.mailFromAddress || zugang?.managed) return result;

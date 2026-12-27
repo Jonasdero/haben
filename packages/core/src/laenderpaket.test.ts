@@ -15,6 +15,7 @@ describe("Ländervorgaben für Ausgangsbelege", () => {
     expect(LAND_DE.inland).toBe("DE");
     expect(LAND_DE.kilometergeld).toBe(kilometergeldDE);
     expect(LAND_DE.entfernungspauschale).toBe(true);
+    expect(LAND_DE).toMatchObject({ homeofficePauschale: true, arbeitszimmerPauschale: true, gewinnFormular: "Anlage EÜR" });
     expect(LAND_DE.kilometergeld.kurz.replace(/\s/g, " ")).toBe("0,30 € je km mit dem Auto");
     expect(LAND_DE.firmenPlz.meldung).toBe("PLZ hat fünf Ziffern");
     expect(["10115", "1010", ""].map((plz) => LAND_DE.firmenPlz.muster.test(plz))).toEqual([true, false, true]);

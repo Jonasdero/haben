@@ -5,6 +5,7 @@ import { versteuerungForYear, loadCompany, wirtschaftsjahrDerFirma, wirtschaftsj
 import { umlageAuswahl } from "../modules/buchhaltung/index.ts";
 import { kostenstellenSuche } from "../../lib/kostenstellen-auswahl.ts";
 import { KUNDEN_ZAHLEN, OHNE_KONTAKT } from "../../lib/kunden-auswahl.ts";
+import { darf } from "../../lib/rollen.ts";
 import { readMiddleware } from "../middleware.ts";
 import {
   betriebeBericht,
@@ -17,10 +18,12 @@ import {
   kundenBericht,
   kundenRechnungen,
   openPositions,
+  planJahre,
   reportYears,
   sphaerenBericht,
   vertragsBericht,
 } from "../modules/auswertungen/index.ts";
+import { dauerbelegReihen } from "../modules/bank/index.ts";
 import { today } from "../today.ts";
 import { schwelleSchema, yearSchema, zeitraumSchema } from "./schemas.ts";
 
@@ -38,12 +41,13 @@ export const getReports = createServerFn({ method: "GET" })
     const laufend = wirtschaftsjahrZu(now, wirtschaftsjahrEinstellung(company)).jahr;
     const abschluss = data.stichtag && data.year < laufend ? wirtschaftsjahrDerFirma(company, data.year).bis : null;
     const stand = abschluss ?? now;
-    const [euer, open, years, versteuerung, gesamtumsatz] = await Promise.all([
+    const [euer, open, years, versteuerung, gesamtumsatz, plaene] = await Promise.all([
       euerForYear(data.year),
       openPositions(stand, abschluss ? { bis: abschluss } : {}),
       reportYears(),
       versteuerungForYear(data.year),
       data.year >= 2025 ? gesamtumsatzForYear(data.year) : null,
+      planJahre(company),
     ]);
     return {
       euer,
@@ -57,6 +61,8 @@ export const getReports = createServerFn({ method: "GET" })
       sphaeren: sphaerenAktiv(company),
       betriebe: betriebeAktiv(company),
       gewinnermittlung: gewinnermittlungImJahr(company, data.year),
+      /** Ob die Planung dieses Jahr zeigen kann (#1611) */
+      planung: plaene.includes(data.year),
     };
   });
 
@@ -146,4 +152,11 @@ export const getKundenRechnungen = createServerFn({ method: "GET" })
 /** Feste Einnahmen und Ausgaben je Monat aus wiederkehrenden Rechnungen und Dauerbelegen für „Auswertungen › Verträge“ */
 export const getVertragsBericht = createServerFn({ method: "GET" })
   .middleware([readMiddleware])
-  .handler(() => vertragsBericht(today()));
+  .handler(async ({ context }) => {
+    const [bericht, abbuchungsreihen] = await Promise.all([
+      vertragsBericht(today()),
+      // Regelmäßige Abbuchungen ohne Dauerbeleg (#4063), nur für Rollen, die einen anlegen dürfen
+      darf(context.user.role, "inhaber") ? dauerbelegReihen(today()) : [],
+    ]);
+    return { ...bericht, abbuchungsreihen };
+  });

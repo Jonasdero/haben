@@ -87,7 +87,7 @@ describe("ContactCombobox", () => {
     const other: ContactChoice = { ...contact, id: "k2", name: "Strato AG", ort: "Berlin", nummer: "L-204" };
     const list = [{ ...contact, nummer: "L-201", lastUsed: "2026-11-01T00:00:00.000Z" }, other];
     const changed = replaceContactChoice(list, { ...contactInput, id: "k1", name: "Hetzner Online", ort: "Nürnberg", lieferantennummer: "L-9" }, "lieferant");
-    expect(changed[0]).toEqual({ ...list[0], name: "Hetzner Online", ort: "Nürnberg", nummer: "L-9" });
+    expect(changed[0]).toEqual({ ...list[0], name: "Hetzner Online", ort: "Nürnberg", nummer: "L-9", land: "DE", plz: "" });
     expect(changed[1]).toBe(other);
   });
 });

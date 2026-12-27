@@ -49,6 +49,12 @@ describe("Eingaben des Formulars (#417, #2572)", () => {
     });
   });
 
+  it("Artikel: die Auswahl zählt, „Ohne Artikel“ nimmt ihn weg, ohne Feld bleibt er (#2920)", () => {
+    expect(readServiceEntry(form({ duration: "1:00", articleId: "a1" }))).toMatchObject({ entry: { articleId: "a1" } });
+    expect(readServiceEntry(form({ duration: "1:00", articleId: "" }))).toMatchObject({ entry: { articleId: null } });
+    expect(readServiceEntry(form({ duration: "1:00" }))).not.toHaveProperty("entry.articleId");
+  });
+
   it("mit Von und Bis: die Dauer ergibt sich, die abrechenbare bleibt eigen", () => {
     expect(readServiceEntry(form({ start: "9:00", end: "10:30", billable: "1:00" }))).toMatchObject({
       entry: { startMinute: 540, endMinute: 630, minutes: 90, billableMinutes: 60 },

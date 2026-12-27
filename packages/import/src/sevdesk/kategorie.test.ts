@@ -43,6 +43,14 @@ describe("sevAccountCategory", () => {
   it("gibt dem Anlagegut keine Ausgabenkategorie und lässt die Einfuhrumsatzsteuer aus, sie brauchen Anlagenverzeichnis bzw. Bescheid", () => {
     expect(sevAccountCategory([{ skr03: "0490", skr04: "0690" }])).toEqual({ art: "anlage", name: "Sonstige Betriebs- und Geschäftsausstattung" });
     expect(sevAccountCategory([{ skr03: "1588", skr04: "1433" }])).toBeNull();
+    // Maschinen, Sammelposten und ein Konto, das nur in einem Kontenrahmen eine Art in Haben hat
+    for (const [skr03, skr04] of [
+      ["0210", "0440"],
+      ["0485", "0675"],
+      ["0490", "0440"],
+    ])
+      expect(sevAccountCategory([{ skr03, skr04 }]), skr03).toEqual({ art: "anlage", name: "Anlagevermögen" });
+    expect(sevAccountCategory([{ skr03: "0210", skr04: "6815" }])).toBeNull();
   });
 
   it("bleibt unklar ohne Nummer, bei unbekannter Nummer und bei Widerspruch", () => {

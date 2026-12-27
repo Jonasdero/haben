@@ -25,15 +25,26 @@ function fokussiere({ abschnitt, feld }: Fokus) {
 }
 
 /**
- * `initial` bestimmt den Anfangszustand: Plan und Gesamtrabatt stehen offen, wenn sie gesetzt sind; Zahlung, Steuer, Bezug,
- * Dokument und Anhänge stehen zu, ihre Überschrift nennt das Gesetzte. `run` klappt auf und setzt den Fokus aufs Feld, sobald
+ * `initial` bestimmt den Anfangszustand: Plan und Gesamtrabatt stehen offen, wenn sie gesetzt sind, die Steuer, solange die
+ * Frage zu einem Kunden im EU-Ausland offen ist (`steuerOffen`, #3656); Zahlung, Bezug, Dokument und Anhänge stehen zu, ihre
+ * Überschrift nennt das Gesetzte. `run` klappt auf und setzt den Fokus aufs Feld, sobald
  * die Aktion fertig und das Formular wieder frei ist, wenn der Server einen Fehler an einem Feld in einem zugeklappten
  * Abschnitt meldet.
  */
-export function useEditorAbschnitte({ initial, busy, runAction }: { initial: InvoiceEditorProps["initial"]; busy: boolean; runAction: Aktion }) {
+export function useEditorAbschnitte({
+  initial,
+  steuerOffen,
+  busy,
+  runAction,
+}: {
+  initial: InvoiceEditorProps["initial"];
+  steuerOffen: boolean;
+  busy: boolean;
+  runAction: Aktion;
+}) {
   const [offen, setOffen] = useState<Record<EditorAbschnitt, boolean>>(() => ({
     zahlung: false,
-    steuer: false,
+    steuer: steuerOffen,
     bezug: false,
     dokument: false,
     plan: (initial.paymentPlan?.length ?? 0) > 0,

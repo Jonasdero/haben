@@ -2,28 +2,22 @@ import { readFileSync } from "node:fs";
 import { beforeAll, describe, expect, it } from "vitest";
 import { validateXML } from "xmllint-wasm";
 import { pain001, sepaAmount, sepaTransferProblems, type SepaTransferOrder } from "./sepa.ts";
-import { loadVerifiedSchema } from "./sepa-test-schema.ts";
+import { loadDkSchemas } from "./sepa-test-schema.ts";
 import { ibanProblem, isEwrIban, isValidBic, isValidIban, sepaText } from "./sepa-text.ts";
 
 /*
  * Schemas für die Prüfung:
  * - ISO 20022 pain.001.001.09 (test-fixtures/sepa/pain.001.001.09.xsd): von iso20022.org, laut deren Nutzungsbedingungen
  *   frei weiterzugeben; übernommen aus raphaelm/python-sepaxml (Commit 0728809), SHA-256 de038b37…
- * - Technical Validation Subset der Deutschen Kreditwirtschaft pain.001.001.09_GBIC_5.xsd (Anlage 3 des DFÜ-Abkommens,
- *   Version 3.9, Stand 01.04.2025): veröffentlicht auf ebics.de, ohne Angabe einer Lizenz. Deshalb nicht im Repository;
- *   der Test lädt ihn aus einem Projekt, das ihn unverändert führt, und prüft den SHA-256.
+ * - Technical Validation Subset der Deutschen Kreditwirtschaft pain.001.001.09_GBIC_5.xsd: nicht im Repository, Herkunft
+ *   und Grund in sepa-test-schema.ts
  */
 const ISO_XSD = readFileSync(new URL("../test-fixtures/sepa/pain.001.001.09.xsd", import.meta.url), "utf8");
-const DK_XSD_URL =
-  "https://raw.githubusercontent.com/MeinGrundeinkommen/konfipay/f6e1704d5bc93e77b995f9c0e8ccb75b59baa544/spec/schemas/pain.001.001.09_GBIC_5.xsd";
-const DK_XSD_SHA256 = "d64da6e1553cf8dd38f98818fe3234fb79daec792d0a69483a1ab8e90dec8b8c";
 
 let dkXsd: string | null = null;
 
 beforeAll(async () => {
-  dkXsd = await loadVerifiedSchema(DK_XSD_URL, DK_XSD_SHA256);
-  // In der CI muss das Schema der DK da sein; lokal ohne Netz wird die Prüfung übersprungen
-  if (!dkXsd && process.env.CI) throw new Error(`Schema der DK nicht geladen: ${DK_XSD_URL}`);
+  dkXsd = (await loadDkSchemas())?.ueberweisung ?? null;
 }, 30_000);
 
 async function schemaErrors(xml: string, xsd: string): Promise<string[]> {

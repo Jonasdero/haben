@@ -49,10 +49,11 @@ test("Ansprechpartner: am Kontakt anlegen, in der Rechnung wählen und festschre
   await neu.getByLabel("Name").fill("Mara Beispiel");
   await neu.getByLabel("E-Mail").fill("mara@rheinpixel.example");
   await neu.getByLabel("Telefon").fill("+49 221 7654321");
-  await neu.getByLabel("Funktion").fill("Einkauf");
+  await neu.getByLabel("Funktion").fill("Leitung");
+  await neu.getByLabel("Abteilung").fill("Einkauf");
   await neu.getByRole("button", { name: "Speichern" }).click();
   await expect(page.getByText("Ansprechpartner angelegt.")).toBeVisible();
-  await expect(karte).toContainText("Einkauf · mara@rheinpixel.example · +49 221 7654321");
+  await expect(karte).toContainText("Leitung · Einkauf · mara@rheinpixel.example · +49 221 7654321");
 
   // Ein Kunde ohne Ansprechpartner bekommt das Feld nicht
   await gehe(page, "/rechnungen/neu");

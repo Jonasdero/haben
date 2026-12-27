@@ -5,8 +5,10 @@ import { legacySource } from "../lib/altbestand.ts";
 import { formatDate } from "../lib/format.ts";
 import { invoiceTitle } from "../lib/invoice.ts";
 import type { ContactHistoryRow, ContactHistorySection } from "../server/modules/archiv/index.ts";
+import type { ContactTopUp } from "../server/modules/bank/index.ts";
 import { belegArt } from "./ContactHistoryArt.ts";
 import { LEGACY_TYPES } from "./archiv/LegacyVouchers.tsx";
+import { ContactTopUps } from "./ContactTopUps.tsx";
 import { DocumentStatus } from "./DocumentStatus.tsx";
 import { InvoiceStatus } from "./InvoiceStatus.tsx";
 import { YearBars } from "./YearBars.tsx";
@@ -36,7 +38,8 @@ const TEXT = {
 
 /**
  * Rechnungen (Kunde) und Belege (Lieferant) des Kontakts mit Summen je Jahr, aus Haben und dem Altbestand (#587).
- * Ein Abschnitt erscheint mit der Rolle oder sobald es Einträge gibt, damit nichts versteckt bleibt.
+ * Ein Abschnitt erscheint mit der Rolle oder sobald es Einträge gibt, damit nichts versteckt bleibt; das Restguthaben (#4124) nur mit
+ * Aufladungen, denn die meisten Lieferanten haben keine.
  */
 export function ContactHistory({
   contactId,
@@ -47,14 +50,15 @@ export function ContactHistory({
   contactId: string;
   isCustomer: boolean;
   isSupplier: boolean;
-  history: { sales: ContactHistorySection; purchases: ContactHistorySection };
+  history: { sales: ContactHistorySection; purchases: ContactHistorySection; topUps: ContactTopUp[] };
 }) {
   const showSales = isCustomer || history.sales.years.length > 0;
   const showPurchases = isSupplier || history.purchases.years.length > 0;
-  if (!showSales && !showPurchases) return null;
+  if (!showSales && !showPurchases && history.topUps.length === 0) return null;
   return (
     <div className="stack contact-history">
       {showSales && <HistorySection contactId={contactId} id="umsatz" section={history.sales} />}
+      {history.topUps.length > 0 && <ContactTopUps topUps={history.topUps} />}
       {showPurchases && <HistorySection contactId={contactId} id="ausgaben" section={history.purchases} />}
     </div>
   );

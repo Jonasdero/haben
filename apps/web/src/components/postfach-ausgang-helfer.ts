@@ -11,17 +11,20 @@ export const nameOf = (eintrag: { filename: string; documentType: InvoiceDocumen
 /** „JABA e.K. <info@jaba.hosting>“ → „JABA e.K.“ */
 export const absenderOf = (absender: string) => absender.replace(/\s*<[^>]*>\s*$/, "").trim() || absender;
 
-/** Quelle einer wartenden Ausgangsrechnung: der Absender der Mail, der Name des API-Tokens oder der Beleg */
-export const quelleOf = (eintrag: { herkunft: "email" | "api" | "beleg"; sender: string }) =>
-  eintrag.herkunft === "api" ? `REST-API · ${eintrag.sender}` : eintrag.herkunft === "beleg" ? "Aus deinem Beleg" : absenderOf(eintrag.sender);
+type Quelle = { herkunft: "email" | "api" | "beleg" | "upload"; sender: string };
+
+/** Quelle einer wartenden Ausgangsrechnung: der Absender der Mail, der Name des API-Tokens, der Beleg oder der Upload */
+export const quelleOf = (eintrag: Quelle) => {
+  if (eintrag.herkunft === "upload") return "Hochgeladen";
+  return eintrag.herkunft === "api" ? `REST-API · ${eintrag.sender}` : eintrag.herkunft === "beleg" ? "Aus deinem Beleg" : absenderOf(eintrag.sender);
+};
 
 /** Kopfzeile im Formular zum Übernehmen: wie die Datei gekommen ist */
-export const eingeliefertOf = (eintrag: { herkunft: "email" | "api" | "beleg"; sender: string }) =>
-  eintrag.herkunft === "api"
-    ? `Über die REST-API (${eintrag.sender})`
-    : eintrag.herkunft === "beleg"
-      ? `Aus deinem Beleg (${absenderOf(eintrag.sender)})`
-      : `Per E-Mail von ${absenderOf(eintrag.sender)}`;
+export const eingeliefertOf = (eintrag: Quelle) => {
+  if (eintrag.herkunft === "upload") return "Hochgeladen";
+  if (eintrag.herkunft === "api") return `Über die REST-API (${eintrag.sender})`;
+  return eintrag.herkunft === "beleg" ? `Aus deinem Beleg (${absenderOf(eintrag.sender)})` : `Per E-Mail von ${absenderOf(eintrag.sender)}`;
+};
 
 /** Das PDF einer wartenden Ausgangsrechnung als Datei im Browser */
 export async function dateiOf(id: string): Promise<File> {

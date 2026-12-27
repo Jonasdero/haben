@@ -11,6 +11,7 @@ import {
   createServiceEntry,
   deleteServiceEntry,
   listEntryCustomers,
+  listHourArticles,
   listServiceEntries,
   previewBilling,
   serviceEntrySchema,
@@ -21,6 +22,7 @@ import {
 /** Leistungseinträge (#417): Liste mit Filter, Anlegen, Ändern, Löschen */
 const filterSchema = z.object({
   contactId: z.uuid().optional(),
+  articleId: z.uuid().optional(),
   from: z.iso.date().optional(),
   to: z.iso.date().optional(),
   status: z.enum(["offen", "abgerechnet", "nicht-abrechenbar"]).optional(),
@@ -34,6 +36,7 @@ export const getServiceEntries = createServerFn({ method: "GET" })
   .handler(async ({ data }) => ({
     entries: await listServiceEntries(data),
     customers: await listEntryCustomers(),
+    articles: await listHourArticles(),
   }));
 
 /** Kontaktseite (#1557): Zahl der Einträge und offene, abrechenbare Zeit des Kunden; eine kaputte Adresse gibt 404 wie die übrigen Loader */

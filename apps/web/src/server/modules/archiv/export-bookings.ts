@@ -2,7 +2,8 @@ import { ASSET_KINDS, ASSET_METHODS, CAR_DRIVES, formatDegressiveRate, PAUSCHALE
 import { and, asc, between, getTableColumns, gte, inArray, lte } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { cashBookFiles, cashEntryFiles } from "../bank/index.ts";
-import { accountName, listAssets, listLeasedVehicles, openingCash, privateUseForYear, vehicleUseForYear } from "../buchhaltung/index.ts";
+import { accountName, kost1DerPauschale, listAssets, listLeasedVehicles, openingCash, privateUseForYear, vehicleUseForYear } from "../buchhaltung/index.ts";
+import { listCostCenters } from "../kostenstellen/index.ts";
 import { gbrPartnerDerBuchung } from "../stammdaten/index.ts";
 import { csv, type CsvValue, iso, money } from "./csv.ts";
 import { today } from "../../today.ts";
@@ -95,7 +96,8 @@ async function* cashEntryFilesOfYear(year: number, problems: string[]): AsyncGen
 
 /**
  * buchungen/journal.csv: je Zeile einer Buchung des Jahres eine Zeile. Die Beteiligtennummer der GbR ist die der Buchung
- * oder ihrer nachträglichen Zuordnung (#2540), wie in der Feststellung.
+ * oder ihrer nachträglichen Zuordnung (#2540), wie in der Feststellung. KOST1 und KOST2 (#3924) stehen immer da, auch leer, und
+ * hinten, damit ein Einlesen nach Spaltenposition weiter stimmt.
  */
 async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
   const entries = await db
@@ -134,6 +136,8 @@ async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
       iso(entry.lockedAt),
       iso(entry.createdAt),
       ...(gbr ? [entry.gbrPartnerNumber] : []),
+      line.kost1,
+      line.kost2,
     ]),
   );
   return {
@@ -156,6 +160,8 @@ async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
         "Festgeschrieben",
         "Erfasst",
         ...(gbr ? ["Beteiligtennummer"] : []),
+        "KOST1",
+        "KOST2",
       ],
       journalRows,
     ),
@@ -163,12 +169,19 @@ async function journalFile(year: number, gbr: boolean): Promise<ArchiveFile> {
   };
 }
 
-/** Hat die Anlage im Jahr eine Zeile im Anlagenverzeichnis? Auch ein voll abgeschriebenes Fahrzeug, das noch privat genutzt wird */
+/**
+ * Hat die Anlage im Jahr eine Zeile im Anlagenverzeichnis? Auch ein voll abgeschriebenes Fahrzeug, das noch privat genutzt wird, und
+ * eine Anlage, die nach dem Ende ihres Plans entnommen wurde: Jede Buchung einer Anlage findet dort ihre KOST1 (#3924)
+ */
 const inAssetsFile = (asset: Awaited<ReturnType<typeof listAssets>>[number], year: number) =>
-  asset.schedule.some((row) => row.year === year) || (privateUseForYear(asset, year)?.months.length ?? 0) > 0;
+  asset.schedule.some((row) => row.year === year) || (privateUseForYear(asset, year)?.months.length ?? 0) > 0 || asset.bookedYears.includes(year);
 
-/** anlagen/anlagenverzeichnis.csv */
+/**
+ * anlagen/anlagenverzeichnis.csv, mit der KOST1 der Anlage (#3924): Alle Buchungen einer Anlage gehören zu deren Betrieb, auch die ohne
+ * eigene KOST1 wie Privatnutzung und Entnahme (euer-betriebe.ts in @haben/core)
+ */
 async function assetsFile(year: number): Promise<ArchiveFile> {
+  const codes = new Map((await listCostCenters()).map((c) => [c.id, c.code]));
   const assetRows: CsvValue[][] = (await listAssets(year))
     .filter((a) => inAssetsFile(a, year))
     .map((a) => [
@@ -200,6 +213,7 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
       a.bookedYears.includes(year),
       a.documentId,
       a.id,
+      a.kost1Id && codes.get(a.kost1Id),
     ]);
   return {
     path: "anlagen/anlagenverzeichnis.csv",
@@ -231,6 +245,7 @@ async function assetsFile(year: number): Promise<ArchiveFile> {
         "AfA gebucht",
         "Beleg-ID",
         "ID",
+        "KOST1",
       ],
       assetRows,
     ),
@@ -299,7 +314,7 @@ async function vehiclesFile(year: number): Promise<ArchiveFile | null> {
 /** pauschalen/pauschalen.csv; null ohne Pauschale im Jahr */
 async function pauschalenFile(year: number): Promise<ArchiveFile | null> {
   const pauschalen = await db
-    .select()
+    .select({ ...getTableColumns(schema.pauschalen), kost1: kost1DerPauschale() })
     .from(schema.pauschalen)
     .where(between(schema.pauschalen.date, yearStart(year), yearEnd(year)))
     .orderBy(asc(schema.pauschalen.date), asc(schema.pauschalen.createdAt), asc(schema.pauschalen.id));
@@ -307,7 +322,7 @@ async function pauschalenFile(year: number): Promise<ArchiveFile | null> {
   return {
     path: "pauschalen/pauschalen.csv",
     content: csv(
-      ["Datum", "Art", "Beschreibung", "Angaben", "Betrag", "Storno von", "Buchungs-ID", "Erfasst", "ID"],
+      ["Datum", "Art", "Beschreibung", "Angaben", "Betrag", "Storno von", "Buchungs-ID", "Erfasst", "ID", "KOST1"],
       pauschalen.map((p) => [
         p.date,
         PAUSCHALE_LABEL[p.art],
@@ -318,6 +333,7 @@ async function pauschalenFile(year: number): Promise<ArchiveFile | null> {
         p.journalEntryId,
         p.createdAt.toISOString(),
         p.id,
+        p.kost1,
       ]),
     ),
     compress: true,

@@ -280,9 +280,9 @@ export function renderUstidBestaetigungPdf(data: object, date: string): Uint8Arr
   return compilePdf(USTID_BESTAETIGUNG_TEMPLATE, data, date, "Bestätigung-PDF", {});
 }
 
-/** Entgeltabrechnung, Lohnkonto, BWA, Kassenbuch und Eigenbeleg der Kasse als PDF/A-3b, ohne Briefkopf; die Daten kommen fertig formatiert aus lohnabrechnungPdfData, lohnkontoPdfData, bwaPdfData, cashBookPdfData bzw. cashVoucherPdfData */
+/** Entgeltabrechnung, Lohnkonto, BWA, Kassenbuch, Kostenstellen und Eigenbeleg der Kasse als PDF/A-3b, ohne Briefkopf; die Daten kommen fertig formatiert aus lohnabrechnungPdfData, lohnkontoPdfData, bwaPdfData, cashBookPdfData, kostenstellenPdfData bzw. cashVoucherPdfData */
 export function renderLohnPdf(
-  template: "lohnabrechnung.typ" | "lohnkonto.typ" | "lohnsteuerbescheinigung.typ" | "bwa.typ" | "kassenbuch.typ" | "eigenbeleg-kasse.typ",
+  template: `${"lohnabrechnung" | "lohnkonto" | "lohnsteuerbescheinigung" | "bwa" | "kassenbuch" | "kostenstellen" | "eigenbeleg-kasse"}.typ`,
   data: object,
   date: string,
   label: string,

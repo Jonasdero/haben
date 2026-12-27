@@ -4,9 +4,9 @@ import { join } from "node:path";
 import { bildFormat, MAX_LOGO_BYTES, type PortalFirma } from "@haben/core";
 
 /*
- * Logos der Firmen (#1036): Das Firmenportal liest sie beim Start aus PORTAL_LOGOS und liefert sie selbst aus, damit die
- * CSP bei img-src 'self' bleibt. Die Namen aus PORTAL_FIRMEN sind reine Dateinamen (parsePortalFirmen), Pfade gibt es
- * nicht. Fehlt eine Datei oder ist sie kein Bild, startet das Firmenportal trotzdem: Die Firma zeigt dann ihren
+ * Logos der Firmen (#1036): Das Firmenportal liest sie mit der Firmenliste aus PORTAL_LOGOS und liefert sie selbst aus,
+ * damit die CSP bei img-src 'self' bleibt. Die Namen in der Liste sind reine Dateinamen (parsePortalFirmen), Pfade gibt
+ * es nicht. Fehlt eine Datei oder ist sie kein Bild, startet das Firmenportal trotzdem: Die Firma zeigt dann ihren
  * Anfangsbuchstaben, und die Warnung steht im Log.
  */
 
@@ -27,7 +27,7 @@ export function logoAus(datei: string, daten: Uint8Array<ArrayBuffer>): LogoDate
   return { daten, typ: png ? "image/png" : "image/jpeg", adresse: `/zeichen/${sha}.${png ? "png" : "jpg"}` };
 }
 
-/** Alle Logos aus PORTAL_FIRMEN, nach Dateiname; ohne Verzeichnis keine */
+/** Alle Logos der Firmenliste, nach Dateiname; ohne Verzeichnis keine */
 export async function ladeLogos(
   verzeichnis: string | undefined,
   firmen: readonly PortalFirma[],

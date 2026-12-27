@@ -6,6 +6,7 @@ import { loadCompany } from "../stammdaten/index.ts";
 import { listInvoiceAttachments } from "./attachments.ts";
 import { cancelledIds } from "./cancelled-invoices.ts";
 import { withDraftVersion } from "./draft-version.ts";
+import { pruefeEuSchwelle } from "./eu-schwelle.ts";
 import { finalizeChecked, mailProblem, sendOnce, type Versand } from "./external-finalize.ts";
 import { KI_ASSISTENT_QUELLE } from "./external-reference.ts";
 import { InvoiceError } from "./invoice-error.ts";
@@ -134,7 +135,11 @@ async function hinweise(tx: Tx, invoice: Invoice, umsatzStand: UmsatzStand): Pro
   const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
   try {
     await pruefeNullsatz(tx, invoice, totals.taxes, undefined);
-    await pruefeUmsatzgrenze(tx, invoice, totals.net, await loadCompany(tx), umsatzStand);
+    const company = await loadCompany(tx);
+    await pruefeUmsatzgrenze(tx, invoice, totals.net, company, umsatzStand);
+    // finalizeIssues lässt keinen Entwurf ohne Kunden durch
+    const [kunde] = await tx.select().from(contacts).where(eq(contacts.id, invoice.contactId!));
+    await pruefeEuSchwelle(tx, invoice, kunde!, totals.net, company);
     return null;
   } catch (error) {
     if (error instanceof InvoiceError) return error.message;

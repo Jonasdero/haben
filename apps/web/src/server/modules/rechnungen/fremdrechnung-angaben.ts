@@ -4,6 +4,7 @@ import { kennungAngabe } from "../kostenstellen/index.ts";
 import type { ForeignInvoiceProposal } from "./fremdrechnung.ts";
 import { fremdNummerSchema } from "./fremdsystem.ts";
 import { fremdReferenzAngaben, referenzenMitAngaben } from "./fremdrechnung-referenzen.ts";
+import { euConsumerSchema } from "./tax-details.ts";
 
 /*
  * Angaben, die ein Fremdsystem mit einer Ausgangsrechnung über die REST-API mitschickt (#297). Sie füllen das Formular zum
@@ -72,6 +73,7 @@ export const foreignInvoiceAngabenSchema = z.strictObject({
     .optional()
     .describe("Netto und Steuer je Steuersatz, wie auf der Rechnung ausgewiesen, jeden Satz einmal"),
   assetDisposal: z.boolean().optional().describe("Verkauf aus dem Anlagevermögen: Der Erlös zählt in der EÜR in Zeile 19"),
+  euConsumer: euConsumerSchema.optional(),
   kost1: kostenstelle("KOST1"),
   kost2: kostenstelle("KOST2"),
   ...fremdReferenzAngaben,
@@ -123,7 +125,8 @@ function abweichungen(xml: ForeignInvoiceProposal, angaben: ForeignInvoiceAngabe
  * Abweichungen stehen als Hinweise da. Was die E-Rechnung nicht nennt, füllen die Angaben: Bestell-, Auftragsnummer und
  * Verwendungszweck (#2554), die Fälligkeit (BT-9 ist nach EN 16931 optional; `ohneFaelligkeit`: Haben hat sie nur
  * errechnet), den Leistungszeitraum (BT-72, BG-14), bei Soll entscheidend für den Monat der Steuer (§ 13 Abs. 1 Nr. 1 a
- * UStG), den Kunden, wenn keiner zur Datei passt, und den Verkauf aus dem Anlagevermögen (#2873).
+ * UStG), den Kunden, wenn keiner zur Datei passt, den Verkauf aus dem Anlagevermögen (#2873) und den Privatkunden im
+ * EU-Ausland (#3656).
  */
 export function mitAngaben(
   proposal: ForeignInvoiceProposal,
@@ -143,6 +146,7 @@ export function mitAngaben(
       serviceTo: ohneZeitraum ? (angaben.serviceTo ?? null) : proposal.serviceTo,
       contactId: proposal.contactId ?? angaben.contactId ?? null,
       assetDisposal: angaben.assetDisposal ?? proposal.assetDisposal,
+      euConsumer: angaben.euConsumer,
       // Eine E-Rechnung nennt keine Anschrift (BT-44/BT-48); die Angaben ergänzen sie für den Dialog
       buyerContact: proposal.buyerContact || angaben.buyerContact ? { ...proposal.buyerContact, ...angaben.buyerContact } : null,
       warnings: [...proposal.warnings, ...abweichungen(proposal, angaben, ohneFaelligkeit), ...hinweise],

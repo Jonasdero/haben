@@ -100,6 +100,16 @@ describe.skipIf(!testDatabaseUrl)("Bankbuchungen mit konkurrierenden Zahlungen (
     expect(await sql`select c.iban from contacts c join invoices i on c.id = i.contact_id where i.id = ${rechnung}`).toEqual([{ iban }]);
   });
 
+  it("rechnet Zahlung und Rest nach einer erstatteten Korrektur erst, wenn die Rechnung gesperrt ist", async () => {
+    const invoiceId = await festeRechnung(100_00);
+    const korrekturId = await festeRechnung(-10_00, invoiceId);
+    const { ids } = await kontoMit("fints", [zeile(tag, "Erstattung", -11_90), zeile(tag, "Restzahlung", 100_00)]);
+    await bank.allocate(ACTOR, { transactionId: ids[0]!, kind: "invoice", invoiceId: korrekturId, amount: -11_90 });
+    const skonto = () => bank.writeOff(ACTOR, { kind: "skonto", invoiceId, date: tag, amount: 5_00 });
+    const zahlen = () => bank.allocateWithRest(ACTOR, { transactionId: ids[1]!, target: { kind: "invoice", invoiceId }, rest: "skonto", restBetrag: 19_00 });
+    expect(await gleichzeitig(protokoll, skonto, zahlen)).toEqual([expect.stringMatching(/Auszubuchen wären jetzt 14,00\s€, nicht 19,00\s€/)]);
+  });
+
   it("sperrt bei der Bestätigung nur Kontakte zu Umsätzen mit IBAN, nach Kontakt-ID", async () => {
     const rechnungen = [await festeRechnung(100_00), await festeRechnung(200_00), await festeRechnung(300_00)];
     const [ohne, klein, gross] = await sql<{ id: string; contact_id: string; gross: number }[]>`

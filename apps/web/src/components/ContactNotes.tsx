@@ -1,6 +1,6 @@
 import { useLocation, useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useEffect, useRef, useState } from "react";
+import { type FormEvent, useEffect, useState } from "react";
 import { nachPruefung } from "../lib/felder-pruefen.ts";
 import { formatDate, formatDateTime } from "../lib/format.ts";
 import { type Notice, useAction } from "../lib/use-action.ts";
@@ -122,23 +122,17 @@ function NotizListe({ contactId, notes, action, fehlerAn, setFehlerAn }: NotizLi
   const remove = useServerFn(deleteContactNoteFn);
   const [aendern, setAendern] = useState<ContactNoteRow | null>(null);
   const [loeschen, setLoeschen] = useState<ContactNoteRow | null>(null);
-  // Der Formulardialog verschwindet aus dem Dokument, ohne den Fokus zurückzugeben: zurück auf „Ändern“ (WCAG 2.4.3)
-  const ausloeser = useRef<HTMLButtonElement>(null);
 
-  function aendernAuf(note: ContactNoteRow, knopf: HTMLButtonElement) {
+  function aendernAuf(note: ContactNoteRow) {
     // Ein alter Fehler vom Löschen sähe nach dem Speichern aus, als wäre das Ändern gescheitert
     setFehlerAn(null);
     action.setNotice(null);
-    ausloeser.current = knopf;
     setAendern(note);
   }
 
   /** Nur diese Notiz: Mit Escape geschlossen, speichert der Dialog zu Ende, und inzwischen kann ein anderer offen sein */
   function aendernZu(note: ContactNoteRow) {
     setAendern((offen) => (offen?.id === note.id ? null : offen));
-    requestAnimationFrame(() => {
-      if (document.activeElement === document.body) ausloeser.current?.focus();
-    });
   }
 
   function entfernen(note: ContactNoteRow) {
@@ -169,7 +163,7 @@ function NotizListe({ contactId, notes, action, fehlerAn, setFehlerAn }: NotizLi
             note={note}
             busy={action.busy}
             fehler={fehlerAn === note.id ? action.notice : null}
-            onAendern={(knopf) => aendernAuf(note, knopf)}
+            onAendern={() => aendernAuf(note)}
             onLoeschen={() => setLoeschen(note)}
           />
         )}
@@ -200,7 +194,7 @@ interface NotizZeileProps {
   note: ContactNoteRow;
   busy: boolean;
   fehler: Notice;
-  onAendern: (knopf: HTMLButtonElement) => void;
+  onAendern: () => void;
   onLoeschen: () => void;
 }
 
@@ -216,13 +210,7 @@ function NotizZeile({ note, busy, fehler, onAendern, onLoeschen }: NotizZeilePro
       <p style={{ margin: 0, whiteSpace: "pre-wrap", overflowWrap: "anywhere" }}>{note.text}</p>
       <NoticeBanner notice={fehler} />
       <div className="actions" style={{ marginTop: 4 }}>
-        <button
-          type="button"
-          className="btn btn-sm"
-          disabled={busy}
-          onClick={(event) => onAendern(event.currentTarget)}
-          aria-label={`Notiz vom ${wann} ändern`}
-        >
+        <button type="button" className="btn btn-sm" disabled={busy} onClick={onAendern} aria-label={`Notiz vom ${wann} ändern`}>
           Ändern
         </button>
         <button type="button" className="btn btn-sm btn-danger" disabled={busy} onClick={onLoeschen} aria-label={`Notiz vom ${wann} löschen`}>

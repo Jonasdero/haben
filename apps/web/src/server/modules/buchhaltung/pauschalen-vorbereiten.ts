@@ -70,6 +70,8 @@ export interface Prepared {
 
 /** Jahrespauschale Arbeitszimmer (§ 4 Abs. 5 Satz 1 Nr. 6b EStG): einmal je Jahr, am 31.12. gebucht */
 async function prepareArbeitszimmer(tx: Tx, input: Extract<z.output<typeof pauschaleInputSchema>, { art: "arbeitszimmer" }>, today: string): Promise<Prepared> {
+  // Nur neue Einträge: Storno und Liste gehen nicht über prepare (#4073)
+  if (!land.arbeitszimmerPauschale) throw new PauschaleError("Für das Arbeitszimmer gibt es hier keine Jahrespauschale.");
   const zuFrueh = jahrespauschaleNochNicht(input.jahr, today);
   if (zuFrueh) throw new PauschaleError(zuFrueh);
   const monate = [...new Set(input.monate)].sort((a, b) => a - b);
@@ -104,6 +106,8 @@ async function prepareArbeitszimmer(tx: Tx, input: Extract<z.output<typeof pausc
 export async function prepare(tx: Tx, input: z.output<typeof pauschaleInputSchema>, today: string): Promise<Prepared> {
   switch (input.art) {
     case "homeoffice": {
+      // Nur neue Einträge: Storno und Liste gehen nicht über prepare (#4073)
+      if (!land.homeofficePauschale) throw new PauschaleError("Für das Homeoffice gibt es hier keine Pauschale.");
       const year = kalenderjahr(input.month);
       const satz = homeofficeSatz(year);
       if (!satz) throw new PauschaleError("Die Homeoffice-Pauschale gibt es erst ab 2020.");

@@ -9,6 +9,7 @@ import {
   grundReferenz,
   PUNKTE_DATUM,
 } from "./matching-gruende.ts";
+import { kompakteNummer, kompakterZweck, tageszahl, tageZumPosten, woerterDesPostens } from "./matching-aufbereitet.ts";
 import { formatEuro, type Cents } from "./money.ts";
 import type { VatPeriod } from "./period.ts";
 import { formatPercent, skontoGezogen, type SkontoZahlfrist } from "./skonto.ts";
@@ -165,17 +166,8 @@ function skontoTaken(tx: Pick<MatchTransaction, "amount" | "bookingDate">, item:
   return skontoGezogen(item.skonto, tx.bookingDate, tx.amount);
 }
 
-const postenWoerter = new WeakMap<OpenItem, string[]>();
-
-/** Wörter im Namen des Kunden oder Lieferanten, je Posten einmal zerlegt: suggestMatches läuft über viele Umsätze */
-function woerterDesPostens(item: OpenItem): string[] {
-  const woerter = postenWoerter.get(item) ?? [...words(item.partyName)];
-  postenWoerter.set(item, woerter);
-  return woerter;
-}
-
 export function daysBetween(a: string, b: string): number {
-  return Math.abs(Date.parse(`${a}T00:00:00Z`) - Date.parse(`${b}T00:00:00Z`)) / 86_400_000;
+  return Math.abs(tageszahl(a) - tageszahl(b));
 }
 
 /**
@@ -258,7 +250,9 @@ function betragsHinweis(
 
 /** Rechnungsnummer, sonst die Nummer einer Korrektur, sonst der Verwendungszweck der Rechnung: höchstens einer zählt */
 function nummerHinweis(tx: MatchTransaction, item: OpenItem, korrektur: ZahlungMitKorrektur | undefined, verwendungszwecke: Set<string>): Hinweis[] {
-  if (purposeContainsNumber(tx.purpose, item.number)) return [{ score: 40, reason: GRUND_RECHNUNGSNUMMER }];
+  // Der billige Vergleich zuerst, wie in purposeContainsNumber, hier mit schon aufbereiteten Texten
+  if (kompakterZweck(tx).includes(kompakteNummer(item)) && purposeContainsNumber(tx.purpose, item.number))
+    return [{ score: 40, reason: GRUND_RECHNUNGSNUMMER }];
   // „abzgl. Korrektur 2026-004“: Die Nummer der Korrektur zeigt so sicher auf die Rechnung wie ihre eigene
   if (korrektur?.corrections.some((k) => purposeContainsNumber(tx.purpose, k.number))) return [{ score: 40, reason: GRUND_KORREKTURNUMMER }];
   // Zählt wie die Rechnungsnummer, auch bei Teilbeträgen, aber nicht zusätzlich zu ihr
@@ -300,8 +294,8 @@ function weitereHinweise(
   ];
 }
 
-const datumHinweis = (tx: MatchTransaction, { type, date, dueDate }: OpenItem): Hinweis[] =>
-  wenn(type === "document" && [date, dueDate].some((d) => d && daysBetween(d, tx.bookingDate) <= 5), PUNKTE_DATUM, GRUND_DATUM);
+const datumHinweis = (tx: MatchTransaction, item: OpenItem): Hinweis[] =>
+  wenn(item.type === "document" && tageZumPosten(tx, item) <= 5, PUNKTE_DATUM, GRUND_DATUM);
 
 /**
  * Vorschläge für einen Bankumsatz mit Begründung: Betrag, Rechnungsnummer im Verwendungszweck,

@@ -40,7 +40,7 @@ const istAbbuchungVomBankkonto = (umsatz: Umsatztext) =>
 const ohneLeerzeichen = (iban: string) => iban.replace(/\s/g, "").toUpperCase();
 
 /** Bankkonto im engeren Sinn: weder Karte noch Privatkonto noch Zahlungsdienstleister */
-const istBankkonto = (zweck: AccountPurpose) => zweck !== "kreditkarte" && zweck !== "privat" && zweck !== "zahlungsdienstleister";
+export const istBankkonto = (zweck: AccountPurpose) => zweck !== "kreditkarte" && zweck !== "privat" && zweck !== "zahlungsdienstleister";
 
 /** Sieht der Umsatz nach seiner Seite eines Kartenausgleichs aus? Auf der Karte ein Eingang, auf dem Bankkonto ein Ausgang. */
 export function istKartenausgleichSeite(zweck: AccountPurpose, amount: Cents, umsatz: Umsatztext): boolean {

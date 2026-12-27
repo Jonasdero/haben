@@ -358,6 +358,13 @@
         "type": "string",
         "enum": ["true", "false"]
       },
+      "STRIPE_ALLOW_TEST_KEYS": {
+        "ebene": "instanz",
+        "description": "Schlüssel des Testmodus von Stripe annehmen, nur für Entwicklungsumgebungen. Nie in einer Instanz mit echten Büchern setzen.",
+        "default": "false",
+        "type": "string",
+        "enum": ["true", "false"]
+      },
       "HABEN_FIRMEN": {
         "ebene": "instanz",
         "description": "Eigene Firmen für den Wechsel in der Navigation. Einträge im Format Name|https://adresse mit Semikolon trennen; mit SSO dahinter wahlweise |Gruppe|Farbe, dann sieht die Firma nur, wer in ihrer Inhaber-Gruppe ist.",

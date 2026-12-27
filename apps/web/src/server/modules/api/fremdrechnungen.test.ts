@@ -167,6 +167,16 @@ describe.skipIf(!testDatabaseUrl)("REST-API /api/v1/rechnungen/extern (Postgres)
     expect(await offene()).toBe(1);
   });
 
+  it("eine in Haben hochgeladene Datei (#4170) liefert mit 200 den wartenden Eintrag mit herkunft upload", async () => {
+    const t = await token(["rechnungen:extern"]);
+    const [hochgeladen] = await belege.hochladenAusgang(actor, [new File([pdf("upload")], "hochgeladen.pdf")]);
+    expect(hochgeladen).toMatchObject({ stand: "neu" });
+    const known = await einliefern(t, pdf("upload"));
+    expect(known.status).toBe(200);
+    expect(known.json).toMatchObject({ status: "offen", herkunft: "upload", filename: "hochgeladen.pdf" });
+    expect(await offene()).toBe(1);
+  });
+
   it("lehnt ab: kein PDF 415, leere Datei und keine Datei 400, ungültige Angaben 400 mit Feld", async () => {
     const t = await token(["rechnungen:extern"]);
     expect((await einliefern(t, jpeg, {}, "foto.jpg")).status).toBe(415);

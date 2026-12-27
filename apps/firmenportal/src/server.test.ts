@@ -3,7 +3,7 @@ import { startTestProvider, type TestIdentity, type TestProvider } from "../../w
 import { ladeKonfiguration, type PortalConfig } from "./env.ts";
 import { cacheLeeren } from "./oidc.ts";
 import { portal } from "./server.ts";
-import { ABLAUF_COOKIE, ABMELDE_COOKIE, SITZUNG_COOKIE, signieren } from "./sitzung.ts";
+import { ABLAUF_COOKIE, ABMELDE_COOKIE, auswahlAus, listenAbdruck, SITZUNG_COOKIE, signieren } from "./sitzung.ts";
 
 /*
  * Firmenportal (#504, Stufe 2) gegen einen echten OIDC-Anbieter auf Loopback (sso-test-provider.ts): Anmeldung, Callback,
@@ -261,9 +261,32 @@ describe("Sitzung", () => {
     const wert = await sitzung();
     const [inhalt, sig] = wert.split(".");
     const daten = JSON.parse(Buffer.from(inhalt!, "base64url").toString("utf8"));
-    daten.sitzung.firmen = [0, 1, 2];
+    daten.sitzung.auswahl = auswahlAus([true, true, true]);
     const gefaelscht = `${Buffer.from(JSON.stringify(daten)).toString("base64url")}.${sig}`;
     zurAnmeldung(await portal(config)(anfrage("/", { [SITZUNG_COOKIE]: gefaelscht })));
+  });
+
+  it("passt auch mit 5.000 Firmen in ein Cookie und zeigt alle eigenen (#1284)", async () => {
+    const firmen = Array.from({ length: 5000 }, (_, i) => ({ name: `Firma ${i}`, url: `https://f${i}.example.de`, gruppe: `g${i}`, farbe: null, logo: null }));
+    const eigene = firmen.filter((_, i) => i % 5 !== 0);
+    config = { ...config, firmen };
+    const { handler, cookies } = await anmelden({ sub: "kanzlei", email: "kanzlei@example.de", groups: eigene.map((f) => f.gruppe) });
+    // Name und Wert zusammen, darüber verwerfen Browser das Cookie, und die Anmeldung liefe im Kreis (rfc6265bis, 5.6)
+    expect(SITZUNG_COOKIE.length + cookies[SITZUNG_COOKIE]!.length).toBeLessThan(4096);
+    const namen = firmenAuf(await (await handler(anfrage("/", cookies))).text()).map(([name]) => name);
+    expect(new Set(namen)).toEqual(new Set(eigene.map((f) => f.name)));
+  });
+
+  it("meldet mit einem Cookie von vor dem Update neu an statt mit einem Fehler (#1284)", async () => {
+    const sitzung = { sub: "i", anzeige: "i@example.de", firmen: [0], liste: listenAbdruck(config.firmen) };
+    const alt = signieren(config.secret, { typ: "sitzung", sitzung } as never, Date.now() + 60_000);
+    zurAnmeldung(await portal(config)(anfrage("/", { [SITZUNG_COOKIE]: alt })));
+  });
+
+  it("zeigt mit leerer Liste den Hinweis statt immer neu anzumelden", async () => {
+    config = { ...config, firmen: [] };
+    const { handler, cookies } = await anmelden({ sub: "i", email: "i@example.de", groups: ["haben-nord-inhaber"] });
+    expect(await (await handler(anfrage("/", cookies))).text()).toContain("Du bist in keiner Firma als Inhaber eingetragen.");
   });
 
   // Rückmeldung in #1006: Abmelden mit id_token_hint und post_logout_redirect_uri (OpenID Connect RP-Initiated Logout

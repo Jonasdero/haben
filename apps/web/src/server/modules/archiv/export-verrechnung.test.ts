@@ -42,17 +42,18 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv: Verrechnungen von Belegen (Post
     rechnung = crypto.randomUUID();
     gutschrift = crypto.randomUUID();
     vorjahr = crypto.randomUUID();
-    await sql`insert into documents (id, filename, sha256, mime_type, size, status, payment, supplier_name, category,
+    await sql`insert into documents (id, filename, sha256, mime_type, size, status, payment, supplier_name,
                                      document_date, due_date, net, tax, gross)
       values (${rechnung}, 'rechnung.jpg', ${sha256Rechnung}, 'image/jpeg', ${JPEG.length}, 'gebucht', 'bank', 'Nordlicht Technik GmbH',
-              'telefon', '2026-03-01', '2027-12-31', 100000, 19000, 119000),
+              '2026-03-01', '2027-12-31', 100000, 19000, 119000),
              (${gutschrift}, 'gutschrift.jpg', ${sha256Gutschrift}, 'image/jpeg', ${JPEG.length + 1}, 'gebucht', 'bank', 'Nordlicht Technik GmbH',
-              'telefon', '2026-03-02', '2027-12-31', -40000, -7600, -47600)`;
+              '2026-03-02', '2027-12-31', -40000, -7600, -47600)`;
     // Der Gegenbeleg des zweiten Vorgangs liegt im Vorjahr und ist deshalb nicht selbst im Archiv
-    await sql`insert into documents (id, filename, sha256, mime_type, size, status, payment, supplier_name, category,
+    await sql`insert into documents (id, filename, sha256, mime_type, size, status, payment, supplier_name,
                                      document_date, due_date, net, tax, gross)
       values (${vorjahr}, 'gutschrift-alt.jpg', ${sha256Vorjahr}, 'image/jpeg', ${JPEG.length + 1}, 'gebucht', 'bank', 'Altjahr Handel',
-              'telefon', '2025-12-20', '2026-06-30', -8403, -1597, -10000)`;
+              '2025-12-20', '2026-06-30', -8403, -1597, -10000)`;
+    await sql`insert into document_splits (document_id, position, category, tax_rate, net, tax) select id, 1, 'telefon', 1900, net, tax from documents`;
 
     const [ersteZeile] = await sql`insert into document_settlements (document_id, counter_document_id, date, amount, note, created_by)
       values (${rechnung}, ${gutschrift}, '2026-05-10', -47600, 'Gutschrift GS-7', ${actor})

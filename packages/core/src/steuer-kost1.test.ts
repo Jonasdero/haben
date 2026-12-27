@@ -506,8 +506,47 @@ describe("mitErloesOhneKost1 (#3909)", () => {
     expect(kost1WieRest(anteile, rest, mitErloesOhneKost1(gewichte, [nurA, korrektur]))).toEqual(rest);
   });
 
+  it("behält zu einem Satz mit Erlös ohne KOST1 die vorhandenen Gewichte und ergänzt nur „ohne KOST1“ mit 0 (Nachprüfung #4229)", () => {
+    const zwei = new Map([...gewichte, [700, [{ kost1: "B", betrag: 3_000 }]]]);
+    expect(mitErloesOhneKost1(zwei, [nurA, korrektur])).toEqual(
+      new Map([
+        [
+          1900,
+          [
+            { kost1: "A", betrag: 10_000 },
+            { kost1: null, betrag: 0 },
+          ],
+        ],
+        [700, [{ kost1: "B", betrag: 3_000 }]],
+      ]),
+    );
+  });
+
   it("sonst ist er Altbestand, und die Gewichte bleiben gleich", () => {
     expect(mitErloesOhneKost1(gewichte, [nurA])).toEqual(gewichte);
     expect(kost1WieRest(anteile, rest, mitErloesOhneKost1(gewichte, [nurA])).size).toBe(0);
+  });
+
+  // Die Rechnung kennt nur 19 %, erst die Korrektur berechnet zu 7 %
+  const neuerSatz = (kost1: string | null): Kost1JeSatz => new Map([...nurA, [700, [{ kost1, base: 2_000, tax: 140 }]]]);
+  const restNeu: Kost1JeSatz = new Map([
+    [
+      700,
+      [
+        { kost1: "A", base: 5_000, tax: 350 },
+        { kost1: null, base: 2_000, tax: 140 },
+      ],
+    ],
+  ]);
+  const anteileNeu = [{ rate: 700, base: 7_000, tax: 490 }];
+
+  it("gilt auch zu einem Satz, den erst die Korrektur einführt (#4223)", () => {
+    expect(kost1WieRest(anteileNeu, restNeu, mitErloesOhneKost1(gewichte, [nurA, neuerSatz(null)]))).toEqual(restNeu);
+    expect(kost1WieRest(anteileNeu, restNeu, mitErloesOhneKost1(new Map(), [neuerSatz(null)]))).toEqual(restNeu);
+  });
+
+  it("zu einem neuen Satz, dessen Erlöse alle eine KOST1 tragen, bleibt es Altbestand", () => {
+    expect(mitErloesOhneKost1(gewichte, [nurA, neuerSatz("A")])).toEqual(gewichte);
+    expect(kost1WieRest(anteileNeu, restNeu, mitErloesOhneKost1(gewichte, [nurA, neuerSatz("A")])).size).toBe(0);
   });
 });

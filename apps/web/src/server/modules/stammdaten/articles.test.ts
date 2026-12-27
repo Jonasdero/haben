@@ -18,7 +18,7 @@ describe.skipIf(!testDatabaseUrl)("Artikelkatalog (Postgres)", () => {
   });
 
   beforeEach(async () => {
-    await leeren(sql)`truncate article_discounts, articles`;
+    await leeren(sql)`truncate article_discounts, service_entries, articles`;
   });
 
   it("pflegt genau einen Rabatt je Kunde und Artikel und protokolliert nur Änderungen", async () => {

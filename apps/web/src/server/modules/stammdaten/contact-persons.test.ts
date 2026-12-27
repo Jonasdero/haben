@@ -183,6 +183,17 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
     expect(await persons.ansprechpartnerSnapshot(db, null)).toBeUndefined();
   });
 
+  it("Abteilung (#3958): getrimmt, höchstens 100 Zeichen, ohne Angabe leer; die Funktion bleibt daneben, wie sie ist", async () => {
+    const db = (await import("../../db/index.ts")).db;
+    const mara = await persons.createContactPerson(actor, contactId, person());
+    expect((await persons.listContactPersons(contactId)).map((p) => [p.funktion, p.abteilung])).toEqual([["Einkauf", ""]]);
+    expect(await persons.ansprechpartnerSnapshot(db, mara)).not.toHaveProperty("abteilung");
+
+    await persons.updateContactPerson(actor, mara, person({ funktion: "Leitung", abteilung: " Einkauf " }));
+    expect(await persons.ansprechpartnerSnapshot(db, mara)).toMatchObject({ funktion: "Leitung", abteilung: "Einkauf" });
+    await expect(persons.updateContactPerson(actor, mara, person({ abteilung: "x".repeat(101) }))).rejects.toThrow();
+  });
+
   // Persönliche Anrede (#3129): Freitext je Person, leer ohne Angabe, nur im Snapshot, wenn gesetzt
   it("Anrede: speichern, ändern und leeren; getrimmt, höchstens 100 Zeichen, ohne Angabe leer", async () => {
     const db = (await import("../../db/index.ts")).db;
@@ -336,5 +347,16 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
     expect(fehler).toEqual([]);
     // Der zweite Vorgang kommt danach: Er speichert Jonas ohne Standard, Mara bekommt ihn nicht zurück
     expect(await standard()).toEqual([]);
+  });
+
+  it("Standard: eine neue Person verklemmt sich nicht mit einem Export, der dem Kontakt seine Nummer gibt (#4049)", async () => {
+    const { vergibPersonenkonten } = await import("./personenkonten-vergabe.ts");
+    const fehler = await sperrtest(sql).gleichzeitig(
+      (halter) => halter`select id from company where id = 1 for update`,
+      () => vergibPersonenkonten(actor, [{ contactId, rolle: "debitor" }]),
+      () => persons.createContactPerson(actor, contactId, person({ isDefault: true })),
+    );
+    expect(fehler).toEqual([]);
+    expect((await persons.listContactPersons(contactId)).map((p) => [p.name, p.isDefault])).toEqual([["Mara Beispiel", true]]);
   });
 });

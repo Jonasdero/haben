@@ -225,3 +225,20 @@ describe("Verkauf aus dem Anlagevermögen (#2873)", () => {
     expect(foreignInvoiceAngabenSchema.safeParse({ assetDisposal: "ja" }).success).toBe(false);
   });
 });
+
+describe("Privatkunde im EU-Ausland (#3656)", () => {
+  const euConsumer = { isPrivateCustomer: true, supplyKind: "electronic_or_distance" as const };
+
+  it("kommt mit und ohne E-Rechnung aus den Angaben; ohne Angabe bleibt die Frage offen", () => {
+    const xml = aus({ number: "SHOP-1001", issueDate: "2026-09-25", dueDate: "2026-10-09" });
+    expect(mitAngaben(leer, foreignInvoiceAngabenSchema.parse({ euConsumer })).euConsumer).toEqual(euConsumer);
+    expect(mitAngaben(xml, foreignInvoiceAngabenSchema.parse({ euConsumer })).euConsumer).toEqual(euConsumer);
+    expect(mitAngaben(xml, foreignInvoiceAngabenSchema.parse({ number: "SHOP-1001" })).euConsumer).toBeUndefined();
+  });
+
+  it("nimmt die Art der Leistung nur zu einem Privatkunden an", () => {
+    expect(foreignInvoiceAngabenSchema.safeParse({ euConsumer: { isPrivateCustomer: false, supplyKind: "virtual_event" } }).success).toBe(false);
+    // docs/api.md: Unbekannte Felder ergeben 400, auch hier
+    expect(foreignInvoiceAngabenSchema.safeParse({ euConsumer: { ...euConsumer, privateCustomer: true } }).success).toBe(false);
+  });
+});

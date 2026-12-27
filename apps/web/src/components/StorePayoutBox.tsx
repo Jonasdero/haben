@@ -33,8 +33,13 @@ export function StorePayoutBox({
   const [auswahl, setAuswahl] = useState<Auswahl | null>(null);
   const partner = useGbrPartnerFeld(partners);
   const chosen = auswahlFuer(view.months, auswahl);
-  const sum = view.months.filter((m) => chosen.has(m.id)).reduce((s, m) => s + m.amount, 0);
+  const selectedMonths = view.months.filter((month) => chosen.has(month.id));
+  const sum = selectedMonths.reduce((total, month) => total + month.amount, 0);
   const difference = amount - sum;
+  const opening = view.openingBalance;
+  const afterCutoff = opening ? selectedMonths.reduce((total, month) => total + (month.bookingDate > opening.cutoff ? month.amount : 0), 0) : 0;
+  const coveredByOpening = opening && sum > 0 && difference > 0 && amount - Math.min(sum, afterCutoff) <= opening.amount;
+  const cannotBook = busy || chosen.size === 0 || (view.store === "googleplay" && difference !== 0 && !coveredByOpening);
 
   if (!view.accountName) {
     return (
@@ -64,6 +69,7 @@ export function StorePayoutBox({
         className="match-card"
         onSubmit={(event) => {
           event.preventDefault();
+          if (cannotBook) return;
           if (!partner.check()) return;
           run(() => takeOver({ data: { transactionId, monthIds: [...chosen], partnerNumber: partner.partnerNumber } }));
         }}
@@ -93,14 +99,14 @@ export function StorePayoutBox({
           Gewählt <span className="amount">{formatEuro(sum)}</span>, Eingang <span className="amount">{formatEuro(amount)}</span>
           {difference !== 0 && (
             <>
-              {view.store === "appstore" ? " · Kursdifferenz " : " · Abweichung "}
+              {view.store === "appstore" ? " · Kursdifferenz " : coveredByOpening ? " · Differenz aus Anfangsbestand " : " · Abweichung "}
               <span className="amount">{formatEuro(difference)}</span>
             </>
           )}
         </p>
         {partner.feld}
         <div className="actions">
-          <button type="submit" className="btn btn-sm btn-primary" disabled={busy || chosen.size === 0 || (view.store === "googleplay" && difference !== 0)}>
+          <button type="submit" className="btn btn-sm btn-primary" disabled={cannotBook}>
             Als Auszahlung buchen
           </button>
         </div>

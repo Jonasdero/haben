@@ -1,5 +1,7 @@
-import { and, eq, inArray, or } from "drizzle-orm";
+import { and, eq, inArray, or, sql } from "drizzle-orm";
+import { inBloecken, ZEILEN_JE_BLOCK } from "../../db/in-bloecken.ts";
 import { schema, type Tx } from "../../db/index.ts";
+import { unter } from "./auto-umsaetze.ts";
 
 type Observation = {
   ids?: readonly string[];
@@ -27,10 +29,11 @@ export async function lockImportObservations(
   }
   const t = schema.bankTransactions;
   const observedIds = new Set(ids);
+  // Kennungen und Hashes je als ein Array-Parameter statt in Blöcken: Die Sperre braucht eine Abfrage, damit die ID-Reihenfolge für alle gilt
   const filter = or(
     days.length ? inArray(t.bookingDate, days) : undefined,
-    observedIds.size || alsoLock.length ? inArray(t.id, [...observedIds, ...alsoLock]) : undefined,
-    ...[...groups].map(([currency, group]) => and(eq(t.currency, currency), inArray(t.dedupHash, [...group]))),
+    observedIds.size || alsoLock.length ? unter(t.id, [...observedIds, ...alsoLock]) : undefined,
+    ...[...groups].map(([currency, group]) => and(eq(t.currency, currency), sql`${t.dedupHash} = any(${sql.param([...group])}::text[])`)),
   );
   if (!filter) return [];
   const rows = await tx
@@ -44,5 +47,6 @@ export async function lockImportObservations(
 
 /** Neue Zeilen sind bereits über ihren Import verbunden, hier nur wieder gelieferte Zeilen speichern. */
 export async function recordImportObservations(tx: Tx, bankImportId: string, ids: string[]) {
-  if (ids.length > 0) await tx.insert(schema.bankImportTransactions).values([...new Set(ids)].map((transactionId) => ({ bankImportId, transactionId })));
+  const rows = [...new Set(ids)].map((transactionId) => ({ bankImportId, transactionId }));
+  await inBloecken(rows, (block) => tx.insert(schema.bankImportTransactions).values(block), ZEILEN_JE_BLOCK);
 }

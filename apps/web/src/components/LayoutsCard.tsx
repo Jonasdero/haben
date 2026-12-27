@@ -1,21 +1,27 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { flushSync } from "react-dom";
 import type { LetterheadDesign } from "@haben/core";
+import { meldungMitFokus } from "../lib/fokus-woanders.ts";
 import { formatDate } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
+import { useFokusBeimUmsortieren } from "../lib/use-fokus-beim-umsortieren.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { fehlendeSchriftenText } from "../lib/schriften-meldungen.ts";
 import { EigeneSchriften, type FontRow } from "./EigeneSchriften.tsx";
 import { EingebauteLayouts } from "./EingebauteLayouts.tsx";
 import { LayoutMusterWahl } from "./LayoutMuster.tsx";
-import { reloadLayoutPackages, removeLayout, renameLayoutFn, replaceLayout, uploadLayout } from "../server/functions/layouts.ts";
+import { LayoutUmbenennen } from "./LayoutUmbenennen.tsx";
+import { reloadLayoutPackages, removeLayout, replaceLayout, uploadLayout } from "../server/functions/layouts.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { Field } from "./Field.tsx";
 import { FilePicker } from "./FilePicker.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
-import { nachPruefung } from "../lib/felder-pruefen.ts";
 import { NewTabLink } from "./NewTabLink.tsx";
+import { PackageDialog } from "./PackageDialog.tsx";
+import { UploadButton } from "./UploadButton.tsx";
 
 export interface LayoutRow {
   id: string;
@@ -24,31 +30,6 @@ export interface LayoutRow {
   updatedAt: Date | string;
   /** Freigegebene Pakete fehlen im Cache, etwa nach einem Restore */
   packagesMissing: boolean;
-}
-
-/** Rückfrage, bevor Haben Pakete aus dem Netz lädt; erst „Pakete laden“ schickt die Freigabe mit */
-function PackageDialog({ packages, onConfirm, onClose }: { packages: string[] | null; onConfirm: () => void; onClose: () => void }) {
-  return (
-    <ConfirmDialog
-      open={packages !== null}
-      title="Pakete aus dem Netz laden?"
-      confirmLabel="Pakete laden und prüfen"
-      danger
-      onConfirm={onConfirm}
-      onClose={onClose}
-    >
-      <p>Das Layout braucht diese Typst-Pakete aus Typst Universe, die Abhängigkeiten eingeschlossen:</p>
-      <ul className="mono">
-        {packages?.map((spec) => (
-          <li key={spec}>{spec}</li>
-        ))}
-      </ul>
-      <p>
-        Pakete sind fremder Code. Haben speichert genau diese Versionen und setzt danach ohne Netz. Bestätige nur, wenn du der Vorlage und ihren Paketen
-        vertraust. Ändert sich die Vorlage, fragt Haben erneut.
-      </p>
-    </ConfirmDialog>
-  );
 }
 
 const ART_LABEL = { beleg: "Belege", mahnung: "Mahnungen" } as const;
@@ -119,147 +100,190 @@ export function LayoutsCard({
   );
 }
 
-/** Die hochgeladenen Layouts; ab sieben scrollt die Liste */
+/** Aktionen der Liste; `setzen` ist `run` für alles, wofür Haben das Layout mit Beispieldaten setzt, und `setzt` sagt es an */
+function useListenAktion() {
+  const action = useAction();
+  const [setzt, setSetzt] = useState(false);
+  const setzen: typeof action.run = async (work) => {
+    setSetzt(true);
+    const ok = await action.run(work);
+    setSetzt(false);
+    return ok;
+  };
+  return { ...action, setzt, setzen };
+}
+type Action = ReturnType<typeof useListenAktion>;
+
+/** Die hochgeladenen Layouts; ab sieben scrollt die Liste. Die Meldung bleibt auch stehen, wenn das letzte gelöscht ist */
 function OwnLayouts({ layouts }: { layouts: LayoutRow[] }) {
+  const action = useListenAktion();
+  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
+  useFokusNachSperre(action.busy);
+  // Nach Namen sortiert: Umbenennen kann Zeilen vertauschen
+  const liste = useFokusBeimUmsortieren<HTMLUListElement>(layouts.map((layout) => layout.id).join());
+
+  const leer = layouts.length === 0;
+  return (
+    <section aria-labelledby={leer ? undefined : "eigene-layouts-heading"}>
+      {!leer && <h3 id="eigene-layouts-heading">Eigene Layouts</h3>}
+      <div className="stack">
+        {leer ? (
+          <p className="small muted" style={{ marginBottom: 0 }}>
+            Noch keine eigenen Layouts.
+          </p>
+        ) : (
+          <ul ref={liste} className="own-layouts" data-scrolls={layouts.length >= 7 || undefined}>
+            {layouts.map((layout) => (
+              <OwnLayout
+                key={layout.id}
+                layout={layout}
+                action={action}
+                name={editing?.id === layout.id ? editing.name : null}
+                // Nur das eigene Feld schließen: Während des Speicherns kann schon das nächste offen sein
+                setName={(name) => setEditing((offen) => (name !== null ? { id: layout.id, name } : offen?.id === layout.id ? null : offen))}
+              />
+            ))}
+          </ul>
+        )}
+        {action.setzt && (
+          <p className="small muted" role="status" style={{ margin: 0 }}>
+            Haben setzt das Layout mit Beispieldaten …
+          </p>
+        )}
+        <NoticeBanner notice={action.notice} />
+      </div>
+    </section>
+  );
+}
+
+interface OwnLayoutProps {
+  layout: LayoutRow;
+  action: Action;
+  /** Der neue Name, solange das Feld zum Umbenennen offen ist */
+  name: string | null;
+  setName: (name: string | null) => void;
+}
+
+/** Ein eigenes Layout mit seinen Aktionen */
+function OwnLayout({ layout, action, name, setName }: OwnLayoutProps) {
+  const { busy, run, setzen, setNotice } = action;
   const router = useRouter();
-  const rename = useServerFn(renameLayoutFn);
-  const replace = useServerFn(replaceLayout);
   const remove = useServerFn(removeLayout);
   const reload = useServerFn(reloadLayoutPackages);
-  const { busy, notice, setNotice, run } = useAction();
-  const [deleting, setDeleting] = useState<LayoutRow | null>(null);
-  const [approving, setApproving] = useState<{ id: string; name: string; source: string; packages: string[] } | null>(null);
+  const [deleting, setDeleting] = useState(false);
+  const zeile = useRef<HTMLLIElement>(null);
+  const feld = useRef<HTMLInputElement>(null);
+  const umbenennen = useRef<HTMLButtonElement>(null);
 
-  const replaceWith = async (layout: { id: string; name: string }, source: string, approve?: string[]) => {
-    let missing: string[] = [];
-    const ok = await run(async () => {
-      const result = await replace({ data: { id: layout.id, source, ...(approve ? { approve } : {}) } });
-      if ("needsApproval" in result) {
-        setApproving({ ...layout, source, packages: result.needsApproval });
-        throw new Error("Das Layout braucht Pakete. Bestätige sie, damit Haben es prüfen kann.");
-      }
-      missing = result.missingFonts;
+  /** Der Auslöser verschwindet mit der Aktion, der Fokus geht auf die Meldung; `weg` ist, was mit ihm verschwindet */
+  const mitFokus = async (aktion: Action["run"], work: () => Promise<unknown>, text: string, weg: Element | null) => {
+    const ok = await aktion(async () => {
+      await work();
       await router.invalidate();
     });
-    if (ok) setNotice(saveNotice(`„${layout.name}“ geprüft und ersetzt.`, missing));
+    if (ok) setNotice(meldungMitFokus(text, weg));
   };
-  const [editing, setEditing] = useState<{ id: string; name: string } | null>(null);
 
-  if (layouts.length === 0) return <p className="small muted">Noch keine eigenen Layouts.</p>;
+  const feldAuf = () => {
+    flushSync(() => setName(layout.name));
+    feld.current?.focus();
+  };
+
   return (
-    <section aria-labelledby="eigene-layouts-heading">
-      <h3 id="eigene-layouts-heading">Eigene Layouts</h3>
-      <ul className="own-layouts" data-scrolls={layouts.length >= 7 || undefined}>
-        {layouts.map((layout) => (
-          <li key={layout.id}>
-            {editing?.id === layout.id ? (
-              <form
-                noValidate
-                className="own-layout-rename"
-                onSubmit={nachPruefung((event) => {
-                  event.preventDefault();
-                  void run(async () => {
-                    await rename({ data: editing });
-                    setEditing(null);
-                    await router.invalidate();
-                  }, "Umbenannt.");
-                })}
-              >
-                <input
-                  aria-label={`Neuer Name für ${layout.name}`}
-                  value={editing.name}
-                  maxLength={60}
-                  onChange={(e) => setEditing({ ...editing, name: e.target.value })}
-                />
-                <button type="submit" className="btn btn-sm" disabled={busy}>
-                  Speichern
-                </button>
-                <button type="button" className="btn btn-sm" onClick={() => setEditing(null)}>
-                  Abbrechen
-                </button>
-              </form>
-            ) : (
-              <div className="own-layout-name">
-                <strong>{layout.name}</strong>
-                <span className="small muted">
-                  {ART_LABEL[layout.art]} · geändert {formatDate(new Date(layout.updatedAt).toISOString().slice(0, 10))}
-                </span>
-              </div>
-            )}
-            {layout.packagesMissing && (
-              <div className="banner banner-warn" role="status">
-                Die freigegebenen Pakete fehlen, etwa nach einer Wiederherstellung. Bis du sie neu lädst, lässt sich mit diesem Layout nichts erzeugen.
-                <button
-                  type="button"
-                  className="btn btn-sm"
-                  disabled={busy}
-                  onClick={() =>
-                    void run(async () => {
-                      await reload({ data: layout.id });
-                      await router.invalidate();
-                    }, "Pakete geladen und geprüft.")
-                  }
-                >
-                  Pakete neu laden
-                </button>
-              </div>
-            )}
-            <div className="actions">
-              <a className="btn btn-sm" href={`${DOWNLOAD}?datei=layout&id=${layout.id}`} download>
-                Herunterladen
-              </a>
-              <label className="btn btn-sm">
-                Ersetzen
-                <input
-                  type="file"
-                  accept=".typ,text/plain"
-                  className="visually-hidden"
-                  aria-label={`Neue Datei für ${layout.name}`}
-                  disabled={busy}
-                  onChange={(event) => {
-                    const file = event.target.files?.[0];
-                    event.target.value = "";
-                    if (file) void readText(file).then((source) => replaceWith(layout, source));
-                  }}
-                />
-              </label>
-              <button type="button" className="btn btn-sm" onClick={() => setEditing({ id: layout.id, name: layout.name })}>
-                Umbenennen
-              </button>
-              <button type="button" className="btn btn-sm btn-danger" onClick={() => setDeleting(layout)}>
-                Löschen
-              </button>
-            </div>
-          </li>
-        ))}
-      </ul>
-      {busy && (
-        <p className="small muted" role="status">
-          Haben setzt das Layout mit Beispieldaten …
-        </p>
+    <li ref={zeile}>
+      {name === null ? (
+        <div className="own-layout-name">
+          <strong>{layout.name}</strong>
+          <span className="small muted">
+            {ART_LABEL[layout.art]} · geändert {formatDate(new Date(layout.updatedAt).toISOString().slice(0, 10))}
+          </span>
+        </div>
+      ) : (
+        <LayoutUmbenennen layout={layout} action={action} name={name} setName={setName} feld={feld} knopf={umbenennen} />
       )}
-      <NoticeBanner notice={notice} />
+      {layout.packagesMissing && (
+        <div className="banner banner-warn" role="status">
+          Die freigegebenen Pakete fehlen, etwa nach einer Wiederherstellung. Bis du sie neu lädst, lässt sich mit diesem Layout nichts erzeugen.
+          <button
+            type="button"
+            className="btn btn-sm"
+            disabled={busy}
+            aria-label={`Pakete neu laden für ${layout.name}`}
+            onClick={(event) => void mitFokus(setzen, () => reload({ data: layout.id }), "Pakete geladen und geprüft.", event.currentTarget)}
+          >
+            Pakete neu laden
+          </button>
+        </div>
+      )}
+      <div className="actions">
+        <a className="btn btn-sm" href={`${DOWNLOAD}?datei=layout&id=${layout.id}`} download aria-label={`${layout.name} herunterladen`}>
+          Herunterladen
+        </a>
+        <LayoutReplace layout={layout} busy={busy} setzen={setzen} setNotice={setNotice} />
+        <button ref={umbenennen} type="button" className="btn btn-sm" aria-label={`${layout.name} umbenennen`} onClick={feldAuf}>
+          Umbenennen
+        </button>
+        <button type="button" className="btn btn-sm btn-danger" disabled={busy} aria-label={`${layout.name} löschen`} onClick={() => setDeleting(true)}>
+          Löschen
+        </button>
+      </div>
       <ConfirmDialog
-        open={deleting !== null}
-        title={`Layout „${deleting?.name ?? ""}“ löschen?`}
+        open={deleting}
+        title={`Layout „${layout.name}“ löschen?`}
         confirmLabel="Layout löschen"
         danger
         onConfirm={() =>
-          void run(async () => {
-            await remove({ data: deleting!.id });
-            await router.invalidate();
-          }, "Gelöscht. Wo es zugeordnet war, gilt wieder das eingebaute Layout.")
+          void mitFokus(
+            run,
+            () => remove({ data: layout.id }),
+            `Layout „${layout.name}“ gelöscht. Wo es zugeordnet war, gilt wieder das eingebaute Layout.`,
+            zeile.current,
+          )
         }
-        onClose={() => setDeleting(null)}
+        onClose={() => setDeleting(false)}
       >
         <p>Wo es zugeordnet ist, gilt danach wieder das eingebaute Layout. Festgeschriebene Belege behalten ihr PDF.</p>
       </ConfirmDialog>
+    </li>
+  );
+}
+
+/** Neue Datei für ein Layout der Liste; braucht sie Pakete, fragt Haben erst nach */
+function LayoutReplace({ layout, busy, setzen, setNotice }: { layout: LayoutRow } & Pick<Action, "busy" | "setzen" | "setNotice">) {
+  const router = useRouter();
+  const replace = useServerFn(replaceLayout);
+  const knopf = useRef<HTMLButtonElement>(null);
+  const [approving, setApproving] = useState<{ source: string; packages: string[] } | null>(null);
+
+  const replaceWith = (source: string, approve?: string[]) =>
+    setzen(async () => {
+      const result = await replace({ data: { id: layout.id, source, ...(approve ? { approve } : {}) } });
+      // Ohne Meldung: Was fehlt, sagt die Rückfrage, und nach „Abbrechen“ gibt es nichts mehr zu bestätigen
+      if ("needsApproval" in result) return setApproving({ source, packages: result.needsApproval });
+      await router.invalidate();
+      setNotice(saveNotice(`„${layout.name}“ geprüft und ersetzt.`, result.missingFonts));
+    });
+
+  return (
+    <>
+      <UploadButton
+        className="btn btn-sm"
+        accept=".typ,text/plain"
+        disabled={busy}
+        inputLabel={`Neue Datei für ${layout.name}`}
+        aria-label={`${layout.name} ersetzen`}
+        knopfRef={knopf}
+        onFiles={([file]) => file && readText(file).then((source) => replaceWith(source))}
+      >
+        Ersetzen
+      </UploadButton>
       <PackageDialog
         packages={approving?.packages ?? null}
-        onConfirm={() => approving && void replaceWith(approving, approving.source, approving.packages)}
+        fokusDanach={knopf}
+        onConfirm={() => approving && void replaceWith(approving.source, approving.packages)}
         onClose={() => setApproving(null)}
       />
-    </section>
+    </>
   );
 }
 
@@ -274,27 +298,24 @@ function LayoutUpload() {
   // Neuer key leert die Dateiauswahl samt Anzeige nach dem Speichern
   const [saved, setSaved] = useState(0);
   const [approving, setApproving] = useState<{ source: string; packages: string[] } | null>(null);
+  const pruefen = useRef<HTMLButtonElement>(null);
+  useFokusNachSperre(busy);
   const { form, error, check } = useSubmitCheck({
     name: name.trim() === "" ? "Trag einen Namen für das Layout ein." : null,
     file: file ? null : "Wähle die Typst-Datei.",
   });
 
-  const send = async (source: string, approve?: string[]) => {
-    let missing: string[] = [];
-    const ok = await run(async () => {
+  const send = (source: string, approve?: string[]) =>
+    run(async () => {
       const result = await upload({ data: { name, art, source, ...(approve ? { approve } : {}) } });
-      if ("needsApproval" in result) {
-        setApproving({ source, packages: result.needsApproval });
-        throw new Error("Das Layout braucht Pakete. Bestätige sie, damit Haben es prüfen kann.");
-      }
-      missing = result.missingFonts;
+      // Ohne Meldung, wie beim Ersetzen
+      if ("needsApproval" in result) return setApproving({ source, packages: result.needsApproval });
       setName("");
       setFile(null);
       setSaved((n) => n + 1);
       await router.invalidate();
+      setNotice(saveNotice("Geprüft und gespeichert. Ordne es oben einer Belegart zu, damit es gilt.", result.missingFonts));
     });
-    if (ok) setNotice(saveNotice("Geprüft und gespeichert. Ordne es oben einer Belegart zu, damit es gilt.", missing));
-  };
 
   return (
     <form
@@ -307,43 +328,46 @@ function LayoutUpload() {
       }}
     >
       <h3 id="layout-upload-heading">Layout hochladen</h3>
-      <div className="banner banner-warn" style={{ marginBottom: 16 }}>
-        <span>
-          Für eigene Layouts übernimmt Haben keine Gewähr. Die Prüfung beim Hochladen findet nur Offensichtliches; du bist selbst dafür verantwortlich, dass
-          dein Layout alle Angaben richtig zeigt und die Belege den gesetzlichen Anforderungen genügen.
-        </span>
+      <div className="stack">
+        <div className="banner banner-warn">
+          <span>
+            Für eigene Layouts übernimmt Haben keine Gewähr. Die Prüfung beim Hochladen findet nur Offensichtliches; du bist selbst dafür verantwortlich, dass
+            dein Layout alle Angaben richtig zeigt und die Belege den gesetzlichen Anforderungen genügen.
+          </span>
+        </div>
+        <div className="form-grid">
+          <Field label="Name" error={error("name")}>
+            {(control) => <input {...control} value={name} maxLength={60} required onChange={(event) => setName(event.target.value)} />}
+          </Field>
+          <Field label="Für">
+            {(control) => (
+              <select {...control} value={art} onChange={(event) => setArt(event.target.value as "beleg" | "mahnung")}>
+                <option value="beleg">Rechnung, Angebot, Auftragsbestätigung, Lieferschein</option>
+                <option value="mahnung">Mahnung</option>
+              </select>
+            )}
+          </Field>
+          <Field label="Typst-Datei" hint=".typ, bis 256 KB" error={error("file")}>
+            {(control) => (
+              <FilePicker key={saved} {...control} accept=".typ,text/plain" required onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
+            )}
+          </Field>
+        </div>
+        <div className="actions">
+          <button ref={pruefen} type="submit" className="btn btn-primary" disabled={busy}>
+            Prüfen und speichern
+          </button>
+        </div>
+        {busy && (
+          <p className="small muted" role="status" style={{ margin: 0 }}>
+            Haben setzt das Layout mit Beispieldaten …
+          </p>
+        )}
+        <NoticeBanner notice={notice} />
       </div>
-      <div className="form-grid">
-        <Field label="Name" error={error("name")}>
-          {(control) => <input {...control} value={name} maxLength={60} required onChange={(event) => setName(event.target.value)} />}
-        </Field>
-        <Field label="Für">
-          {(control) => (
-            <select {...control} value={art} onChange={(event) => setArt(event.target.value as "beleg" | "mahnung")}>
-              <option value="beleg">Rechnung, Angebot, Auftragsbestätigung, Lieferschein</option>
-              <option value="mahnung">Mahnung</option>
-            </select>
-          )}
-        </Field>
-        <Field label="Typst-Datei" hint=".typ, bis 256 KB" error={error("file")}>
-          {(control) => (
-            <FilePicker key={saved} {...control} accept=".typ,text/plain" required onChange={(event) => setFile(event.target.files?.[0] ?? null)} />
-          )}
-        </Field>
-      </div>
-      <div className="actions">
-        <button type="submit" className="btn btn-primary" disabled={busy}>
-          Prüfen und speichern
-        </button>
-      </div>
-      {busy && (
-        <p className="small muted" role="status">
-          Haben setzt das Layout mit Beispieldaten …
-        </p>
-      )}
-      <NoticeBanner notice={notice} />
       <PackageDialog
         packages={approving?.packages ?? null}
+        fokusDanach={pruefen}
         onConfirm={() => approving && void send(approving.source, approving.packages)}
         onClose={() => setApproving(null)}
       />

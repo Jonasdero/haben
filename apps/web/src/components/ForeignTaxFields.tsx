@@ -102,7 +102,7 @@ function ForeignVatConfirmation({
   return (
     <Field
       label="Ausländische Umsatzsteuer"
-      hint="Leistungsort und ausländische Behandlung sind geprüft. Ausländische Steuersätze, OSS und das besondere EU-Kleinunternehmerverfahren sind nicht enthalten."
+      hint="Leistungsort und ausländische Behandlung sind geprüft. Ausländische Steuersätze, One-Stop-Shop und das besondere EU-Kleinunternehmerverfahren sind nicht enthalten."
     >
       {(control) => (
         <Select

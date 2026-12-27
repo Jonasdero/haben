@@ -10,6 +10,7 @@ import { openBooks, periodReported, post } from "../buchhaltung/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { anteileGegenBetriebe, betriebeDerPositionen } from "./beleg-betriebe.ts";
 import { belegZeilen } from "./belegbuchung.ts";
+import { copyHospitality } from "./bewirtung.ts";
 import { belegZahlungStornieren } from "./belegzahlung.ts";
 import { freigabeStornieren, PARKKONTEN } from "../umsatzsteuer/index.ts";
 
@@ -271,8 +272,18 @@ export async function documentCancellation(id: string): Promise<{ cancellation: 
 }
 
 /**
- * Neu erfassen: ein Entwurf mit derselben Datei und den Feldern des stornierten Belegs, mit Beträgen und Aufteilung, zum
- * Korrigieren und neu Buchen.
+ * Was die Neuerfassung von der Auslesung übernimmt: die Daten einer E-Rechnung, denn IBAN, Skonto, Bestell- und
+ * Lieferscheinnummer stehen nur dort (#4121). Die Auslesung der KI bleibt am stornierten Beleg; was davon weiter gilt, lesen
+ * ki-iban-abgleich.ts und auslesung-merker.ts dort.
+ */
+function geleseneERechnung(d: typeof schema.documents.$inferSelect) {
+  const extraction = d.extractedBy === "zugferd" || d.extractedBy === "xrechnung" ? d.extraction : null;
+  return { extraction, extractionStatus: extraction ? ("fertig" as const) : ("keine" as const) };
+}
+
+/**
+ * Neu erfassen: ein Entwurf mit derselben Datei und den Feldern des stornierten Belegs, mit Beträgen, Aufteilung und den
+ * gelesenen Daten einer E-Rechnung, zum Korrigieren und neu Buchen.
  * Je storniertem Beleg einer; gibt es ihn schon, liefert Haben ihn.
  */
 export async function reenterDocument(actor: string, id: string): Promise<string> {
@@ -313,6 +324,7 @@ export async function reenterDocument(actor: string, id: string): Promise<string
           mimeType: d.mimeType,
           size: d.size,
           extractedBy: d.extractedBy,
+          ...geleseneERechnung(d),
           supplierName: d.supplierName,
           supplierUstId: d.supplierUstId,
           supplierContactId: d.supplierContactId,
@@ -371,6 +383,7 @@ export async function reenterDocument(actor: string, id: string): Promise<string
         );
       }
       await schreibePositionen(tx, created!.id, ohnePlatz(positionen));
+      await copyHospitality(tx, id, created!.id, positionen);
       return created!.id;
     });
   } catch (error) {

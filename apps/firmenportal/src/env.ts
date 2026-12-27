@@ -1,5 +1,6 @@
 import { parseOrigin, parsePortalFirmen, type PortalFirma } from "@haben/core";
 import { z } from "zod";
+import { dateiLesen, dateiPruefen, type Gelesen } from "./firmenliste.ts";
 
 /*
  * Konfiguration des Firmenportals (#504, Stufe 2) aus der Umgebung. Wie Haben startet das Firmenportal mit einer fehlerhaften
@@ -19,7 +20,9 @@ export interface PortalConfig {
   displayName: string;
   groupsClaim: string;
   firmen: PortalFirma[];
-  /** Verzeichnis der Logos aus PORTAL_FIRMEN (#1036); nur nötig, wenn dort Logos stehen */
+  /** Mit PORTAL_FIRMEN_FILE: die Datei und was beim Start darin stand (firmenliste.ts) */
+  firmenDatei?: { pfad: string; gelesen: Gelesen };
+  /** Verzeichnis der Logos (#1036); nur nötig, wenn die Firmenliste welche nennt */
   logos?: string;
   /** Ob http für loopback-Adressen des Anmeldedienstes gilt (nicht mit NODE_ENV=production) */
   httpLoopback: boolean;
@@ -31,7 +34,9 @@ const schema = z.object({
   PORTAL_SECRET: z.string().min(32, "mindestens 32 Zeichen, etwa aus openssl rand -base64 32"),
   /** Name|https://adresse|inhaber-gruppe[|farbe|logo] je Firma, getrennt durch ; (parsePortalFirmen) */
   PORTAL_FIRMEN: z.string().default(""),
-  /** Verzeichnis mit den Logos, die PORTAL_FIRMEN nennt (#1036), im Container schreibgeschützt eingebunden */
+  /** Datei mit einer Firma je Zeile statt PORTAL_FIRMEN, ohne Neustart änderbar (#1284) */
+  PORTAL_FIRMEN_FILE: z.string().optional(),
+  /** Verzeichnis mit den Logos, die die Firmenliste nennt (#1036), im Container schreibgeschützt eingebunden */
   PORTAL_LOGOS: z.string().optional(),
   OIDC_ISSUER: z.url(),
   OIDC_CLIENT_ID: z.string().min(1),
@@ -47,6 +52,21 @@ const schema = z.object({
   NODE_ENV: z.string().optional(),
 });
 
+/** Die Firmen aus PORTAL_FIRMEN oder der Datei in PORTAL_FIRMEN_FILE */
+function firmenAus(env: z.infer<typeof schema>): Pick<PortalConfig, "firmen" | "firmenDatei"> | { fehler: string } {
+  const pfad = env.PORTAL_FIRMEN_FILE;
+  if (pfad && env.PORTAL_FIRMEN) return { fehler: "PORTAL_FIRMEN und PORTAL_FIRMEN_FILE sind beide gesetzt; nur eines davon angeben." };
+  if (pfad) {
+    const gelesen = dateiLesen(pfad);
+    const ergebnis = dateiPruefen(gelesen, env.PORTAL_LOGOS);
+    return "fehler" in ergebnis ? { fehler: `PORTAL_FIRMEN_FILE: ${pfad}: ${ergebnis.fehler}` } : { ...ergebnis, firmenDatei: { pfad, gelesen } };
+  }
+  const ergebnis = parsePortalFirmen(env.PORTAL_FIRMEN);
+  if ("fehler" in ergebnis) return { fehler: `PORTAL_FIRMEN: ${ergebnis.fehler}` };
+  if (!env.PORTAL_LOGOS && ergebnis.firmen.some((f) => f.logo)) return { fehler: "PORTAL_LOGOS: PORTAL_FIRMEN nennt Logos, aber kein Verzeichnis dafür" };
+  return ergebnis;
+}
+
 /** Liest und prüft die Umgebung; im Fehlerfall je Variable eine Zeile */
 export function ladeKonfiguration(quelle: Record<string, string | undefined>): { config: PortalConfig } | { fehler: string[] } {
   // Leere Werte gelten als nicht gesetzt, wie in einer .env mit „OIDC_SCOPES=“
@@ -54,9 +74,8 @@ export function ladeKonfiguration(quelle: Record<string, string | undefined>): {
   const ergebnis = schema.safeParse(werte);
   if (!ergebnis.success) return { fehler: ergebnis.error.issues.map((issue) => `${issue.path.join(".")}: ${issue.message}`) };
   const env = ergebnis.data;
-  const firmen = parsePortalFirmen(env.PORTAL_FIRMEN);
-  if ("fehler" in firmen) return { fehler: [`PORTAL_FIRMEN: ${firmen.fehler}`] };
-  if (!env.PORTAL_LOGOS && firmen.firmen.some((f) => f.logo)) return { fehler: ["PORTAL_LOGOS: PORTAL_FIRMEN nennt Logos, aber kein Verzeichnis dafür"] };
+  const firmen = firmenAus(env);
+  if ("fehler" in firmen) return { fehler: [firmen.fehler] };
   // Wie Haben: ohne openid käme kein ID-Token, jede Anmeldung schlüge erst dann fehl
   if (env.OIDC_SCOPES && !env.OIDC_SCOPES.trim().split(/\s+/).includes("openid")) return { fehler: ["OIDC_SCOPES: muss openid enthalten"] };
   const httpLoopback = env.NODE_ENV !== "production";
@@ -74,7 +93,7 @@ export function ladeKonfiguration(quelle: Record<string, string | undefined>): {
       scopes: env.OIDC_SCOPES?.trim().split(/\s+/),
       displayName: env.OIDC_DISPLAY_NAME,
       groupsClaim: env.OIDC_GROUPS_CLAIM,
-      firmen: firmen.firmen,
+      ...firmen,
       ...(env.PORTAL_LOGOS ? { logos: env.PORTAL_LOGOS } : {}),
       httpLoopback,
     },

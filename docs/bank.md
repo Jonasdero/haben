@@ -7,7 +7,7 @@ description: >-
 
 # Bankimport und Abgleich
 
-Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu, eindeutige Zahlungseingänge und Rücklastschriften auf Wunsch auch [automatisch](#eindeutige-zahlungseingänge-automatisch-zuordnen). Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Einstellungen › Bank** (siehe [Verbindungen](#verbindungen)).
+Unter **Bank** holst du die Umsätze automatisch über Enable Banking oder FinTS ab oder importierst Kontoauszüge als Datei, und ordnest jeden Umsatz einer Rechnung, einem Beleg oder einer direkten Buchung zu, eindeutige Zahlungseingänge, Rücklastschriften und Umbuchungen zwischen deinen Konten auf Wunsch auch [automatisch](#eindeutige-zahlungseingänge-automatisch-zuordnen). Haben schlägt passende offene Posten mit Begründung vor. Jede Zuordnung erzeugt sofort eine festgeschriebene Buchung. Die Zugänge zu Banken und Zahlungsdienstleistern verwaltest du unter **Einstellungen › Bank** (siehe [Verbindungen](#verbindungen)).
 
 Wählst du einen Umsatz aus, zeigt das Feld rechts Name und Betrag, Datum, Verwendungszweck und IBAN. Wertstellung (an einem anderen Tag), Bankreferenz und der offene Rest erscheinen, wenn es sie gibt. Die importierten Angaben lassen sich nicht ändern. Unten steht die erste Seite des Belegs; ein Klick öffnet ihn groß. Auf schmalen Bildschirmen steht das Feld unter der Liste; beim Antippen eines Umsatzes scrollt die Seite dorthin.
 
@@ -33,7 +33,7 @@ Oben stehen alle Konten als Kacheln mit Name, Zeitpunkt des letzten Stands, Sald
 
 ### Verbindungen
 
-Die Verbindungen unter **Einstellungen › Bank** zeigen nur vorhandene Konten und eingerichtete Dienste; ohne Verbindungen bleibt die Liste leer. Unter **Konten hinzufügen › Bank hinzufügen** findest du auch Vivid Business. Google Play, App Store, Etsy und Amazon stehen unter **Zahlungsdienstleister hinzufügen**.
+Die Verbindungen unter **Einstellungen › Bank** zeigen vorhandene Konten und eingerichtete Dienste, dazu Banken, deren Freigabe fehlschlug oder deren Konten du noch nicht gewählt hast; ohne Verbindungen bleibt die Liste leer. Unter **Konten hinzufügen › Bank hinzufügen** findest du auch Vivid Business. Google Play, App Store, Etsy und Amazon stehen unter **Zahlungsdienstleister hinzufügen**.
 
 **Alle abrufen** ruft die Verbindungen mit Abruf am Konto nacheinander ab. Solange der Abruf läuft, sind die Aktionen für FinTS auf der Seite gesperrt. Wartet eine FinTS-Bank auf dich, etwa auf eine TAN, hält **Alle abrufen** dort an. Nach der Freigabe oder **Abbrechen** nennt Haben die FinTS-Banken, die noch fehlen, außer denen mit **Fehlgeschlagen**; du holst sie mit **Jetzt abrufen**. Solange du einen Zugang zu FinTS einrichtest oder änderst oder eine Freigabe offen ist, ist **Alle abrufen** gesperrt. Berichte von Google Play und dem App Store holst du unter **Stores und Marktplätze**.
 
@@ -80,14 +80,18 @@ Die Wahl der Konten änderst du ohne neue Anmeldung unter **Verbindungen** mit *
 
 Die Freigabe gilt nach PSD2 höchstens 180 Tage, bei manchen Banken weniger; das Datum steht an der Verbindung. Zwei Wochen vor Ablauf steht **Läuft ab** an Karte und Zeile, dazu der Knopf **Neu anmelden**: dieselbe Anmeldung bei der Bank noch einmal, mit der Wahl der Konten wie oben. Der Abruf macht danach dort weiter, wo er aufgehört hat. Hast du die Freigabe im Online-Banking widerrufen, steht die Verbindung auf **Abgelaufen**.
 
+Beginnst du das Verbinden noch einmal, während Haben die erste Freigabe speichert, geht diese nicht verloren. Nur wenn der zweite Versuch bei derselben Bank und Kontoart früher fertig wird, speichert Haben die erste nicht und sagt das.
+
 **Trennen** beendet die Zustimmung auch bei Enable Banking. Die schon abgerufenen Umsätze bleiben.
+
+Läuft Haben mit einem neuen `HABEN_ENCRYPTION_KEY`, etwa nach einer Wiederherstellung ohne den alten, trägst du den Zugang zu Enable Banking unter **Einstellungen › Bank** neu ein, außer er steht in der Umgebung. Danach ruft Haben die Konten weiter ab, und auch **Neu anmelden** und **Trennen** gehen wie sonst. Nur die alte Zustimmung kann Haben dann nicht mehr beenden: Sie läuft bei der Bank von selbst ab; sofort beendest du sie mit dem Widerruf im Online-Banking.
 
 ### Welche Umsätze abgerufen werden
 
 - **Neues Konto:** ab dem 1. Januar des laufenden Jahres oder ab dem Tag unter **Umsätze abrufen ab**. Manche Banken geben nur etwa 90 Tage zurück; dann holt Haben die letzten 89 Tage, nie aber Tage vor dem gewählten. Ältere Umsätze importierst du als Datei.
 - **Konto schon per Datei importiert:** Der erste Abruf beginnt am Tag nach dem letzten vorhandenen Umsatz, höchstens aber heute ([Datei und Abruf mischen](#datei-und-abruf-mischen)); Umsätze mit einem Datum nach heute meldet der Dateiimport als Hinweis. Lehnt die Bank diesen Zeitraum ab, meldet Haben einen Fehler, statt eine Lücke zu lassen.
 - **Folgeabrufe** beginnen sieben Tage vor dem letzten Abruf, damit spät gebuchte Umsätze ankommen; schon abgerufene erkennt Haben wieder. Eine Datei verschiebt den Beginn nur, wenn sie lückenlos an den letzten Abruf anschließt ([Datei und Abruf mischen](#datei-und-abruf-mischen)).
-- **Zustimmung erneuert:** Der Abruf macht dort weiter, wo er aufgehört hat; **Umsätze abrufen ab** gilt nur für Konten, die noch nie abgerufen wurden.
+- **Zustimmung erneuert:** Der Abruf macht dort weiter, wo er aufgehört hat. Ein Konto, das noch nie abgerufen wurde, beginnt an dem Tag, den du beim Verbinden unter **Umsätze abrufen ab** gewählt hast; einen anderen wählst du über **Bank hinzufügen**.
 - **Vorgemerkte Umsätze** stehen grau über der Liste, soweit die Bank sie nennt, mit dem Stand des letzten Abrufs. Du kannst sie suchen und nach Zeitraum filtern, aber nicht zuordnen; in Kontostand, Auswertungen und Bankdateien des Exports fehlen sie. Jeder Abruf ersetzt sie: Was die Bank bucht, wird ein normaler Umsatz, was sie verwirft, verschwindet.
 - **Vorgemerktes kann fehlen:** Über FinTS nennt es nur eine Bank, die CAMT schickt. Läuft die Zustimmung ab oder lehnt die Bank den Zugang ab, entfernt Haben es bis zum nächsten gelungenen Abruf. Bei FinTS genügt dafür ein abgelehnter Abruf oder eine TAN beim Abruf im Hintergrund oder durch den KI-Assistenten. Wechselst du den Anbieter des Abrufs, fehlt es bis zum ersten gelungenen Abruf. Eine ältere Vormerkung kann bis zur Buchung fehlen, wenn die Bank auch Vorgemerktes auf den abgefragten Zeitraum beschränkt.
 - **Vorgemerktes und Dateien:** Importierst du bei bestehender Verbindung eine Datei mit dem gebuchten Umsatz, steht er bis zum nächsten Abruf doppelt da, gebucht und vorgemerkt.
@@ -116,7 +120,7 @@ Danach übernimmt der nächste Abruf das Konto wieder.
 | Fehler an der Verbindung, nur ein Konto steht | Die Bank lehnt den Zeitraum für dieses Konto ab, etwa weil er zu lang ist. Fehlende Tage als Datei importieren und in der Meldung **Trotzdem übernehmen** wählen ([Datei nach dem Stichtag](#datei-und-abruf-mischen)); der nächste Abruf beginnt nach dem letzten Umsatz der Datei. |
 | Meldung nach dem Abruf, Bank nicht erreichbar | Nichts: Der nächste planmäßige Abruf versucht es wieder. |
 | **Abgelaufen** | Zustimmung abgelaufen oder widerrufen: **Neu anmelden**. |
-| **Fehlgeschlagen** an einer Zeile „kein Konto in Haben“ | Das Verbinden hat nicht geklappt, der Grund steht dabei: **Neu anmelden**. Hattest du unter **Umsätze abrufen ab** einen anderen Tag gewählt, verbinde stattdessen über **Bank hinzufügen** und trage ihn wieder ein. Die Zeile verschwindet, sobald ein neuer Versuch bei derselben Bank mit derselben Kontoart gelingt; scheitert er wieder, ersetzt er sie. |
+| **Fehlgeschlagen** an einer Zeile „kein Konto in Haben“ | Das Verbinden hat nicht geklappt, der Grund steht dabei: **Neu anmelden**. Die Zeile verschwindet, sobald ein neuer Versuch bei derselben Bank mit derselben Kontoart gelingt; scheitert er wieder, ersetzt er sie. |
 
 ### FinTS und Vivid
 
@@ -401,9 +405,21 @@ Von zwei offenen Zahlungen derselben Rechnung zählt die ältere, auch auf einem
 
 An einem Bankkonto bucht derselbe Haken auch eindeutige [Rücklastschriften](#rücklastschrift-automatisch-zuordnen).
 
-Alles andere bleibt ein Vorschlag für dich, auch Belege, [Dauerbelege](#dauerbelege-noch-zu-prüfen) und Buchungen ohne Rechnung. Die IBAN des Zahlers hinterlegt Haben dabei nicht am Kontakt: Sonst änderte jeder, der Nummer und Betrag einer Rechnung kennt, die Stammdaten des Kunden.
+Alles andere bleibt ein Vorschlag für dich, auch Belege, [Dauerbelege](#dauerbelege-noch-zu-prüfen) und Buchungen ohne Rechnung. Eigene Haken gibt es für [Umbuchungen zwischen deinen Konten](#umbuchungen-automatisch-zuordnen) und [PayPal-Gebühren](bank-zahlungsdienstleister.md#paypal-gebühren-automatisch-buchen). Die IBAN des Zahlers hinterlegt Haben dabei nicht am Kontakt: Sonst änderte jeder, der Nummer und Betrag einer Rechnung kennt, die Stammdaten des Kunden.
 
 In der Liste steht unter dem Verwendungszweck **automatisch zugeordnet**, ebenso an der Zuordnung in den Details; im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll) trägt sie den Akteur `system:bank-zuordnung`, das Ein- und Ausschalten den Namen dessen, der es getan hat. [Aufheben](#zuordnung-aufheben) geht wie bei jeder Zuordnung; einen aufgehobenen Umsatz ordnet Haben nicht noch einmal von selbst zu. Ist die Rechnung damit bezahlt, meldet Haben [`rechnung.bezahlt`](webhooks.md) wie nach einer Zuordnung von Hand.
+
+#### Umbuchungen automatisch zuordnen
+
+Überweist du zwischen deinen Konten, etwa jeden Monat die Umsatzsteuer aufs Steuerkonto, schaltest du unter [**Name und Zweck …**](#name-und-zweck) **Umbuchungen zwischen eigenen Konten automatisch zuordnen** ein. Den Haken haben Geschäfts-, Steuer- und Rücklagenkonto; er wirkt nur, wenn ihn beide Konten haben. Haben bucht dann beide Seiten als [Geldtransit](#vorschläge-ohne-rechnung-und-geldtransit), sobald das Paar eindeutig ist:
+
+- ein Abgang und ein Zugang in Euro über denselben Betrag, höchstens fünf Tage auseinander, beide noch ganz offen und nie zugeordnet gewesen;
+- jede Seite nennt die IBAN des anderen Kontos;
+- kein anderer Umsatz kommt als Gegenbuchung in Frage: Zwei gleich hohe Umbuchungen in denselben Tagen bleiben Vorschläge;
+- keine offene Rechnung und kein offener Beleg passt als [Vorschlag](#vorschläge), etwa weil der Betrag gleich ist oder der Verwendungszweck die Rechnungsnummer nennt;
+- kein Umsatz steht unter [Dublettenverdacht](#dubletten), hat einen ungeklärten [Konflikt](#konflikt-klären) aus dem Bankabruf oder stammt von einer [externen Quelle](#externe-quelle) über die REST-API, keiner liegt in einem schon gemeldeten Zeitraum, und keines der beiden Konten ist [stillgelegt](#konto-stilllegen).
+
+Nach dem Einschalten bucht Haben auch ältere offene Paare, auf die das zutrifft. Zeitpunkt, Kennzeichen und Änderungsprotokoll sind wie bei den Zahlungseingängen. [Aufheben](#zuordnung-aufheben) musst du jede Seite einzeln, sonst bleibt auf dem Geldtransitkonto ein Saldo stehen.
 
 ## Vorschläge
 
@@ -451,6 +467,25 @@ Belege aus einem [Dauerbeleg](belege.md#dauerbelege) (Miete, Versicherung, Leasi
 - Die Belegnummer öffnet den Beleg; nach dem Buchen erscheint er hier als gewöhnlicher Vorschlag.
 
 Haben bucht einen Dauerbeleg nie von selbst, auch nicht bei einem eindeutigen Treffer.
+
+### Regelmäßige Abbuchung: Dauerbeleg vorschlagen
+
+Bucht dieselbe Gegenpartei im gleichen Abstand denselben Betrag ab, etwa ein Abo oder eine Versicherung, steht am Umsatz **Regelmäßige Abbuchung** mit dem Intervall und dem Tag, um den die nächste zu erwarten ist. Alle Vorschläge zusammen stehen unter [Auswertungen › Verträge](auswertungen.md#verträge).
+
+- **Als Dauerbeleg anlegen** öffnet das Formular ausgefüllt mit Lieferant, Betrag, Intervall, nächstem Termin und der Kategorie des letzten zugeordneten Belegs, ohne Beleg der letzten Buchung auf eine Kategorie. Umsatzsteuer übernimmt es nur von einem Beleg über genau diesen Betrag. Du lädst den Vertrag oder die Dauerrechnung hoch, prüfst die Angaben und speicherst; vorher legt Haben nichts an und bucht nichts. Der Dauerbeleg beginnt mit der nächsten Abbuchung. Fehlen Belege zu früheren, setz **Erster Beleg am** auf die erste davon.
+- **Nicht mehr vorschlagen** gilt für die Gegenpartei, auch bei anderem Betrag, und lässt sich nicht zurücknehmen. Einen [Dauerbeleg](belege.md#dauerbelege) kannst du trotzdem selbst anlegen.
+
+Als regelmäßig gelten Abgänge in Euro mit derselben IBAN, ohne IBAN mit demselben Namen: monatlich oder vierteljährlich ab drei Abbuchungen, jährlich ab zwei. Der Tag darf um bis zu vier Tage schwanken, etwa am Monatsende oder über ein Wochenende. Abbuchungen alle vier Wochen schlägt Haben nicht vor, weil ein Dauerbeleg diesen Abstand nicht kennt.
+
+Keinen Vorschlag gibt es, wenn
+
+- schon ein Dauerbeleg über diesen Betrag besteht, für denselben Lieferanten oder im gleichen Abstand zum gleichen Tag, auch ein pausierter oder beendeter,
+- die nächste Abbuchung ausgeblieben ist, der Vertrag also vermutlich beendet ist,
+- eine der Abbuchungen anders als auf einen Beleg oder eine Kategorie gebucht ist, etwa als Geldtransit, Steuer, Darlehen oder privat, oder Haben genau das vorschlägt,
+- das Geld ans Finanzamt geht oder Gewerbesteuer ist,
+- ein zugeordneter Beleg nach [§ 13b oder als innergemeinschaftlicher Erwerb](belege-ausland.md) gebucht ist: Diese Steuer trägt ein Dauerbeleg nicht,
+- dieselbe Gegenpartei den Betrag zuletzt mehrmals im selben Monat abgebucht hat,
+- das Konto privat oder ausgeschlossen ist.
 
 ### Überweisungen aus Haben
 
@@ -638,7 +673,7 @@ Zahlst du ein Guthaben ein, das erst später über eine Rechnung verbraucht wird
 
 Gebucht wird das Konto der Kategorie gegen die Bank, ohne Vorsteuer und ohne Beleg; im Einzelunternehmen ist die Aufladung im Monat der Zahlung Betriebsausgabe (§ 11 Abs. 2 EStG). Die Aufladung trägt keine Umsatzsteuer (§ 3 Abs. 15 UStG); ein Einzweck-Gutschein ist dagegen schon eine Leistung mit Rechnung (§ 3 Abs. 14 UStG) und geht über [Belege](belege.md). Faustregel: Gibt es zur Zahlung selbst eine Rechnung mit Umsatzsteuer, buchst du den Beleg, sonst die Aufladung. Die Einordnung im Einzelfall mit Steuerberatung abstimmen.
 
-Die spätere Rechnung über den Verbrauch buchst du als Beleg und [verrechnest sie dort mit der Aufladung](belege-bezahlen.md#mit-einer-aufladung-verrechnen) ([#1908](https://github.com/Speicherstadt/haben/issues/1908)). Erst sie bringt die Vorsteuer. Eine verrechnete Aufladung hebst du erst auf, wenn die Verrechnung aufgehoben ist.
+Die spätere Rechnung über den Verbrauch buchst du als Beleg und [verrechnest sie dort mit der Aufladung](belege-bezahlen.md#mit-einer-aufladung-verrechnen) ([#1908](https://github.com/Speicherstadt/haben/issues/1908)). Erst sie bringt die Vorsteuer. Eine verrechnete Aufladung hebst du erst auf, wenn die Verrechnung aufgehoben ist. Wie viel Guthaben übrig ist, steht am [Kontakt des Anbieters](kontakte.md#restguthaben-beim-anbieter).
 
 In GmbH und UG gibt es die Aufladung nicht: Dort bleibt der gezahlte Betrag bis zur Rechnung ein Vermögensgegenstand (§ 246 Abs. 1 Satz 1 HGB). Dasselbe gilt im [bilanzierenden Einzelunternehmen](einzelunternehmen-bilanz.md): Nutze sie dort nicht, auch die Verrechnung gibt es nicht.
 

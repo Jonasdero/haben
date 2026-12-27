@@ -14,6 +14,7 @@ import {
   openConflicts,
   RENEW_WARNING_DAYS,
   sachkontoAuswahl,
+  testkonten,
 } from "../modules/bank/index.ts";
 import { loadAmazonZeitplan } from "../modules/amazon/index.ts";
 import { etsyAbrufStand } from "../modules/etsy/index.ts";
@@ -61,7 +62,7 @@ function bankZugaenge(connections: Awaited<ReturnType<typeof listConnections>>, 
 
 /** Stand des Kontoabrufs für die Bankseite und daraus die Karten aller Konten */
 export async function abrufUndKarten(accounts: readonly Konto[], alleKonten = accounts) {
-  const [connections, fintsConnections, konflikte, zahlungsdienstleister, stores, etsy, amazon, quellen] = await Promise.all([
+  const [connections, fintsConnections, konflikte, zahlungsdienstleister, stores, etsy, amazon, quellen, test] = await Promise.all([
     listConnections(),
     listFintsConnections(),
     openConflicts(),
@@ -70,6 +71,7 @@ export async function abrufUndKarten(accounts: readonly Konto[], alleKonten = ac
     etsyAbrufStand(),
     loadAmazonZeitplan(),
     externalSources(),
+    testkonten(),
   ]);
   const jetzt = new Date();
   const zugaenge = [
@@ -91,7 +93,7 @@ export async function abrufUndKarten(accounts: readonly Konto[], alleKonten = ac
     fints: { configured: fintsConfigured(), connections: fintsConnections },
     /** Verbindungen zu Zahlungsdienstleistern mit Abruf (#1729), für die Aktionen am gewählten Konto und die Einrichtung */
     zahlungsdienstleister,
-    karten: kontenkarten({ accounts, alleKonten, zugaenge, konflikte, externe: quellen.map((q) => q.accountId), jetzt }),
+    karten: kontenkarten({ accounts, alleKonten, zugaenge, konflikte, externe: quellen.map((q) => q.accountId), testkonten: test, jetzt }),
   };
 }
 

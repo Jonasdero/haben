@@ -1,7 +1,15 @@
-import { nachKost1, periodRange, type AdvanceVatChange, type Kost1Betrag, type TaxTreatment, type VatPeriod } from "@haben/core";
+import { kost1Zuwachs, nachKost1, periodRange, type AdvanceVatChange, type Kost1Betrag, type TaxTreatment, type VatPeriod } from "@haben/core";
 import { and, eq, gte, inArray, isNull, lt, or, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { advancePayments, anzahlungsAbzuege, invoiceTaxReader, invoiceTotalsById, leistungstag, rechnungKost1Gewichte } from "../rechnungen/index.ts";
+import {
+  advancePayments,
+  anzahlungenImStorno,
+  anzahlungsAbzuege,
+  invoiceTaxReader,
+  invoiceTotalsById,
+  leistungstag,
+  rechnungKost1Gewichte,
+} from "../rechnungen/index.ts";
 import type { RevenueSource } from "./vat-figures.ts";
 
 /*
@@ -17,6 +25,16 @@ export type Taxes = ReturnType<typeof invoiceTaxReader>;
 export type Zaehlt = (r: Rechnung, taxes: Taxes) => Promise<boolean>;
 
 export const summe = (quellen: readonly RevenueSource[]) => quellen.reduce((s, r) => s + r.base, 0);
+
+/**
+ * Entgelt der Leistung je Beleg. Die Schlussrechnung und ihr Storno ziehen Abschläge als eigene Positionen ab; abgezogene
+ * Anzahlungen gehören zum Entgelt der Leistung, abgezogene Teilleistungen nicht (sie zählen im Monat ihrer eigenen Leistung).
+ */
+async function entgeltJeBeleg(ids: string[], q: Db | Tx): Promise<Map<string, number>> {
+  const totals = await invoiceTotalsById(ids, q);
+  const abzuege = await anzahlungsAbzuege(ids, q);
+  return new Map(ids.map((id) => [id, (totals.get(id)?.net ?? 0) - (abzuege.get(id) ?? 0)]));
+}
 
 /** Rechnungen, Stornos und Korrekturen der Behandlungen mit Leistung im Zeitraum, je Beleg mit dem Entgelt der Leistung */
 export async function rechnungenNachLeistung(period: VatPeriod, behandlungen: readonly TaxTreatment[], zaehlt: Zaehlt, q: Db | Tx): Promise<RevenueSource[]> {
@@ -40,11 +58,10 @@ export async function rechnungenNachLeistung(period: VatPeriod, behandlungen: re
   const taxes = invoiceTaxReader(q);
   const zaehlen: Rechnung[] = [];
   for (const r of rechnungen) if (await zaehlt(r, taxes)) zaehlen.push(r);
-  const ids = zaehlen.map((r) => r.id);
-  const totals = await invoiceTotalsById(ids, q);
-  // Die Schlussrechnung zieht Abschläge als eigene Positionen ab; abgezogene Anzahlungen gehören zum Entgelt der Leistung,
-  // abgezogene Teilleistungen nicht (sie zählen im Monat ihrer eigenen Leistung)
-  const abzuege = await anzahlungsAbzuege(ids, q);
+  const entgelte = await entgeltJeBeleg(
+    zaehlen.map((r) => r.id),
+    q,
+  );
   return zaehlen.map((r) => ({
     type: "invoice",
     date: leistungstag(r),
@@ -54,7 +71,7 @@ export async function rechnungenNachLeistung(period: VatPeriod, behandlungen: re
     treatment: r.taxTreatment,
     exemptionReason: r.exemptionReason,
     rate: 0,
-    base: (totals.get(r.id)?.net ?? 0) - (abzuege.get(r.id) ?? 0),
+    base: entgelte.get(r.id)!,
     tax: 0,
   }));
 }
@@ -98,16 +115,19 @@ export async function ausbuchungenNachLeistung(period: VatPeriod, behandlungen: 
   return result;
 }
 
-/** Rückzahlungen je mindernden Beleg und Tag (Bemessungsgrundlage, negativ), Schlüssel `Beleg|Tag` */
-async function rueckzahlungenJeBeleg(ids: string[], q: Db | Tx): Promise<Map<string, number>> {
-  const rueck = new Map<string, number>();
-  if (ids.length === 0) return rueck;
-  for (const p of await advancePayments(ids, q, "plan")) {
-    if (p.kind !== "payment" || p.amount >= 0) continue;
-    const key = `${p.invoiceId}|${p.date}`;
-    rueck.set(key, (rueck.get(key) ?? 0) + p.shares.reduce((s, x) => s + x.base, 0));
-  }
-  return rueck;
+/**
+ * Was den offenen Betrag eines mindernden Belegs ändert: Zahlung, Ausbuchung, Verrechnung und die abgezogene Anzahlung, die
+ * erstattet ist oder in einer neuen Schlussrechnung zählt (anzahlungenImStorno); Bemessungsgrundlage, Rückzahlung negativ
+ */
+type Ausgleich = { date: string; base: number };
+
+async function ausgleicheJeBeleg(ids: string[], q: Db | Tx): Promise<Map<string, Ausgleich[]>> {
+  const result = new Map<string, Ausgleich[]>();
+  const dazu = (id: string, ausgleich: Ausgleich) => result.set(id, [...(result.get(id) ?? []), ausgleich]);
+  if (ids.length === 0) return result;
+  for (const p of await advancePayments(ids, q, "plan")) dazu(p.invoiceId, { date: p.date, base: p.shares.reduce((s, x) => s + x.base, 0) });
+  for (const { stornoId, date, base } of await anzahlungenImStorno(ids, q)) dazu(stornoId, { date, base });
+  return result;
 }
 
 /**
@@ -116,12 +136,9 @@ async function rueckzahlungenJeBeleg(ids: string[], q: Db | Tx): Promise<Map<str
  * als Minderung. Nur Ketten mit einem Storno oder einer Korrektur mit Kennzeichen der Rückgewähr (#1228) vor dem Ende des
  * Zeitraums, vorher hält nichts.
  *
- * Mit `jeKost1` (Bericht je Betrieb, #484) trägt jede Quelle ihren Betrag je KOST1 (`kost1Teile`) aus einem Bestand je
- * mindernden Beleg, der die Änderungen der Kette in Datumsfolge mitführt, je KOST1 nach den Erlösen des Belegs: Ein Zuwachs
- * teilt nach den Erlösen der Stornos und Korrekturen, die an dem Tag festgeschrieben wurden, ohne solche nach allen bis
- * dahin. Eine Abnahme (Rückzahlung) nimmt zuerst von den Belegen, die an dem Tag erstattet werden (Rückzahlungen aus
- * `advancePayments`), höchstens bis zu deren Bestand; der Rest geht nach dem Bestand. Nicht exakt ist nur ein Tag, an dem
- * eine Korrektur festgeschrieben und eine andere erstattet wird: `verlauf` liefert je Tag die Summe.
+ * Mit `jeKost1` (Bericht je Betrieb, #484) trägt jede Quelle ihren Betrag je KOST1 (`kost1Teile`): die Änderung des Bestands
+ * je mindernden Beleg (bestandAm), je KOST1 nach den Erlösen des Belegs. Ein Tag, dessen Änderungen sich zusammen aufheben,
+ * bekommt dafür eine Quelle über 0 (tageDerKette).
  */
 export async function gehalteneMinderungen(
   period: VatPeriod,
@@ -166,20 +183,22 @@ export async function gehalteneMinderungen(
         rechnungKost1Gewichte(q, id, { ohneVerrechnung: true, auchOhneKost1: true }).then((m) => [...m.values()].flat()),
       )
       .get(id)!;
-  const rueck = await rueckzahlungenJeBeleg(
-    [...mindernde.values()].flat().map((b) => b.id),
-    q,
-  );
+  const ids = [...mindernde.values()].flat().map((b) => b.id);
+  const ausgleiche = await ausgleicheJeBeleg(ids, q);
+  const entgelte = await entgeltJeBeleg(ids, q);
   const result: RevenueSource[] = [];
   for (const r of gezaehlt) {
-    const aenderungen = (await verlauf(r, taxes)).filter(({ date }) => date < end);
+    const kette = { belege: mindernde.get(r.id) ?? [], ausgleiche, entgelte };
+    const verlaufJeTag = await verlauf(r, taxes);
+    const aenderungen = (jeKost1 ? tageDerKette(verlaufJeTag, kette) : verlaufJeTag).filter(({ date }) => date < end);
     if (!aenderungen.some(({ date }) => date >= start)) continue;
-    const belege = mindernde.get(r.id) ?? [];
-    // Bestand je mindernden Beleg; je KOST1 nach dessen Erlösen
-    const bestand = new Map<string | null, number>();
+    // let: Bestand nach jeder Änderung
+    let bestand: Bestand = new Map();
     for (const { date, shares } of aenderungen) {
       const base = shares.reduce((s, x) => s + x.base, 0);
-      const teile = jeKost1 ? await kost1TeileFortschreiben(base, date, belege, bestand, rueck, erloese) : undefined;
+      const vorher = bestand;
+      if (jeKost1) bestand = bestandAm(date, zusammen(vorher.values()) + base, kette);
+      const teile = jeKost1 ? await bestandsaenderung(vorher, bestand, erloese) : undefined;
       if (date >= start)
         result.push({
           ...(teile && { kost1Teile: teile }),
@@ -199,74 +218,71 @@ export async function gehalteneMinderungen(
   return result;
 }
 
-type MinderndeBelege = { id: string; issueDate: string }[];
+type MinderndeBelege = { id: string; issueDate: string; storno: boolean }[];
+/** Gehaltener Betrag je mindernden Beleg; null, wenn die Kette keinen hat */
+type Bestand = ReadonlyMap<string | null, number>;
+/** Die mindernden Belege einer Kette in Datumsfolge, was sie ausgleicht, und ihr Entgelt (negativ, im Storno einer Korrektur positiv) */
+type MinderndeKette = { belege: MinderndeBelege; ausgleiche: ReadonlyMap<string, readonly Ausgleich[]>; entgelte: ReadonlyMap<string, number> };
 
-/** Die Änderung eines Tags nach KOST1 aufgeteilt; schreibt den Bestand je mindernden Beleg fort */
-async function kost1TeileFortschreiben(
-  base: number,
-  date: string,
-  belege: MinderndeBelege,
-  bestand: Map<string | null, number>,
-  rueck: ReadonlyMap<string, number>,
-  erloese: (id: string) => Promise<Kost1Betrag[]>,
-): Promise<Kost1Betrag[]> {
-  const teile: Kost1Betrag[] = [];
-  for (const [id, betrag] of await aenderungJeBeleg(base, date, belege, bestand, rueck, erloese)) {
-    bestand.set(id, (bestand.get(id) ?? 0) + betrag);
-    teile.push(...(id ? nachKost1(betrag, await erloese(id)) : [{ kost1: null, betrag }]));
-  }
-  return teile;
+const zusammen = (betraege: Iterable<number>) => [...betraege].reduce((s, b) => s + b, 0);
+
+/**
+ * Der Verlauf und jeder weitere Tag, an dem ein mindernder Beleg entsteht oder ausgeglichen wird: Dort kann sich die Verteilung
+ * ändern, obwohl die Summe gleich bleibt, etwa wenn eine Korrektur entsteht und eine gleich hohe erstattet wird.
+ */
+function tageDerKette(verlauf: AdvanceVatChange[], { belege, ausgleiche }: MinderndeKette): AdvanceVatChange[] {
+  const tage = new Set(belege.flatMap((b) => [b.issueDate, ...(ausgleiche.get(b.id) ?? []).map((a) => a.date)]));
+  const ohneAenderung = [...tage].filter((tag) => !verlauf.some(({ date }) => date === tag)).map((date) => ({ date, shares: [] }));
+  return [...verlauf, ...ohneAenderung].toSorted((a, b) => a.date.localeCompare(b.date));
 }
 
 /**
- * Die Änderung eines Tags je mindernden Beleg. Ein Zuwachs teilt nach den Erlösen der Belege des Tages, sonst aller Belege bis
- * dahin. Eine Abnahme nimmt zuerst von den Belegen, die an dem Tag erstattet werden, höchstens bis zu ihrem Bestand; der Rest
- * geht nach dem Bestand.
+ * Wie sich der gehaltene Betrag am Ende eines Tages auf die mindernden Belege verteilt: Jeder hält, was von ihm noch zu
+ * erstatten ist. Das Storno einer Korrektur ist negativ, bis der Kunde es bezahlt (nachträgliche Erhöhung des Entgelts, UStAE 17.1
+ * Abs. 2 Satz 4), und mindert so, was das Storno der Rechnung zu viel hält. Hält die Kette nach einem Storno nichts mehr, steht
+ * jeder Beleg auf 0.
+ *
+ * Ist die Rechnung nicht voll bezahlt, hält die Kette weniger: Der offene Rest geht zuerst von den Korrekturen ab, von der
+ * ältesten an, dann von den Stornos im Verhältnis ihres Entgelts abzüglich dessen, was darauf schon gezahlt ist.
  */
-async function aenderungJeBeleg(
-  base: number,
-  date: string,
-  belege: MinderndeBelege,
-  bestand: ReadonlyMap<string | null, number>,
-  rueck: ReadonlyMap<string, number>,
-  erloese: (id: string) => Promise<Kost1Betrag[]>,
-): Promise<Map<string | null, number>> {
-  const jeBeleg = new Map<string | null, number>();
-  const dazu = (id: string | null, betrag: number) => jeBeleg.set(id, (jeBeleg.get(id) ?? 0) + betrag);
-  if (base > 0) {
-    const amTag = belege.filter((b) => b.issueDate === date);
-    const gewicht: Kost1Betrag[] = [];
-    for (const b of amTag.length > 0 ? amTag : belege.filter((b) => b.issueDate <= date))
-      gewicht.push({ kost1: b.id, betrag: (await erloese(b.id)).reduce((s, e) => s + e.betrag, 0) });
-    for (const t of nachKost1(base, gewicht)) dazu(t.kost1, t.betrag);
-    return jeBeleg;
-  }
-  // let: Rest läuft über die erstatteten Belege
-  let rest = base;
-  for (const b of belege) {
-    const erstattet = rueck.get(`${b.id}|${date}`);
-    if (!erstattet || rest === 0) continue;
-    const ab = Math.max(erstattet, -(bestand.get(b.id) ?? 0), rest);
-    dazu(b.id, ab);
+function bestandAm(date: string, gehalten: number, { belege, ausgleiche, entgelte }: MinderndeKette): Bestand {
+  const bestand = new Map<string | null, number>();
+  const bisHeute = (id: string) => (ausgleiche.get(id) ?? []).filter((a) => a.date <= date);
+  // Eine Rückzahlung kann vor dem Datum ihrer Korrektur liegen: Bis dahin steht sie negativ gegen eine andere Korrektur, auch
+  // wenn die Kette zusammen nichts hält
+  const amTag = belege.filter((b) => b.issueDate <= date || bisHeute(b.id).length > 0);
+  if (gehalten === 0 && amTag.some((b) => b.storno && b.issueDate <= date)) return bestand;
+  for (const { id, issueDate } of amTag) bestand.set(id, zusammen(bisHeute(id).map((a) => a.base)) - (issueDate <= date ? entgelte.get(id)! : 0));
+  // let: Was die Kette weniger hält, läuft über die Korrekturen
+  let rest = zusammen(bestand.values()) - gehalten;
+  for (const { id } of amTag.filter((b) => !b.storno)) {
+    const ab = Math.max(0, Math.min(bestand.get(id)!, rest));
+    bestand.set(id, bestand.get(id)! - ab);
     rest -= ab;
   }
-  if (rest !== 0)
-    for (const t of nachKost1(
-      rest,
-      [...bestand].map(([kost1, betrag]) => ({ kost1, betrag: betrag + (jeBeleg.get(kost1) ?? 0) })),
-    ))
-      dazu(t.kost1, t.betrag);
-  return jeBeleg;
+  if (rest === 0) return bestand;
+  const offen = [...bestand].map(([kost1, betrag]) => ({ kost1, betrag }));
+  for (const { kost1: id, betrag } of nachKost1(-rest, offen)) bestand.set(id, (bestand.get(id) ?? 0) + betrag);
+  return bestand;
 }
 
-/** Die Stornos und Korrekturen mit Kennzeichen je Kette der Rechnungen, in einer Abfrage für alle Ketten */
+/** Die Änderung zwischen zwei Beständen nach KOST1, je Beleg kumuliert gerundet: Raten lassen keinen Cent stehen */
+async function bestandsaenderung(vorher: Bestand, nachher: Bestand, erloese: (id: string) => Promise<Kost1Betrag[]>): Promise<Kost1Betrag[]> {
+  const teile: Kost1Betrag[] = [];
+  for (const id of new Set([...vorher.keys(), ...nachher.keys()]))
+    if (vorher.get(id) !== nachher.get(id)) teile.push(...kost1Zuwachs(id ? await erloese(id) : [], vorher.get(id) ?? 0, nachher.get(id) ?? 0));
+  return teile;
+}
+
+/** Die Stornos und Korrekturen mit Kennzeichen je Kette der Rechnungen, die ältesten zuerst, in einer Abfrage für alle Ketten */
 async function minderndeBelege(rechnungen: readonly Rechnung[], q: Db | Tx): Promise<Map<string, MinderndeBelege>> {
   const result = new Map<string, MinderndeBelege>();
   if (rechnungen.length === 0) return result;
-  const rows = await q.execute<{ wurzel: string; id: string; issue_date: string }>(sql`with recursive kette(wurzel, id) as (
+  const rows = await q.execute<{ wurzel: string; id: string; issue_date: string; storno: boolean }>(sql`with recursive kette(wurzel, id) as (
     select id, id from invoices where id in ${rechnungen.map((r) => r.id)}
     union select k.wurzel, i.id from invoices i join kette k on i.corrects_id = k.id where i.status = 'final'
-  ) select k.wurzel, i.id, i.issue_date::text as issue_date from invoices i join kette k on k.id = i.id where i.reduction_rule is not null`);
-  for (const { wurzel, id, issue_date } of rows) result.set(wurzel, [...(result.get(wurzel) ?? []), { id, issueDate: issue_date }]);
+  ) select k.wurzel, i.id, i.issue_date::text as issue_date, i.kind = 'storno' as storno
+    from invoices i join kette k on k.id = i.id where i.reduction_rule is not null order by i.issue_date, i.number_year, i.number_counter, i.number`);
+  for (const { wurzel, id, issue_date, storno } of rows) result.set(wurzel, [...(result.get(wurzel) ?? []), { id, issueDate: issue_date, storno }]);
   return result;
 }

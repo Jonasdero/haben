@@ -114,7 +114,7 @@ export {
 } from "./manual.ts";
 export { periodReported, vatPeriodsOf } from "./gemeldet.ts";
 export { createPauschale, listPauschalen, pauschaleInputSchema, reversePauschale } from "./pauschalen.ts";
-export { jahrespauschaleBetrag, tagespauschaleAusschluss } from "./pauschalen-ausschluss.ts";
+export { jahrespauschaleBetrag, kost1DerPauschale, tagespauschaleAusschluss } from "./pauschalen-ausschluss.ts";
 export {
   iabBestand,
   iabBetriebAendern,

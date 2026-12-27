@@ -1,8 +1,9 @@
-import { kleinunternehmerRegelnGelten, leistungsdatum } from "@haben/core";
+import { kleinunternehmerRegelnGelten, landName, leistungsdatum } from "@haben/core";
 import type { IncomingInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { geprueft as nachSchema, UserError } from "../../errors.ts";
+import { euFrage } from "../../../lib/eu-kunde.ts";
 import { kostenstellenAngaben } from "../../../lib/kostenstellen-angaben.ts";
 import { listCostCenters } from "../kostenstellen/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
@@ -55,6 +56,9 @@ export async function eindeutigeFremdrechnung(
     .select({
       name: schema.contacts.name,
       ustId: schema.contacts.ustId,
+      land: schema.contacts.land,
+      plz: schema.contacts.plz,
+      vatTerritory: schema.contacts.vatTerritory,
       isSammelkontakt: schema.contacts.isSammelkontakt,
       archivedAt: schema.contacts.archivedAt,
     })
@@ -75,6 +79,16 @@ export async function eindeutigeFremdrechnung(
   if (invoice && !passtZumKaeufer(invoice, kontakt) && (await kontakteZumKaeufer(invoice)) > 0) {
     const grund = `Zu „${invoice.buyer?.name?.trim()}“ gibt es eigene Kontakte; wähle den Kunden im Formular statt des Sammelkontakts „${kontakt.name}“.`;
     return { eindeutig: false, nummer, grund };
+  }
+  const { taxTreatment, taxDetails } = ergebnis.angaben;
+  const euKunde = euFrage({
+    treatment: taxTreatment ?? "regulaer",
+    details: taxDetails ?? null,
+    kunde: kontakt,
+    kleinunternehmer: false,
+  });
+  if (euKunde?.offen) {
+    return { eindeutig: false, nummer, grund: `Kunde in ${landName(euKunde.land)}: Ob er Privatkunde ist und was er bekommt, wählst du im Formular.` };
   }
   const [ohneSphaere] = await sphaereFehlt(db, await loadCompany(), ergebnis.angaben);
   if (ohneSphaere) return { eindeutig: false, nummer, grund: `${ohneSphaere}.` };

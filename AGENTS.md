@@ -12,4 +12,6 @@ Typst layouts for documents, with the field contract), `jahreswerte` (official y
 
 ## Skills
 
+Weitere aus der Werkbank: `sicherheitsmeldungen` (private Meldungen über GitHub finden und beheben).
+
 Weitere aus der Werkbank: `funde-sichten` (ob aus einem Nebenfund ein Issue wird).

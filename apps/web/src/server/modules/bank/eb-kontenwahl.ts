@@ -4,9 +4,9 @@ import { externeQuellen } from "./abruf-bindung.ts";
 import { accountForIban, normalizeIban } from "./accounts.ts";
 import { BankError } from "./bank-error.ts";
 import { ABGELAUFEN, abgelaufen } from "./eb-abrufstand.ts";
+import { sitzungVon } from "./eb-verbindungen.ts";
 import { accountFetchFrom, ausZustimmungenNehmen, kontenUebernehmen } from "./konto-uebernahme.ts";
 import { uebernommeneVormerkungenLoeschen, verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
-import { decrypt } from "../../crypto.ts";
 import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import type { BankConnectionAccount, BankConnectionReleasedAccount } from "../../db/schema.ts";
 
@@ -112,20 +112,12 @@ export async function kontenwahlLaden(id: string) {
   return { id: z.id, aspspName: z.aspspName, konten: await kontenZurWahl(db, z) };
 }
 
-/** Sitzung einer Zustimmung; keine, wenn sie mit einem früheren HABEN_ENCRYPTION_KEY verschlüsselt ist: Dann läuft sie einfach aus */
-function sitzungVon({ ciphertext }: Zustimmung): string[] {
-  try {
-    return ciphertext ? [decrypt(ciphertext).toString("utf8")] : [];
-  } catch {
-    return [];
-  }
-}
-
 /**
  * Das Ergebnis eines Versuchs ersetzt frühere ohne Konto bei derselben Bank: Hat die Bank freigegeben, eine offene Wahl und
  * fehlgeschlagene Freigaben, sonst nur die fehlgeschlagenen (#3964). Vor der ersten Änderung in der Transaktion aufrufen, die
  * das Ergebnis speichert: Scheitert sie, bleibt der bisherige Grund stehen. Gibt die Sitzungen der ersetzten zurück, damit der
- * Aufrufer sie nach der Transaktion auch bei Enable Banking beendet.
+ * Aufrufer sie nach der Transaktion auch bei Enable Banking beendet. Hat die Bank freigegeben, gilt auch ein älterer Versuch nicht
+ * mehr, dessen Rückleitung Haben noch einlöst (#4117): Er löschte sonst die offene Wahl dieses neueren.
  */
 export async function fruehereVersucheErsetzen(tx: Tx, z: Zustimmung, ersetzte: readonly Zustimmung["status"][]): Promise<string[]> {
   // Auch laufende Versuche sperren, nach `id` wie startConnection: Enden zwei gleichzeitig, wartet der zweite hier und sieht dann das Ergebnis des ersten
@@ -137,7 +129,8 @@ export async function fruehereVersucheErsetzen(tx: Tx, z: Zustimmung, ersetzte: 
     .for("update");
   // Hat ein neuerer Versuch diesen schon verworfen (startConnection), steht `z` nicht mehr da und ersetzt deshalb auch nichts
   if (!versuche.some((v) => v.id === z.id)) return [];
-  const frueher = versuche.filter((v) => v.id !== z.id && ersetzte.includes(v.status) && v.accounts.length === 0);
+  const ueberholt = (v: Zustimmung) => v.status === "wartet" && ersetzte.includes("wahl") && v.createdAt < z.createdAt;
+  const frueher = versuche.filter((v) => v.id !== z.id && (ersetzte.includes(v.status) || ueberholt(v)) && v.accounts.length === 0);
   for (const v of frueher) await tx.delete(schema.bankConnections).where(eq(schema.bankConnections.id, v.id));
   return frueher.flatMap(sitzungVon);
 }

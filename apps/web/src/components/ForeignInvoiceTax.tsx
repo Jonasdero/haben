@@ -9,6 +9,7 @@ import {
   TAX_TREATMENTS,
   type TaxTreatment,
 } from "@haben/core";
+import { EuKundeFields } from "./EuKundeFields.tsx";
 import { Field } from "./Field.tsx";
 import { ForeignTaxFields } from "./ForeignTaxFields.tsx";
 import { AssetDisposalField, EMPTY_DETAILS } from "./OutgoingTaxFields.tsx";
@@ -16,7 +17,7 @@ import { treatmentHint } from "./treatment-hint.ts";
 
 /**
  * Steuer der übernommenen Fremdrechnung (#660): Behandlung, Leistungsort im Ausland (#1392), Verkauf aus dem Anlagevermögen
- * (#2873), Netto und Steuer je Satz
+ * (#2873), Privatkunde im EU-Ausland (#3656), Netto und Steuer je Satz
  */
 
 export type TaxRow = { rate: string; net: string; tax: string };
@@ -81,6 +82,7 @@ export function TaxSection({
   onForeignPlace,
   assetDisposal,
   onAssetDisposal,
+  euKunde,
   rows,
   onRows,
 }: {
@@ -95,6 +97,8 @@ export function TaxSection({
   onForeignPlace: (place: OutgoingTaxDetails["foreignPlace"]) => void;
   assetDisposal: boolean;
   onAssetDisposal: (assetDisposal: boolean) => void;
+  /** Kunde im EU-Ausland: Frage nach Privatkunde und Art der Leistung (euFrage); sonst undefined */
+  euKunde?: { land: string; antwort: OutgoingTaxDetails["euConsumer"]; onAntwort: (antwort: OutgoingTaxDetails["euConsumer"]) => void } | undefined;
   exemptionReason: string;
   onExemptionReason: (reason: string) => void;
   rows: TaxRow[];
@@ -142,6 +146,16 @@ export function TaxSection({
           update={(patch) => onForeignPlace(patch.foreignPlace ?? null)}
           treatment={treatment}
           kleinunternehmer={kleinunternehmerRegelnGelten(kleinunternehmer, kleinunternehmerAmLeistungstag)}
+        />
+      )}
+      {euKunde && (
+        <EuKundeFields
+          land={euKunde.land}
+          treatment={treatment}
+          abschluss="Übernehmen"
+          values={{ ...EMPTY_DETAILS, foreignPlace, euConsumer: euKunde.antwort }}
+          disabled={false}
+          update={(patch) => euKunde.onAntwort(patch.euConsumer)}
         />
       )}
       <AssetDisposalField values={{ ...EMPTY_DETAILS, assetDisposal }} disabled={false} update={(patch) => onAssetDisposal(patch.assetDisposal ?? false)} />

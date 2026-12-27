@@ -1,4 +1,4 @@
-import type { TaxTreatment } from "@haben/core";
+import type { OutgoingTaxDetails, TaxTreatment } from "@haben/core";
 import type { ForeignInvoiceInput, ForeignInvoiceProposal, ForeignRead } from "./fremdrechnung.ts";
 
 /*
@@ -11,7 +11,8 @@ import type { ForeignInvoiceInput, ForeignInvoiceProposal, ForeignRead } from ".
  * oder 7 % ist regulär, E ist beim Kleinunternehmer § 19 UStG. O ist es nicht: Auch beim Kleinunternehmer kann der Umsatz nicht
  * im Inland steuerbar sein (Leistungsort im Ausland, § 3a UStG), und das bucht auf ein anderes Konto. Z, AE, K, G, O sowie E ohne
  * Kleinunternehmer verlangen eine Angabe, die nur der Mensch macht (Befreiungsvorschrift, Leistungsort, Lieferung oder Leistung),
- * und bleiben beim Formular.
+ * und bleiben beim Formular. Ebenso eine Rechnung ins EU-Ausland, solange Privatkunde und Art der Leistung offen sind (#3656;
+ * eindeutigeFremdrechnung kennt das Land des Kunden).
  */
 
 /** Ob die Datei ohne Formular übernommen werden kann, und wenn nicht, warum */
@@ -33,6 +34,11 @@ function behandlung(read: Exclude<ForeignRead, null | "unlesbar">, kleinunterneh
   const fremd = taxes.find((t) => t.category !== "S" || !REGULAERE_SAETZE.has(t.rate));
   if (!fremd) return { treatment: "regulaer" };
   return { grund: `Steuerkategorie ${fremd.category} zu ${fremd.rate / 100} % ist nicht eindeutig: Die Steuerbehandlung wählst du im Formular.` };
+}
+
+function steuerangaben({ assetDisposal, euConsumer }: ForeignInvoiceProposal): OutgoingTaxDetails | null {
+  if (!assetDisposal && !euConsumer) return null;
+  return { exemption: null, ancillary: null, foreignPlace: null, assetDisposal, ...(euConsumer ? { euConsumer } : {}) };
 }
 
 /** Die Steuerbehandlung für die Rückfrage, wie das Formular sie zeigt: „§ 19 UStG“ oder die Sätze, etwa „19 % und 7 % USt“ */
@@ -81,8 +87,8 @@ export function eindeutigeAngaben(
       contactId: proposal.contactId,
       taxTreatment: steuer.treatment,
       exemptionReason: "",
-      // Wie im Formular: Den Verkauf aus dem Anlagevermögen nennen nur die Angaben der REST-API (#2873)
-      taxDetails: proposal.assetDisposal ? { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: true } : null,
+      // Wie im Formular: Verkauf aus dem Anlagevermögen (#2873) und Privatkunde im EU-Ausland (#3656) nennen nur die Angaben der REST-API
+      taxDetails: steuerangaben(proposal),
       taxes: proposal.taxes,
       buyerOrderReference: proposal.buyerOrderReference,
       sellerOrderReference: proposal.sellerOrderReference,

@@ -1,10 +1,10 @@
-import { bwaZeitraum, kalenderjahr, type WirtschaftsjahrEinstellung } from "@haben/core";
+import { bwaZeitraum, kalenderjahr, KOSTENSTELLEN_DATUM, type KostenstellenDatum, type WirtschaftsjahrEinstellung } from "@haben/core";
 import { z } from "zod/mini";
 import { ERSTES_JAHR, LETZTES_JAHR } from "./jahre.ts";
 
 /*
- * Auswahl der Kostenstellenauswertung (#3669) in der Adresse, für die Seite und den CSV-Export
- * (/api/auswertungen/kostenstellen) gleich. `zeitraum` fehlt beim Jahr oder Monat, „alle“ gilt ohne Grenzen, „frei“ mit von
+ * Auswahl der Kostenstellenauswertung (#3669) in der Adresse, für die Seite und den Export als CSV und PDF
+ * (/api/auswertungen/kostenstellen/csv und /pdf) gleich. `zeitraum` fehlt beim Jahr oder Monat, „alle“ gilt ohne Grenzen, „frei“ mit von
  * und bis. `kost1` und `kost2`: fehlt heißt alle, leer heißt ohne Kostenstelle.
  */
 
@@ -19,7 +19,7 @@ export const kostenstellenSucheFelder = {
   bis: z.optional(datum),
   kost1: z.optional(kennung),
   kost2: z.optional(kennung),
-  modus: z.optional(z.enum(["buchung", "euer"])),
+  modus: z.optional(z.enum(Object.keys(KOSTENSTELLEN_DATUM) as KostenstellenDatum[])),
 };
 
 export const kostenstellenSuche = z.object({ ...kostenstellenSucheFelder, jahr: z.int().check(z.minimum(ERSTES_JAHR), z.maximum(LETZTES_JAHR)) });
@@ -36,10 +36,10 @@ export function kostenstellenZeitraum(
   return monat ? bwaZeitraum("monat", jahr, monat, einstellung) : bwaZeitraum("jahr", jahr, undefined, einstellung);
 }
 
-export function kostenstellenExportAdresse(suche: KostenstellenSuche): string {
+export function kostenstellenExportAdresse(format: "csv" | "pdf", suche: KostenstellenSuche): string {
   const params = new URLSearchParams();
   for (const [name, wert] of Object.entries(suche)) if (wert !== undefined) params.set(name, String(wert));
-  return `/api/auswertungen/kostenstellen?${params}`;
+  return `/api/auswertungen/kostenstellen/${format}?${params}`;
 }
 
 /** Die Auswahl aus der Abfrage einer Adresse von `kostenstellenExportAdresse`; null, wenn sie nicht passt */

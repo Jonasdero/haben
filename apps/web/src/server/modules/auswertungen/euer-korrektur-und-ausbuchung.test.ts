@@ -5,7 +5,8 @@ import { LEISTUNG, speichereAnteile, UEBER_ALLES, zweiSaetze } from "./test-zwei
 
 /*
  * Skonto oder Forderungsausfall neben einer Korrektur (#3907): Die EÜR teilt die Einnahmen so in Entgelt und Umsatzsteuer auf wie
- * die Voranmeldung. Aufhebungen und Storno in euer-korrektur-und-ausbuchung-aufgehoben.test.ts.
+ * die Voranmeldung. Aufhebungen und Storno in euer-korrektur-und-ausbuchung-aufgehoben.test.ts, ohne Ausbuchung in
+ * euer-korrektur-ohne-ausbuchung.test.ts.
  */
 
 const OHNE_LEISTUNGSDATUM = { name: "ohne Leistungsdatum", angaben: undefined };
@@ -173,13 +174,14 @@ describe.skipIf(!testDatabaseUrl)("EÜR nach Korrektur und Ausbuchung (Postgres,
       await zahle(id, 11_900, "2025-12-02");
       await verrechne(id, korrekturId, 10_700, "2025-12-05");
       const bezahlt = await einnahmen(2025);
-      expect(bezahlt).toEqual({ einnahmenSteuerpflichtig: 100_925, vereinnahmteUst: 18_075 });
+      const [entgelt, ust] = versteuerung === "soll" ? [100_000, 19_000] : [100_925, 18_075];
+      expect(bezahlt).toEqual({ einnahmenSteuerpflichtig: entgelt, vereinnahmteUst: ust });
       const [zahlung] = await u.sql<{ id: string }[]>`select id from allocations where amount = 11900`;
       await u.bank.reverseAllocation(actor, zahlung!.id, "2026-01-20");
       await ausbuchen("forderungsausfall", id, 11_900, "2026-02-05");
       expect(await einnahmen(2025)).toEqual(bezahlt);
       // Bei Soll bleiben über beide Jahre 900,00 € und 171,00 €, wie gemeldet
-      if (versteuerung === "soll") expect(await einnahmen()).toEqual({ einnahmenSteuerpflichtig: 90_000 - 100_925, vereinnahmteUst: 17_100 - 18_075 });
+      if (versteuerung === "soll") expect(await einnahmen()).toEqual({ einnahmenSteuerpflichtig: 90_000 - entgelt!, vereinnahmteUst: 17_100 - ust! });
     });
 
     it.each(VERSTEUERUNG)("%s: Storno nach aufgehobener Verrechnung und Ausbuchung, erstattet: keine Einnahmen", async (versteuerung) => {
@@ -253,15 +255,6 @@ describe.skipIf(!testDatabaseUrl)("EÜR nach Korrektur und Ausbuchung (Postgres,
       await verrechne(id, await korrektur(id, "2026-01-10", 5_000), 5_350, "2026-01-15");
       expect(await einnahmen(2025)).toEqual(vorher);
     });
-  });
-
-  it.each(["soll", "ist"] as const)("%s: ohne Ausbuchung bleibt die Aufteilung nach den Zahlungen", async (versteuerung) => {
-    await firma(u, { kontenrahmen: "SKR03", versteuerung });
-    const id = await rechnung();
-    const korrekturId = await korrektur(id);
-    await zahle(id, 119_000, "2026-10-06");
-    await verrechne(id, korrekturId, 10_700, "2026-11-02");
-    expect(await einnahmen()).toEqual({ einnahmenSteuerpflichtig: 100_925, vereinnahmteUst: 18_075 });
   });
 
   it.each(["soll", "ist"] as const)("%s: ohne Korrektur trägt der Skonto beide Sätze", async (versteuerung) => {

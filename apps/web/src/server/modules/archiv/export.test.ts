@@ -267,6 +267,7 @@ describe.skipIf(!testDatabaseUrl)("Jahresarchiv (Postgres)", () => {
         "stammdaten/kontakte.csv",
         "stammdaten/kontakt-versionen.csv",
         "stammdaten/bankkonten.csv",
+        "stammdaten/kostenstellen.csv",
         "stammdaten/firma.json",
         "protokoll/audit.csv",
         "protokoll/pruefwert.txt",

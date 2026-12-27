@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { and, eq, gt, lte } from "drizzle-orm";
-import { decrypt, encrypt } from "../../crypto.ts";
+import { decrypt, encrypt, gespeicherterZugang } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
@@ -26,7 +26,9 @@ export async function starteOAuth(actor: string, provider: string, eingabe: Reco
       .where(and(eq(schema.pspConnections.id, verbindungId), eq(schema.pspConnections.provider, provider)));
     if (!existing) throw invalid();
     if (JSON.stringify(adapter.configSchema.parse(existing.config)) === JSON.stringify(parsedConfig)) {
-      const bisher = adapter.zugangLesen(decrypt(existing.ciphertext).toString("utf8")) as Record<string, unknown>;
+      // Nicht mehr lesbar (#4189): nichts zu ergänzen, der Anbieter nennt fehlende Felder wie beim ersten Verbinden
+      const text = gespeicherterZugang(existing.ciphertext);
+      const bisher = text === null ? {} : (adapter.zugangLesen(text) as Record<string, unknown>);
       eingabe = Object.fromEntries(
         adapter.felder.filter((f) => f.art === "geheim").map((f) => [f.name, eingabe[f.name]?.trim() || String(bisher[f.name] ?? "")]),
       );

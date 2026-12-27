@@ -3,7 +3,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent, type ReactNode } from "react";
 import { useHeute } from "../../lib/heute.ts";
-import { useAction } from "../../lib/use-action.ts";
+import { type Notice, useAction } from "../../lib/use-action.ts";
 import { datumFehler, useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { fileAnnualElsewhere } from "../../server/functions/annual.ts";
 import { Field } from "../Field.tsx";
@@ -25,8 +25,8 @@ const nachJahr = (year: number) => kalenderjahrZeitraum(year + 1).von;
 /** Betrieb, für den die Anlage EÜR vermerkt wird, bei eingeschalteten Betrieben (#484); `weitereOffen`: andere Betriebe des Jahres ohne Abgabe */
 type Betrieb = { id: string; name: string; weitereOffen?: number | undefined };
 
-const dialogTitel = (art: VermerkArt, year: number, betrieb: Betrieb | undefined) =>
-  `${LABEL[art]}${betrieb ? ` „${betrieb.name}“` : ""} ${year} als abgegeben vermerken`;
+/** Im Titel des Dialogs und in der Meldung danach: Sind andere Betriebe noch offen, sagt nur der Name, welcher gemeint ist */
+const erklaerung = (art: VermerkArt, year: number, betrieb: Betrieb | undefined) => `${LABEL[art]}${betrieb ? ` „${betrieb.name}“` : ""} ${year}`;
 
 /** Ein Vermerk, wie ihn annualOverview je Formular liefert */
 export interface JahresvermerkStand {
@@ -63,8 +63,8 @@ export function AbgabeVermerken({
   betrieb,
   berechnet,
   vermerkt,
-  abweichung,
-  onAbweichung: setAbweichung,
+  meldung,
+  melden,
   gesperrt,
   dialog,
 }: {
@@ -75,11 +75,11 @@ export function AbgabeVermerken({
   berechnet: number;
   vermerkt: JahresvermerkStand | null;
   /**
-   * Hinweis aus dem Vergleich mit dem gerechneten Betrag; der Vermerk gilt auch bei Abweichung. Die Seite hält ihn, weil die
-   * Karte mit dem Vermerk an eine andere Stelle rückt und dabei neu entsteht (#2114)
+   * Vermerkt, mit dem Hinweis aus dem Vergleich mit dem gerechneten Betrag; der Vermerk gilt auch bei Abweichung. Der Abschnitt
+   * hält die Meldung, weil die Karte mit dem Vermerk an eine andere Stelle rückt und dabei neu entsteht (#2114)
    */
-  abweichung: string | null;
-  onAbweichung: (hinweis: string | null) => void;
+  meldung: Notice;
+  melden: (meldung: Notice) => void;
   /** Warum sich gerade nichts vermerken lässt (Körperschaft- und Gewerbesteuer vor dem Abschluss), sonst leer */
   gesperrt?: string | null;
   /** Siehe VermerkAbschnitt */
@@ -121,19 +121,20 @@ export function AbgabeVermerken({
       const data = vermerkDaten({ art, year, betriebId: betrieb?.id, filedOn, ticket, betrag: mitBetrag ? cents : null, begruendung, bestaetigt, file });
       const result = await vermerken({ data });
       if (!result.ok) throw new Error(result.message);
-      setAbweichung(result.hinweis);
+      await router.invalidate({ sync: true });
       setOpen(false);
-      await router.invalidate();
+      const text = `${erklaerung(art, year, betrieb)} als abgegeben vermerkt.`;
+      melden({ tone: result.hinweis ? "info" : "ok", text: result.hinweis ? `${text}\n${result.hinweis}` : text, fokus: true });
     });
   }
 
   // Noch kein gültiger Abgabetag; den Grund nennt die Seite oben (TaxYearStatus)
   const laufend = today < nachJahr(year);
 
-  if (vermerkt) return <VermerktKarte art={art} year={year} berechnet={berechnet} vermerkt={vermerkt} abweichung={abweichung} />;
+  if (vermerkt) return <VermerktKarte art={art} year={year} berechnet={berechnet} vermerkt={vermerkt} meldung={meldung} />;
 
   const formular = (
-    <FormDialog open={open} title={dialogTitel(art, year, betrieb)} onClose={() => !busy && setOpen(false)}>
+    <FormDialog open={open} title={`${erklaerung(art, year, betrieb)} als abgegeben vermerken`} onClose={() => setOpen(false)} gesperrt={busy}>
       <form ref={form} onSubmit={absenden} noValidate>
         {dialog && (
           <p className="small muted" style={{ margin: 0 }}>
@@ -290,8 +291,8 @@ export function VermerkAbschnitt({
   dialog?: VermerkDialog | undefined;
 }) {
   const [offen, setOffen] = useState(false);
-  // Hier statt in der Karte: Mit dem Vermerk verlässt sie den Abschnitt, entsteht neu und verlöre den Hinweis des Servers
-  const [abweichung, setAbweichung] = useState<string | null>(null);
+  // Hier statt in der Karte: Mit dem Vermerk verlässt sie den Abschnitt, entsteht neu und verlöre die Meldung
+  const [meldung, melden] = useState<Notice>(null);
   const karte = (
     <AbgabeVermerken
       art={art}
@@ -299,8 +300,8 @@ export function VermerkAbschnitt({
       betrieb={betrieb}
       berechnet={berechnet}
       vermerkt={vermerkt}
-      abweichung={abweichung}
-      onAbweichung={setAbweichung}
+      meldung={meldung}
+      melden={melden}
       gesperrt={gesperrt}
       dialog={dialog}
     />
@@ -326,13 +327,13 @@ function VermerktKarte({
   year,
   berechnet,
   vermerkt,
-  abweichung,
+  meldung,
 }: {
   art: VermerkArt;
   year: number;
   berechnet: number;
   vermerkt: JahresvermerkStand;
-  abweichung: string | null;
+  meldung: Notice;
 }) {
   const kopf = ["Außerhalb von Haben"];
   if (!vermerkt.filedOn) kopf.push("Tag der Abgabe nicht vermerkt");
@@ -352,11 +353,6 @@ function VermerktKarte({
           </>
         )}
       </p>
-      {abweichung && (
-        <p className="banner banner-info" role="status">
-          {abweichung}
-        </p>
-      )}
       {/* Offen, nicht eingeklappt (#355): höchstens zwei kurze Zeilen */}
       {vermerkt.note && (
         <p className="small" style={{ margin: 0 }}>
@@ -368,6 +364,7 @@ function VermerktKarte({
           <NewTabLink href={`/api/protokoll/${vermerkt.id}`}>Übermittlungsprotokoll (PDF)</NewTabLink>
         </p>
       )}
+      <NoticeBanner notice={meldung} />
     </section>
   );
 }

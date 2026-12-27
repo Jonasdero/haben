@@ -63,6 +63,9 @@ const NETWORK_ERROR = /^(Failed to fetch|NetworkError when attempting to fetch r
  */
 const PROXY_PAGE = /^\s*<|^Invariant failed|^(Bad Gateway|Service Unavailable|Gateway Timeout|404 page not found|no available server)\s*$/;
 
+/** Ob statt Haben das Netz oder der Proxy davor geantwortet hat; der Text davon ist keine Meldung für Benutzer */
+export const nichtErreichbar = (error: Error): boolean => (error instanceof TypeError && NETWORK_ERROR.test(error.message)) || PROXY_PAGE.test(error.message);
+
 /**
  * Meldung, wenn das Blatt nicht gesetzt werden kann (#1147): immer zuerst der eigene Satz, damit sie sich von einer
  * Meldung zum Speichern unterscheidet. Eine Meldung des Servers (Fachfehler oder „Interner Fehler“) steht dahinter,
@@ -70,9 +73,7 @@ const PROXY_PAGE = /^\s*<|^Invariant failed|^(Bad Gateway|Service Unavailable|Ga
  */
 export function previewFailure(error: unknown): string {
   if (!(error instanceof Error) || !error.message) return PREVIEW_FAILED;
-  if ((error instanceof TypeError && NETWORK_ERROR.test(error.message)) || PROXY_PAGE.test(error.message)) {
-    return `${PREVIEW_FAILED} Haben ist gerade nicht erreichbar.`;
-  }
+  if (nichtErreichbar(error)) return `${PREVIEW_FAILED} Haben ist gerade nicht erreichbar.`;
   // renderPreview beginnt seine Meldung schon mit dem Satz
   return error.message.startsWith(PREVIEW_FAILED) ? error.message : `${PREVIEW_FAILED} ${error.message}`;
 }

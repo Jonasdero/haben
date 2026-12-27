@@ -4,6 +4,7 @@ import { schema, type Tx } from "../../db/index.ts";
 import { isUniqueViolation } from "../../errors.ts";
 import { sha256Of, storeFile } from "../../storage.ts";
 import { costCentersByCode, type CostCenterCodes } from "../kostenstellen/index.ts";
+import { ocrTextSpeichern } from "../textebene/index.ts";
 import { melden } from "../webhooks/index.ts";
 import type { DocumentInput } from "./beleg-schema.ts";
 import { updateDocumentIn } from "./beleg-speichern.ts";
@@ -36,11 +37,15 @@ export interface UploadOptions {
   background?: (work: Promise<void>) => void;
   reference?: DocumentReference;
   note?: string;
+  /** OCR-Text aus der REST-API (#1685); er füllt nur die Lücke, wenn die Datei selbst keinen Text hat */
+  ocrText?: string;
   /** Duplikat (#1295): Diese Felder stehen am Beleg, ausgelesen wird dann nichts */
   fields?: DocumentInput;
   /** Kennungen als Vorgabe für alle betrieblichen Positionen (REST-API, #3501); nicht zusammen mit `fields` */
   kostenstellen?: Partial<CostCenterCodes>;
 }
+
+type InsertDocumentResult = { id: string; duplicate: true } | { id: string; duplicate: false; hatOcrText: boolean };
 
 /**
  * Legt die Datei unter der Sperre bis zum Commit der Belegzeile ab, mit `fields` gleich ausgefüllt, sonst mit den
@@ -48,17 +53,17 @@ export interface UploadOptions {
  */
 export async function insertDocument(
   actor: string,
-  row: { bytes: Uint8Array; filename: string; mimeType: string; note: string; reference: DocumentReference | null },
+  row: { bytes: Uint8Array; filename: string; mimeType: string; note: string; reference: DocumentReference | null; ocrText?: string },
   fields: DocumentInput | null,
   kostenstellen: Partial<CostCenterCodes> = {},
-): Promise<UploadResult> {
-  const { bytes, reference, ...values } = row;
+): Promise<InsertDocumentResult> {
+  const { bytes, reference, ocrText, ...values } = row;
   // Vor dem Speichern: Wer dieselbe Referenz erneut schickt, hinterlässt keine zweite Datei
   const known = reference && (await findDocumentByReference(reference));
   if (known) return { id: known.id, duplicate: true };
 
   const mitVorgabe = Boolean(kostenstellen.kost1 || kostenstellen.kost2);
-  return withActor(actor, async (tx) => {
+  return withActor<InsertDocumentResult>(actor, async (tx) => {
     // Geprüft, bevor die Datei gespeichert wird; ein vorhandener Beleg geht vor, auch wenn die Kostenstelle inzwischen archiviert ist
     const vorhanden = mitVorgabe ? await latestWithFile(tx, sha256Of(bytes)) : null;
     if (vorhanden) return { id: vorhanden, duplicate: true };
@@ -81,10 +86,11 @@ export async function insertDocument(
       })
       .returning({ id: schema.documents.id });
     if (!created) return { id: (await latestWithFile(tx, sha256))!, duplicate: true };
+    const hatOcrText = ocrText ? await ocrTextSpeichern(tx, created.id, ocrText) : false;
     if (fields) await updateDocumentIn(tx, created.id, fields);
     else if (mitVorgabe) await schreibePositionen(tx, created.id, vorgabePosition(vorgabe));
     await melden(tx, "beleg.hochgeladen", created.id);
-    return { id: created.id, duplicate: false };
+    return { id: created.id, duplicate: false, hatOcrText };
   }).catch(async (error: unknown) => {
     // Gleichzeitig mit derselben Referenz angelegt: der andere Beleg gilt. Eine dritte Anfrage könnte die eigene Datei gerade nutzen.
     const winner = reference && isUniqueViolation(error, "documents_external_ref") ? await findDocumentByReference(reference) : null;

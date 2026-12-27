@@ -187,6 +187,7 @@ export async function dunningDraft(invoiceId: string, today: string) {
       // Der Empfänger wie auf dem Blatt: der Kontakt von heute, nicht der auf der Rechnung
       customer: beleg?.buyer ? (await withCurrentBuyer(db, beleg.buyer, beleg.contactId)).name : invoice.customer,
       ansprechpartner: beleg?.buyer?.ansprechpartner?.name ?? "",
+      kundennummer: beleg?.buyer?.kundennummer ?? "",
       open: invoice.open,
     },
     level,
@@ -276,8 +277,8 @@ async function dunningDocument(
   const imported = (await importedDunnings([invoice.id], q)).get(invoice.id);
   // Unter der nächsten Stufe liegt nur etwas, wenn schon gemahnt ist: Dann gibt es den Grund
   if (input.level < nextLevel(last, imported)) throw new DunningError(earlierLevelReason(last, imported, invoice.documentType)!);
-  const name = invoice.buyer.ansprechpartner?.name ?? "";
-  const intro = mahnText(input.intro, name);
+  const werte = { ansprechpartner: invoice.buyer.ansprechpartner?.name ?? "", kundennummer: invoice.buyer.kundennummer ?? "" };
+  const intro = mahnText(input.intro, werte);
   if (!preview && !intro.trim()) throw new DunningError("Trag eine Einleitung ein.");
   return {
     ...letterhead,
@@ -305,7 +306,7 @@ async function dunningDocument(
       interestRate: input.interest ? company.dunning.baseRate! + DEFAULT_INTEREST_MARKUP[input.interest] : null,
     }),
     intro,
-    closing: mahnText(input.closing, name),
+    closing: mahnText(input.closing, werte),
   };
 }
 

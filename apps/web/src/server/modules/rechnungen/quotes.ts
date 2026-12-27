@@ -39,7 +39,7 @@ import { belegSaetze, uebernommenesMarkenprofil } from "./beleg-markenprofil.ts"
 import type { ExternalReference } from "./external-reference.ts";
 import { buyerFrom, buyerIssues, draftSeller, invoiceDiscountOf, lineDiscountOf } from "./invoice-document.ts";
 import { insertDraft } from "./invoice-drafts.ts";
-import { orderLines } from "./quote-calculation.ts";
+import { orderCalculation, orderLines } from "./quote-calculation.ts";
 import { quoteDocumentFor } from "./quote-document.ts";
 import { quoteDraftSchema, type Quote, type QuoteDraftInput, type QuoteLine } from "./quote-draft-schema.ts";
 import { insertQuoteDraft } from "./quote-drafts.ts";
@@ -198,22 +198,20 @@ export async function finalizeQuote(actor: string, id: string, version?: string)
   });
 }
 
-/** Abschlag: eine Position zum Steuersatz mit dem größten Anteil am Angebot, Betrag offen */
-function abschlagPosition(
-  lines: { quantity: number; unitPrice: number; taxRate: number }[],
-  quote: { number: string | null; issueDate: string },
-  t: ReturnType<typeof texts>,
-) {
-  const mainRate = lines.reduce<{ rate: number; amount: number } | null>((best, line) => {
-    const amount = Math.abs(line.quantity * line.unitPrice);
-    return !best || amount > best.amount ? { rate: line.taxRate, amount } : best;
-  }, null)?.rate;
+/**
+ * Abschlag ohne Zahlungsplan: eine Position zum Steuersatz mit dem größten Nettoanteil am Auftrag nach der Auswahl des
+ * Kunden und allen Rabatten, Betrag offen. Bei gleichem Anteil gilt der höhere Satz.
+ */
+function abschlagPosition(quote: Quote, lines: QuoteLine[], choices: number[]) {
+  const { taxes } = orderCalculation(quote, lines, choices).totals;
+  const main = taxes.toSorted((a, b) => b.base - a.base || b.rate - a.rate)[0];
+  const t = texts(quote.language);
   return {
     description: t.abschlagFromQuote(quote.number ?? "", t.date(quote.issueDate)),
     quantity: 1000,
     unit: "Psch." as UnitLabel,
     unitPrice: 0,
-    taxRate: (mainRate ?? 0) as 1900 | 700 | 0,
+    taxRate: (main?.rate ?? 0) as 1900 | 700 | 0,
   };
 }
 
@@ -277,9 +275,7 @@ export async function quoteToInvoice(
     const { lines: allLines, contact, choices } = (await getQuote(id, tx))!;
     const lines = withLineDetails(orderLines(allLines, choices), options.lineDetails ?? []);
     const company = await loadCompany(tx);
-    const t = texts(locked.language);
     const planned = variant === "abschlag" && options.planLines ? await options.planLines(tx, locked, allLines, choices) : null;
-    const abschlagLine = abschlagPosition(lines, locked, t);
     const advances =
       variant === "schluss"
         ? (await openAbschlaege(null, tx)).filter((a) => a.quoteId === id && a.contactId === locked.contactId && a.taxTreatment === locked.taxTreatment)
@@ -326,7 +322,7 @@ export async function quoteToInvoice(
         quoteId: id,
         // Der Abschlag ist schon rabattiert berechnet; Rechnung und Schlussrechnung übernehmen die Rabatte des Angebots
         ...(variant === "abschlag" ? {} : invoiceDiscountOf(locked)),
-        lines: variant === "abschlag" ? (planned?.lines ?? [abschlagLine]) : invoiceLines,
+        lines: variant === "abschlag" ? (planned?.lines ?? [abschlagPosition(locked, allLines, choices)]) : invoiceLines,
       },
       { ...(planned ? { paymentPlanRow: planned.row } : {}), ...options.reference },
     );

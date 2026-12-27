@@ -1,4 +1,4 @@
-// Ergebnis eines Laufs der Automatik (auto-zuordnung.ts, auto-ruecklastschrift.ts, auto-gebuehren.ts)
+// Ergebnis eines Laufs der Automatik (auto-zuordnung.ts, auto-ruecklastschrift.ts, auto-geldtransit.ts, auto-gebuehren.ts)
 
 import { formatDate } from "../../../lib/format.ts";
 

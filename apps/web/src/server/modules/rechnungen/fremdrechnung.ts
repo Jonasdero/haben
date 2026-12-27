@@ -1,4 +1,4 @@
-import { addDays, belegartWorte, leistungsdatum, SELF_BILLED_INVOICE, TAX_TREATMENT_KEYS, type TaxTreatment } from "@haben/core";
+import { addDays, belegartWorte, type EuConsumerDetails, leistungsdatum, SELF_BILLED_INVOICE, TAX_TREATMENT_KEYS, type TaxTreatment } from "@haben/core";
 import { readEInvoice } from "@haben/dokumente";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
@@ -223,6 +223,8 @@ export interface ForeignInvoiceProposal extends FremdReferenzen {
   taxes: { rate: number; net: number; tax: number }[];
   /** Verkauf aus dem Anlagevermögen (#2873); eine E-Rechnung kennt das Kennzeichen nicht, nur die Angaben der REST-API */
   assetDisposal: boolean;
+  /** Privatkunde im EU-Ausland (#3656), ebenso nur aus den Angaben; fehlt es, fragt das Formular */
+  euConsumer?: EuConsumerDetails | undefined;
   /** Kostenstellen der ganzen Rechnung (#3806); eine E-Rechnung kennt sie nicht, nur die Angaben der REST-API */
   kost1Id: string | null;
   kost2Id: string | null;

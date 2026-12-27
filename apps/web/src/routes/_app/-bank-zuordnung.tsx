@@ -1,5 +1,6 @@
 import { getRouteApi } from "@tanstack/react-router";
 import { formatDecimal, NOTIZ_MAX_ZEICHEN, wirtschaftsjahrZu } from "@haben/core";
+import { AbbuchungsreiheAmUmsatz } from "../../components/Abbuchungsreihe.tsx";
 import { BankDuplicateNotice } from "../../components/BankDuplicateNotice.tsx";
 import { GebuehrWahl, zuordnenText } from "../../components/BankGebuehr.tsx";
 import { BuchungsVorschlag } from "../../components/BuchungsVorschlag.tsx";
@@ -118,6 +119,7 @@ export function AllocationPanel({
           </HauptAktion>
         )}
         {vonHand.bereich}
+        <AbbuchungsreiheAmUmsatz key={tx.id} reihe={detail.abbuchungsreihe} />
       </div>
       {(beleg || belegPlatz) && <DocumentThumbnail key={beleg?.ziel.id} preview={beleg} />}
     </aside>

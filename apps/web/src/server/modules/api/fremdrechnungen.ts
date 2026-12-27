@@ -53,8 +53,10 @@ export const externalInvoiceSchema = z
       ),
     filename: z.string().describe("Dateiname aus dem ersten Einliefern"),
     herkunft: z
-      .enum(["email", "api", "beleg"])
-      .describe("email: aus dem Ordner für Ausgangsrechnungen des Postfachs; api: über diesen Endpunkt; beleg: aus einem hochgeladenen Beleg (Gutschrift)"),
+      .enum(["email", "api", "beleg", "upload"])
+      .describe(
+        "email: aus dem Ordner für Ausgangsrechnungen des Postfachs; api: über diesen Endpunkt; beleg: aus einem hochgeladenen Beleg (Gutschrift); upload: zu mehreren in Haben hochgeladen",
+      ),
     invoiceId: z.uuid().nullable().describe("Die daraus übernommene Rechnung, das Storno oder die Korrektur (GET /rechnungen/{id})"),
     storniert: z
       .object({ id: z.uuid(), number: z.string() })

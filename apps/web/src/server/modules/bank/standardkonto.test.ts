@@ -45,6 +45,21 @@ describe.skipIf(!testDatabaseUrl)("Standardkonto (Postgres, #3755)", () => {
     expect(eintrag).toMatchObject({ actor, old_value: { open_by_default: true }, new_value: { open_by_default: false } });
   });
 
+  it("wartet beim Wechsel, ohne das neue Konto schon zu halten, sonst blockierte es sich mit der Automatik gegenseitig (#4057)", async () => {
+    const [altes, neues] = [await giro(), await depot()].map((k) => k.id).toSorted();
+    await bank.setDefaultAccount(actor, { id: altes!, openByDefault: true });
+    const { wechsel } = await sql.begin(async (tx) => {
+      const [sperre] = await tx<{ pid: number }[]>`select pg_backend_pid() as pid from bank_accounts where id = ${altes!} for share`;
+      const wechsel = bank.setDefaultAccount(actor, { id: neues!, openByDefault: true });
+      const wartende = () => sql`select pid from pg_stat_activity where ${sperre!.pid} = any(pg_blocking_pids(pid))`;
+      await expect.poll(wartende, { timeout: 10_000 }).toHaveLength(1);
+      expect(await tx`select id from bank_accounts where id = ${neues!} for share nowait`).toHaveLength(1);
+      return { wechsel };
+    });
+    await wechsel;
+    expect((await bank.listAccounts()).find((k) => k.openByDefault)?.id).toBe(neues);
+  }, 30_000);
+
   it("nimmt beim Zurücknehmen eines anderen Kontos die Wahl nicht weg", async () => {
     const [a, b] = [await giro(), await depot()];
     await bank.setDefaultAccount(actor, { id: a.id, openByDefault: true });

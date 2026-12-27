@@ -275,6 +275,25 @@ describe.skipIf(!testDatabaseUrl)("Angebote (Postgres)", () => {
     expect((await invoices.listQuotes("2026-12-01")).find((q) => q.id === quote.id)?.invoiceNumber).toBe(final.number);
   });
 
+  it("Abschlag ohne Zahlungsplan: Steuersatz mit dem größten Nettoanteil am Auftrag nach Rabatten und Auswahl", async () => {
+    const satz = async (overrides: object, choices?: number[]) => {
+      const quote = await quotes.finalizeQuote(actor, (await invoices.createQuoteDraft(actor, draft(overrides))).id);
+      const created = await quotes.quoteToInvoice(actor, quote.id, "2026-10-05", "abschlag", choices ? { choices } : {});
+      return (await invoices.getInvoice(created.id))!.lines.map((l) => l.taxRate);
+    };
+    const vierZuSieben = Array.from({ length: 4 }, () => line(10_000, 700));
+    // 400,00 € zu 7 % gegen 150,00 € zu 19 %, auch wenn die größte einzelne Position 19 % trägt
+    expect(await satz({ lines: [line(15_000), ...vierZuSieben] })).toEqual([700]);
+    // Der Positionsrabatt zählt: 200,00 € abzüglich 60 % sind 80,00 € zu 19 %
+    expect(await satz({ lines: [{ ...line(20_000), discount: { kind: "prozent", value: 6_000 } }, line(10_000, 700)] })).toEqual([700]);
+    // Bruttopreise: 110,00 € zu 19 % enthalten 92,44 € netto, 107,00 € zu 7 % aber 100,00 €
+    expect(await satz({ priceMode: "brutto", lines: [line(11_000), line(10_700, 700)] })).toEqual([700]);
+    // Gewählt ist auch die optionale Position über 300,00 € zu 19 %
+    expect(await satz({ lines: [line(20_000, 700), { ...line(30_000), kind: "optional" }] }, [2])).toEqual([1900]);
+    // Gleich viel zu beiden Sätzen: Der höhere gilt, unabhängig von der Reihenfolge
+    expect(await satz({ lines: [line(10_000, 700), line(10_000)] })).toEqual([1900]);
+  });
+
   it("Abschläge mit Bezug zum Angebot; die Schlussrechnung zieht nur die Abschläge dieses Angebots ab", async () => {
     // Der Kunde bekommt XRechnung, die verlangt eine Telefonnummer des Verkäufers
     await sql`update company set telefon = '+49 941 123456'`;

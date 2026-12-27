@@ -255,4 +255,25 @@ describe.skipIf(!testDatabaseUrl)("Eindeutige Fremdrechnung mit Sammelkontakt (P
       expect(rechnung).toMatchObject({ contact_id: sammel.id, status: "final" });
     },
   );
+
+  it("Kunde im EU-Ausland: Ohne Antwort zu Privatkunde und Leistung geht die Rechnung ins Formular (#3656)", async () => {
+    await firma();
+    const sammel = await kontakt("Webshop-Kunden Österreich", { isSammelkontakt: true, plz: "1010", ort: "Wien", land: "AT" });
+    const rechnung = await datei("SHOP-1010", { name: "Leopold Beispiel" });
+    expect(await invoices.eindeutigeFremdrechnung(rechnung, { contactId: sammel.id })).toEqual({
+      eindeutig: false,
+      nummer: "SHOP-1010",
+      grund: "Kunde in Österreich: Ob er Privatkunde ist und was er bekommt, wählst du im Formular.",
+    });
+    const euConsumer = { isPrivateCustomer: true, supplyKind: "electronic_or_distance" };
+    const ergebnis = await invoices.eindeutigeFremdrechnung(rechnung, { contactId: sammel.id, euConsumer });
+    expect(ergebnis).toMatchObject({ eindeutig: true, angaben: { taxDetails: { assetDisposal: false, euConsumer } } });
+  });
+
+  it("Kunde im EU-Ausland: Kleinunternehmer fragt Haben nicht (#3656)", async () => {
+    await firma("SKR03", "ist", true);
+    const sammel = await kontakt("Webshop-Kunden Österreich", { isSammelkontakt: true, plz: "1010", ort: "Wien", land: "AT" });
+    const rechnung = await datei("SHOP-1011", { name: "Leopold Beispiel" }, { taxRate: 0 });
+    expect(await invoices.eindeutigeFremdrechnung(rechnung, { contactId: sammel.id })).toMatchObject({ eindeutig: true });
+  });
 });

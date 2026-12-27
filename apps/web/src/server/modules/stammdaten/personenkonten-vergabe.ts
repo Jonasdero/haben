@@ -151,7 +151,10 @@ export async function sammelkreditorFreihalten(tx: Tx, nr: number): Promise<void
 /** Nummer je Kontakt und Rolle (Schlüssel personenkontoKey): die vorhandene, sonst eine neu vergebene */
 export async function vergibPersonenkonten(actor: string, wanted: readonly { contactId: string; rolle: PersonenkontoRolle }[]): Promise<Map<string, number>> {
   return withActor(actor, async (tx) => {
-    await lockLedgerAccounts(tx);
+    await lockLedgerAccounts(
+      tx,
+      wanted.map((w) => w.contactId),
+    );
     const result = new Map<string, number>();
     for (const rolle of ["debitor", "kreditor"] as const) {
       const ids = [...new Set(wanted.filter((w) => w.rolle === rolle).map((w) => w.contactId))];

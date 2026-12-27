@@ -19,9 +19,9 @@ interface Sitzung {
   sub: string;
   /** E-Mail oder Name aus dem Profil, nur für „Angemeldet als“ */
   anzeige: string;
-  /** Stellen der Firmen in PORTAL_FIRMEN, die die Person sieht; 50 Adressen passten nicht sicher in ein Cookie */
-  firmen: number[];
-  /** Fingerabdruck von PORTAL_FIRMEN: Ändert sich die Liste, gelten die Stellen nicht mehr */
+  /** Welche Firmen der Liste die Person sieht (auswahlAus) */
+  auswahl: string;
+  /** Fingerabdruck der Liste: Ändert sie sich, gelten die Stellen in `auswahl` nicht mehr */
   liste: string;
 }
 
@@ -51,6 +51,22 @@ export function pruefen<T extends Inhalt["typ"]>(secret: string, cookie: string 
   } catch {
     return null;
   }
+}
+
+/**
+ * Ein Bit je Firma der Liste, in ihrer Reihenfolge: Browser verwerfen ein Cookie, wenn Name und Wert zusammen länger als
+ * 4096 Byte sind (draft-ietf-httpbis-rfc6265bis, 5.6). Adressen oder Stellen als Zahlen passten bei vielen Firmen nicht hinein, und die Anmeldung liefe im Kreis (#1284)
+ */
+export function auswahlAus(sichtbar: readonly boolean[]): string {
+  const bits = Buffer.alloc(Math.ceil(sichtbar.length / 8));
+  for (const [i, ja] of sichtbar.entries()) if (ja) bits[i >> 3]! |= 1 << (i & 7);
+  return bits.toString("base64url");
+}
+
+/** Die Firmen aus `auswahl`, in der Reihenfolge der Liste */
+export function ausgewaehlt(auswahl: string, firmen: readonly PortalFirma[]): PortalFirma[] {
+  const bits = Buffer.from(auswahl, "base64url");
+  return firmen.filter((_, i) => (bits[i >> 3] ?? 0) & (1 << (i & 7)));
 }
 
 /** Fingerabdruck der Liste: Name, Adresse und Gruppe jeder Firma in ihrer Reihenfolge */

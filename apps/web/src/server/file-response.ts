@@ -33,6 +33,18 @@ export function csvResponse(csv: string, filename: string): Response {
   });
 }
 
+/** ZIP als Download, gestreamt */
+export function zipResponse(strom: ReadableStream<Uint8Array>, filename: string): Response {
+  return new Response(strom, {
+    headers: {
+      "Content-Type": "application/zip",
+      "Content-Disposition": `attachment; filename*=UTF-8''${encodeFilename(filename)}`,
+      "Cache-Control": "private, no-store",
+      "X-Content-Type-Options": "nosniff",
+    },
+  });
+}
+
 /** XML-Datei als Download, etwa die SEPA-Überweisung zum Hochladen ins Online-Banking */
 export function xmlDownloadResponse(xml: string, filename: string): Response {
   return new Response(xml, {

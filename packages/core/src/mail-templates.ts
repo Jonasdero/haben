@@ -59,6 +59,7 @@ const RECHNUNG_MAIL_PLACEHOLDERS = {
     description: "nur bei Überweisung und einem Betrag, bei Lastschrift und „Bereits bezahlt“ leer",
   },
   kunde: BELEG_PLATZHALTER.kunde,
+  kundennummer: BELEG_PLATZHALTER.kundennummer,
   ansprechpartner: BELEG_PLATZHALTER.ansprechpartner,
   firma: { label: "Dein Firmenname", group: PARTEIEN },
   marke: MARKE,
@@ -71,6 +72,7 @@ const ANGEBOT_MAIL_PLACEHOLDERS = {
   gueltig: { label: "Gültig bis", group: BELEG },
   betrag: { label: "Gesamtbetrag", group: BELEG },
   kunde: BELEG_PLATZHALTER.kunde,
+  kundennummer: BELEG_PLATZHALTER.kundennummer,
   ansprechpartner: BELEG_PLATZHALTER.ansprechpartner,
   firma: { label: "Dein Firmenname", group: PARTEIEN },
   marke: MARKE,
@@ -222,6 +224,9 @@ export const MAIL_DEFAULT_CHOICE_NAME = "Standard";
 
 /** Höchstzahl benannter Vorlagen; eine Liste für die Auswahl, kein Textarchiv */
 export const MAX_NAMED_MAIL_TEMPLATES = 50;
+
+/** Zeichen der Signatur unter Mails an Kunden (#4021), allgemein und je Markenprofil */
+export const MAX_MAIL_SIGNATURE = 2000;
 
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("de") === b.trim().toLocaleLowerCase("de");
 

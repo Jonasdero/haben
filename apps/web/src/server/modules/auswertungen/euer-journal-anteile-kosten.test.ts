@@ -132,3 +132,38 @@ it.skipIf(!testDatabaseUrl)("berücksichtigt saldierte Erlöse verschiedener Kos
     }),
   );
 });
+
+it.skipIf(!testDatabaseUrl)("hängt zwei Zeilen einer Korrektur zum selben Konto zusammen um", async () => {
+  const { rechnungsAnteile } = await import("./euer-journal-anteile.ts");
+  const teil = (kost1: string, betrag: number) => ({ kost1, kost2: null, betrag });
+  const zeile = (debit: number, credit: number, ...kostenanteile: ReturnType<typeof teil>[]) => ({
+    account: "8195",
+    debit,
+    credit,
+    taxCode: null,
+    kostenanteile,
+  });
+  const kosten: Rechnungskosten = new Map();
+  const zahlung: Buchung = {
+    id: "zahlung",
+    date: "2026-01-03",
+    reversesId: null,
+    position: 2,
+    kontenrahmen: "SKR03",
+    sourceType: "allocation",
+    sourceId: "zahlung",
+    zeilen: [{ account: "1400", debit: 0, credit: 19_000, taxCode: null }],
+  };
+  // 10.000 „B“ sinken um 1.000; davon gehen 4.000 und von „A“ 2.000 an „C“
+  const korrektur = [
+    zeile(1_000, 0, teil("B", 1_000)),
+    zeile(4_000, 4_000, teil("B", 4_000), teil("C", -4_000)),
+    zeile(2_000, 2_000, teil("A", 2_000), teil("C", -2_000)),
+  ];
+  rechnungsAnteile("SKR03", [zeile(0, 20_000, teil("A", -10_000), teil("B", -10_000))], 20_000, [zahlung], {
+    verrechnungen: [{ id: "verrechnung", kontenrahmen: "SKR03", date: "2026-01-02", position: 1, gesamt: -1_000, betrag: 1_000, zeilen: korrektur }],
+    kosten,
+  });
+  const jeKost1 = Object.fromEntries((kosten.get("zahlung")?.[0] ?? []).map((k) => [k.kost1, k.betrag]));
+  expect(jeKost1).toEqual({ A: -8_000, B: -5_000, C: -6_000 });
+});

@@ -45,8 +45,8 @@ import { Route } from "./neu.tsx";
 describe("Dauerbeleg-Formular aus einem Beleg vorbelegen (#3298)", () => {
   const optionen = Route.options as unknown as {
     validateSearch: { parse: (wert: unknown) => unknown };
-    loaderDeps: (ctx: { search: { beleg?: string } }) => { beleg: string | null };
-    loader: (ctx: { deps: { beleg: string | null } }) => Promise<unknown>;
+    loaderDeps: (ctx: { search: { beleg?: string; umsatz?: string } }) => { beleg: string | null; umsatz: string | null };
+    loader: (ctx: { deps: { beleg: string | null; umsatz: string | null } }) => Promise<unknown>;
     component: ComponentType;
   };
   const belegId = "0b1c2d3e-4f5a-4b6c-8d7e-9f0a1b2c3d4e";
@@ -109,17 +109,17 @@ describe("Dauerbeleg-Formular aus einem Beleg vorbelegen (#3298)", () => {
     // erkennt keine UUID und liefert keine Vorbelegung — das leere Formular (#3298)
     const lang = "a".repeat(201);
     expect(optionen.validateSearch.parse({ beleg: lang })).toEqual({ beleg: lang });
-    expect(optionen.loaderDeps({ search: { beleg: lang } })).toEqual({ beleg: lang });
-    await optionen.loader({ deps: { beleg: lang } });
-    expect(state.aufrufe).toEqual([{ data: { beleg: lang } }]);
+    expect(optionen.loaderDeps({ search: { beleg: lang } })).toEqual({ beleg: lang, umsatz: null });
+    await optionen.loader({ deps: { beleg: lang, umsatz: null } });
+    expect(state.aufrufe).toEqual([{ data: { beleg: lang, umsatz: null } }]);
   });
 
   it("reicht beleg an die Server Function und gibt ihn ohne Adresse als null weiter", async () => {
-    expect(optionen.loaderDeps({ search: { beleg: belegId } })).toEqual({ beleg: belegId });
-    expect(optionen.loaderDeps({ search: {} })).toEqual({ beleg: null });
-    await optionen.loader({ deps: { beleg: belegId } });
-    await optionen.loader({ deps: { beleg: null } });
-    expect(state.aufrufe).toEqual([{ data: { beleg: belegId } }, { data: { beleg: null } }]);
+    expect(optionen.loaderDeps({ search: { beleg: belegId } })).toEqual({ beleg: belegId, umsatz: null });
+    expect(optionen.loaderDeps({ search: {} })).toEqual({ beleg: null, umsatz: null });
+    await optionen.loader({ deps: { beleg: belegId, umsatz: null } });
+    await optionen.loader({ deps: { beleg: null, umsatz: null } });
+    expect(state.aufrufe).toEqual([{ data: { beleg: belegId, umsatz: null } }, { data: { beleg: null, umsatz: null } }]);
   });
 
   it("belegt das Formular mit den Werten und der Datei des Belegs vor", () => {
@@ -157,6 +157,22 @@ describe("Dauerbeleg-Formular aus einem Beleg vorbelegen (#3298)", () => {
     state.data = angaben({ ...rest, initial: leer, hinweis: null });
     rendern();
     expect(satzfehler()).toEqual([]);
+  });
+
+  it("nimmt ?umsatz=<id> an und belegt das Formular aus der regelmäßigen Abbuchung vor (#4063)", () => {
+    const umsatz = "7c1f3a52-6f0e-4b1d-9a54-2c7d1e0f8b36";
+    expect(optionen.loaderDeps({ search: optionen.validateSearch.parse({ umsatz }) as { umsatz: string } })).toEqual({ beleg: null, umsatz });
+    const { initial } = vorbelegung();
+    state.data = { ...angaben(), ausUmsatz: { transactionId: umsatz, beleg: { id: belegId, datum: "2026-11-01" }, initial } };
+    const markup = rendern();
+    expect(markup).toContain("Abschlag Nordlicht Energie");
+    expect(markup).toContain("121,00");
+    expect(markup).toContain("Vorbelegt aus der regelmäßigen Abbuchung");
+    expect(markup).toContain(`/belege/${belegId}`);
+    expect(markup).toContain("vom 01.11.2026");
+    // Anders als aus einem Beleg: Den Vertrag lädt man selbst hoch
+    expect(markup).toContain('type="file"');
+    expect(markup).not.toContain("In Vorlage übernommen");
   });
 
   it("zeigt ohne passende Vorlage das leere Formular", () => {

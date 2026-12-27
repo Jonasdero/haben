@@ -8,7 +8,6 @@ import {
   correctionDetails,
   correctionSelectionSchema,
   invoiceIdsByText,
-  invoicesSentByMail,
   leistungsmonatHinweisFuer,
   listDeliveryNotes,
   mailsForInvoice,
@@ -22,6 +21,7 @@ import { buchungenZu } from "../modules/buchhaltung/index.ts";
 import { openPositions, umsatzImMonat } from "../modules/auswertungen/index.ts";
 import { deliverSoon, deliveryForInvoice } from "../modules/ablage/index.ts";
 import { serviceEntriesOfInvoice } from "../modules/leistungen/index.ts";
+import { rechnungenAuswahl } from "../../lib/rechnungsliste.ts";
 import { siehtPruefhinweise, siehtRechnung } from "../../lib/rollen.ts";
 import { editorContext, kontaktFuerRolle } from "../modules/stammdaten/index.ts";
 import { authMiddleware, readMiddleware, verkaufMiddleware, verkaufLesenMiddleware } from "../middleware.ts";
@@ -45,6 +45,7 @@ import {
   abschlagLinks,
   abzugVeraltet,
   openAbschlaege,
+  rechnungsliste,
   invoiceSettlementReversalSchema,
   invoiceSettlementSchema,
   invoiceSettlementView,
@@ -65,14 +66,10 @@ function withoutFiles<T extends { pdf: unknown; pdfSha256: string | null; xml: u
 
 export const getInvoices = createServerFn({ method: "GET" })
   .middleware([verkaufLesenMiddleware])
-  .handler(async ({ context }) => {
-    const [invoices, mailed] = await Promise.all([listInvoices(today()), invoicesSentByMail()]);
-    // Entwürfe sind Arbeitsstand, für die Steuerberatung zählt nur Festgeschriebenes. „vertrieb“ sieht nur Entwürfe:
-    // An festgeschriebenen Rechnungen hängen Zahlungen (#607)
-    const { role } = context.user;
-    const visible = invoices.filter((invoice) => siehtRechnung(role, invoice.status));
-    return visible.map((invoice) => ({ ...invoice, mailed: mailed.has(invoice.id) }));
-  });
+  .validator(rechnungenAuswahl)
+  // Entwürfe sind Arbeitsstand, für die Steuerberatung zählt nur Festgeschriebenes. „vertrieb“ sieht nur Entwürfe:
+  // An festgeschriebenen Rechnungen hängen Zahlungen (#607)
+  .handler(({ data, context }) => rechnungsliste(data, context.user.role, today()));
 
 /** Rechnungen, die über Positionen oder Texte zur Suche der Liste passen (#2075); für die Steuerberatung ohne Entwürfe, für „vertrieb“ nur Entwürfe */
 export const getInvoiceTextHits = createServerFn({ method: "GET" })

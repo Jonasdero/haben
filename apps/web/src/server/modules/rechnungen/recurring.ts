@@ -10,6 +10,7 @@ import {
 } from "@haben/core";
 import { and, asc, desc, eq, lte, sql } from "drizzle-orm";
 import { z } from "zod";
+import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { hatKostenstellenwahl, pruefeVorlagenKostenstellen } from "./recurring-cost-centers.ts";
@@ -155,17 +156,18 @@ export function patchPausedRecurring(actor: string, id: string, input: z.output<
       checkDates(input.nextDate ?? previous.nextDate, input.endDate === undefined ? previous.endDate : input.endDate);
     }
     const taxChanged = input.taxTreatment !== undefined || input.taxDetails !== undefined || input.exemptionReason !== undefined;
-    const patched = { ...previous, ...input };
     const contactId = input.contactId?.toLowerCase();
+    const neuerKunde = contactId !== undefined && contactId !== previous.contactId;
+    const patched = { ...previous, ...(neuerKunde ? { taxDetails: ohneEuKunde(previous.taxDetails) } : {}), ...input };
     if (input.nextDate !== undefined || input.recurrence !== undefined || input.servicePeriod !== undefined) checkCalendar(patched);
     if (input.nextDate !== undefined || input.paymentTermDays !== undefined) checkDueDate(patched);
     return {
       ...input,
-      ...(taxChanged ? outgoingTaxColumns(patched) : {}),
+      ...(taxChanged || neuerKunde ? outgoingTaxColumns(patched) : {}),
       ...(input.priceMode !== undefined || input.taxTreatment !== undefined ? { priceMode: effectivePriceMode(patched) } : {}),
       ...(contactId !== undefined ? { contactId } : {}),
-      // Der Ansprechpartner gehört zum bisherigen Kunden (#3465)
-      ...(contactId !== undefined && contactId !== previous.contactId ? { contactPersonId: null } : {}),
+      // Der Ansprechpartner gehört zum bisherigen Kunden (#3465), ebenso die Antwort zum Privatkunden im EU-Ausland (#3656)
+      ...(neuerKunde ? { contactPersonId: null } : {}),
     };
   });
 }

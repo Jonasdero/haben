@@ -52,14 +52,15 @@ export function tagespauschaleAusschlussAus(rows: readonly PauschaleZeile[], bet
   return { betrag: betroffen.reduce((summe, [, betrag]) => summe + betrag, 0), monate: betroffen.map(([monat]) => monat) };
 }
 
+/** KOST1 einer Pauschale: Sie steht nur an der Aufwandszeile der Buchung (die Einlage trägt keine), wie bei Direktbuchung und Bareinnahme */
+export const kost1DerPauschale = () =>
+  sql<string | null>`(select l.kost1 from journal_lines l where l.entry_id = ${schema.pauschalen.journalEntryId} and l.kost1 is not null limit 1)`;
+
 /**
  * Die Pauschalen des Jahres; mit `betrieb` (und eingeschalteten Betrieben) trägt jede Zeile den Betrieb ihrer KOST1 (die steht an der
  * Aufwandszeile der Buchung), sonst den Rückfall-Betrieb. `jeBetrieb` sagt, ob nach Betrieben gerechnet wird.
  */
 async function pauschalenDesJahres(year: number, q: Db | Tx, betrieb: string | undefined) {
-  const kost1 = sql<
-    string | null
-  >`(select l.kost1 from journal_lines l where l.entry_id = ${schema.pauschalen.journalEntryId} and l.kost1 is not null limit 1)`;
   const rows = await q
     .select({
       id: schema.pauschalen.id,
@@ -68,7 +69,7 @@ async function pauschalenDesJahres(year: number, q: Db | Tx, betrieb: string | u
       amount: schema.pauschalen.amount,
       details: schema.pauschalen.details,
       reversesId: schema.pauschalen.reversesId,
-      kost1,
+      kost1: kost1DerPauschale(),
     })
     .from(schema.pauschalen)
     .where(and(gte(schema.pauschalen.date, kalenderjahrZeitraum(year).von), lt(schema.pauschalen.date, kalenderjahrZeitraum(year + 1).von)));

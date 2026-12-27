@@ -10,6 +10,8 @@ import { periodReported } from "../buchhaltung/index.ts";
 import { allocateIn } from "./allocation.ts";
 import { AUTO_ZUORDNUNG_ACTOR } from "./auto-zuordnung-kennzeichen.ts";
 import type { AutoLauf, Meldung } from "./auto-meldungen.ts";
+import { ohneOffenenKonflikt } from "./auto-umsaetze.ts";
+import { zugeordnet } from "./auto-umsaetze.ts";
 import { lockTransactions } from "./payment-booking.ts";
 
 /**
@@ -35,8 +37,6 @@ async function offeneGebuehren() {
   const a = schema.bankAccounts;
   const m = schema.importMovements;
   const q = schema.importSources;
-  const c = schema.importConflicts;
-  const r = schema.importResolutions;
   return db
     .select({ id: t.id, bookingDate: t.bookingDate, counterpartyName: t.counterpartyName })
     .from(t)
@@ -48,13 +48,7 @@ async function offeneGebuehren() {
         mitAutomatik,
         sql`not ${bankNeutralizedSql} and not ${bankDuplicateConfirmedSql} and not (${bankDuplicatePendingSql})`,
         notExists(db.select({ id: schema.allocations.id }).from(schema.allocations).where(eq(schema.allocations.transactionId, t.id))),
-        notExists(
-          db
-            .select({ id: c.id })
-            .from(c)
-            .leftJoin(r, eq(r.conflictId, c.id))
-            .where(and(eq(c.movementId, m.id), isNull(r.id))),
-        ),
+        ohneOffenenKonflikt(t.id),
       ),
     )
     .orderBy(asc(t.bookingDate), asc(t.id));
@@ -78,12 +72,7 @@ function gebuehrBuchen(transactionId: string): Promise<boolean> {
       .for("share");
     if (!konto) return false;
     await lockTransactions(tx, [transactionId]);
-    const [vorhanden] = await tx
-      .select({ id: schema.allocations.id })
-      .from(schema.allocations)
-      .where(eq(schema.allocations.transactionId, transactionId))
-      .limit(1);
-    if (vorhanden) return false;
+    if (await zugeordnet([transactionId], tx)) return false;
     const [umsatz] = await tx
       .select({ amount: schema.bankTransactions.amount })
       .from(schema.bankTransactions)

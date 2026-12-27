@@ -17,6 +17,7 @@ import { type BelegFormApi, useBelegAktionen, useBelegFormApi } from "./-beleg-a
 import { AusleseHinweis } from "./-beleg-auslese-hinweis.tsx";
 import { steuerSaetze } from "./-beleg-wort.ts";
 import { Belegdaten } from "./-beleg-belegdaten.tsx";
+import { Bewirtung, BewirtungVorBuchen } from "./-beleg-bewirtung-abschnitt.tsx";
 import { VorlageHinweise, VorlagePositionen } from "./-beleg-vorlagegrundlage.tsx";
 import { Positionen } from "./-beleg-positionen-tabelle.tsx";
 import { ERechnungHinweis, eRechnungStufeAmBeleg } from "./-beleg-e-rechnung.tsx";
@@ -94,6 +95,7 @@ export function DocumentForm({
       ) : (
         <Positionen f={f} data={data} />
       )}
+      <Bewirtung f={f} data={data} inhaber={inhaber} />
       {/* Seltenes eingeklappt in einer Karte unter den Positionen, wie in Rechnung und Angebot (#355) */}
       <Accordion>
         <SteuerUndWaehrung f={f} data={data} />
@@ -158,6 +160,7 @@ export function DocumentForm({
             es dieselbe Rechnung, stünde die Ausgabe nach dem Buchen doppelt in den Büchern, mit Vorsteuerabzug auch die Vorsteuer.
           </p>
         )}
+        <BewirtungVorBuchen f={f} />
         <UstIdVorBuchen open={aktionen.confirming} reverseCharge={f.reverseCharge} contactId={f.supplierContactId} ustId={f.supplierUstId} />
       </ConfirmDialog>
       <ConfirmDialog

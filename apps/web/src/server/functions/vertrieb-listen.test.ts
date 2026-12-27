@@ -16,15 +16,15 @@ vi.mock("@tanstack/react-start", async (o) => ({
   },
 }));
 const remove = vi.fn(async () => ({ version: null }));
-vi.mock("../modules/rechnungen/index.ts", async (o) => ({
+vi.mock("../modules/rechnungen/index.ts", async (o) => ({ ...(await o<object>()), removeQuoteDefaultAttachment: remove }));
+vi.mock("../modules/rechnungen/invoices.ts", async (o) => ({
   ...(await o<object>()),
   listInvoices: async () => [
     { id: "e", status: "draft" },
     { id: "f", status: "final" },
   ],
-  removeQuoteDefaultAttachment: remove,
-  invoicesSentByMail: async () => new Set(),
 }));
+vi.mock("../modules/rechnungen/invoice-mail.ts", async (o) => ({ ...(await o<object>()), invoicesSentByMail: async () => new Set() }));
 vi.mock("../modules/mail/index.ts", async (o) => ({ ...(await o<object>()), invoicesSentByMail: async () => new Set() }));
 
 const call = (fn: unknown, data: unknown) =>
@@ -33,7 +33,8 @@ const call = (fn: unknown, data: unknown) =>
 describe("Liste und Anhänge für „vertrieb“ (#607)", () => {
   it("„vertrieb“ sieht in der Liste nur Entwürfe", async () => {
     const { getInvoices } = await import("../functions/invoices.ts");
-    expect(((await call(getInvoices, undefined)) as { id: string }[]).map((i) => i.id)).toEqual(["e"]);
+    const { invoices } = (await call(getInvoices, {})) as { invoices: { id: string }[] };
+    expect(invoices.map((i) => i.id)).toEqual(["e"]);
   }, 60_000);
   it("„vertrieb“ entfernt keine Standardanhänge", async () => {
     const { removeInvoiceAttachmentFn } = await import("../functions/invoice-attachments.ts");

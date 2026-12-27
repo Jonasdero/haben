@@ -27,6 +27,9 @@ export const serviceEntryCreateSchema = z
     endTime: clockTime.nullable().optional().describe("Ende am selben Tag, HH:MM, nach startTime"),
     description: fields.description.optional().describe("Tätigkeit; steht später auf der Rechnung"),
     hourlyRateCents: fields.hourlyRateCents.describe("Stundensatz in Cent; fehlt: der Satz des Kunden zum Zeitpunkt des Anlegens"),
+    articleId: fields.articleId.describe(
+      "Artikel in Stunden (Code HUR); dann kommt der Satz aus dem Artikel, hourlyRateCents entfällt. null: ohne Artikel; fehlt: unverändert",
+    ),
     nonBillable: fields.nonBillable.describe(
       "true: erfasst, kommt aber nie in einen Rechnungsentwurf; fehlt: nein (bei einem vorhandenen Eintrag unverändert)",
     ),
@@ -64,6 +67,12 @@ export const serviceEntrySchemaOut = z
     endTime: z.string().nullable().describe("Ende am Arbeitstag, HH:MM; null: ohne Uhrzeit"),
     description: z.string(),
     hourlyRateCents: inCents(z.number().int()).nullable().describe("Stundensatz in Cent, null: keiner bekannt (Abrechnen verlangt dann einen)"),
+    articleId: z
+      .uuid()
+      .nullable()
+      .describe(
+        "Artikel des Eintrags; dann ist hourlyRateCents sein Nettopreis (ohne Umsatzsteuer der Preis am Artikel), auf einer Rechnung der beim Abrechnen",
+      ),
     nonBillable: z.boolean(),
     billableMinutes: z.number().int().nullable().describe("Abrechenbare Dauer in Minuten; null: die erfasste"),
     project: z.string(),
@@ -82,6 +91,7 @@ export const serviceEntryListSchema = page(serviceEntrySchemaOut).register(respo
 
 export const serviceEntryQuerySchema = z.object({
   contactId: z.uuid().optional().describe("Nur Einträge dieses Kunden"),
+  articleId: z.uuid().optional().describe("Nur Einträge mit diesem Artikel"),
   from: isoDate.refine(isRealDate, "Datum ungültig").optional().describe("Arbeitstag ab einschließlich"),
   to: isoDate.refine(isRealDate, "Datum ungültig").optional().describe("Arbeitstag bis einschließlich"),
   status: z

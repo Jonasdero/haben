@@ -8,15 +8,19 @@ description: >-
 
 Erkennt Haben eine CSV nicht, meldet es „Haben kennt diese Bank nicht“ mit dem Knopf **Spalten zuordnen**. Im Dialog wählst du das **Konto**; die Datei nennt keine eigene IBAN, Konten von Zahlungsdienstleistern stehen nicht zur Wahl. Kopfzeile, Spalten und Zahlenformat schlägt Haben vor:
 
-- **Buchungstag und Betrag** sind Pflicht. Der Betrag steht in einer Spalte mit Vorzeichen, in einer Spalte ohne Vorzeichen mit der [Richtung](#richtung-und-vorzeichen) daneben oder in zwei Spalten für Soll und Haben; Soll gilt als Ausgang, auch ohne Minus.
+- **Buchungstag und Betrag** sind Pflicht. Der Betrag steht in einer Spalte mit Vorzeichen, in einer Spalte ohne Vorzeichen mit der [Richtung](#richtung-und-vorzeichen) daneben oder in zwei Spalten für [Soll und Haben](#richtung-und-vorzeichen).
 - **Gegenseite:** Name, IBAN und Verwendungszweck. Eine IBAN übernimmt Haben nur mit gültiger Prüfziffer.
 - **Weitere Spalten** (Wertstellung, Währung, Buchungsart, Referenz), **Kopfzeile** und **Zahlenformat** (`1.234,56` oder `1,234.56`) sind eingeklappt. Als Kopfzeile schlägt Haben die erste Zeile ohne Datum mit den meisten gefüllten Zellen vor, auch hinter einem Kopfblock wie „Umsätze Girokonto“ oder „Zeitraum …“.
 
-Jede Auswahl zeigt neben dem Spaltennamen einen Wert aus der Datei, die Vorschau darüber rechnet nach jeder Änderung neu. Zeilen mit Fehlern übernimmt Haben nicht; sie stehen in der Vorschau oben und nach dem Import als Hinweis. Das sind etwa ein Kontostand am Ende der Datei, eine Zeile mit Soll und Haben zugleich, eine fehlende oder unbekannte Richtung, ein Betrag von 0,00 € und eine andere Währung als Euro: Bankkonten führt Haben nur in Euro.
+Jede Auswahl zeigt neben dem Spaltennamen einen Wert aus der Datei, die Vorschau darüber rechnet nach jeder Änderung neu. Zeilen mit Fehlern übernimmt Haben nicht; sie stehen in der Vorschau oben und nach dem Import als Hinweis. Das sind etwa ein Kontostand am Ende der Datei, eine Zeile mit Soll und Haben zugleich, ein Minus unter „Haben“, eine fehlende oder unbekannte Richtung, ein Betrag von 0,00 € und eine andere Währung als Euro: Bankkonten führt Haben nur in Euro.
 
 ## Richtung und Vorzeichen
 
 Manche Banken und Kreditkarten schreiben Ausgänge nicht mit einem Minus:
+
+- **Soll und Haben:** Jeder Betrag unter „Soll“ ist ein Ausgang, mit und ohne Minus, ein Betrag unter „Haben“ ein Eingang. Trägt er dort ein Minus, könnte er ein Storno sein, etwa eine zurückgebuchte Gutschrift; Haben übernimmt die Zeile dann nicht.
+
+    Zeigt der Kontoauszug einen Ausgang, importierst du zuerst die übrigen Umsätze und holst die Zeile danach aus derselben Datei nach: **Zuordnung ändern**, „Soll“ und „Haben“ auf **nicht übernehmen**, **Betrag** auf die Spalte „Haben“. Schon vorhandene Umsätze überspringt Haben hier, auch wenn der Dialog vor Dubletten warnt. Stell die Zuordnung danach auf demselben Weg zurück, sonst fehlen im nächsten Export alle Ausgänge.
 
 - **Richtung:** Steht neben einem Betrag ohne Vorzeichen eine Spalte, die Ausgang oder Eingang nennt, ordnest du sie als **Richtung** zu. Heißt sie etwa `CdtDbtInd` oder „S/H“, schlägt Haben sie vor, bei „Soll/Haben“ und „Richtung“ nur, wenn darin eine der Angaben unten steht. Tragen Beträge schon ein Plus oder Minus und widerspricht ihnen keine Angabe, schlägt Haben die Richtung nicht vor: Dann zählt das Vorzeichen. Groß- und Kleinschreibung ist egal:
 

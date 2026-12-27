@@ -28,18 +28,31 @@ import { eq, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { invoicePaymentGroup } from "./advance-payment-group.ts";
 import { family } from "./advance-vat-kette.ts";
+import { abgegrenzteErloese } from "./bilanz-kost1.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
 import { gebuchteAusbuchungen, gebuchteBelegsteuer, gebuchteUmbuchungen, gebuchteZahlungen, satzZumErloesSchluessel } from "./kost1-gebucht.ts";
 import { korrekturenVon } from "./offene-korrekturen.ts";
+import { korrekturNachLeistung } from "./schluss-verteilung.ts";
 import { verrechnetJeGegenrechnung, verrechnungsZeilen } from "./verrechnung-steuermix.ts";
 
 type Gewichte = Map<BasisPoints, readonly Kost1Betrag[]>;
 
 /**
+ * Skonto oder Forderungsausfall auf die Rechnung, den derselbe Schritt gleich nach einer Zahlung bucht: Anteile je Satz und, falls
+ * die Erlöse eine KOST1 tragen, deren Teile (ausbuchungKost1)
+ */
+export interface Ausfall {
+  invoiceId: string;
+  shares: TaxShare[];
+  kost1?: Kost1JeSatz | undefined;
+}
+
+/**
  * Die Erlöse der Rechnung je Satz und KOST1, wie ihre eigene Buchung sie trägt: Zeilen auf Erlös- und Anlagenabgangskonten
  * mit Steuerschlüssel, mit dem Vorzeichen von Haben minus Soll. Eine Ersatzrechnung bucht nur die Gegenbuchung des
  * Papierstornos (restorePaperCancellation); deren Zeilen sind ihre Erlöse und zählen mit. Die Abgrenzung bei Bilanz und die
- * Zeilen der Anzahlung fallen weg: Sie tragen keinen Steuerschlüssel an den Erlösen.
+ * Zeilen der Anzahlung fallen weg: Sie tragen keinen Steuerschlüssel an den Erlösen. Bucht eine Rechnung nur die Abgrenzung,
+ * kommen ihre Erlöse von dort (abgegrenzteErloese).
  */
 async function buchungsErloese(q: Db | Tx, invoiceId: string): Promise<Map<BasisPoints, Kost1Betrag[]>> {
   const rows = await q.execute<{ kontenrahmen: string; account: string; tax_code: string; kost1: string | null; betrag: number }>(sql`
@@ -56,7 +69,23 @@ async function buchungsErloese(q: Db | Tx, invoiceId: string): Promise<Map<Basis
     const rate = satzZumErloesSchluessel(r.tax_code);
     gewichte.set(rate, [...(gewichte.get(rate) ?? []), { kost1: r.kost1, betrag }]);
   }
-  return gewichte;
+  return gewichte.size > 0 ? gewichte : abgegrenzteErloese(q, invoiceId);
+}
+
+/** Die Erlöse des Belegs je Satz und KOST1, wie sie im Monat der Leistung zählen: gebucht, außer bei der Korrektur einer Schlussrechnung */
+async function erloeseNachLeistung(q: Db | Tx, invoiceId: string): Promise<Gewichte> {
+  const korrektur = await korrekturNachLeistung(q, invoiceId);
+  if (!korrektur) return buchungsErloese(q, invoiceId);
+  const teile = (rate: BasisPoints) => korrektur.filter(({ taxRate }) => taxRate === rate).map(({ kost1, net }) => ({ kost1: kost1 ?? null, betrag: net }));
+  return new Map(korrektur.map(({ taxRate }) => [taxRate, teile(taxRate)]));
+}
+
+/** Was die Korrektur einer Schlussrechnung im Monat der Leistung bei einer anderen KOST1 zählt, als sie bucht: zusammen 0, leer für andere Belege */
+export async function korrekturUmgehaengt(q: Db | Tx, invoiceId: string): Promise<Kost1Betrag[]> {
+  const korrektur = await korrekturNachLeistung(q, invoiceId);
+  if (!korrektur) return [];
+  const gebucht = [...(await buchungsErloese(q, invoiceId)).values()].flat();
+  return [...korrektur.map(({ kost1, net }) => ({ kost1: kost1 ?? null, betrag: net })), ...gebucht.map(({ kost1, betrag }) => ({ kost1, betrag: -betrag }))];
 }
 
 /**
@@ -97,8 +126,8 @@ export const traegtKost1 = (jeSatz: ReadonlyMap<BasisPoints, readonly { kost1: s
 /**
  * Die Gewichte der Folgebuchungen auf die Rechnung: ihre Erlöse je Satz und KOST1 nach ihren Verrechnungen (gewichteNachVerrechnungen).
  * Trägt keine Zeile eine KOST1, ist das Ergebnis leer, und alle Folgebuchungen buchen wie bisher (D8).
- * Mit `ohneVerrechnung` sind es die Erlöse der Rechnung selbst: für ihren Umsatz im Monat der Leistung, den eine spätere
- * Verrechnung nicht ändert. Mit `auchOhneKost1` bleiben auch Erlöse ganz ohne KOST1 als Gewicht bei `null`, statt eine leere Map
+ * Mit `ohneVerrechnung` sind es die Erlöse der Rechnung selbst: für ihren Umsatz im Monat der Leistung (erloeseNachLeistung), den
+ * eine spätere Verrechnung nicht ändert. Mit `auchOhneKost1` bleiben auch Erlöse ganz ohne KOST1 als Gewicht bei `null`, statt eine leere Map
  * zu ergeben: für Belege, die neben anderen mit KOST1 gewogen werden.
  */
 export async function rechnungKost1Gewichte(
@@ -106,7 +135,7 @@ export async function rechnungKost1Gewichte(
   invoiceId: string,
   { ohneVerrechnung = false, auchOhneKost1 = false }: { ohneVerrechnung?: boolean; auchOhneKost1?: boolean } = {},
 ): Promise<Gewichte> {
-  const gewichte = ohneVerrechnung ? await buchungsErloese(q, invoiceId) : (await gewichteNachVerrechnungen(q, invoiceId)).entgelt;
+  const gewichte = ohneVerrechnung ? await erloeseNachLeistung(q, invoiceId) : (await gewichteNachVerrechnungen(q, invoiceId)).entgelt;
   return auchOhneKost1 || traegtKost1(gewichte) ? gewichte : new Map();
 }
 

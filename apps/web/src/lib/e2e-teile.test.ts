@@ -208,7 +208,7 @@ describe("Schätzung eines Teils (e2e/zuschnitt.ts)", () => {
     projekte: { rechnungen: messung(20), "rechnungen-kontakte": messung(100), gmbh: messung(50), steuerbefreiung: messung(80), "ohne-daten": messung(80, 40) },
     mitDaten: {},
   };
-  const leer = { "mit-daten": [], "mit-daten-2": [], "mit-daten-3": [], "mit-daten-4": [] };
+  const leer = { "mit-daten": [], "mit-daten-2": [], "mit-daten-3": [], "mit-daten-4": [], "mit-daten-5": [] };
 
   it("teilt eine Messung in so viele Stränge, wie Tests gleichzeitig liefen, höchstens vier", () => {
     expect(straenge(messung(100))).toEqual([100]);

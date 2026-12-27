@@ -161,6 +161,15 @@ export function sevdeskCategories(
   });
 }
 
+/** Einordnung des Buchungskontos je Position; null an einer Position ohne erkanntes Konto, ganz null wie bei sevdeskExpenseCategories */
+export function sevdeskPositionCategories(
+  categories: readonly LegacyCategoryRow[],
+  accounts: (SevdeskPositionAccount | null)[] | null,
+  known: SevdeskAccountCategories,
+): (SevAccountCategory | null)[] | null {
+  return accountsOfCategories(categories, accounts)?.map((account) => (account ? (resolve(account, known, sevAccountCategory) ?? null) : null)) ?? null;
+}
+
 /**
  * Ausgabenkategorie je Position für einen übernommenen Beleg; null an einer Position, deren Konto keine ergibt. Ganz null, wenn die
  * Positionen nicht zu den Konten passen.
@@ -170,12 +179,7 @@ export function sevdeskExpenseCategories(
   accounts: (SevdeskPositionAccount | null)[] | null,
   known: SevdeskAccountCategories,
 ): (ExpenseCategory | null)[] | null {
-  const aligned = accountsOfCategories(categories, accounts);
-  if (!aligned) return null;
-  return aligned.map((account) => {
-    const category = account ? resolve(account, known, sevAccountCategory) : null;
-    return category?.art === "ausgabe" ? category.kategorie : null;
-  });
+  return sevdeskPositionCategories(categories, accounts, known)?.map((category) => (category?.art === "ausgabe" ? category.kategorie : null)) ?? null;
 }
 
 /**

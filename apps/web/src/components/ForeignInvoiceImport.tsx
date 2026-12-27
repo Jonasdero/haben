@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { readForeignInvoice } from "../server/functions/fremdrechnung.ts";
 import { ActionBar } from "./ActionBar.tsx";
 import { type DocumentPreview, PreviewLayout } from "./DocumentPreview.tsx";
@@ -9,8 +9,11 @@ import { ForeignCancellationForm } from "./ForeignCancellationForm.tsx";
 import { ForeignCorrectionForm } from "./ForeignCorrectionForm.tsx";
 import { ForeignCorrectionBeforeStartForm } from "./ForeignCorrectionBeforeStartForm.tsx";
 import { ForeignInvoiceForm } from "./ForeignInvoiceForm.tsx";
+import { HOECHSTENS_AUSGANGSRECHNUNGEN } from "../lib/ausgang-hochladen.ts";
 import { useErsterPlatz } from "../lib/use-erster-platz.ts";
 import { FehlerBanner } from "./ForeignInvoiceParts.tsx";
+import { MehrereHochgeladen } from "./MehrereHochgeladen.tsx";
+import { useMehrereHochladen } from "./use-mehrere-hochladen.ts";
 import { UebernahmeAnsicht, useUebernahmeVorschau } from "./UebernahmeVorschau.tsx";
 
 export type Read = Awaited<ReturnType<typeof readForeignInvoice>>;
@@ -18,12 +21,14 @@ export type Read = Awaited<ReturnType<typeof readForeignInvoice>>;
 /**
  * Rechnung aus einem Fremdsystem übernehmen (#660): Original-PDF wählen, die Angaben prüfen (bei einer E-Rechnung kommen sie
  * aus der Datei) und übernehmen. Nummer und PDF bleiben, gebucht wird wie beim Festschreiben einer eigenen Rechnung.
+ * Mehrere Dateien auf einmal legt sie ohne Formular unter „Zu übernehmen“ (#4170).
  */
 export function ForeignInvoiceImport({
   onClose,
   onAdopted,
   vorgabe,
   platz,
+  onEingeliefert,
 }: {
   onClose: () => void;
   /** Statt zur Rechnung zu springen: etwa zur nächsten wartenden Rechnung unter „Zu übernehmen“ */
@@ -32,6 +37,8 @@ export function ForeignInvoiceImport({
   vorgabe?: { file: File; data: Read; postfach: string; quelle: string };
   /** Ob diese Karte ihr PDF neben das Formular heftet; ohne Angabe entscheidet sie selbst (lib/use-erster-platz.ts) */
   platz?: boolean;
+  /** Nach dem Hochladen mehrerer Dateien: „Zu übernehmen“ neu laden */
+  onEingeliefert?: () => void;
 }) {
   const [read, setRead] = useState<{ file: File; data: Read } | null>(vorgabe ?? null);
   const [error, setError] = useState<string | null>(null);
@@ -39,17 +46,31 @@ export function ForeignInvoiceImport({
   const [abgelegt, setAbgelegt] = useState(false);
   // Einmal mit Datei, behält die Karte ihren Platz, auch während die nächste Datei gelesen wird
   const [belegt, setBelegt] = useState(false);
+  const mehrere = useMehrereHochladen(onEingeliefert);
 
-  async function choose(file: File | null) {
+  // Zählt die Auswahlen: Was für eine frühere noch eintrifft, zählt nicht mehr
+  const auswahl = useRef(0);
+
+  async function choose(files: File[]) {
+    const diese = ++auswahl.current;
     setRead(null);
     setError(null);
+    mehrere.leeren();
+    if (files.length > 1) {
+      setBelegt(false);
+      return mehrere.starten(files);
+    }
+    const file = files[0];
     if (!file) return setBelegt(false);
     const form = new FormData();
     form.set("file", file);
     try {
-      setRead({ file, data: await readForeignInvoice({ data: form }) });
+      const data = await readForeignInvoice({ data: form });
+      if (diese !== auswahl.current) return;
+      setRead({ file, data });
       setBelegt(true);
     } catch (e) {
+      if (diese !== auswahl.current) return;
       setBelegt(false);
       setError(e instanceof Error ? e.message : "Die Datei lässt sich nicht lesen.");
     }
@@ -77,13 +98,23 @@ export function ForeignInvoiceImport({
                 {vorgabe.quelle}: <span className="mono small">{vorgabe.file.name}</span>
               </p>
             ) : (
-              <Field label="Original der Rechnung, des Stornos oder der Korrektur (PDF, auch ZUGFeRD)">
-                {(control) => <FilePicker {...control} accept="application/pdf,.pdf" onChange={(e) => void choose(e.target.files?.[0] ?? null)} />}
-              </Field>
+              <Dateiauswahl
+                disabled={mehrere.stand?.busy ?? false}
+                onWahl={(files) => void choose(files)}
+                onFehler={(text) => {
+                  // Formular und Liste der vorigen Auswahl gehen mit, sonst bucht „Übernehmen“ die alte Datei
+                  void choose([]);
+                  setError(text);
+                }}
+              />
             )}
           </div>
         )}
-        <Formular read={read} postfach={vorgabe?.postfach} onAdopted={onAdopted} onArchiviert={() => setAbgelegt(true)} onClose={onClose} />
+        {mehrere.stand ? (
+          <MehrereHochgeladen stand={mehrere.stand} onClose={onClose} />
+        ) : (
+          <Formular read={read} postfach={vorgabe?.postfach} onAdopted={onAdopted} onArchiviert={() => setAbgelegt(true)} onClose={onClose} />
+        )}
         {read && !preview.pinned && (
           <ActionBar>
             <ActionBarPreviewButton preview={preview} text="Beleg" />
@@ -91,6 +122,33 @@ export function ForeignInvoiceImport({
         )}
       </section>
     </PreviewLayout>
+  );
+}
+
+/** Eine oder mehrere Dateien, über den Knopf oder hineingezogen */
+function Dateiauswahl({ disabled, onWahl, onFehler }: { disabled: boolean; onWahl: (files: File[]) => void; onFehler: (text: string) => void }) {
+  // Beim Ziehen gilt `accept` nicht; mehrere prüft der Server je Datei und nennt den Grund in der Liste
+  const abgelegt = (files: File[]) => {
+    const [einzige] = files;
+    if (files.length === 1 && einzige && !/\.pdf$/i.test(einzige.name)) return onFehler(`${einzige.name}: Ausgangsrechnungen übernimmt Haben nur als PDF.`);
+    onWahl(files);
+  };
+  return (
+    <Field
+      label="Original der Rechnung, des Stornos oder der Korrektur (PDF, auch ZUGFeRD)"
+      hint={`Mehrere auf einmal, auch hineingezogen: höchstens ${HOECHSTENS_AUSGANGSRECHNUNGEN}. Sie warten dann unter „Zu übernehmen“.`}
+    >
+      {(control) => (
+        <FilePicker
+          {...control}
+          multiple
+          disabled={disabled}
+          accept="application/pdf,.pdf"
+          onChange={(e) => onWahl([...(e.target.files ?? [])])}
+          onAblegen={abgelegt}
+        />
+      )}
+    </Field>
   );
 }
 

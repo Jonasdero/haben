@@ -28,6 +28,32 @@ describe("importWeg", () => {
   });
 });
 
+describe("Testdaten (#4175)", () => {
+  it("kennzeichnet nur die genannten Konten und nimmt dort keine Datei an", () => {
+    const { karten } = kontenkarten({ accounts: [konto({ id: "a" }), konto({ id: "b" })], zugaenge: [], konflikte: [], testkonten: ["b"], jetzt });
+    expect(karten.map((k) => k.testdaten)).toEqual([false, true]);
+    expect(karten.map((k) => k.ohneDatei)).toEqual([false, true]);
+  });
+
+  it("meldet ein altes Testkonto nur mit Verbindung als veraltet", () => {
+    const lastImport = { createdAt: "2026-10-01T09:00:00Z", format: "stripe-api" } as KontoEingabe["lastImport"];
+    const status = (testkonten: string[]) =>
+      kontenkarten({ accounts: [konto({ id: "a", lastImport })], zugaenge: [], konflikte: [], testkonten, jetzt }).karten[0]!.status;
+    expect(status([])?.text).toBe("Veraltet");
+    expect(status(["a"])).toBeNull();
+    const zugang = {
+      bankAccountId: "a",
+      weg: "Stripe",
+      art: "psp",
+      verbindungId: "v1",
+      lastSyncAt: "2026-10-01T09:00:00Z",
+      fehler: null,
+    } as unknown as Parameters<typeof kontenkarten>[0]["zugaenge"][number];
+    const verbunden = kontenkarten({ accounts: [konto({ id: "a", lastImport })], zugaenge: [zugang], konflikte: [], testkonten: ["a"], jetzt });
+    expect(verbunden.karten[0]!.status?.text).toBe("Veraltet");
+  });
+});
+
 describe("zeitText", () => {
   it("heute mit Uhrzeit in deutscher Zeit, sonst Tag und Monat", () => {
     expect(zeitText("2026-11-26T05:00:00Z", jetzt)).toBe("heute 06:00");

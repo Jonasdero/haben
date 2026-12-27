@@ -49,6 +49,8 @@ export interface Ausgleich {
   anteile: TaxShare[] | null;
   /** Zahl der Verrechnungszeilen, die es beim Buchen schon gab */
   verrechnungenDavor: number;
+  /** Zeitpunkt der Buchung: gleich für alles, was in einem Schritt gebucht ist */
+  schritt: string;
 }
 
 /** Zahlungen und Ausbuchungen einer Rechnung samt der ersetzten (invoicePaymentGroup), in der Reihenfolge der Buchung */
@@ -62,8 +64,9 @@ export async function ausgleicheZu(gruppe: string[], q: Db | Tx): Promise<Ausgle
     reverses_id: string | null;
     anteile: TaxShare[] | null;
     davor: number;
+    schritt: string;
   }>(sql`
-    select x.zahlung, x.kursdifferenz, x.id, x.datum::text, x.amount, x.reverses_id,
+    select x.zahlung, x.kursdifferenz, x.id, x.datum::text, x.amount, x.reverses_id, x.created_at::text as schritt,
       case when x.tax_shares_invoice_id = x.invoice_id then x.tax_shares end as anteile,
       (select count(*)::int from invoice_settlements s where s.invoice_id in ${gruppe} and s.created_at < x.created_at) as davor
     from (
@@ -84,6 +87,7 @@ export async function ausgleicheZu(gruppe: string[], q: Db | Tx): Promise<Ausgle
     hebtAuf: r.reverses_id,
     anteile: r.anteile,
     verrechnungenDavor: r.davor,
+    schritt: r.schritt,
   }));
 }
 
@@ -147,6 +151,8 @@ export interface Geprueft {
 export interface Damals {
   /** Entgelte je Satz, über die er sich verteilt */
   rest: InvoiceTotals;
+  /** Dieselben für eine Ausbuchung, die nur ihren eigenen Anteil trägt, falls andere (`entgelt` in restNachKorrekturen) */
+  eigenerRest?: InvoiceTotals;
   /** Ob eine Korrektur den Mix geändert hat (andererMix) */
   geaendert: boolean;
   /** Ob er nachzurechnen ist; sonst gilt er als richtig gebucht */
@@ -155,10 +161,19 @@ export interface Damals {
 }
 
 /** Je Ausgleich sein Fehler: der eigene, wenn er nachzurechnen ist, abzüglich dessen, was er von den Buchungen davor aufnimmt */
-export function fehlerJe(alle: readonly Ausgleich[], damals: (ausgleich: Ausgleich) => Damals, ist: boolean): Geprueft[] {
+export function fehlerJe(alle: readonly Ausgleich[], damals: (ausgleich: Ausgleich, davor: readonly Ausgleich[]) => Damals, ist: boolean): Geprueft[] {
   const bisher: Geprueft[] = [];
   for (const ausgleich of alle) {
-    const { rest, geaendert, nachrechnen, gebucht } = damals(ausgleich);
+    const {
+      rest,
+      eigenerRest = rest,
+      geaendert,
+      nachrechnen,
+      gebucht,
+    } = damals(
+      ausgleich,
+      bisher.map((b) => b.ausgleich),
+    );
     const erledigt = bisher.reduce((summe, b) => summe + b.ausgleich.betrag, 0);
     // Wie beim Buchen (rechnungAusbuchen): Nur bei Ist gleicht die Ausbuchung des ganzen Rests auch Zahlungen davor aus, und
     // nur, wenn sie damit aufgeht, die Zahlungen also ihren ganzen Betrag erfasst haben
@@ -169,8 +184,9 @@ export function fehlerJe(alle: readonly Ausgleich[], damals: (ausgleich: Ausglei
     const eigener = () => {
       if (original || !nachrechnen) return [];
       const erfasst = bisher.map((b) => ({ zahlung: b.ausgleich.zahlung, amount: b.ausgleich.betrag, shares: b.gebucht }));
-      const davor = nurEigenerAnteil ? erfasstVorAusbuchung(rest, erfasst) : erfasst.flatMap((e) => e.shares);
-      return [...gebucht, ...negiert(settlementTaxShares(rest, erledigt, davor, ausgleich.betrag))];
+      const verteilt = nurEigenerAnteil ? eigenerRest : rest;
+      const davor = nurEigenerAnteil ? erfasstVorAusbuchung(verteilt, erfasst) : erfasst.flatMap((e) => e.shares);
+      return [...gebucht, ...negiert(settlementTaxShares(verteilt, erledigt, davor, ausgleich.betrag))];
     };
     const aufgenommen = () => bisher.filter((b) => !nurEigenerAnteil || !b.ausgleich.zahlung).flatMap((b) => b.fehler);
     const selbst = eigener();

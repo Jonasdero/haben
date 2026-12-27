@@ -35,6 +35,9 @@ export async function beimSendenBeendet(sql: postgres.Sql, senden: (client: Elst
       await new Promise((resolve) => setTimeout(resolve, 10));
     }
     const { xml, ciphertext } = gesendet[0];
+    // „Fertig“ steht in der Datenbank, bevor die Transaktion des Auftrags endet. Bis dahin hält sie seine Sperre, und er gälte
+    // nicht als verwaist (#4122). Endet der Server wirklich, ist auch sie weg.
+    await sql`select pg_advisory_xact_lock(hashtext(${`haben.elster-auftrag.${id}`}))`;
     await sql`update elster_jobs set status = 'running', message = null, finished_at = null, ciphertext = ${ciphertext} where id = ${id}`;
     return { id, xml };
   } finally {

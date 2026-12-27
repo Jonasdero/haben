@@ -13,4 +13,19 @@ describe("inBloecken", () => {
     expect(groessen).toHaveLength(Math.ceil(anzahl / BLOCK));
     expect(Math.max(0, ...groessen)).toBeLessThanOrEqual(BLOCK);
   });
+
+  it("nimmt eine eigene Blockgröße und Werte jeder Art, auch ohne Ergebnis", async () => {
+    const bloecke: { nr: number }[][] = [];
+    const zeilen = Array.from({ length: 5 }, (_, nr) => ({ nr }));
+    const ergebnis = await inBloecken(
+      zeilen,
+      async (block) => {
+        bloecke.push(block);
+        return [];
+      },
+      2,
+    );
+    expect(ergebnis).toEqual([]);
+    expect(bloecke).toEqual([zeilen.slice(0, 2), zeilen.slice(2, 4), zeilen.slice(4)]);
+  });
 });

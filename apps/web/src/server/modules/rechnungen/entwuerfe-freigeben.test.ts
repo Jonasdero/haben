@@ -272,6 +272,21 @@ describe.skipIf(!testDatabaseUrl)("Entwürfe einer Quelle gemeinsam freigeben (#
       expect(await gruende([draft], anDerGrenze)).toEqual([expect.stringMatching(/Kleinunternehmergrenze/)]);
     }, 30_000);
 
+    it("die Schwelle für Privatkunden im EU-Ausland ist ein Grund (#3656)", async () => {
+      const draft = await entwurf("1", {
+        contactId: await kunde("Leopold Beispiel", "wien@example.com", { land: "AT", plz: "1010", ort: "Wien" }),
+        taxDetails: {
+          exemption: null,
+          ancillary: null,
+          foreignPlace: null,
+          assetDisposal: false,
+          euConsumer: { isPrivateCustomer: true, supplyKind: "electronic_or_distance" },
+        },
+        lines: [{ description: "Onlinekurs", quantity: 1000, unit: "Stk.", unitPrice: 1_000_001, taxRate: 1900 }],
+      });
+      expect(await gruende([draft])).toEqual([expect.stringMatching(/Privatkunden in anderen EU-Ländern 2026 über 10\.000,00/)]);
+    }, 30_000);
+
     it("ohne E-Mail-Adresse steht der Grund für den Versand daneben, festschreiben geht", async () => {
       await mailSettings();
       const ohneAdresse = await entwurf("1", { contactId: await kunde("Ohne Adresse", "") });

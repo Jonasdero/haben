@@ -106,6 +106,27 @@ export async function countDocuments(filter: DocumentListFilter = {}): Promise<n
   return row?.n ?? 0;
 }
 
+/** Alle Belege und davon die nach Status und Zeitraum, noch ohne Suche */
+async function gefilterteBelege(auswahl: BelegAuswahl) {
+  // Mit Zahlungsstand vor Filter und Sortierung: Die Liste sortiert nach dem Wort, das die Zelle zeigt (#2187)
+  const alle = await mitZahlungsstand(await listDocuments());
+  const gefiltert = auswahl.status === "unvollstaendig" ? offeneBelegeImZeitraum(alle, auswahl) : belegeImZeitraum(filterBelege(alle, auswahl.status), auswahl);
+  return { alle, gefiltert };
+}
+
+type Belegzeilen = Awaited<ReturnType<typeof gefilterteBelege>>["gefiltert"];
+
+async function gesuchteBelege(belege: Belegzeilen, suche: string, { sort, dir }: BelegAuswahl, kontenrahmen: Kontenrahmen): Promise<Belegzeilen> {
+  const nachText = await documentIdsByText(suche);
+  return sortiere(sucheBelege(belege, suche, new Set(nachText)), sort, dir ?? "ab", kontenrahmen);
+}
+
+/** Alle Belege, die zur Auswahl der Liste passen, auch jenseits ihrer Grenze, für die ZIP (#4059) */
+export async function belegtreffer(auswahl: BelegAuswahl, kontenrahmen: Kontenrahmen): Promise<Belegzeilen> {
+  const { gefiltert } = await gefilterteBelege(auswahl);
+  return gesuchteBelege(gefiltert, auswahl.suche ?? "", auswahl, kontenrahmen);
+}
+
 /**
  * Die Belegliste unter Belege: Filter, Zeitraum (#2330), Suche und Sortierung der Adresse über alle Belege, davon höchstens die Grenze
  * (#2118). Gelesen werden weiter alle Zeilen, denn Suche und Sortierung nach Kategorie und Status nehmen die Texte, die
@@ -119,12 +140,9 @@ export async function countDocuments(filter: DocumentListFilter = {}): Promise<n
  * Mögliche Dubletten (#1599) sucht eine Abfrage nur zu den Zeilen, die der Browser bekommt, aber unter allen Belegen.
  */
 export async function belegliste(auswahl: BelegAuswahl, kontenrahmen: Kontenrahmen) {
-  // Mit Zahlungsstand vor Filter und Sortierung: Die Liste sortiert nach dem Wort, das die Zelle zeigt (#2187)
-  const alle = await mitZahlungsstand(await listDocuments());
-  const gefiltert = auswahl.status === "unvollstaendig" ? offeneBelegeImZeitraum(alle, auswahl) : belegeImZeitraum(filterBelege(alle, auswahl.status), auswahl);
+  const { alle, gefiltert } = await gefilterteBelege(auswahl);
   const suche = gefiltert.length > BELEGLISTE_GRENZE ? (auswahl.suche ?? "") : "";
-  const nachText = await documentIdsByText(suche);
-  const treffer = sortiere(sucheBelege(gefiltert, suche, new Set(nachText)), auswahl.sort, auswahl.dir ?? "ab", kontenrahmen);
+  const treffer = await gesuchteBelege(gefiltert, suche, auswahl, kontenrahmen);
   const gezeigt = treffer.slice(0, BELEGLISTE_GRENZE);
   const dubletten = await moeglicheDubletten(gezeigt.map((d) => d.id));
   return {

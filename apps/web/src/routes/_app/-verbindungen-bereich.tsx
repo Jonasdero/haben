@@ -150,7 +150,7 @@ export function VerbindungenBereich({ data, search }: { data: VerbindungenDaten;
         filter={{ anbieter: search.anbieter, ergebnis: search.ergebnis, von: search.von, bis: search.bis }}
         onFilter={(aenderung) => void navigate({ search: (prev) => ({ ...prev, ...aenderung }), resetScroll: false })}
       />
-      <StillgelegteKonten accounts={data.closedAccounts} />
+      <StillgelegteKonten accounts={data.closedAccounts} melden={setHinweis} />
       <ExcludedAccounts accounts={data.excludedAccounts} />
 
       {dialog?.art === "name" && konto && (
@@ -163,6 +163,7 @@ export function VerbindungenBereich({ data, search }: { data: VerbindungenDaten;
           account={konto}
           letzterUmsatz={data.closeStates[konto.id]?.lastBookingDate ?? null}
           heute={data.heute}
+          melden={setHinweis}
           onClose={() => setDialog(null)}
         />
       )}
@@ -279,6 +280,15 @@ function VerbindungenKopf({ abruf, ...props }: ComponentProps<typeof KontoVerbin
   );
 }
 
+/** Stand in der Überschrift des Abschnitts; „Zugang nicht lesbar“ nach einem neuen HABEN_ENCRYPTION_KEY (#4189) */
+const UNLESBAR = "Zugang nicht lesbar";
+const storeStand = (store: VerbindungenDaten["stores"]["connections"][number] | undefined) =>
+  !store ? "nicht verbunden" : store.unlesbar ? `(${UNLESBAR})` : "verbunden";
+const etsyStand = (etsy: VerbindungenDaten["etsy"]) =>
+  !etsy.connected ? "nicht verbunden" : etsy.zugangFehlt ? UNLESBAR : `verbunden mit ${etsy.shopName || "dem Shop"}`;
+const amazonStand = (amazon: VerbindungenDaten["amazon"]) =>
+  !amazon.configured ? "nicht verbunden" : amazon.unlesbar ? UNLESBAR : `verbunden (Client-ID …${amazon.keyHint})`;
+
 /**
  * Store-Berichte, Etsy Payments und Amazon (#1951, #1947, aus den Einstellungen hierher): je ein eingeklappter Abschnitt
  * mit dem Stand in der Überschrift, weil ihre Formulare lang sind und die meisten Firmen keins davon nutzen. Offen steht
@@ -302,7 +312,7 @@ function StoresUndMarktplaetze({
   const store = (art: "googleplay" | "appstore") => stores.connections.find((c) => c.store === art);
   const navigate = useNavigate();
   const storeFehler = stores.connections.some((c) => c.lastError);
-  const [offen, setOffen] = useState({ stores: storeFehler, etsy: Boolean(etsy.lastError), amazon: false });
+  const [offen, setOffen] = useState({ stores: storeFehler, etsy: Boolean(etsy.lastError), amazon: amazon.unlesbar });
   // Die Rückleitung von Etsy und Links mit Anker (`#etsy`, `#stores`, `#amazon`) klappen ihren Abschnitt auf; erst im Browser, der Server kennt den Anker nicht
   const anker = useLocation({ select: (l) => l.hash });
   // Ohne Verbindung bleibt ein einmal angesprungener Abschnitt stehen, damit die Eingaben der Ersteinrichtung erhalten bleiben
@@ -319,10 +329,7 @@ function StoresUndMarktplaetze({
     if (!neu && anker === id) void navigate({ to: ".", search: true, hash: "", replace: true, resetScroll: false });
   };
   const sichtbar = (id: "stores" | "etsy" | "amazon", verbunden: boolean) => verbunden || anker === id || angesprungen.includes(id);
-  const storesKurz = [
-    `Google Play ${store("googleplay") ? "verbunden" : "nicht verbunden"}`,
-    `App Store ${store("appstore") ? "verbunden" : "nicht verbunden"}`,
-  ].join(" · ");
+  const storesKurz = `Google Play ${storeStand(store("googleplay"))} · App Store ${storeStand(store("appstore"))}`;
   return (
     <section className="card verbindungen-weitere" aria-labelledby="weitere-heading">
       <h2 id="weitere-heading">Stores und Marktplätze</h2>
@@ -332,24 +339,12 @@ function StoresUndMarktplaetze({
         </EinklappAbschnitt>
       )}
       {sichtbar("etsy", etsy.configured) && (
-        <EinklappAbschnitt
-          id="etsy"
-          titel="Etsy Payments"
-          kurz={etsy.connected ? `verbunden mit ${etsy.shopName || "dem Shop"}` : "nicht verbunden"}
-          offen={offen.etsy}
-          onOffen={zuklappen("etsy")}
-        >
+        <EinklappAbschnitt id="etsy" titel="Etsy Payments" kurz={etsyStand(etsy)} offen={offen.etsy} onOffen={zuklappen("etsy")}>
           <EtsyPaymentsCard data={etsy} />
         </EinklappAbschnitt>
       )}
       {sichtbar("amazon", amazon.configured) && (
-        <EinklappAbschnitt
-          id="amazon"
-          titel="Amazon-Abrechnungen"
-          kurz={amazon.configured ? `verbunden (Client-ID …${amazon.keyHint})` : "nicht verbunden"}
-          offen={offen.amazon}
-          onOffen={zuklappen("amazon")}
-        >
+        <EinklappAbschnitt id="amazon" titel="Amazon-Abrechnungen" kurz={amazonStand(amazon)} offen={offen.amazon} onOffen={zuklappen("amazon")}>
           <AmazonSpApiCard data={amazon} abruf={abruf} meldungen={meldungen} onCloseMeldungen={onCloseMeldungen} />
         </EinklappAbschnitt>
       )}

@@ -1235,6 +1235,7 @@ test("Kundenauswahl: der Stift im Feld bearbeitet den gewählten Kunden im Dialo
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toBeHidden();
   await calls.fertig();
+  await expect(pencil).toBeFocused();
   // Das Absenden im Dialog speichert den Entwurf darunter nicht mit (er stünde sonst unter seiner Adresse); die Eingaben bleiben
   await expect(page).toHaveURL(/\/rechnungen\/neu$/);
   await expect(page.getByRole("button", { name: "Speichern", exact: true })).toBeEnabled();

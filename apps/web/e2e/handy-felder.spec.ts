@@ -1,5 +1,7 @@
+import { readFileSync } from "node:fs";
 import { expect, type Page, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
+import { neuenKontaktOeffnen } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
 import { gehe } from "./warten.ts";
 
@@ -60,6 +62,48 @@ for (const pfad of FORMULARE) {
     expect(await ueberstand(page)).toBeLessThanOrEqual(1);
   });
 }
+
+test("„Spalten zuordnen“: Bricht die Knopfzeile um, bleiben beide Knöpfe ganz im Bild (#4123)", async ({ page }) => {
+  await page.setViewportSize(SCHMAL);
+  await laden(page, "/bank");
+  const datei = readFileSync(new URL("../../../packages/import/test-fixtures/unbekannte-bank-soll-haben.csv", import.meta.url));
+  await page.locator('input[type=file][aria-label="Kontoauszugsdateien"]').setInputFiles([{ name: "umsaetze.csv", mimeType: "text/csv", buffer: datei }]);
+  await page.getByRole("button", { name: "Spalten zuordnen" }).click();
+  const dialog = page.getByRole("dialog", { name: "Spalten zuordnen" });
+  // Erst mit gelesener Datei steht der Dialog in seiner Höhe
+  await expect(dialog.getByRole("status")).toContainText("4 Umsätze");
+  const abbrechen = dialog.getByRole("button", { name: "Abbrechen" });
+  const importieren = dialog.getByRole("button", { name: "4 Umsätze importieren" });
+  await expect(importieren).toBeInViewport({ ratio: 1 });
+  await expect(abbrechen).toBeInViewport({ ratio: 1 });
+  expect((await importieren.boundingBox())!.y, "umgebrochen").toBeGreaterThan((await abbrechen.boundingBox())!.y);
+  await abbrechen.click();
+  await expect(dialog).toBeHidden();
+});
+
+test("Beim Tippen kommt ein Feld hinter der Knopfzeile eines Dialogs hervor, auch wenn sie erst beim Drehen umbricht (#4123)", async ({ page }) => {
+  await page.setViewportSize({ width: 800, height: 640 });
+  await laden(page, "/rechnungen/neu");
+  await neuenKontaktOeffnen(page);
+  const dialog = page.getByRole("dialog", { name: "Neuen Kunden anlegen" });
+  const feld = dialog.getByLabel("Straße und Hausnummer");
+  const knopfzeile = dialog.locator("form > .actions");
+  await feld.focus();
+  const einzeilig = (await knopfzeile.boundingBox())!.height;
+  await page.setViewportSize(SCHMAL);
+  await expect.poll(async () => (await knopfzeile.boundingBox())!.height, "umgebrochen").toBeGreaterThan(einzeilig + 30);
+  /** Wie weit das Feld unter die Knopfzeile reicht */
+  const verdeckt = () =>
+    feld.evaluate((el) => el.getBoundingClientRect().bottom - el.closest("form")!.querySelector(":scope > .actions")!.getBoundingClientRect().top);
+  // Bis auf 6 px dahinter schieben, wie beim Scrollen mit dem Finger
+  await feld.evaluate((el) => {
+    const form = el.closest("form")!;
+    form.scrollTop -= form.querySelector(":scope > .actions")!.getBoundingClientRect().top - el.getBoundingClientRect().top - 6;
+  });
+  expect(await verdeckt()).toBeGreaterThan(20);
+  await page.keyboard.type("Hafenstraße 5");
+  await expect.poll(verdeckt).toBeLessThanOrEqual(0);
+});
 
 test("Die Darstellung im Handy-Menü zoomt die Seite nicht und ist 44px hoch", async ({ page }) => {
   await laden(page, "/");

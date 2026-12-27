@@ -93,6 +93,29 @@ describe.skipIf(!testDatabaseUrl)("Beginn der Fristen in Übersicht und Voranmel
   });
 });
 
+describe.skipIf(!testDatabaseUrl)("Link der Übersicht zu den Privatkunden im EU-Ausland (#3656, Postgres)", () => {
+  let sql: postgres.Sql;
+
+  beforeAll(async () => {
+    sql = await setupTestDb();
+    await leeren(sql)`truncate journal_lines, journal_entries, vat_returns, vat_frequencies, company cascade`;
+    await sql`insert into company (id, name) values (1, 'Testfirma')`;
+  });
+
+  afterAll(async () => {
+    await sql?.end();
+  });
+
+  it("führt ohne Voranmeldung in den laufenden Monat, nicht in den letzten Zeitraum davor", async () => {
+    const { currentMonth } = await import("@haben/core");
+    const heute = currentMonth();
+    await sql`insert into vat_frequencies (year, from_month, frequency) values (${heute.year - 1}, 1, 'vierteljaehrlich'), (${heute.year}, 1, 'keine')`;
+    const { laufenderZeitraum, euSchwelle } = await (await import("./vat.ts")).getOverview();
+    expect(laufenderZeitraum).toEqual(heute);
+    expect(euSchwelle?.stand.jahr).toBe(heute.year);
+  });
+});
+
 describe.skipIf(!testDatabaseUrl)("Vorschlag für den Voranmeldungszeitraum auf der Seite der Voranmeldung (#3892, Postgres)", () => {
   let sql: postgres.Sql;
   let vat: typeof import("./vat.ts");

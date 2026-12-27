@@ -72,7 +72,8 @@ export async function savePapierkramPerson(actor: string, contactId: string, raw
     name: [text(raw.first_name), text(raw.last_name)].filter(Boolean).join(" "),
     email: email(text(raw.email)),
     telefon: phone(text(raw.phone) || text(raw.mobile)),
-    funktion: text(raw.position) || text(raw.department),
+    funktion: text(raw.position),
+    abteilung: text(raw.department),
   });
   if (!fields.success) throw new UserError(`Papierkram-Ansprechpartner ${raw.id} enthält ungültige Stammdaten.`);
 

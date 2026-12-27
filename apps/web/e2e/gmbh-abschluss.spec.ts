@@ -5,7 +5,7 @@ import { bestaetigen, durchlaufSeite } from "./einrichtung.ts";
 import { currentDay, currentYear } from "./daten.ts";
 import { offenePunkte, vermerkDialog, vermerkKarte } from "./elster-senden.ts";
 import { amHandy, perTastaturBisSpalte } from "./handy-tabelle.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { fokusAuf, gehe, warteAufSeite } from "./warten.ts";
 import { optionList, pickOption } from "./pick-option.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { wegWaehlen } from "./bank-panel.ts";
@@ -390,6 +390,7 @@ test("Vermerke (#2174): E-Bilanz außerhalb übermittelt und Bilanz hinterlegt, 
   await dialog.getByLabel("Notiz (optional)").fill("Steuerberatung über DATEV");
   await dialog.getByRole("button", { name: "Vermerken" }).click();
   await expect(ebilanzVermerk).toContainText(`Übermittelt am ${tag}`);
+  await fokusAuf(page, ebilanzVermerk.getByRole("status").filter({ hasText: `E-Bilanz ${year} als übermittelt vermerkt.` }));
   await expect(ebilanzVermerk).toContainText("Steuerberatung über DATEV");
   // Der Sendekasten fehlt; vorher stand er als „Über ERiC senden“ da (ohne ERiC zugeklappt)
   await expect(page.locator('form[aria-label="E-Bilanz übermitteln"], [aria-label="Über ERiC senden: E-Bilanz übermitteln"]')).toHaveCount(0);
@@ -404,6 +405,7 @@ test("Vermerke (#2174): E-Bilanz außerhalb übermittelt und Bilanz hinterlegt, 
     .getByRole("button", { name: "Vermerken" })
     .click();
   await expect(hinterlegung).toContainText(`Hinterlegt am ${tag}; die Frist bis 31.12.${year + 1} ist damit erledigt.`);
+  await fokusAuf(page, hinterlegung.getByRole("status").filter({ hasText: `Bilanz ${year} als hinterlegt vermerkt.` }));
   await expect(ablauf.getByRole("listitem").nth(4)).toHaveText("Hinterlegen (erledigt)");
   await expect(ablauf).toContainText("Alle Schritte sind erledigt");
   expect(await axe(), `/abschluss/${year} mit Vermerken`).toEqual([]);
@@ -414,11 +416,13 @@ test("Vermerke (#2174): E-Bilanz außerhalb übermittelt und Bilanz hinterlegt, 
   await expect(page.getByRole("dialog")).toContainText("Der Schritt „Hinterlegen“ ist dann wieder offen");
   await bestaetigen(page, "Vermerk zurücknehmen");
   await expect(hinterlegung.getByRole("button", { name: "Hinterlegung vermerken" })).toBeVisible();
+  await fokusAuf(page, hinterlegung.getByRole("status").filter({ hasText: "Vermerk zurückgenommen." }));
   await expect(ablauf.locator('[aria-current="step"]')).toHaveText("5Hinterlegen");
   await ebilanzVermerk.getByRole("button", { name: "Vermerk zurücknehmen" }).click();
   await bestaetigen(page, "Vermerk zurücknehmen");
   await expect(ablauf.locator('[aria-current="step"]')).toHaveText("4E-Bilanz senden");
   await expect(page.getByRole("button", { name: "Übermittlung vermerken" })).toBeVisible();
+  await fokusAuf(page, ebilanzVermerk.getByRole("status").filter({ hasText: "Vermerk zurückgenommen." }));
 
   // Körperschaftsteuer, von der Steuerberatung über DATEV abgegeben: ohne Betrag, danach steht sie als abgegeben da
   await go(`/jahreserklaerung/${year}`);
@@ -428,6 +432,12 @@ test("Vermerke (#2174): E-Bilanz außerhalb übermittelt und Bilanz hinterlegt, 
   await kstDialog.getByLabel("Begründung").fill("Von der Steuerberatung über DATEV übermittelt.");
   await kstDialog.getByRole("button", { name: "Vermerken" }).click();
   await expect(page.locator("#kst .tax-return-head")).toContainText(`Abgegeben am ${tag}`);
+  await fokusAuf(
+    page,
+    vermerkKarte(page, "kst", year)
+      .getByRole("status")
+      .filter({ hasText: `Körperschaftsteuererklärung ${year} als abgegeben vermerkt.` }),
+  );
   await expect(vermerkKarte(page, "kst", year)).toContainText("KST123456789");
   await expect(
     page.locator('form[aria-label="Körperschaftsteuererklärung übermitteln"], [aria-label="Über ERiC senden: Körperschaftsteuererklärung übermitteln"]'),

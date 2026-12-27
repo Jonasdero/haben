@@ -59,18 +59,60 @@ test("Kette prüfen unterscheidet Betreiberhinweise von abgeschalteten und fehle
     await sql`alter table year_closings disable trigger year_closings_append_only`;
     await card.getByRole("button", { name: "Kette prüfen", exact: true }).click();
     await expect(card).toContainText("Trigger public.year_closings.year_closings_append_only ist abgeschaltet");
-    await expect(card).toContainText("1 Befunde");
+    await expect(card).toContainText("1 Befund.");
     await sql`alter table year_closings enable trigger year_closings_append_only`;
     await sql`drop trigger contacts_no_truncate on contacts`;
     await card.getByRole("button", { name: "Kette prüfen", exact: true }).click();
     await expect(card).toContainText("Trigger public.contacts.contacts_no_truncate fehlt");
-    await expect(card).toContainText("1 Befunde");
+    await expect(card).toContainText("1 Befund.");
   } finally {
     await sql`alter table year_closings enable trigger year_closings_append_only`;
     await sql`drop trigger if exists contacts_no_truncate on contacts`;
     await sql.unsafe(original!.definition);
     await sql`drop trigger if exists betreiber_probe on contacts`;
     await sql`drop function if exists betreiber_probe()`;
+    await sql.end();
+  }
+});
+
+// #2267: Der Befund entsteht an einem Eintrag im Audit-Log und verschwindet am Ende wieder; der Vermerk dazu bleibt und passt zu nichts mehr
+test("Kette prüfen führt einen Befund nach dem Vermerk getrennt als erklärt", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF), { max: 1 });
+  const akteur = (actor: string) =>
+    sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update audit_log set actor = ${actor} where seq = 2`;
+    });
+  const [original] = await sql`select actor from audit_log where seq = 2`;
+  try {
+    await akteur("e2e-eingriff");
+    await go("/einstellungen?bereich=betrieb");
+    const card = page.getByRole("region", { name: "Änderungsprotokoll prüfen" });
+    await card.getByRole("button", { name: "Kette prüfen", exact: true }).click();
+    await expect(card.getByRole("alert")).toContainText("1 Befund.");
+    await card.getByRole("button", { name: "Erklären: Audit-Log Nr. 2: Inhalt passt nicht zum Hash" }).click();
+
+    const dialog = page.getByRole("dialog", { name: "Befund erklären" });
+    await dialog.getByRole("button", { name: "Als erklärt vermerken" }).click();
+    await expect(dialog).toContainText("Gib eine Begründung ein.");
+    await dialog.getByLabel("Begründung").fill("Eingriff bei der Umstellung, mit der Steuerberatung geklärt");
+    await dialog.getByRole("button", { name: "Als erklärt vermerken" }).click();
+
+    await expect(dialog).toHaveCount(0);
+    await expect(card.getByRole("status")).toContainText("zeigen keinen neuen Befund, 1 ist erklärt");
+    await expect(card.getByRole("status")).toBeFocused();
+    const erklaert = card.getByRole("region", { name: "Erklärte Befunde" });
+    await expect(erklaert).toContainText("Audit-Log Nr. 2: Inhalt passt nicht zum Hash");
+    await expect(erklaert).toContainText("Eingriff bei der Umstellung, mit der Steuerberatung geklärt");
+    await expect(card.getByRole("button", { name: /^Erklären/ })).toHaveCount(0);
+
+    // Noch einmal geändert: wieder ein neuer Befund
+    await akteur("e2e-eingriff-2");
+    await card.getByRole("button", { name: "Kette prüfen", exact: true }).click();
+    await expect(card.getByRole("alert")).toContainText("1 Befund.");
+    await expect(erklaert).toHaveCount(0);
+  } finally {
+    await akteur(original!.actor);
     await sql.end();
   }
 });

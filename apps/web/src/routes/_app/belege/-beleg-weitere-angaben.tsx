@@ -202,8 +202,8 @@ export function leistungHinweis(dates: { documentDate: string; serviceFrom: stri
 }
 
 /**
- * Leistungszeitraum in den Belegdaten (#693, #1975): von und bis nebeneinander, darunter das Datum, das gilt
- * (`leistungHinweis`); ein Ende vor dem Beginn hält das Speichern an
+ * Leistungszeitraum in den Belegdaten (#693, #1975): von und bis nebeneinander, wo beide Daten ganz hineinpassen, sonst
+ * untereinander (#4123), darunter das Datum, das gilt (`leistungHinweis`); ein Ende vor dem Beginn hält das Speichern an
  */
 export function Leistung({ f }: { f: DocumentFormState }) {
   const { fieldsDisabled, documentDate, serviceFrom, setServiceFrom, serviceTo, setServiceTo, error, touch } = f;
@@ -223,27 +223,31 @@ export function Leistung({ f }: { f: DocumentFormState }) {
       hint={leistungHinweis({ documentDate, serviceFrom, serviceTo }, vonUngueltig || bisUngueltig)}
     >
       <div className="beleg-leistung-felder">
-        <DatumFeld
-          data-fund="serviceFrom"
-          aria-label="Leistung von"
-          value={serviceFrom}
-          onChange={touch(setServiceFrom)}
-          onUngueltig={setVonUngueltig}
-          disabled={fieldsDisabled}
-        />
-        <span className="beleg-leistung-bis" aria-hidden="true">
-          bis
-        </span>
-        <DatumFeld
-          data-fund="serviceTo"
-          aria-label="Leistung bis"
-          value={serviceTo}
-          disabled={fieldsDisabled}
-          aria-invalid={fehler ? true : undefined}
-          aria-describedby={fehler ? "leistung-error" : undefined}
-          onChange={touch(setServiceTo)}
-          onUngueltig={setBisUngueltig}
-        />
+        <div className="beleg-leistung-anfang">
+          <DatumFeld
+            data-fund="serviceFrom"
+            aria-label="Leistung von"
+            value={serviceFrom}
+            onChange={touch(setServiceFrom)}
+            onUngueltig={setVonUngueltig}
+            disabled={fieldsDisabled}
+          />
+        </div>
+        <div className="beleg-leistung-ende">
+          <span className="beleg-leistung-bis" aria-hidden="true">
+            bis
+          </span>
+          <DatumFeld
+            data-fund="serviceTo"
+            aria-label="Leistung bis"
+            value={serviceTo}
+            disabled={fieldsDisabled}
+            aria-invalid={fehler ? true : undefined}
+            aria-describedby={fehler ? "leistung-error" : undefined}
+            onChange={touch(setServiceTo)}
+            onUngueltig={setBisUngueltig}
+          />
+        </div>
       </div>
     </FieldGroup>
   );

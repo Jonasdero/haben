@@ -1,4 +1,4 @@
-import { formatRateMonth, outgoingTaxIssues, rateMonth, TAX_TREATMENTS } from "@haben/core";
+import { formatRateMonth, outgoingTaxIssues, rateMonth, TAX_TREATMENTS, type InvoiceTotals } from "@haben/core";
 import { land } from "../../../lib/land.ts";
 import { validateForFormat, type Buyer } from "@haben/dokumente";
 import { and, asc, eq, inArray } from "drizzle-orm";
@@ -15,6 +15,7 @@ import { deductedRefs, deductionExcess, deductionIds, storedDeductionProblems } 
 import { advanceProcedure } from "./advance-procedure.ts";
 import { withAdvanceVatChange } from "./advance-vat.ts";
 import { originalProblem, reductionProblem } from "./correction-checks.ts";
+import { pruefeEuSchwelle } from "./eu-schwelle.ts";
 import { pruefeNullsatz } from "./nullsatz.ts";
 import { applyRateToDraft, serviceDate } from "./draft-rate.ts";
 import { belegKaeufer } from "./beleg-kaeufer.ts";
@@ -222,8 +223,7 @@ export async function finalizeDraft(tx: Tx, id: string, umsatzStand: UmsatzStand
   const number = await documentNumber(tx, "rechnung", company.invoiceNumberFormat, invoice.issueDate, counter, buyer.kundennummer);
   const totals = recalculated?.totals ?? (await invoiceTotalsById([id], tx)).get(id)!;
   const { positionen, waehrung } = await kostenstellenFuerBuchung(tx, invoice, lines, totals, replacement, corrects, recalculated);
-  await pruefeNullsatz(tx, invoice, totals.taxes, corrects, bestaetigt?.nullsatz);
-  await pruefeUmsatzgrenze(tx, invoice, totals.net, company, umsatzStand, bestaetigt?.umsatzgrenze);
+  await pruefeRueckfragen(tx, { invoice, buyer, corrects, company, totals, umsatzStand }, bestaetigt);
   const { doc, rendered, nachweis } = await renderFinal(tx, invoice, lines, recalculated, totals, {
     seller,
     buyer,
@@ -239,6 +239,8 @@ export async function finalizeDraft(tx: Tx, id: string, umsatzStand: UmsatzStand
   await takeInvoiceNumber(tx, circle, counter, number, numberContactId);
   const used = { format: company.invoiceNumberFormat, date: invoice.issueDate, year: circle, contactId: numberContactId };
   await assertNumberingCurrent(tx, "rechnung", used, invoice.contactId!);
+  // Noch einmal unter der Sperre der Hash-Kette: Zähler je Kunde und je Monat lassen zwei Rechnungen zugleich bis hierher (#3656)
+  await pruefeEuSchwelle(tx, invoice, buyer, totals.net, company, bestaetigt?.euSchwelle);
   // Vor dem Statuswechsel: danach sperrt die Datenbank die Anhänge (invoice_attachments_locked)
   await attachTimesheet(tx, id, nachweis);
   const [finalized] = await withAdvanceVatChange(
@@ -286,6 +288,18 @@ export async function finalizeDraft(tx: Tx, id: string, umsatzStand: UmsatzStand
   await melden(tx, "rechnung.festgeschrieben", id);
 
   return finalized!;
+}
+
+/** Rückfragen vor dem Festschreiben; bestätigt gilt jede nur für die Beträge, die die Person gesehen hat */
+async function pruefeRueckfragen(
+  tx: Tx,
+  beleg: { invoice: Invoice; buyer: Buyer; corrects: Invoice | undefined; company: Company; totals: InvoiceTotals; umsatzStand: UmsatzStand },
+  bestaetigt: FestschreibBestaetigung | undefined,
+): Promise<void> {
+  const { invoice, buyer, corrects, company, totals, umsatzStand } = beleg;
+  await pruefeNullsatz(tx, invoice, totals.taxes, corrects, bestaetigt?.nullsatz);
+  await pruefeUmsatzgrenze(tx, invoice, totals.net, company, umsatzStand, bestaetigt?.umsatzgrenze);
+  await pruefeEuSchwelle(tx, invoice, buyer, totals.net, company, bestaetigt?.euSchwelle);
 }
 
 /** Käufer für Nummer und Beleg plus die Eindeutigkeit der Kundennummer für neue Belege im Kundenkreis (#1426) */

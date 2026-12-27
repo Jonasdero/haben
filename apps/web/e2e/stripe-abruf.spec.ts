@@ -3,9 +3,10 @@ import { createServer, type Server } from "node:http";
 import { expect, type Page, test } from "@playwright/test";
 import type postgres from "postgres";
 import { testClient } from "../src/server/test-db-client.ts";
-import { databaseUrlFuer, STRIPE_PORT } from "./durchlaeufe.ts";
+import { appDatabaseUrlFuer, databaseUrlFuer, STRIPE_PORT } from "./durchlaeufe.ts";
+import { freierPort, starteEigenenServer, warteAufServer } from "./eigener-server.ts";
 import { axeVerstoesse, durchlaufSeite, einrichten, kontoVerbinden } from "./einrichtung.ts";
-import { gehe } from "./warten.ts";
+import { fokusAuf, gehe } from "./warten.ts";
 
 /**
  * Stripe (#1280, #1729) in eigener, leerer Datenbank (Projekt „stripe-abruf“, e2e/durchlaeufe.ts), verbunden über die
@@ -20,11 +21,15 @@ test.describe.configure({ mode: "serial" });
 const KONTO = "acct_1E2eBeispiel";
 const SCHLUESSEL = ["rk", "live", "e2eBeispielSchluessel4711"].join("_"); // zusammengesetzt, damit GitHubs Geheimnis-Scanner ihn nicht für echt hält
 
+const TESTSCHLUESSEL = ["rk", "test", "e2eBeispielSchluessel4711"].join("_");
+
 let page: Page;
 let pageErrors: string[] = [];
 let stripe: Server;
 /** Was Haben an die nachgebaute API geschickt hat: Methode, Pfad mit Abfrage und der Schlüssel aus dem Kopf */
 const anfragen: { pfad: string; schluessel: string }[] = [];
+/** Betrag der Auszahlung in Cent; ein anderer als beim ersten Abruf ist ein Konflikt (#306) */
+let auszahlung = -5000;
 
 function bewegungen() {
   const jetzt = Math.floor(Date.now() / 1000) - 60;
@@ -52,12 +57,12 @@ function bewegungen() {
     {
       id: "txn_e2eAuszahlung",
       object: "balance_transaction",
-      amount: -5000,
+      amount: auszahlung,
       created: jetzt,
       currency: "eur",
       description: "STRIPE PAYOUT",
       fee: 0,
-      net: -5000,
+      net: auszahlung,
       reporting_category: "payout",
       source: { id: "po_e2eAuszahlung", object: "payout" },
       status: "pending",
@@ -75,7 +80,7 @@ async function stripeAttrappe(): Promise<Server> {
       response.writeHead(status, { "content-type": "application/json" });
       response.end(JSON.stringify(value));
     };
-    if (request.headers.authorization !== `Bearer ${SCHLUESSEL}`)
+    if (![SCHLUESSEL, TESTSCHLUESSEL].some((schluessel) => request.headers.authorization === `Bearer ${schluessel}`))
       return json(401, { error: { message: "Invalid API Key provided", type: "invalid_request_error" } });
     if (url.pathname === "/v1/account") return json(200, { id: KONTO, object: "account" });
     // Der Schlüssel darf Zahlungen nicht auflisten: Mit gewählten Metadaten sagt das schon die Prüfung
@@ -164,7 +169,7 @@ test("„Konto verbinden › Zahlungsdienstleister hinzufügen“: jeder Anbiete
 });
 
 test("Ein Schlüssel des Testmodus wird beim Prüfen abgelehnt, ohne Stripe zu fragen", async () => {
-  await zugang().getByLabel("API-Schlüssel").fill(["rk", "test", "e2eBeispielSchluessel4711"].join("_"));
+  await zugang().getByLabel("API-Schlüssel").fill(TESTSCHLUESSEL);
   await zugang().getByRole("button", { name: "Zugang prüfen" }).click();
   // Die Meldung steht am Feld, das sie betrifft, und das Feld bekommt den Fokus (DESIGN.md, Felder)
   const feld = zugang().getByLabel("API-Schlüssel");
@@ -377,12 +382,38 @@ test("Abrufprotokoll: jeder Lauf steht aufklappbar unter der Tabelle (#2874)", a
   expect(await axeVerstoesse(page), "Abrufprotokoll geöffnet").toEqual([]);
 });
 
-test("Verbindung entfernen löscht den Schlüssel, die Umsätze bleiben", async () => {
+test("Schlüssel nicht mehr lesbar: Die Verbindung sagt es, und der Dialog verlangt ihn neu (#4189)", async () => {
+  // Wie nach einem neuen HABEN_ENCRYPTION_KEY: Das Gespeicherte lässt sich nicht mehr entschlüsseln
+  await mitDatenbank((sql) => sql`update psp_connections set ciphertext = set_byte(ciphertext, 20, get_byte(ciphertext, 20) # 255)`);
+  await gehe(page, "/einstellungen?bereich=bank");
+  await expect(zeile().getByText("Fehlgeschlagen", { exact: true })).toBeVisible();
+  await zeile().getByRole("button", { name: "Zugang ändern" }).click();
+  const dialog = page.getByRole("dialog", { name: "Shop DE bearbeiten" });
+  await expect(dialog.getByRole("note")).toContainText("Trag ihn vollständig neu ein.");
+  expect(await axeVerstoesse(page), "Dialog mit nicht lesbarem Schlüssel").toEqual([]);
+  const feld = dialog.getByLabel("API-Schlüssel", { exact: true });
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog.getByText("Der API-Schlüssel von Stripe fehlt.")).toBeVisible();
+  await feld.fill(SCHLUESSEL);
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(zeile().getByText("Aktiv", { exact: true })).toBeVisible();
+  await zeile().getByRole("button", { name: "Shop DE jetzt abrufen" }).click();
+  await expect(abrufBereich().getByText("Shop DE: Abruf durchgelaufen.")).toBeVisible();
+  expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 3 }]);
+});
+
+/** Auf Einstellungen › Bank: die Verbindung von Shop DE über `⋯` entfernen */
+async function verbindungEntfernen() {
   await zeile().getByRole("button", { name: "Weitere Aktionen für Shop DE" }).click();
   await page.getByRole("menuitem", { name: "Verbindung entfernen" }).click();
   const dialog = page.getByRole("dialog", { name: "Verbindung Shop DE entfernen?" });
   await dialog.getByRole("button", { name: "Entfernen" }).click();
   await expect(abrufBereich().getByText("Verbindung entfernt. Übernommene Umsätze bleiben im Konto stehen.")).toBeVisible();
+}
+
+test("Verbindung entfernen löscht den Schlüssel, die Umsätze bleiben", async () => {
+  await verbindungEntfernen();
   // Das Konto bleibt, ohne Verbindung und ohne Abruf
   await expect(zeile().getByRole("button", { name: "Shop DE jetzt abrufen" })).toHaveCount(0);
   expect(await mitDatenbank((sql) => sql`select count(*)::int as n from psp_connections`)).toEqual([{ n: 0 }]);
@@ -392,6 +423,52 @@ test("Verbindung entfernen löscht den Schlüssel, die Umsätze bleiben", async 
   await expect(page.getByRole("heading", { name: "Verbindungen", exact: true })).toBeVisible();
   await expect(zeile().getByRole("button", { name: "Shop DE", exact: true })).toBeVisible();
   await expect(page.getByRole("region", { name: "Zahlungsdienstleister und Stores", exact: true })).toHaveCount(0);
+});
+
+test("Konflikt beim ersten Abruf in der Einrichtung klären: Der Fokus geht auf die Meldung", async () => {
+  auszahlung = -5100;
+  await gehe(page, "/bank/verbinden/stripe");
+  await page.getByRole("form", { name: "Weg" }).getByRole("button", { name: "Weiter" }).click();
+  await zugang().getByLabel("API-Schlüssel").fill(SCHLUESSEL);
+  await zugang().getByRole("button", { name: "Zugang prüfen" }).click();
+  await expect(geprueft()).toContainText("OK");
+  await zugang().getByRole("button", { name: "Weiter" }).click();
+  const einstellungen = page.getByRole("form", { name: "Name und Zeitraum" });
+  await einstellungen.getByLabel("Name").fill("Shop DE");
+  await einstellungen.getByRole("button", { name: "Speichern und abrufen" }).click();
+
+  const ergebnis = page.getByRole("region", { name: "Erster Abruf" });
+  await ergebnis.getByRole("button", { name: "Konflikt klären" }).click();
+  const dialog = page.getByRole("dialog", { name: "Konflikt klären" });
+  await dialog.getByRole("button", { name: "Klären", exact: true }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(ergebnis.getByRole("button", { name: "Konflikt klären" })).toHaveCount(0);
+  await fokusAuf(page, ergebnis.getByRole("status").filter({ hasText: "Konflikt geklärt." }));
+
+  // Die Meldung gilt nur bis zum nächsten Abruf, in der Einrichtung, am Konto und über „Alle abrufen“
+  await ergebnis.getByRole("button", { name: "Erneut abrufen" }).click();
+  await expect(ergebnis.getByText("Fertig", { exact: true })).toBeVisible();
+  await expect(ergebnis.getByText("Konflikt geklärt.")).toHaveCount(0);
+  for (const [betrag, name] of [
+    [-5200, "Shop DE jetzt abrufen"],
+    [-5300, "Alle abrufen"],
+  ] as const) {
+    auszahlung = betrag;
+    await gehe(page, "/einstellungen?bereich=bank");
+    await zeile().getByRole("button", { name: "Shop DE jetzt abrufen" }).click();
+    await zeile().getByRole("button", { name: "Klären" }).click();
+    await dialog.getByRole("button", { name: "Klären", exact: true }).click();
+    const meldung = page.getByRole("status").filter({ hasText: "Shop DE: Konflikt geklärt." });
+    await fokusAuf(page, meldung);
+    await page.getByRole("button", { name, exact: true }).click();
+    await expect(abrufBereich().getByText(/Abruf durchgelaufen\./)).toBeVisible();
+    await expect(meldung).toHaveCount(0);
+  }
+
+  // Die Tests danach erwarten Shop DE ohne Verbindung
+  auszahlung = -5000;
+  await gehe(page, "/einstellungen?bereich=bank");
+  await verbindungEntfernen();
 });
 
 // Zahlungsdienstleister mit Exportdatei oder nur als Konto, über dieselbe Einrichtung (#2008)
@@ -517,4 +594,42 @@ test("Konto ohne Abruf anlegen: nur Bankkonten, der Link führt zu den Zahlungsd
   await form.getByRole("button", { name: "Zahlungsdienstleister hinzufügen" }).click();
   await expect(page.getByRole("dialog", { name: "Zahlungsdienstleister hinzufügen" })).toBeVisible();
   await expect(form).toHaveCount(0);
+});
+
+test("Mit STRIPE_ALLOW_TEST_KEYS: Testschlüssel verbinden, Konto und Verbindung tragen „Testdaten“ (#4175)", async () => {
+  const command = process.env.E2E_SERVER_COMMAND;
+  test.skip(!command, "nur gegen den gebauten Server");
+  const port = await freierPort();
+  const adresse = `http://localhost:${port}`;
+  const server = starteEigenenServer(command!, {
+    port,
+    datenbank: appDatabaseUrlFuer("stripe-abruf", "stripe-testschluessel"),
+    umgebung: { STRIPE_API_URL: `http://127.0.0.1:${STRIPE_PORT}`, STRIPE_ALLOW_TEST_KEYS: "true" },
+  });
+  try {
+    await warteAufServer(server, `${adresse}/login`);
+    // Dasselbe Geheimnis und derselbe Host: Die Anmeldung gilt auch hier
+    await gehe(page, `${adresse}/bank/verbinden/stripe`);
+    await page.getByRole("form", { name: "Weg" }).getByRole("button", { name: "Weiter" }).click();
+    await zugang().getByLabel("API-Schlüssel").fill(TESTSCHLUESSEL);
+    await zugang().getByRole("button", { name: "Zugang prüfen" }).click();
+    await expect(geprueft()).toContainText("Haben holt Testdaten, keine echten Umsätze.");
+    expect(await axeVerstoesse(page), "Einrichtung mit Testschlüssel").toEqual([]);
+    await zugang().getByRole("button", { name: "Weiter" }).click();
+    const zeitraum = page.getByRole("form", { name: "Name und Zeitraum" });
+    await zeitraum.getByLabel("Name").fill("Sandbox");
+    await zeitraum.getByRole("button", { name: "Speichern und abrufen" }).click();
+    await expect(page.getByRole("region", { name: "Erster Abruf" }).getByText("Fertig", { exact: true })).toBeVisible();
+
+    await gehe(page, `${adresse}/bank`);
+    const konten = page.getByRole("navigation", { name: "Konten" });
+    await expect(konten.getByRole("link", { name: /^Sandbox/ })).toContainText("Testdaten");
+    await expect(konten.getByRole("link", { name: /^Shop DE/ })).not.toContainText("Testdaten");
+    await gehe(page, `${adresse}/einstellungen?bereich=bank`);
+    await expect(zeile("Sandbox").getByText("Testdaten", { exact: true })).toBeVisible();
+    await expect(zeile().getByText("Testdaten", { exact: true })).toHaveCount(0);
+    expect(await axeVerstoesse(page), "Verbindungen mit Testdaten").toEqual([]);
+  } finally {
+    server.prozess.kill("SIGTERM");
+  }
 });

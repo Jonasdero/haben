@@ -58,7 +58,14 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner in wiederkehrenden Rechnungen
     mara = await persons.createContactPerson(actor, contactId, maraInput);
   });
 
-  const maraInput = { name: "Mara Beispiel", email: "mara@nordwerk.example", telefon: "", funktion: "Einkauf", anrede: "Sehr geehrte Frau Beispiel" };
+  const maraInput = {
+    name: "Mara Beispiel",
+    email: "mara@nordwerk.example",
+    telefon: "",
+    funktion: "Leitung",
+    abteilung: "Einkauf",
+    anrede: "Sehr geehrte Frau Beispiel",
+  };
 
   const template = (overrides: Partial<import("./recurring.ts").RecurringInput> = {}) => ({
     name: "Wartung Nordwerk",
@@ -93,11 +100,19 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner in wiederkehrenden Rechnungen
 
     const [september] = await rechnungen();
     const { ansprechpartner } = september!.buyer as { ansprechpartner?: unknown };
-    expect(ansprechpartner).toEqual({ name: maraInput.name, email: maraInput.email, funktion: maraInput.funktion, anrede: maraInput.anrede });
+    expect(ansprechpartner).toEqual({
+      name: maraInput.name,
+      email: maraInput.email,
+      funktion: maraInput.funktion,
+      abteilung: maraInput.abteilung,
+      anrede: maraInput.anrede,
+    });
     expect(september!.intro).toBe("Sehr geehrte Frau Beispiel, Abrechnung September für Mara Beispiel.");
     // BT-56 am Käufer; der Verkäufer hat einen eigenen Ansprechpartner (BT-41)
     expect(september!.xml.match(/<ram:BuyerTradeParty>([\s\S]*?)<\/ram:BuyerTradeParty>/)?.[1]).toContain("<ram:PersonName>Mara Beispiel</ram:PersonName>");
-    expect(pdfText(await loadFile(september!.pdf_sha256))).toContain("z. Hd. Mara Beispiel");
+    const pdf = pdfText(await loadFile(september!.pdf_sha256));
+    expect(pdf).toMatch(/Einkauf\s+Mara Beispiel/);
+    expect(pdf).not.toContain("z. Hd.");
 
     // Andere Person in der Vorlage, die bisherige heißt anders: nur die nächste Rechnung folgt
     const jonas = await persons.createContactPerson(actor, contactId, { name: "Jonas Muster" });
@@ -162,5 +177,23 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner in wiederkehrenden Rechnungen
     expect(await stored(id)).toMatchObject({ contactId, contactPersonId: mara, name: "Neuer Name" });
     await recurring.patchPausedRecurring(actor, id, { contactId: otherContactId });
     expect(await stored(id)).toMatchObject({ contactId: otherContactId, contactPersonId: null });
+  });
+
+  it("REST-API: Ein neuer Kunde verwirft die Antwort zum Privatkunden im EU-Ausland (#3656), derselbe behält sie", async () => {
+    const taxDetails = {
+      exemption: null,
+      ancillary: null,
+      foreignPlace: null,
+      assetDisposal: true,
+      euConsumer: { isPrivateCustomer: true, supplyKind: "electronic_or_distance" as const },
+    };
+    const { id } = await recurring.createRecurring(actor, template({ active: false, taxDetails }));
+    await recurring.patchPausedRecurring(actor, id, { contactId });
+    expect(await stored(id)).toMatchObject({ taxDetails });
+    await recurring.patchPausedRecurring(actor, id, { contactId: otherContactId });
+    const { euConsumer: _antwort, ...rest } = taxDetails;
+    expect((await stored(id)).taxDetails).toEqual(rest);
+    await recurring.patchPausedRecurring(actor, id, { contactId, taxDetails });
+    expect(await stored(id)).toMatchObject({ contactId, taxDetails });
   });
 });

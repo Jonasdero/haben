@@ -13,13 +13,12 @@ import { getFastbillArticlesCsv } from "../../server/functions/fastbill.ts";
 import styles from "../../styles/auswertungen.css?url";
 import { Field } from "../../components/Field.tsx";
 import { CsvExistingArticleMode, type ExistingArticleMode } from "../../components/CsvExistingArticleMode.tsx";
-import { type Choice, type Choices, NameChoice } from "../../components/CsvNameChoice.tsx";
-import { Status, type StatusLook } from "../../components/Status.tsx";
+import type { Choices } from "../../components/CsvNameChoice.tsx";
+import { type Preview, PreviewCard } from "../../components/CsvPreviewCard.tsx";
 import { AnlageDatumFeld } from "../../components/AnlageDatumFeld.tsx";
 import { nachPruefung } from "../../lib/felder-pruefen.ts";
 
 type Kind = "kontakte" | "artikel" | "anlagen";
-type Preview = Awaited<ReturnType<typeof previewCsvImportFn>>;
 type ImportResult = Awaited<ReturnType<typeof runCsvImportFn>>;
 type Settings = {
   encoding: "auto" | "utf-8" | "windows-1252";
@@ -52,18 +51,6 @@ const INTRO: Record<Kind, string> = {
   anlagen:
     "Anlagen aus der bisherigen Buchhaltung mit dem Restbuchwert zum Vortag übernehmen, wie unter „Anlage übernehmen“. Der Import bucht nichts; die Eröffnung bucht Haben mit der ersten AfA.",
 };
-
-const STATUS: Record<Preview["rows"][number]["status"], StatusLook> = {
-  neu: { text: "Neu", tone: "ok" },
-  zuordnen: { text: "Vorschlag", tone: "info", emphasis: "notice" },
-  dublette: { text: "Dublette", tone: "info" },
-  geaendert: { text: "Geändert", tone: "warn", emphasis: "notice" },
-  unveraendert: { text: "Unverändert", tone: "info" },
-  fehler: { text: "Fehler", tone: "danger", emphasis: "urgent" },
-};
-
-/** So viele Zeilen zeigt die Vorschau; Fehler, Dubletten und neue Zeilen mit Hinweis stehen vorn, damit keine im Rest untergeht */
-const SHOWN_ROWS = 200;
 
 function CsvImportPage() {
   const { art, quelle, stichtag } = Route.useSearch();
@@ -120,7 +107,7 @@ function CsvImport({ kind, fastbill, initialCutoff }: { kind: Kind; fastbill: bo
     existingArticles: "ueberspringen",
   });
   const [preview, setPreview] = useState<Preview | null>(null);
-  // DATEV-Stammdaten: je Vorschlag (erste Zeile) die Wahl; fehlt die Zeile, wird sie übersprungen
+  // Je Vorschlag aus DATEV-Stammdaten (erste Zeile) und je Kontakt mit gleicher E-Mail-Adresse die Wahl; fehlt die Zeile, wird sie übersprungen
   const [choices, setChoices] = useState<Choices>(new Map());
   const { busy, notice, setNotice, run } = useAction();
   // Die Vorschau gilt nur für die Einstellungen, mit denen sie gerechnet ist; der Import schickt die aktuellen
@@ -277,121 +264,6 @@ function MappingCard({ preview, busy, onChange }: { preview: Preview; busy: bool
             )}
           </Field>
         ))}
-      </div>
-    </section>
-  );
-}
-
-function PreviewCard({
-  preview,
-  busy,
-  meta,
-  onImport,
-  choices,
-  onChoose,
-}: {
-  preview: Preview;
-  busy: boolean;
-  meta: (typeof KINDS)[number];
-  onImport: () => void;
-  choices: Choices;
-  onChoose: (choices: Choices) => void;
-}) {
-  const { counts } = preview;
-  const proposals = counts.zuordnen ?? 0;
-  const changed = counts.geaendert ?? 0;
-  const unchanged = counts.unveraendert ?? 0;
-  const taken = counts.neu + changed + choices.size;
-  const choose = (line: number, choice: Choice | null) => {
-    const next = new Map(choices);
-    if (choice) next.set(line, choice);
-    else next.delete(line);
-    onChoose(next);
-  };
-  const order = { fehler: 0, zuordnen: 1, dublette: 2, geaendert: 3, unveraendert: 4, neu: 5 } as const;
-  const rows = [...preview.rows].sort((a, b) => order[a.status] - order[b.status] || Number(!a.message) - Number(!b.message) || a.line - b.line);
-  // Vorschläge stehen alle in der Liste, sonst ließe sich einer jenseits der Grenze nicht bestätigen; die Grenze gilt für den Rest
-  const limited = new Set(rows.filter((r) => r.status !== "zuordnen").slice(0, SHOWN_ROWS));
-  const shown = rows.filter((r) => r.status === "zuordnen" || limited.has(r));
-  return (
-    <section className="card stack" aria-labelledby="csv-preview-heading">
-      <h2 id="csv-preview-heading">Vorschau</h2>
-      {preview.source === "datev" && (
-        <p className="small muted" style={{ margin: 0 }}>
-          Erkannt: DATEV-Stammdaten Debitoren/Kreditoren, {preview.encoding}. Haben liest die Spalten nach dem DATEV-Format; das Personenkonto ist der
-          Schlüssel, die Rolle folgt aus dem Kontenbereich.
-        </p>
-      )}
-      <p style={{ margin: 0 }} role="status">
-        {counts.neu} neu, {changed > 0 && `${changed} ${changed === 1 ? "geändert" : "geändert"}, `}
-        {unchanged > 0 && `${unchanged} unverändert, `}
-        {proposals > 0 && `${proposals} ${proposals === 1 ? "Vorschlag" : "Vorschläge"} zum Bestätigen, `}
-        {counts.dublette} {counts.dublette === 1 ? "Dublette" : "Dubletten"}, {counts.fehler} mit Fehlern. Übernommen werden die neuen
-        {changed > 0 && " und die geänderten Artikel"}
-        {proposals > 0 && " und die bestätigten Vorschläge"}; Dubletten und fehlerhafte Zeilen überspringt Haben.
-      </p>
-      {preview.problem && (
-        <div className="banner banner-danger" role="alert">
-          {preview.problem}
-        </div>
-      )}
-      <table className="report-table stack-table csv-preview">
-        <thead>
-          <tr>
-            <th scope="col" className="num">
-              Zeile
-            </th>
-            <th scope="col">{meta.singular}</th>
-            <th scope="col">Hinweis</th>
-            <th scope="col" className="csv-status">
-              Ergebnis
-            </th>
-          </tr>
-        </thead>
-        <tbody>
-          {shown.map((row) => (
-            <tr key={row.line}>
-              <td className="num">{row.lines.join(", ")}</td>
-              <td style={{ overflowWrap: "anywhere" }}>{row.title}</td>
-              <td className="small" style={{ overflowWrap: "anywhere" }}>
-                {row.message && <span id={`csv-hint-${row.line}`}>{row.message}</span>}
-                {row.status === "zuordnen" && !row.canCreate && (
-                  <label className="checkbox" style={{ overflowWrap: "normal", hyphens: "auto" }}>
-                    <input
-                      type="checkbox"
-                      checked={choices.get(row.line) === "zuordnen"}
-                      disabled={busy}
-                      aria-describedby={`csv-hint-${row.line}`}
-                      onChange={(e) => choose(row.line, e.target.checked ? "zuordnen" : null)}
-                    />
-                    Bestätigen
-                  </label>
-                )}
-                {row.status === "zuordnen" && row.canCreate && (
-                  <NameChoice line={row.line} title={row.title} value={choices.get(row.line) ?? null} busy={busy} onChange={(c) => choose(row.line, c)} />
-                )}
-              </td>
-              <td className="csv-status">
-                <Status tone={STATUS[row.status].tone} emphasis={STATUS[row.status].emphasis}>
-                  {STATUS[row.status].text}
-                </Status>
-              </td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      {rows.length > shown.length && (
-        <p className="small muted" style={{ margin: 0 }}>
-          Weitere {rows.length - shown.length} neue Zeilen sind nicht aufgeführt.
-        </p>
-      )}
-      <div className="actions">
-        <Link to={meta.list} className="btn">
-          {meta.back}
-        </Link>
-        <button type="button" className="btn btn-primary" disabled={busy || taken === 0 || preview.problem !== null} onClick={onImport}>
-          {taken} {taken === 1 ? meta.singular : meta.plural} übernehmen
-        </button>
       </div>
     </section>
   );

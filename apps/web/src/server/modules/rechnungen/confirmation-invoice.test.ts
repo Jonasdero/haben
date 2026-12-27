@@ -107,6 +107,31 @@ describe.skipIf(!testDatabaseUrl)("Rechnung zur Auftragsbestätigung (Postgres)"
     ]);
   });
 
+  it("Teilrechnung behält Überschrift und Zwischensumme einer Position, die sie nicht berechnet", async () => {
+    const position = (description: string, extra: object = {}) => ({ ...lines[0]!, description, quantity: 1_000, ...extra });
+    const confirmation = await bestaetigung({
+      lines: [
+        position("Fundament", { heading: "Vorbereitung" }),
+        position("Aushub"),
+        position("Montage", { heading: "Ausführung" }),
+        position("Abnahme", { subtotalAfter: true }),
+      ],
+    });
+    const gliederung = async (positionen: number[]) => {
+      const quantities = positionen.map((position) => ({ position, quantity: 1_000 }));
+      const invoice = await rechnungen.confirmationToInvoice(actor, confirmation.id, heute, { quantities });
+      return sql`select confirmation_position as position, heading, subtotal_after as zwischensumme from invoice_lines
+        where invoice_id = ${invoice.id} order by position`;
+    };
+    // „Vorbereitung“ geht auf den Aushub über, die Zwischensumme der Abnahme auf die Montage
+    expect(await gliederung([2, 3])).toEqual([
+      { position: 2, heading: "Vorbereitung", zwischensumme: false },
+      { position: 3, heading: "Ausführung", zwischensumme: true },
+    ]);
+    // Aus einem Abschnitt ohne berechnete Position kommt nichts mit; „Ausführung“ steht auch auf der zweiten Rechnung
+    expect(await gliederung([4])).toEqual([{ position: 4, heading: "Ausführung", zwischensumme: true }]);
+  });
+
   it("eigene Auftragsnummer der Bestätigung geht als BT-14 in die Rechnung", async () => {
     const confirmation = await bestaetigung({ sellerOrderReference: "A-4711" });
     expect((await rechnungen.confirmationToInvoice(actor, confirmation.id, heute)).sellerOrderReference).toBe("A-4711");

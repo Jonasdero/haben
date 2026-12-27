@@ -7,12 +7,13 @@ import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { bankverbindungProblem } from "./bankverbindungen.ts";
 import type { Belegtexte } from "./belegtexte.ts";
+import { lockContacts } from "./contact-sperre.ts";
 import type { MarkenVersand } from "./markenprofil-versand.ts";
 import { MarkenprofilError, profilBedingung, profilZumSchreiben } from "./markenprofil-zeile.ts";
 
 /*
  * Markenprofile (#245): Ein Unternehmen mit mehreren Marken hat je Marke Gestaltung, Logo, Briefpapier, Kontaktangaben
- * und Zahlungskonto, dazu Absender und Vorlagen der E-Mails (markenprofil-versand.ts), Belegtexte (belegtexte.ts),
+ * und Zahlungskonto, dazu Absender, Vorlagen und Signatur der E-Mails (markenprofil-versand.ts), Belegtexte (belegtexte.ts),
  * Standard-Textbausteine (text-blocks.ts) und Kostenstellen für den Umsatz je Marke (rechnungen/marken-kostenstellen.ts).
  * Name, Anschrift, Steuerdaten und Nummernkreise bleiben in den Firmendaten. Die Auswahl an Beleg, Kontakt und
  * Serienrechnung erscheint erst ab dem zweiten Profil.
@@ -79,6 +80,7 @@ export async function listMarkenprofile(q: Db | Tx = db): Promise<Markenprofil[]
       mailFromName: profiles.mailFromName,
       mailReplyTo: profiles.mailReplyTo,
       mailTemplates: profiles.mailTemplates,
+      mailSignature: profiles.mailSignature,
       belegtexte: profiles.belegtexte,
       defaultKost1Id: profiles.defaultKost1Id,
       defaultKost2Id: profiles.defaultKost2Id,
@@ -255,6 +257,12 @@ export async function markenprofilLoeschen(actor: string, id: string): Promise<v
     const [row] = await tx.select({ isDefault: profiles.isDefault }).from(profiles).where(eq(profiles.id, id));
     if (!row) return;
     if (row.isDefault) throw new MarkenprofilError("Das Standardprofil lässt sich nicht löschen. Wähle zuerst ein anderes als Standard.");
+    // Das Löschen ändert auch die Kontakte mit diesem Profil, aber erst nach den Textbausteinen (#4049)
+    const kontakte = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(eq(schema.contacts.letterheadProfileId, id));
+    await lockContacts(
+      tx,
+      kontakte.map((k) => k.id),
+    );
     await tx
       .update(schema.textBlocks)
       .set({ standardFuer: null, letterheadProfileId: null, updatedAt: new Date() })

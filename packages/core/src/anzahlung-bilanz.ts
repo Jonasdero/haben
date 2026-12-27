@@ -96,6 +96,20 @@ export function advanceReportingPosting(shares: readonly TaxShare[], frame: Kont
     );
 }
 
+/**
+ * Die Zeilen einer Umbuchung oder Ausbuchung neben der Abgrenzung (advanceBalancePlan): „Umsatzsteuer nicht fällig“ steht dort ohne
+ * KOST1, darum je Konto eine Zeile ohne sie. Mit KOST1 bliebe je Kostenstelle stehen, was sich nur zusammen aufhebt (#4242).
+ */
+export function nichtFaelligOhneKost1(lines: readonly PostingLine[], kontenrahmen: Kontenrahmen): PostingLine[] {
+  const konten = new Set<string>(Object.values(ACCOUNTS[kontenrahmen].ustNichtFaellig));
+  return lines.flatMap((line) => {
+    if (!konten.has(line.account)) return [line];
+    const gleiche = lines.filter(({ account }) => account === line.account);
+    const summe = gleiche.reduce((s, { debit, credit }) => s + debit - credit, 0);
+    return line !== gleiche[0] || summe === 0 ? [] : [side(line.account, summe, true, line.taxCode)];
+  });
+}
+
 type BalanceAccount = Pick<PostingLine, "account" | "kost1" | "kost2"> & { amount: Cents };
 
 /** Datierte Differenz zweier Stände der Abgrenzung: aus dem Plan oder, bei Rechnungen mit Verrechnung, davor aus dem Journal. */
@@ -194,7 +208,8 @@ export function advanceBalancePlan(
       performed ? [...erloesBasis, ...korrekturPositionen].filter((position) => amount.has(position.taxRate)) : undefined,
     ).map((line) => ({
       ...side(!performed && revenueAccounts.has(line.account) ? accounts.erhalteneAnzahlungen : line.account, line.debit - line.credit, true, null),
-      // Die KOST1 an der Steuer gehört zur Entstehung (2a-1); die Abgrenzung der Steuer auf 1766 bleibt je Konto ohne KOST.
+      // Die KOST1 an der Steuer gehört zur Entstehung (2a-1); die Abgrenzung der Steuer auf 1766 bleibt je Konto ohne KOST
+      // (nichtFaelligOhneKost1 für die Buchungen daneben).
       ...(line.kost1 && !istSteuerkonto(kontenrahmen, line.account) ? { kost1: line.kost1 } : {}),
       ...(line.kost2 && !istSteuerkonto(kontenrahmen, line.account) ? { kost2: line.kost2 } : {}),
     }));

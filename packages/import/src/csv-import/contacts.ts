@@ -3,19 +3,17 @@ import {
   isValidGermanUstId,
   isValidIban,
   joinEmails,
-  normalizeTelefon,
   normalizeUstId,
   parsePersonenkonto,
   plzProblem,
   splitEmails,
   TAG_NAME_MAX,
   tagName,
-  telefonProblem,
 } from "@haben/core";
 import { type ColumnMapping, type ImportField, rowReader } from "./mapping.ts";
-import { duplicateKey, type RowCandidate } from "./plan.ts";
+import { type DuplicateKey, duplicateKey, type PlannedRow, planRows, type RowCandidate } from "./plan.ts";
 import type { CsvTable } from "./read.ts";
-import { parseImportCountry } from "./values.ts";
+import { parseImportCountry, parseImportTelefon } from "./values.ts";
 
 /**
  * Kontakte aus CSV. Die Spaltennamen folgen der Mustervorlage von Lexware Office („Kundennummer“, „Firmenname“,
@@ -181,6 +179,13 @@ export function ustIdImportProblem(raw: string): string | null {
   return null;
 }
 
+const readAddress = (text: (key: string) => string) => ({
+  adresszusatz: text("adresszusatz"),
+  strasse: text("strasse"),
+  plz: text("plz"),
+  ort: text("ort"),
+});
+
 export function contactCandidates(table: CsvTable, mapping: ColumnMapping): RowCandidate<ContactRow>[] {
   const supplierFile = mapping.lieferantennummer != null && mapping.kundennummer == null;
   return table.rows.map((row) => {
@@ -201,9 +206,8 @@ export function contactCandidates(table: CsvTable, mapping: ColumnMapping): RowC
     if (ustProblem) errors.push(ustProblem);
     const rawIban = read.raw("iban");
     if (rawIban && !isValidIban(rawIban)) errors.push(`IBAN: „${rawIban}“ ist ungültig (Prüfziffer oder Länge)`);
-    const telefon = read.text("telefon");
-    const telefonFehler = telefonProblem(telefon);
-    if (telefonFehler) errors.push(telefonFehler);
+    const telefon = parseImportTelefon(read.raw("telefon"));
+    if (!telefon.ok) errors.push(telefon.error);
     const debitor = parsePersonenkonto("debitor", read.text("debitorNr"));
     if (!debitor.ok) errors.push(debitor.error);
     const kreditor = parsePersonenkonto("kreditor", read.text("kreditorNr"));
@@ -220,16 +224,10 @@ export function contactCandidates(table: CsvTable, mapping: ColumnMapping): RowC
     const emails = joinEmails(splitEmails(read.text("email")));
     const ustId = rawUstId ? normalizeUstId(rawUstId) : "";
     // Alle Texte vor der Entscheidung lesen: auch eine Formel in der Straße macht die Zeile fehlerhaft
-    const address = {
-      adresszusatz: read.text("adresszusatz"),
-      strasse: read.text("strasse"),
-      plz: read.text("plz"),
-      ort: read.text("ort"),
-      leitwegId: read.text("leitwegId"),
-    };
+    const address = { ...readAddress(read.text), leitwegId: read.text("leitwegId") };
     const { tags, hint } = parseTags(read.text("tags"));
     const value: ContactRow | null =
-      errors.length > 0 || typeof role === "string" || !land.ok || !debitor.ok || !kreditor.ok
+      errors.length > 0 || typeof role === "string" || !land.ok || !telefon.ok || !debitor.ok || !kreditor.ok
         ? null
         : {
             kundennummer,
@@ -238,7 +236,7 @@ export function contactCandidates(table: CsvTable, mapping: ColumnMapping): RowC
             ...address,
             land: land.value,
             email: emails,
-            telefon: normalizeTelefon(telefon),
+            telefon: telefon.value,
             ustId,
             iban: rawIban.replace(/\s+/g, "").toUpperCase(),
             ...role,
@@ -265,11 +263,18 @@ export function contactCandidates(table: CsvTable, mapping: ColumnMapping): RowC
   });
 }
 
+const EMAIL_KEY = "E-Mail";
+
+/** Plan des Kontaktimports: Zwei Firmen derselben Person teilen sich oft eine E-Mail-Adresse (#4167) */
+export const planContacts = <T>(candidates: readonly RowCandidate<T>[], existing: readonly DuplicateKey[]): PlannedRow<T>[] =>
+  planRows(candidates, existing, EMAIL_KEY);
+
 /**
  * Woran ein Kontakt wiedererkannt wird: Kunden- und Lieferantennummer, Debitor und Kreditor, jede E-Mail-Adresse,
  * USt-IdNr. und der Name (Groß- und Kleinschreibung egal, wie beim Abruf aus Lexware Office). Lieber einmal zu viel
  * überspringen als einen Kunden doppelt anlegen; einen gleichnamigen anderen Kunden legt man von Hand an. Eine schon
  * vergebene Personenkontonummer steht so als Konflikt in der Vorschau, statt überschrieben oder doppelt vergeben zu werden.
+ * Stimmt nur die E-Mail-Adresse überein, lässt sich der Kontakt in der Vorschau trotzdem anlegen (planContacts).
  */
 export function contactKeys(c: {
   kundennummer: string | null;
@@ -285,7 +290,7 @@ export function contactKeys(c: {
     ...duplicateKey("Lieferantennummer", c.lieferantennummer),
     ...duplicateKey("Debitor", c.debitorNr == null ? null : String(c.debitorNr)),
     ...duplicateKey("Kreditor", c.kreditorNr == null ? null : String(c.kreditorNr)),
-    ...splitEmails(c.email).flatMap((e) => duplicateKey("E-Mail", e)),
+    ...splitEmails(c.email).flatMap((e) => duplicateKey(EMAIL_KEY, e)),
     ...duplicateKey("USt-IdNr.", c.ustId),
     ...duplicateKey("Name", c.name),
   ];

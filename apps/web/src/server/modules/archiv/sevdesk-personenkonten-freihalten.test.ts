@@ -2,6 +2,7 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import accountingFixture from "../../../../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/accounting-contact.json" with { type: "json" };
 import contactFixture from "../../../../../../packages/import/test-fixtures/sevdesk/buchhaltung-1.0/accounting-contact-kontakte.json" with { type: "json" };
+import { sperrtest } from "../../testdaten/test-banksperren.ts";
 import { setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { sevdeskFakeFetch } from "./test-sevdesk-api.ts";
 
@@ -124,6 +125,23 @@ describe.skipIf(!testDatabaseUrl)("sevDesk-Personenkonten gelöschter Kontakte f
       return { hand };
     });
     await hand;
+  }, 20_000);
+
+  it("übernimmt die Nummer auch neben einer Änderung am selben Kontakt, die selbst eine vergibt (#4049)", async () => {
+    const [k] = await sql`select id from contacts where sevdesk_id = '301'`;
+    await sql.begin(async (tx) => {
+      await tx`set local session_replication_role = replica`;
+      await tx`update contacts set debitor_nr = null where id = ${k!.id}`;
+    });
+    const fehler = await sperrtest(sql).gleichzeitig(
+      (halter) => halter`select id from company where id = 1 for update`,
+      () => sevdesk.startSevdeskImport(actor, { wait: true }),
+      () => contacts.updateContact(actor, k!.id, input("Kontakt 301", { isCustomer: true, ort: "Hamburg" }), undefined, ["kreditor"]),
+    );
+    expect(fehler).toEqual([]);
+    expect(await sql`select ort, debitor_nr, kreditor_nr is not null as kreditor from contacts where id = ${k!.id}`).toEqual([
+      { ort: "Hamburg", debitor_nr: 10001, kreditor: true },
+    ]);
   }, 20_000);
 
   it("lässt die Tabelle nur anhängen", async () => {

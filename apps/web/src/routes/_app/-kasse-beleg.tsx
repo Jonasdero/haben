@@ -71,9 +71,6 @@ export function KassenzeileMenue({ zeile, onAnhaengen }: { zeile: Zeile; onAnhae
   );
 }
 
-/** Über close(), damit der Browser den Fokus auf ⋯ zurückgibt; onClose nimmt den Dialog danach aus der Seite */
-const schliessen = (dialog: HTMLDialogElement | null) => dialog?.close();
-
 export function BelegDialog({ zeile, onClose, onNotice }: { zeile: Zeile; onClose: () => void; onNotice: (n: Notice) => void }) {
   const router = useRouter();
   const anhaengen = useServerFn(addCashEntryFileFn);
@@ -93,7 +90,8 @@ export function BelegDialog({ zeile, onClose, onNotice }: { zeile: Zeile; onClos
     try {
       await anhaengen({ data: upload });
       await router.invalidate();
-      schliessen(dialog);
+      // Mit Esc schon geschlossen: Inzwischen kann der Dialog einer anderen Zeile offen sein
+      if (dialog?.open) onClose();
       onNotice({ tone: "ok", text: `Beleg an Nr. ${zeile.number} angehängt.` });
     } catch (error) {
       // Mit Esc schon geschlossen: Der Fehler gehört dann auf die Seite
@@ -119,7 +117,7 @@ export function BelegDialog({ zeile, onClose, onNotice }: { zeile: Zeile; onClos
           </div>
         )}
         <div className="actions">
-          <button type="button" className="btn" onClick={(e) => schliessen(e.currentTarget.closest("dialog"))} disabled={busy}>
+          <button type="button" className="btn" onClick={onClose} disabled={busy}>
             Abbrechen
           </button>
           <button type="submit" className="btn btn-primary" disabled={busy}>

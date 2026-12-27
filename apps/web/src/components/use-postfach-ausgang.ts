@@ -14,10 +14,10 @@ type Offen = { file: File; data: Read; postfach: string; quelle: string };
 const meldung = (e: unknown, sonst: string) => (e instanceof Error ? e.message : sonst);
 
 /**
- * Zustand und Aktionen der Karte „Zu übernehmen“ (Postfach, REST-API, Beleg-Gutschrift): Liste laden, Auswahl, Formular zum Übernehmen
+ * Zustand und Aktionen der Karte „Zu übernehmen“ (Postfach, REST-API, Upload, Beleg-Gutschrift): Liste laden, Auswahl, Formular zum Übernehmen
  * (einzeln oder als Reihe), PDF ansehen, Verwerfen; „Alle eindeutigen übernehmen“ aus useEindeutigeUebernahme.
  */
-export function usePostfachAusgang() {
+export function usePostfachAusgang(stand = 0) {
   const router = useRouter();
   const [liste, setListe] = useState<Eintrag[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -47,10 +47,10 @@ export function usePostfachAusgang() {
       setError(meldung(e, "Die wartenden Ausgangsrechnungen lassen sich nicht laden."));
     }
   }
-  // biome-ignore lint/correctness/useExhaustiveDependencies: einmal beim Öffnen der Seite laden
+  // biome-ignore lint/correctness/useExhaustiveDependencies: beim Öffnen der Seite und nach einem Upload laden
   useEffect(() => {
     void laden();
-  }, []);
+  }, [stand]);
 
   async function oeffnen(ids: string[]) {
     const [id, ...rest] = ids;

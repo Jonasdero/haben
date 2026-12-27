@@ -16,7 +16,8 @@ coverage/
 test-results/
 playwright-report/
 
-# Dokumentation (zensical build); .cache/ hat zwar eine eigene .gitignore, Biome liest aber nur diese hier
+# Dokumentation (zensical build); .cache/ hat zwar eine eigene .gitignore, Biome liest aber nur diese hier.
+# In .cache/ liegen auch die DK-Schemas der SEPA-Tests, die nicht ins Repository dürfen (sepa-test-schema.ts)
 site/
 .cache/
 # Tests der Erweiterung für das Änderungsdatum (scripts/doku-aenderungsdatum)

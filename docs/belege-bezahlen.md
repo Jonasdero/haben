@@ -110,7 +110,7 @@ Haben gleicht deshalb die IBAN einer E-Rechnung (ZUGFeRD oder XRechnung) mit der
     Der Kontakt bleibt in beiden Fällen unverändert; die IBAN dort änderst du, wenn nötig, selbst im [Kontakt](kontakte.md). Die Belegseite zeigt danach, welche IBAN gilt, wer entschieden hat und wann. Eine spätere Entscheidung ersetzt die frühere.
 
 - **Ohne Entscheidung** ist der Beleg unter **Überweisungen** nicht auswählbar; die Zeile führt mit **Zum Beleg** dorthin. Nach der Entscheidung geht die Überweisung an die gewählte IBAN, und die Zeile nennt die Entscheidung.
-- **Neu entscheiden:** Die Entscheidung gilt nur für genau dieses Paar aus Kontakt- und Rechnungs-IBAN. Ändert sich die IBAN im Kontakt (oder steht ein anderer Kontakt am Beleg), ist neu zu entscheiden.
+- **Neu entscheiden:** Die Entscheidung gilt nur für genau dieses Paar aus Kontakt- und Rechnungs-IBAN. Ändert sich die IBAN im Kontakt (oder steht ein anderer Kontakt am Beleg), ist neu zu entscheiden, ebenso an einer [Neuerfassung](belege.md#stornieren-und-neu-erfassen).
 - **Kontakt ohne IBAN** (oder kein Kontakt am Beleg): Oben auf der Belegseite steht **IBAN aus der E-Rechnung, noch nicht bestätigt**. Sie gilt erst, wenn du sie nach dem Buchen mit **Übernehmen** für diesen Beleg bestätigst; bis dahin ist der Beleg gesperrt wie bei einer Abweichung. Mit **Auch im Kontakt des Lieferanten eintragen** kommt eine gültige IBAN zusätzlich in den Kontakt; eine vorhandene überschreibt Haben nie.
 
 Jede Entscheidung steht im Änderungsprotokoll. Entscheiden kann nur der Inhaber; die [Steuerberatung](steuerberatung.md) sieht den Hinweis.
@@ -195,7 +195,7 @@ Hast du beim Anbieter [Guthaben aufgeladen](bank.md#aufladung-eines-guthabens), 
 - **Tag der Aufrechnung:** vorbelegt ist der spätere Tag von Beleg und Aufladung. Früher geht nicht, in der Zukunft auch nicht; nach einer Aufhebung beginnt es mit deren Tag. Ist die EÜR für dieses Jahr schon abgegeben, wähle einen Tag im laufenden Jahr.
 - **Grund:** hier optional.
 
-Der Aufwand zählt damit einmal, im Jahr der Aufladung, auch wenn die Rechnung erst im nächsten Jahr kommt. Trägt der Beleg einen [Privatanteil](belege.md#privatanteil), steht im Jahr der Aufladung trotzdem der volle Betrag; gekürzt wird erst mit der Verrechnung. Die Vorsteuer kommt aus der Rechnung, ebenso die Kostenstelle; bis dahin steht die Aufladung unter **Ohne Kostenstelle**. **Aufheben** geht wie oben; die Aufladung aufheben oder den Beleg stornieren kannst du erst danach.
+Der Aufwand zählt damit einmal, im Jahr der Aufladung, auch wenn die Rechnung erst im nächsten Jahr kommt. Trägt der Beleg einen [Privatanteil](belege.md#privatanteil), steht im Jahr der Aufladung trotzdem der volle Betrag; gekürzt wird erst mit der Verrechnung. Die Vorsteuer kommt aus der Rechnung, ebenso die Kostenstelle; bis dahin steht die Aufladung unter **Ohne Kostenstelle**. **Aufheben** geht wie oben; die Aufladung aufheben oder den Beleg stornieren kannst du erst danach. Wie viel Guthaben bleibt, zeigt der [Kontakt des Anbieters](kontakte.md#restguthaben-beim-anbieter).
 
 Nicht möglich ist das für Belege mit einem Anlagegut, auch mit Hardware bis 800 € (GWG), weil ihre Kosten nicht mit der Zahlung zählen, und wenn du bilanzierst (GmbH, UG, [Einzelunternehmen mit Bilanz](einzelunternehmen-bilanz.md)).
 

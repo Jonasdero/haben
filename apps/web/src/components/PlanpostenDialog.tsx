@@ -16,10 +16,9 @@ import {
 } from "@haben/core";
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useState } from "react";
 import { formatDate } from "../lib/format.ts";
 import { useAction } from "../lib/use-action.ts";
-import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { datumFehler, useSubmitCheck } from "../lib/use-submit-check.ts";
 import { deletePlanpostenFn, savePlanpostenFn } from "../server/functions/liquiditaet.ts";
 import type { PlanpostenStand } from "../server/modules/liquiditaet/index.ts";
@@ -78,19 +77,6 @@ export function planpostenGespeichert(ersterTermin: string, bis: string): string
   return `Planposten gespeichert. Der erste Termin liegt nach dem ${formatDate(bis)}; wähl oben einen längeren Horizont, um ihn zu sehen.`;
 }
 
-/** Der Dialog verschwindet ohne close() aus dem Dokument: Den Fokus gibt sonst niemand an den Auslöser zurück (WCAG 2.4.3) */
-function useFokusZurueck() {
-  const [ausloeser] = useState(() => (typeof document === "undefined" ? null : document.activeElement));
-  useEffect(
-    () => () => {
-      requestAnimationFrame(() => {
-        if (document.activeElement === document.body && ausloeser instanceof HTMLElement && ausloeser.isConnected) ausloeser.focus();
-      });
-    },
-    [ausloeser],
-  );
-}
-
 export function PlanpostenDialog({
   planposten,
   bis,
@@ -120,9 +106,6 @@ export function PlanpostenDialog({
     ende: planposten?.ende ?? "",
   });
   const { form, error, check } = useSubmitCheck(planpostenFehler(eingabe));
-  useFokusZurueck();
-  // Scheitert das Speichern, kommt der Fokus auf den gesperrten Knopf zurück
-  useFokusNachSperre(busy);
 
   function ausfuehren(aktion: () => Promise<unknown>, meldung: string) {
     void run(async () => {

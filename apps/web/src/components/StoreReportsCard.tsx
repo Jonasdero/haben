@@ -67,6 +67,8 @@ function StoreForm({ store, connection, contacts }: { store: Store; connection: 
   const { busy, notice, run, setNotice } = useAction();
   const label = store === "googleplay" ? "Google Play" : "App Store";
   const prefix = `store-${store}`;
+  // Ein nicht mehr lesbarer Schlüssel (#4189) lässt sich nicht behalten
+  const gespeichert = connection !== null && !connection.unlesbar;
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -149,14 +151,14 @@ function StoreForm({ store, connection, contacts }: { store: Store; connection: 
         </>
       )}
       {connection?.lastError && (
-        <div className="banner banner-warn" role="status">
+        <div className={`banner ${connection.unlesbar ? "banner-danger" : "banner-warn"}`} role="status">
           {connection.lastError}
         </div>
       )}
       <Field
-        label={connection ? "Neuer Schlüssel (leer lassen zum Behalten)" : store === "googleplay" ? "Schlüssel des Servicekontos (.json)" : "Schlüssel (.p8)"}
+        label={gespeichert ? "Neuer Schlüssel (leer lassen zum Behalten)" : store === "googleplay" ? "Schlüssel des Servicekontos (.json)" : "Schlüssel (.p8)"}
       >
-        {(control) => <FilePicker {...control} name="key" accept={store === "googleplay" ? ".json" : ".p8"} required={!connection} />}
+        {(control) => <FilePicker {...control} name="key" accept={store === "googleplay" ? ".json" : ".p8"} required={!gespeichert} />}
       </Field>
       <StoreZugang store={store} values={zugang} onChange={(patch) => setZugang((z) => ({ ...z, ...patch }))} />
       <Field label="Berichte ab Monat">{(control) => <MonthPicker {...control} value={fetchFrom} onChange={setFetchFrom} />}</Field>

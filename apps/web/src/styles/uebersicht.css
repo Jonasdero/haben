@@ -1,0 +1,8 @@
+/* Übersicht anpassen (UebersichtAnpassen.tsx) */
+.form-dialog:has(> .karten-anpassen) { width: min(560px, calc(100vw - 32px)); }
+.karten-anpassen > p { margin-bottom: 0; }
+.karten-anpassen ol { margin: 0; padding: 0; list-style: none; }
+.karten-anpassen li { display: flex; align-items: center; gap: 4px; min-height: 52px; padding: 4px 0; border-top: 1px solid var(--line-soft); }
+.karten-anpassen li:first-child { border-top: 0; }
+.karten-anpassen li > :first-child { flex: 1; min-width: 0; }
+@media (min-width: 641px) { .karten-anpassen > .actions > :first-child { margin-right: auto; } }

@@ -71,7 +71,7 @@ export function ContactAddressFields({
   return (
     <section className="form-section" aria-labelledby="contact-address">
       <h2 id="contact-address">Anschrift</h2>
-      <Field label="Adresszusatz" hint="Abteilung, c/o, Gebäude">
+      <Field label="Adresszusatz" hint="c/o, Gebäude, Stockwerk">
         {(control) => (
           <input {...control} name="adresszusatz" defaultValue={initial.adresszusatz ?? ""} maxLength={100} autoComplete="off" onChange={adresseGeaendert} />
         )}

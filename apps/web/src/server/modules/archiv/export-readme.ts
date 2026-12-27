@@ -60,6 +60,11 @@ belege/                  Eingangsrechnungen und Quittungen als Originaldatei,
                          Name: Datum_Lieferant_Kurz-ID; belege.csv mit Beträgen je
                          Steuersatz, Status, Storno (Datum und Grund), SHA-256 und
                          ursprünglichem Dateinamen.
+belege/bewirtung/        Nur wenn vorhanden: Bewirtungsbelege als PDF, Angaben und
+                         Rechnung zusammen, beim Export erzeugt.
+belege/bewirtung.csv     Nur wenn vorhanden: jede Fassung der Angaben zur Bewirtung
+                         mit Anlass, Teilnehmern, Ort, Tag, Höhe und Trinkgeld,
+                         dazu Person, Zeitpunkt und ob sie nach dem Buchen kam.
 belege/verrechnungen.csv Nur wenn vorhanden: Verrechnungen zweier Eingangsbelege ohne
                          Zahlung (etwa eine Gutschrift gegen eine Rechnung), je
                          Verrechnung beide Seiten mit Datum, Betrag und Grund;
@@ -68,17 +73,20 @@ belege/verrechnungen.csv Nur wenn vorhanden: Verrechnungen zweier Eingangsbelege
                          Aufladung aus bank/zuordnungen.csv.
 buchungen/journal.csv    Journal, eine Zeile je Buchungszeile (Konto, Soll, Haben,
                          Steuerschlüssel, Bemessungsgrundlage bei Ist-Versteuerung an
-                         der Zahlung); Stornos verweisen auf die Ursprungsbuchung.
+                         der Zahlung, KOST1 und KOST2, an Steuerzeilen nur KOST1);
+                         Stornos verweisen auf die Ursprungsbuchung.
 anlagen/anlagenverzeichnis.csv
                          Anlagenverzeichnis des Jahres: Anschaffung, Buchwert am
-                         Jahresanfang, Zugang, AfA, Abgang und Buchwert am Jahresende.
+                         Jahresanfang, Zugang, AfA, Abgang und Buchwert am Jahresende,
+                         dazu die KOST1 der Anlage.
 anlagen/fahrzeuge.csv    Nur wenn vorhanden: gemietete und geleaste Fahrzeuge mit
                          Privatnutzung nach der 1-%-Regel, je Fahrzeug Listenpreis,
                          Satz, Zeitraum, Monate, Entnahme und Umsatzsteuer im Jahr.
 pauschalen/pauschalen.csv
                          Nur wenn vorhanden: Pauschalen ohne Beleg (Homeoffice-Tage,
                          Fahrten, Verpflegungsmehraufwand, Wege zur Betriebsstätte) mit
-                         ihren Angaben als Eigenbeleg; Stornos als Gegenzeile.
+                         ihren Angaben als Eigenbeleg und ihrer KOST1; Stornos als
+                         Gegenzeile.
 ${KASSE}
 bank/<IBAN>/umsaetze.csv Importierte Kontoumsätze je Konto (Zahlungsdienstleister unter ihrem Namen).
                          Bestätigte Dubletten behalten ihren Betrag und ihre Importdatei,
@@ -133,9 +141,58 @@ steuer/feststellung.csv  Bei einer GbR mit gespeichertem Verteilungsschlüssel: 
                          Sonderbetrieb, Gesamtanteil, Einlagen und Entnahmen je Gesellschafter, nach dem
                          Vermerk der Anlage EÜR so, wie sie abgegeben wurden.
 stammdaten/              Kontakte (aktueller Stand und alle Versionen), Bankkonten und
-                         Firmendaten. Das ELSTER-Zertifikat ist absichtlich nicht enthalten.
+                         Firmendaten, bei mehreren Betrieben mit deren Einkunftsart.
+                         Das ELSTER-Zertifikat ist absichtlich nicht enthalten.
                          Nur wenn vorhanden: Bestätigungen von USt-IdNrn. beim BZSt im
                          Jahr (ustid-bestaetigungen.csv) mit der Antwort als Nachweis.
+stammdaten/kostenstellen.csv
+                         Die Kostenstellen zu KOST1 und KOST2, auch archivierte: Feld,
+                         Kennung, Name und Betrieb oder Sphäre. Bei mehreren Betrieben
+                         nennt die Zeile ohne Kennung den Betrieb für Buchungen ohne
+                         KOST1; zu ihm gehören auch Buchungen mit einer KOST1 ohne
+                         Betrieb. Die EÜR je Betrieb ordnet diese Zeilen anders zu:
+                         - Quelle „Anlage“ (AfA, Privatnutzung, Abgang): dem Betrieb der
+                           KOST1 in anlagen/anlagenverzeichnis.csv; die Quell-ID ist dort
+                           die ID.
+                         - Zahlungen auf Rechnungen und Belege: dem Betrieb der KOST1 an
+                           den Erlös- oder Aufwandszeilen der Rechnung oder des Belegs,
+                           bei mehreren anteilig. Bei Quelle „Zahlung“ ist die Quell-ID
+                           die Zuordnungs-ID in bank/zuordnungen.csv. Die Rechnungs-ID
+                           oder Beleg-ID dort ist im Journal die Quell-ID der Rechnung
+                           oder des Belegs, gebucht vielleicht im Archiv eines früheren
+                           Jahres. Bei Quelle „Zahlung zum Beleg“ ist die Quell-ID die
+                           Beleg-ID, bei Bareinnahmen nennt kasse/kassenbuch.csv die
+                           Rechnung. Für Entnahmen und Einlagen darin gilt der nächste
+                           Punkt.
+                         - Entnahmen und Einlagen ohne KOST1, außer bei Quelle „Anlage“:
+                           dem Betrieb, auf den die KOST1 der übrigen Zeilen ihrer
+                           Buchung zeigt, wenn es einer ist, sonst dem Betrieb für
+                           Buchungen ohne KOST1. Zu diesem zählen auch übrige Zeilen
+                           ohne KOST1, etwa Gewerbesteuer. Nicht zählen Steuerzeilen
+                           und Zeilen wie Bank, Forderungen oder Verbindlichkeiten.
+                         - Verrechnungen zweier Eingangsbelege (Quelle „Verrechnung“,
+                           die Quell-ID ist die Verrechnungs-ID in
+                           belege/verrechnungen.csv, dort stehen Beleg-ID und
+                           Gegenbeleg-ID): am Tag der Verrechnung wie eine Zahlung
+                           auf beide Belege, dem Betrieb der KOST1 des jeweiligen
+                           Belegs, bei mehreren anteilig. Die Beleg-ID ist im Journal
+                           die Quell-ID des Belegs. Verbraucht ein Beleg eine
+                           Aufladung, zählt er ebenso nach seiner KOST1; der Aufwand
+                           der Aufladung, den die Verrechnung zurückgibt, trägt keine
+                           KOST1 und zählt zum Betrieb für Buchungen ohne KOST1.
+                         - Verrechnungen einer Rechnung mit ihrer Korrektur
+                           (rechnungen/verrechnungen.csv, ebenfalls Quelle
+                           „Verrechnung“, aber ohne Spalte für die Quell-ID): keine
+                           Zahlung; spätere Zahlungen auf die Rechnung verteilt Haben
+                           über den Rest, der nach der Korrektur bleibt, nicht über
+                           alle Zeilen der Rechnung.
+                         - Gewerbesteuer mit Zinsen und Zuschlägen: dem Betrieb mit
+                           Einkunftsart „gewerbe“ in stammdaten/firma.json (betriebe),
+                           wenn es genau einen gibt.
+                         - Gezahlte und erstattete Umsatzsteuer: nicht einem Betrieb;
+                           Haben teilt sie nach der Zahllast der Betriebe auf,
+                           abziehbare Zinsen und Zuschläge dazu nach den Anteilen an der
+                           gezahlten Umsatzsteuer.
 lexoffice/               Nur bei übernommenem Altbestand: Rechnungen und Belege aus
                          Lexware Office, sevDesk, FastBill, MOCO oder BuchhaltungsButler (Spalte
                          Quelle; in Lexoffice-ID steht bei sevDesk Art und ID, z. B. invoice/123,

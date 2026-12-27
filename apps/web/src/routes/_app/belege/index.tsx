@@ -7,10 +7,11 @@ import { Status } from "../../../components/Status.tsx";
 import { DocumentUpload } from "../../../components/DocumentUpload.tsx";
 import { BelegFilterChips, BelegeLeer, belegZaehler, filterName } from "../../../components/BelegeFilter.tsx";
 import { FilterLeiste, FilterSuche, grenzeText, useTextInAdresse } from "../../../components/ListenFilter.tsx";
+import { ListeAlsZip } from "../../../components/ListeAlsZip.tsx";
 import { textInAdresse } from "../../../lib/text-in-adresse.ts";
 import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
 import { isoDatum, zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
-import { BELEG_FILTER, BELEG_SPALTEN, BELEG_SUCHE_HOECHSTENS, RICHTUNGEN, sucheBelege } from "../../../lib/belegliste.ts";
+import { BELEG_FILTER, BELEG_SPALTEN, BELEG_SUCHE_HOECHSTENS, belegeZipAdresse, RICHTUNGEN, sucheBelege } from "../../../lib/belegliste.ts";
 import { formatDateTime } from "../../../lib/format.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
@@ -154,6 +155,7 @@ function DocumentsPage() {
   // Positionsbeschreibung und Notiz kennt nur der Server (#2075); sucht er selbst, sind sie in seinen Treffern
   const nachText = useTextTreffer(imBrowser ? query : "", ladeTextTreffer, documents);
   const shown = imBrowser ? sucheBelege(documents, query, nachText) : documents;
+  const treffer = imBrowser ? shown.length : anzahl.treffer;
   // Neu auslesen in der Reihenfolge, die die Liste gerade zeigt (#1735)
   const auslesung = useAuslesung(shown);
   const markieren = inhaber && aiAvailable;
@@ -184,7 +186,13 @@ function DocumentsPage() {
       {inhaber && <DocumentUpload aiAvailable={aiAvailable} kompakt={anzahl.alle > 0} knopfRef={hochladen} />}
       <PostfachHinweise inbox={inbox} inhaber={inhaber} leer={anzahl.alle === 0} />
       {anzahl.alle > 0 && (
-        <FilterLeiste label="Belege filtern" zaehler={belegZaehler(imBrowser ? shown.length : anzahl.treffer, anzahl.alle, Boolean(sort))}>
+        <FilterLeiste
+          label="Belege filtern"
+          zaehler={belegZaehler(treffer, anzahl.alle, Boolean(sort))}
+          aktion={
+            <ListeAlsZip adresse={belegeZipAdresse({ suche: imBrowser ? query : geladeneSuche, status, sort, dir, von, bis })} anzahl={treffer} art="Belege" />
+          }
+        >
           <FilterSuche
             label="Belege durchsuchen"
             placeholder="Suchen: Lieferant, Nummer, Text oder Betrag"

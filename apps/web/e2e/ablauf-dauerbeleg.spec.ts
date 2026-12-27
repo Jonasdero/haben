@@ -1,12 +1,13 @@
 import { betragFeld, kopfAktion, nachweisWaehlen, summen } from "./dauerbeleg.ts";
 import { waehleKategorie } from "./kategorie.ts";
+import { addMonthsAnchored } from "@haben/core";
 import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { testClient } from "../src/server/test-db-client.ts";
 import { currentYear, day } from "./daten.ts";
 import { databaseUrlFuer, portFuer, type Durchlauf } from "./durchlaeufe.ts";
-import { dkb, durchlaufSeite } from "./einrichtung.ts";
+import { dkb, durchlaufSeite, ohneAxeVerstoesse } from "./einrichtung.ts";
 import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { ketteUnveraendert } from "./kette.ts";
@@ -208,6 +209,82 @@ test("Dauerbeleg: Miete mit Vertrag anlegen, Beleg zu prüfen, im Bankabgleich b
   await expect(page.getByText(/Pausiert: Bis zum Fortsetzen/)).toBeVisible();
   await kopfAktion(page, "Fortsetzen");
   await expect(page.getByText(/Aktiv: Haben legt zu jedem Termin/)).toBeVisible();
+});
+
+/** Drei Abbuchungen im Abstand von einem Monat, die letzte vor drei Tagen; `monate` verschiebt alle weiter zurück */
+function monatlich(gegenpartei: string, iban: string, betrag: string, monate = [2, 1, 0]): string[][] {
+  const letzte = day(-3);
+  return monate
+    .map((n) => dkb(addMonthsAnchored(letzte, -n, Number(letzte.slice(8)))))
+    .map((tag) => [tag, tag, "Gebucht", "Max Mustermann", gegenpartei, "Monatsabo", "Ausgang", iban, betrag, "", "", ""]);
+}
+
+async function kontoauszugEinlesen(zeilen: string[][], name: string) {
+  const csv =
+    "\ufeff" +
+    `"Girokonto";"DE45 1203 0000 1234 5678 90"\n""\n` +
+    `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n` +
+    `${zeilen.map((zeile) => zeile.map((v) => `"${v}"`).join(";")).join("\n")}\n`;
+  await go("/bank");
+  await page.locator('input[type=file][aria-label="Kontoauszugsdateien"]').setInputFiles([{ name, mimeType: "text/csv", buffer: Buffer.from(csv) }]);
+  await expect(page.getByText(new RegExp(`${zeilen.length} neue Umsätze`))).toBeVisible({ timeout: 30_000 });
+}
+
+test("Regelmäßige Abbuchung: vorschlagen, nicht mehr vorschlagen und als Dauerbeleg anlegen (#4063)", async () => {
+  const funknetz = "DE12500105170648489890";
+  await kontoauszugEinlesen(
+    [...monatlich("Tarifwerk Software GmbH", "DE75512108001245126199", "-49,00"), ...monatlich("Funknetz Mobil GmbH", funknetz, "-29,99")],
+    "abos.csv",
+  );
+  const karte = page.getByRole("region", { name: "Regelmäßige Abbuchungen ohne Dauerbeleg" });
+  const zeile = (name: string) => karte.locator(".history-row").filter({ hasText: name });
+  await go("/auswertungen/vertraege");
+  await expect(karte.locator(".history-row")).toHaveCount(2);
+  await expect(zeile("Tarifwerk")).toContainText("49,00 € monatlich");
+  await ohneAxeVerstoesse(page, ["/auswertungen/vertraege"]);
+
+  // Abbrechen lässt den Vorschlag stehen; bestätigt geht der Fokus auf die Meldung, weil der Knopf weg ist
+  const rueckfrage = page.getByRole("dialog", { name: "Für „Funknetz Mobil GmbH“ keinen Dauerbeleg mehr vorschlagen?" });
+  await karte.getByRole("button", { name: "Nicht mehr vorschlagen: Funknetz Mobil GmbH" }).click();
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(zeile("Funknetz")).toBeVisible();
+  await karte.getByRole("button", { name: "Nicht mehr vorschlagen: Funknetz Mobil GmbH" }).click();
+  await mitServerAufrufen(page, () => rueckfrage.getByRole("button", { name: "Nicht mehr vorschlagen" }).click());
+  await expect(zeile("Funknetz")).toBeHidden();
+  await expect(page.locator(".banner").filter({ hasText: "Für „Funknetz Mobil GmbH“ kommt kein Vorschlag mehr." })).toBeFocused();
+
+  // Weitere Umsätze derselben Gegenpartei bringen den Vorschlag nicht zurück, auch nicht am Umsatz
+  await kontoauszugEinlesen(monatlich("Funknetz Mobil GmbH", funknetz, "-29,99", [4, 3]), "aeltere-abos.csv");
+  const amUmsatz = page.getByRole("region", { name: "Regelmäßige Abbuchung", exact: true });
+  const oeffnen = async (name: string) => {
+    await page.locator(".tx-row").filter({ hasText: name }).first().click();
+    await expect(page.getByRole("region", { name: "Umsatzdetails" }).getByRole("heading", { name })).toBeVisible();
+  };
+  await oeffnen("Funknetz Mobil GmbH");
+  await expect(amUmsatz).toBeHidden();
+
+  await oeffnen("Tarifwerk Software GmbH");
+  await expect(amUmsatz).toContainText("monatlich");
+  await amUmsatz.getByRole("link", { name: "Als Dauerbeleg anlegen" }).click();
+  await page.waitForURL(/\/dauerbelege\/neu\?umsatz=/);
+  await warteAufSeite(page);
+  await expect(page.getByText("Vorbelegt aus der regelmäßigen Abbuchung")).toBeVisible();
+  await expect(page.getByLabel("Lieferant", { exact: true })).toHaveValue("Tarifwerk Software GmbH");
+  await expect(betragFeld(page, "Betrag", 1)).toHaveValue("49,00");
+  await expect(page.getByRole("combobox", { name: "Intervall" })).toHaveText("monatlich");
+  await waehleKategorie(page.getByRole("combobox", { name: "Kategorie Position 1" }), "software");
+  await page
+    .locator("input[type=file]")
+    .setInputFiles([{ name: "abovertrag.pdf", mimeType: "application/pdf", buffer: Buffer.from(textPdf(["Abovertrag Zeiterfassung"])) }]);
+  // Bis hier ist nichts gespeichert
+  await page.getByRole("button", { name: "Dauerbeleg anlegen" }).click();
+  await page.waitForURL(/\/dauerbelege\/[0-9a-f-]{36}$/);
+  await expect(page.getByRole("heading", { level: 1, name: "Tarifwerk Software GmbH" })).toBeVisible();
+
+  // Mit dem Dauerbeleg ist der Vorschlag weg, er steht jetzt unter den festen Ausgaben
+  await go("/auswertungen/vertraege");
+  await expect(page.getByRole("region", { name: "Feste Ausgaben" })).toContainText("Tarifwerk Software GmbH");
+  await expect(karte).toBeHidden();
 });
 
 test("Umsatzsteuer an das Finanzamt ohne Beleg, für den Drilldown der BWA (#1635)", async () => {

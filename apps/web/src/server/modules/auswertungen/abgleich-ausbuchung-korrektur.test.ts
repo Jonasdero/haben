@@ -156,9 +156,9 @@ describe.skipIf(!testDatabaseUrl)("Abgleich: Ausbuchungen von früher nach einer
     await aufheben(id, "2025-10-08");
     await ausbuchen("skonto", id, "2025-10-08", 2 * 2_380);
     expect(await benannt()).toEqual([]);
-    // Ohne Verrechnung zählt die erstattete Korrektur noch zur Rechnung: 47,60 € sind 36,70 € zu 19 % und 3,67 € zu 7 %
+    // Die erstattete Korrektur zählt wie eine verrechnete (#4136): 47,60 € sind 40,00 € zu 19 %
     const { kz81, kz86 } = await kennzahlen(10, 2025);
-    expect([kz81, kz86]).toEqual([-3_670, -367]);
+    expect([kz81, kz86]).toEqual([-4_000, 0]);
   }, 60_000);
 
   it.each(ARTEN)(
@@ -298,6 +298,49 @@ describe.skipIf(!testDatabaseUrl)("Abgleich: Ausbuchungen von früher nach einer
         const [zahlung] = await u.sql<{ id: string }[]>`select id from allocations where invoice_id = ${id} order by created_at desc limit 1`;
         await u.bank.reverseAllocation(actor, zahlung!.id, "2025-10-13");
       }
+      expect(await benannt()).toEqual(AUSBUCHUNG);
+    },
+    60_000,
+  );
+
+  it.each([
+    { kontenrahmen: "SKR03", versteuerung: "soll", zweite: "auf 7 %", satz: 700, brutto: 1_200, angaben: undefined },
+    { kontenrahmen: "SKR04", versteuerung: "soll", zweite: "auf 7 %, mit Leistungsdatum", satz: 700, brutto: 1_200, angaben: LEISTUNG },
+    { kontenrahmen: "SKR03", versteuerung: "soll", zweite: "auf 0 %", satz: 0, brutto: 1_900, angaben: undefined },
+    { kontenrahmen: "SKR04", versteuerung: "ist", zweite: "auf 7 %", satz: 700, brutto: 1_200, angaben: undefined },
+  ] as const)(
+    "$versteuerung, $kontenrahmen: Fehlt der neue Satz der verrechneten Korrektur, bleibt das Skonto genannt, auch wenn eine zweite $zweite offen war (bis v0.16)",
+    async ({ satz, brutto, angaben, ...art }) => {
+      await firma(u, art);
+      const position = (netto: number, steuersatz: 1900 | 700 | 0) => ({ netto, satz: steuersatz });
+      const id = await beleg([position(100_000, 1900), position(10_000, 1900), position(10_000, 1900)], "2025-09-01", undefined, angaben);
+      const umstellen = (auf: 700 | 0, datum: string) => beleg([position(-10_000, 1900), position(10_000, auf)], datum, id, angaben);
+      await verrechne(id, await umstellen(700, "2025-09-10"), 1_200, "2025-09-12");
+      const zweite = await umstellen(satz, "2025-09-15");
+      await alteAusbuchung(id, [{ rate: 1900, base: 2_380, tax: 452 }], { date: "2025-10-05" });
+      // 28,32 € nach dem Stand der ersten Korrektur: 1.100,00 € zu 19 % und 100,00 € zu 7 %
+      const falsch = [
+        ["2025-10", "Ausbuchung 19", 2_380, 2_200],
+        ["2025-10", "Ausbuchung 7", 0, 200],
+      ];
+      expect(await benannt()).toEqual(falsch);
+      await verrechne(id, zweite, brutto, "2025-10-10");
+      expect(await benannt()).toEqual(falsch);
+    },
+    60_000,
+  );
+
+  it.each([
+    { kontenrahmen: "SKR03", versteuerung: "soll" },
+    { kontenrahmen: "SKR04", versteuerung: "ist" },
+  ] as const)(
+    "$versteuerung, $kontenrahmen: Trägt das Skonto den Unterschied der Teilzahlung mit, bleibt es genannt, auch wenn eine zweite Korrektur mit neuem Satz offen war (bis v0.16)",
+    async (art) => {
+      await firma(u, art);
+      const { id, korrekturId } = await mitOffenerKorrektur({ netto: 5_000 });
+      await verrechne(id, korrekturId, 5_350, "2025-09-15");
+      await aufNull(id, "2025-09-20");
+      await alteAusbuchung(id, MIT_UNTERSCHIED, { date: "2025-10-05" });
       expect(await benannt()).toEqual(AUSBUCHUNG);
     },
     60_000,

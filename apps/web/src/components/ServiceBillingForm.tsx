@@ -1,4 +1,4 @@
-import { formatDuration, formatEuro, formatQuantity } from "@haben/core";
+import { discountLabel, formatDuration, formatEuro, formatQuantity } from "@haben/core";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useEffect, useState } from "react";
@@ -15,8 +15,10 @@ export function ServiceBillingForm({
   customer,
   candidates,
   entryIds,
+  articles,
   onClose,
 }: {
+  articles: { id: string; description: string }[];
   customer: { id: string; inactive: boolean } | null;
   candidates: number;
   entryIds: string[];
@@ -84,9 +86,9 @@ export function ServiceBillingForm({
     <form className="card stack" aria-label="Leistungen abrechnen" onSubmit={onSubmit} noValidate>
       <h2 style={{ margin: 0 }}>Leistungen abrechnen</h2>
       <p className="muted small" style={{ margin: 0, maxWidth: 680 }}>
-        Aus den angehakten, offenen und abrechenbaren Einträgen eines Kunden wird ein Rechnungsentwurf: eine Position je Stundensatz, der Leistungszeitraum vom
-        ersten bis zum letzten Arbeitstag. Kunde, Zeitraum, Projekt und Tätigkeit grenzt der Filter in der Liste ein. Gebucht wird erst, wenn du die Rechnung
-        festschreibst.
+        Aus den angehakten, offenen und abrechenbaren Einträgen eines Kunden wird ein Rechnungsentwurf: je Artikel eine Position, ohne Artikel je Stundensatz,
+        der Leistungszeitraum vom ersten bis zum letzten Arbeitstag. Kunde, Zeitraum, Projekt und Tätigkeit grenzt der Filter in der Liste ein. Gebucht wird
+        erst, wenn du die Rechnung festschreibst.
       </p>
       {hint && (
         <p className="muted" style={{ margin: 0 }} aria-live="polite">
@@ -100,8 +102,10 @@ export function ServiceBillingForm({
             netto
           </div>
           {result.lines.map((line) => (
-            <div key={line.rateCents} className="small muted">
-              Position: {formatQuantity(line.quantity)} Std. zu {formatEuro(line.rateCents)}
+            <div key={`${line.articleId ?? ""} ${line.rateCents}`} className="small muted">
+              Position: {line.articleId && `${articles.find((a) => a.id === line.articleId)?.description}, `}
+              {formatQuantity(line.quantity)} Std. zu {formatEuro(line.rateCents)}
+              {line.discount && `, Rabatt ${discountLabel(line.discount)}`}
               {line.projects.length > 0 && ` · ${line.projects.join(", ")}`}
             </div>
           ))}

@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { computeInvoiceTotals } from "@haben/core";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { altbestandSchreiben, leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { today } from "../../today.ts";
 import { alsBeleg, mitKontierung } from "./test-kontierung.ts";
 
@@ -804,7 +804,10 @@ describe.skipIf(!testDatabaseUrl)("Belege (Postgres)", () => {
     const { id } = await documents.uploadDocument(actor, { bytes: new Uint8Array([...JPEG, 9]), filename: "alt.jpg" });
     // So hat die Auslesung vor den Kursen gespeichert: Dollarbeträge in den Euro-Spalten, die Kategorie am Beleg und noch
     // ohne Positionen (#1975)
-    await sql`update documents set currency = 'USD', net = 10000, tax = 0, gross = 10000, category = 'telefon' where id = ${id}`;
+    await altbestandSchreiben(
+      sql,
+      (tx) => tx`update documents set currency = 'USD', net = 10000, tax = 0, gross = 10000, category = 'telefon' where id = ${id}`,
+    );
     await sql`delete from document_splits where document_id = ${id}`;
     await sql`delete from document_amounts where document_id = ${id}`;
     await sql`insert into document_amounts (document_id, tax_rate, net, tax) values (${id}, 0, 10000, 0)`;

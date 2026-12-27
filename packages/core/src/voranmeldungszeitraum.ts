@@ -59,6 +59,11 @@ export function filingPeriodOfMonth(month: VatPeriod, frequency: VatFrequency): 
   return frequency === "vierteljaehrlich" ? { year: month.year, month: quarterOfMonth(month.month) } : month;
 }
 
+/** Der laufende Zeitraum für eine Seite, die es auch ohne Voranmeldung gibt: dann der Monat selbst */
+export function laufenderZeitraum(settings: readonly VatFrequencySetting[], heute: VatPeriod): VatPeriod {
+  return filingPeriodOfMonth(heute, frequencyAt(settings, heute)) ?? heute;
+}
+
 /** Passt der Zeitraum zur Einstellung, also gilt für jeden seiner Monate dieselbe Art (Monat oder Quartal)? */
 export function periodMatchesFrequency(settings: readonly VatFrequencySetting[], period: VatPeriod): boolean {
   const expected: VatFrequency = isQuarter(period) ? "vierteljaehrlich" : "monatlich";

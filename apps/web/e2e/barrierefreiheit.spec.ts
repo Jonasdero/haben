@@ -67,6 +67,7 @@ const PAGES = [
   "/auswertungen/bwa?zeitraum=jahr&zeile=erloese",
   "/auswertungen/liquiditaet?horizont=12m",
   "/auswertungen/liquiditaet/rueckblick",
+  "/auswertungen/planung",
   "/auswertungen/vertraege",
   `/auswertungen/vorpruefung?monat=${YEAR}-01`,
   `/auswertungen/kunden?jahr=${YEAR}`,
@@ -692,7 +693,7 @@ test("Feld aus der gemeinsamen Komponente: Nur der Name klickt, der Hinweis geh�
   await expect(feld).toBeFocused();
 
   const adresszusatz = page.getByRole("textbox", { name: "Adresszusatz", exact: true });
-  await expect(adresszusatz).toHaveAccessibleDescription(/Abteilung, c\/o, Gebäude/);
+  await expect(adresszusatz).toHaveAccessibleDescription("c/o, Gebäude, Stockwerk");
 });
 
 /**

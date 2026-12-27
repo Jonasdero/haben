@@ -92,6 +92,71 @@ describe("Verbindungen: Konto bei einem Zahlungsdienstleister als Privatkonto (#
   });
 });
 
+describe("Verbindungen mit Testdaten (#4175) und Status", () => {
+  const stripe = { id: "v1", provider: "stripe", name: "Sandbox", lastError: null };
+  const html = (data: Seite) =>
+    renderToStaticMarkup(
+      createElement(VerbindungsGruppe, {
+        titel: "Zahlungsdienstleister",
+        hinzufuegen: null,
+        leer: "",
+        data,
+        zeilen: zeilenDerGruppe(data, "zahlungsdienstleister"),
+        abruf: { abrufbar: () => ({ geht: true }), laeuft: () => false, zugangGesperrt: () => false } as unknown as Parameters<
+          typeof VerbindungsGruppe
+        >[0]["abruf"],
+        menue: () => [],
+        onName: () => {},
+      }),
+    );
+
+  it.each([true, false])("am Konto und an einer Verbindung ohne Konto: %j", (testdaten) => {
+    const karte = { id: "st", name: "Sandbox", gruppe: "zahlungsdienstleister", quelle: "", offen: 0, status: null, zugang: null, fehler: null, testdaten };
+    const mitKonto = {
+      ...seite("aktiv"),
+      accounts: [{ id: "st", iban: null, provider: "stripe", purpose: "zahlungsdienstleister", openByDefault: false }],
+      karten: { karten: [karte] },
+    } as unknown as Seite;
+    const ohneKonto = {
+      ...seite("aktiv"),
+      zahlungsdienstleister: { verbindungen: [{ ...stripe, bankAccountId: null, testdaten }], anbieter: [{ provider: "stripe", name: "Stripe" }] },
+    } as unknown as Seite;
+    for (const data of [mitKonto, ohneKonto]) {
+      expect(html(data)).toContain("Sandbox");
+      expect(html(data).includes("Testdaten")).toBe(testdaten);
+    }
+  });
+
+  it("zeigt „Aktiv“ mit Zugang, bei einem Fehlschlag den Fehler und sonst das Detail", () => {
+    const status = (teil: object) =>
+      html({
+        ...seite("aktiv"),
+        accounts: [{ id: "st", iban: null, provider: "stripe", purpose: "zahlungsdienstleister", openByDefault: false }],
+        karten: {
+          karten: [
+            {
+              id: "st",
+              name: "Shop",
+              gruppe: "zahlungsdienstleister",
+              quelle: "",
+              offen: 0,
+              zugang: { art: "psp", verbindungId: "v1" },
+              status: null,
+              fehler: null,
+              ...teil,
+            },
+          ],
+        },
+      } as unknown as Seite);
+    expect(status({})).toContain("Aktiv");
+    expect(status({ zugang: null })).not.toContain("Aktiv");
+    expect(status({ status: { text: "Fehlgeschlagen", tone: "danger", emphasis: "urgent", detail: null }, fehler: "Schlüssel gesperrt" })).toContain(
+      "Schlüssel gesperrt",
+    );
+    expect(status({ status: { text: "Veraltet", tone: "warn", emphasis: "notice", detail: "13.11." } })).toContain("13.11.");
+  });
+});
+
 describe("Verbindungen ohne Kontostand und Dateiimport", () => {
   it.each([null, { text: "Veraltet", tone: "warn", emphasis: "notice", detail: null }] as const)("zeigt auch bei Status %j keinen Importknopf", (status) => {
     const html = renderToStaticMarkup(

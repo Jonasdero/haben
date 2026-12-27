@@ -2,6 +2,7 @@ import { legacyTakeoverCutoff, TakeoverError } from "../auswertungen/index.ts";
 import { addDays, gewinnermittlungAmTag, legacyReferencedInvoiceId, type TakeoverCutoff } from "@haben/core";
 import { and, getTableColumns, inArray, isNotNull, ne, or, sql } from "drizzle-orm";
 import { ohneJit } from "../../db/ohne-jit.ts";
+import { hasAsset, openAccountKinds } from "./legacy-open-arten.ts";
 import { accountKindsLookup } from "./legacy-open-ust.ts";
 import { openStateAt } from "./legacy-open-stand.ts";
 import { takeoverPositions } from "./legacy-open-positionen.ts";
@@ -187,11 +188,12 @@ async function itemsAt(cutoff: string): Promise<OpenLegacyItem[]> {
         cutoff,
         hasPdf: withFile.has(v.id) || (v.direction === "ausgabe" && withDatevImage.has(v.id)),
         fileState: fileStates.get(v.id) ?? null,
-        accountKinds: accountKindsOf(v),
+        accountKinds: openAccountKinds(v, accountKindsOf(v), company.rechtsform),
         rechtsform: company.rechtsform,
         gewinnermittlung,
         effectiveGross: v.effectiveGross,
         accountingTypeUnclear: v.accountingTypeUnclear,
+        asset: hasAsset(v, accountCategories),
         nonDeductible: nonDeductible(v, accountCategories),
         positionsProblem: v.direction === "ausgabe" ? takeoverPositions(v, accountCategories).problem : null,
       }) ??

@@ -1,18 +1,24 @@
-import { gemischterAbzug, gespeicherterAnteil } from "@haben/core";
+import { type BelegDerBewirtung, gemischterAbzug, gespeicherterAnteil, hatBewirtung, type TaxShare } from "@haben/core";
 import { z } from "zod";
 import {
   abrechnungPrivatteil,
   belegKategorie,
   bookingIssues,
   countDocuments,
+  currentHospitality,
   documentCancellation,
+  entnahmeMitSteuerDerDifferenz,
   getDocument,
+  hospitalityNotice,
+  hospitalityVersions,
   inVorlageLautKi,
   listDocuments,
   belegOhneSphaere,
   betriebeDerPositionen,
   privatteil,
   wirksameVorsteuer,
+  type Belegposition,
+  type HospitalityVersion,
 } from "../belege/index.ts";
 import { db } from "../../db/index.ts";
 import { loadOwnAccountNumbers } from "../eigene-konten/index.ts";
@@ -81,8 +87,7 @@ export async function beleg({ id }: { id: string }, link: Link, today: string) {
     loadCompany(),
     loadOwnAccountNumbers(),
   ]);
-  const abrechnung = d.abrechnung ? abrechnungPrivatteil(amounts, positionen) : null;
-  const privat = abrechnung ? (abrechnung.verschieden ? 0 : abrechnung.privatteil) : privatteil(d, positionen);
+  const privat = d.abrechnung ? abrechnungPrivatteil(amounts, positionen) : privatteil(d, positionen);
   // Ohne Kurs stehen die Euro-Beträge eines Belegs in fremder Währung noch nicht fest (sie sind dann 0); nur die in seiner Währung
   const inEuro = amounts.length > 0 && (d.currency === "EUR" || d.exchangeRate !== null);
   const fremd = d.currency !== "EUR";
@@ -143,16 +148,39 @@ export async function beleg({ id }: { id: string }, link: Link, today: string) {
           steuer: inEuro ? euro(p.tax) : null,
           ...(fremd && p.originalNet !== null ? { nettoWaehrung: euro(p.originalNet) } : {}),
         })),
-    privatanteil: privatanteil(privat, inEuro),
+    privatanteil: !d.lockedAt && d.abrechnung && entnahmeMitSteuerDerDifferenz(positionen) ? { unklar: true } : privatanteil(privat, inEuro),
+    bewirtung: bewirtung(await hospitalityVersions(id), positionen, { ...d, amounts }),
     offenePunkte: d.lockedAt ? [] : bookingIssues({ ...d, inVorlage }, amounts, today, positionen, { ...company, betriebe, ohneSphaere }),
     link: link(`/belege/${id}`),
   };
 }
 
-/** Altbestand: Prozent am Beleg; mit Positionen: Netto und Steuer der Entnahmen je Satz, schon in den Beträgen des Belegs enthalten */
-function privatanteil(privat: ReturnType<typeof privatteil>, inEuro: boolean) {
+/** Angaben zur Bewirtung (#4055); statt der Namen nur ihre Zahl: Der KI-Dienst braucht sie nicht, um zu sagen, was fehlt */
+function bewirtung(fassungen: readonly HospitalityVersion[], positionen: readonly Belegposition[], beleg: BelegDerBewirtung) {
+  if (!hatBewirtung(positionen)) return null;
+  const angaben = currentHospitality(fassungen, positionen, beleg);
+  return {
+    anlass: text(angaben?.occasion ?? ""),
+    ort: text(angaben?.place ?? ""),
+    tag: angaben?.day ?? null,
+    teilnehmerzahl: angaben?.participants.length ?? 0,
+    bestaetigtAm: angaben?.confirmedAt?.toISOString() ?? null,
+    hinweis: hospitalityNotice(fassungen, positionen, beleg),
+  };
+}
+
+/**
+ * Altbestand: Prozent am Beleg; mit Positionen: Netto und Steuer der Entnahmen je Satz, schon in den Beträgen des Belegs
+ * enthalten. Tragen die Positionen einer Abrechnung verschiedene Anteile, gibt es keine Entnahme; `null` hieße „nichts privat“.
+ * Ein Entwurf aus v0.19.1 mit falscher Steuer an der Entnahme ist `unklar`: Der Grund steht unter offenePunkte.
+ */
+function privatanteil(privat: ReturnType<typeof privatteil> | ReturnType<typeof abrechnungPrivatteil>, inEuro: boolean) {
+  if (typeof privat === "object" && "verschieden" in privat) return privat.verschieden ? { verschieden: true } : jeSteuersatz(privat.privatteil, inEuro);
   if (typeof privat === "number") return privat === 0 ? null : { prozent: privat };
-  return privat.length === 0
+  return jeSteuersatz(privat, inEuro);
+}
+
+const jeSteuersatz = (privat: readonly TaxShare[], inEuro: boolean) =>
+  privat.length === 0
     ? null
     : { steuersaetze: privat.map((s) => ({ satz: prozent(s.rate), netto: inEuro ? euro(s.base) : null, steuer: inEuro ? euro(s.tax) : null })) };
-}

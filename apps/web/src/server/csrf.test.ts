@@ -32,6 +32,19 @@ describe("Schutz vor Anfragen fremder Seiten", () => {
     expect(await allowed("POST", serverFn, { referer: "https://boese.example/seite" })).toBe(false);
   });
 
+  it("gibt die ZIP einer Liste nur auf der eigenen Seite oder über die eingetippte Adresse her (#4059)", async () => {
+    // Schrägstrich am Ende und Großschreibung führt der Router auf dieselbe Route
+    for (const pfad of ["/api/rechnungen-zip", "/api/belege-zip", "/api/belege-zip/", "/API/Rechnungen-Zip"]) {
+      expect(await allowed("GET", pfad, { "sec-fetch-site": "same-origin" })).toBe(true);
+      expect(await allowed("GET", pfad, { "sec-fetch-site": "none" })).toBe(true);
+      expect(await allowed("GET", pfad, {})).toBe(true);
+      expect(await allowed("GET", pfad, { "sec-fetch-site": "cross-site" })).toBe(false);
+      expect(await allowed("GET", pfad, { "sec-fetch-site": "same-site" })).toBe(false);
+    }
+    // „none“ zählt nur beim Lesen
+    expect(await allowed("POST", serverFn, { "sec-fetch-site": "none" })).toBe(false);
+  });
+
   it("prüft keine lesenden Anfragen und keine Pfade mit eigener Prüfung", async () => {
     expect(await allowed("GET", serverFn, { "sec-fetch-site": "cross-site" })).toBe(true);
     expect(await allowed("POST", "/api/mcp", { "sec-fetch-site": "cross-site" })).toBe(true);

@@ -1,4 +1,3 @@
-import { NurFuerAndere } from "../lib/use-rolle.tsx";
 import { Link } from "@tanstack/react-router";
 import { Icon } from "./Icon.tsx";
 import { FINALIZE_HINT, FINALIZE_HINT_ID, quoteTaxNumberHint, vorFestschreibenText } from "./InvoiceEditorHinweise.tsx";
@@ -10,7 +9,7 @@ import type { DocumentPreview } from "./DocumentPreview.tsx";
 import { PreviewButton } from "./PreviewButton.tsx";
 import { Status } from "./Status.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
-import { useVertrieb } from "../lib/use-rolle.tsx";
+import { NurFuerAndere, useVertrieb } from "../lib/use-rolle.tsx";
 
 // Kopf des Editors mit Titel und Knöpfen, darunter die Hinweise vor dem Festschreiben
 

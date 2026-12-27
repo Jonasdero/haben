@@ -7,10 +7,21 @@ import type { LetterheadOptions } from "@haben/core";
 export const BRIEFPAPIER_PDF_TIMEOUT_MS = 15_000;
 export const BRIEFPAPIER_PDF_MAX_MEMORY_BYTES = 512 * 1024 * 1024;
 const MAX_WARTENDE_PRUEFUNGEN = 4;
+const MESSUNG_MS = 25;
+/**
+ * So oft in Folge darf der Speicherwert fehlen, rund eine Sekunde. Gezählt statt gestoppt: Steht der App-Prozess selbst
+ * eine Weile, ist die Frist danach nicht schon um.
+ */
+const MAX_MESSUNGEN_OHNE_WERT = 40;
 const workerQuelle = fileURLToPath(new URL("./briefpapier-pdf-worker.ts", import.meta.url));
 const warteschlange: { aktuell: Promise<void> } = { aktuell: Promise.resolve() };
 const wartende = { anzahl: 0 };
 
+/**
+ * Belegter Speicher des Prozesses in Bytes, `null` ohne Wert. Endet ein Prozess, gibt der Kern erst den Speicher frei
+ * (`exit_mm`) und meldet ihn später als Zombie (`exit_notify`); dazwischen fehlt VmRSS schon, der Zustand ist aber noch
+ * nicht Z: https://github.com/torvalds/linux/blob/v6.8/kernel/exit.c#L858-L891
+ */
 async function speicher(pid: number | undefined): Promise<number | "beendet" | null> {
   if (pid === undefined) return "beendet";
   try {
@@ -51,7 +62,7 @@ type Antwort = BriefpapierPruefung | { pdf: string } | { fehler: string };
 function starte(auftrag: Auftrag): Promise<Antwort> {
   return new Promise((resolve) => {
     const { command, worker } = befehl();
-    const zustand = { settled: false, responded: false };
+    const zustand = { settled: false, ohneWert: 0 };
     const child: ChildProcess = spawn("/bin/sh", ["-c", 'ulimit -c 0 && exec "$@"', "sh", ...command, worker], {
       stdio: ["ignore", "ignore", "ignore", "ipc"],
       serialization: "json",
@@ -70,21 +81,18 @@ function starte(auftrag: Auftrag): Promise<Antwort> {
     const memory = setInterval(() => {
       void speicher(child.pid).then((bytesUsed) => {
         if (zustand.settled || bytesUsed === "beendet") return;
-        if (bytesUsed === null) {
+        zustand.ohneWert = bytesUsed === null ? zustand.ohneWert + 1 : 0;
+        // Ein einzelner fehlender Wert heißt meist, dass der Prozess gerade endet; lebt er ohne Wert weiter, wird er beendet
+        if (zustand.ohneWert >= MAX_MESSUNGEN_OHNE_WERT) {
           finish({ fehler: "Der Speicherverbrauch der PDF-Verarbeitung ließ sich nicht begrenzen." }, true);
-        } else if (bytesUsed >= BRIEFPAPIER_PDF_MAX_MEMORY_BYTES) {
+        } else if (bytesUsed !== null && bytesUsed >= BRIEFPAPIER_PDF_MAX_MEMORY_BYTES) {
           finish({ fehler: "Die PDF-Verarbeitung überschritt ihr Speicherlimit." }, true);
         }
       });
-    }, 25);
-    child.on("message", (message: Antwort) => {
-      zustand.responded = true;
-      finish(message);
-    });
+    }, MESSUNG_MS);
+    child.on("message", (message: Antwort) => finish(message));
     child.on("error", () => finish({ fehler: "Der PDF-Verarbeitungsprozess konnte nicht gestartet werden." }));
-    child.on("close", () => {
-      if (!zustand.responded) finish({ fehler: "Der PDF-Verarbeitungsprozess wurde unerwartet beendet." });
-    });
+    child.on("close", () => finish({ fehler: "Der PDF-Verarbeitungsprozess wurde unerwartet beendet." }));
     child.send(auftrag, (error) => {
       if (error) finish({ fehler: "Die PDF-Verarbeitung konnte nicht gestartet werden." }, true);
     });

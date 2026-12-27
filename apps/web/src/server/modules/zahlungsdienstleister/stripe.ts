@@ -12,6 +12,7 @@ import { z } from "zod";
 import { env } from "../../env.ts";
 import { UserError } from "../../errors.ts";
 import { eventKey } from "../bank/index.ts";
+import { istStripeTestkonto, istStripeTestschluessel, stripeKontokennung } from "../../../lib/stripe-testkonto.ts";
 import type { Lieferung, PspAdapter } from "./adapter.ts";
 import { utcDay } from "./regeln.ts";
 import {
@@ -46,12 +47,24 @@ export function setStripeClientFactory(factory: (options: StripeClientOptions) =
   clientFactory = factory;
 }
 
-const clientFor = (apiKey: string) => clientFactory({ apiKey, baseUrl: env().STRIPE_API_URL });
+/** Auch ein gespeicherter Testschlüssel fragt Stripe nur, solange die Variable gesetzt ist (#4175) */
+function clientFor(apiKey: string): StripeClient {
+  if (testschluesselGesperrt(apiKey)) {
+    throw new StripeError(
+      "Der Schlüssel gehört zum Testmodus von Stripe, und dieser Server erlaubt keine Testschlüssel (STRIPE_ALLOW_TEST_KEYS). Entferne die Verbindung.",
+    );
+  }
+  return clientFactory({ apiKey, baseUrl: env().STRIPE_API_URL });
+}
+
+const testschluesselGesperrt = (apiKey: string) => istStripeTestschluessel(apiKey) && !env().STRIPE_ALLOW_TEST_KEYS;
+
+const TESTDATEN = "Der Schlüssel gehört zum Testmodus von Stripe: Haben holt Testdaten, keine echten Umsätze.";
 
 const zugangSchema = z.object({ art: z.literal("schluessel"), apiKey: z.string().min(1) });
 type StripeZugang = z.infer<typeof zugangSchema>;
 
-const KEY = /^(rk|sk)_live_[A-Za-z0-9]{8,}$/;
+const KEY = /^(rk|sk)_(live|test)_[A-Za-z0-9]{8,}$/;
 
 /**
  * `metadataKeys`: Schlüssel der Metadaten für den Verwendungszweck (#1915), als Text mit Komma, weil config nur einfache Werte
@@ -129,8 +142,9 @@ export const stripeAdapter: PspAdapter<StripeZugang, StripeConfig> = {
       if (!bisher) throw new StripeError("Der API-Schlüssel von Stripe fehlt.", AM_SCHLUESSEL);
       return null;
     }
-    // Testdaten kämen sonst ins Konto des Zahlungsdienstleisters und in den Bankabgleich (Entscheidung des Maintainers in #1237)
-    if (/^(rk|sk)_test_/.test(apiKey))
+    // Testdaten kämen sonst ins Konto des Zahlungsdienstleisters und in den Bankabgleich (Entscheidung des Maintainers in #1237);
+    // nur eine Entwicklungsumgebung erlaubt sie (#4175)
+    if (testschluesselGesperrt(apiKey))
       throw new StripeError("Haben ruft nur Live-Umsätze ab; bitte einen Live-Schlüssel mit Leserechten eintragen.", AM_SCHLUESSEL);
     if (!KEY.test(apiKey)) {
       throw new StripeError(
@@ -140,11 +154,15 @@ export const stripeAdapter: PspAdapter<StripeZugang, StripeConfig> = {
     }
     return { art: "schluessel", apiKey };
   },
+  testHinweis: (accountId) => (istStripeTestkonto(accountId) ? TESTDATEN : null),
   async pruefen(zugang, config) {
+    const client = clientFor(zugang.apiKey);
     try {
-      const client = clientFor(zugang.apiKey);
-      const accountId = await client.accountId();
-      const hinweise = stripeMetadatenSchluessel(config.metadataKeys ?? "").length > 0 ? await leserechtHinweise(client) : [];
+      const accountId = stripeKontokennung(await client.accountId(), zugang.apiKey);
+      const hinweise = [
+        ...(istStripeTestkonto(accountId) ? [TESTDATEN] : []),
+        ...(stripeMetadatenSchluessel(config.metadataKeys ?? "").length > 0 ? await leserechtHinweise(client) : []),
+      ];
       return { accountId, keyHint: zugang.apiKey.slice(-4), ...(hinweise.length > 0 ? { hinweise } : {}) };
     } catch (error) {
       // Am Feld nur, wenn Stripe den Schlüssel ablehnt (401) oder ihm das Recht fehlt (403), nicht bei Netz- oder Serverfehlern
@@ -203,6 +221,6 @@ function lieferung(
     eintraege: transactions.length,
     hinweise,
     meldungen,
-    leer: statement.transactions.length === 0,
+    leer: batch.movements.length === 0 && batch.unsupported.length === 0,
   };
 }

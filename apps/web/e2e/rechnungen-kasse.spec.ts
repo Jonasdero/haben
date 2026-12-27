@@ -19,7 +19,7 @@ import { abzugEinspielen } from "./abzug.ts";
 import { editorAbschnittKopf, editorAbschnittOeffnen } from "./editor-abschnitte.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import { pickOption } from "./pick-option.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { abgearbeitet, gehe, warteAufSeite } from "./warten.ts";
 
 /**
  * Abschnitt von rechnungen (#1742) mit eigenem Server und eigener Datenbank, parallel zu den anderen Abschnitten:
@@ -132,6 +132,63 @@ test("Kassenbuch: Beleg beim Eintragen und danach, Eigenbeleg als PDF, nach dem 
   await expect(page.getByRole("status").filter({ hasText: "Storniert mit" })).toBeVisible();
   await expect(liste.getByRole("button", { name: /^Aktionen für Nr/ })).toHaveCount(0);
   await expect(datei).toBeVisible();
+});
+
+test("Kassenbuch: Nach Esc schließt ein Beleg, der noch ankommt, nicht den Dialog der nächsten Zeile (#4267)", async () => {
+  await go("/kasse");
+  const form = page.getByRole("form", { name: "Kassenbuchung eintragen" });
+  const liste = page.getByRole("region", { name: "Kassenbuch" });
+  const zeile = (text: string) =>
+    liste
+      .locator(".table-row")
+      .filter({ hasText: text })
+      .filter({ has: page.getByRole("button", { name: /stornieren$/ }) });
+  for (const text of ["Erste Einlage", "Zweite Einlage"]) {
+    await form.getByLabel("Betrag (€)").fill("10");
+    await form.getByLabel("Anlass (optional)").fill(text);
+    await form.getByRole("button", { name: "Buchen" }).click();
+    await expect(zeile(text)).toBeVisible();
+  }
+  const dialog = page.getByRole("dialog", { name: /^Beleg anhängen: Nr\. / });
+  const oeffnen = async (text: string) => {
+    await zeile(text)
+      .getByRole("button", { name: /^Aktionen für Nr\. \d+$/ })
+      .click();
+    await page.getByRole("menuitem", { name: "Beleg anhängen" }).click();
+    await expect(dialog).toContainText(text);
+  };
+
+  let ankommen = () => {};
+  const gehalten = new Promise<void>((resolve) => {
+    ankommen = resolve;
+  });
+  await page.route("**/_serverFn/**", async (route) => {
+    if (route.request().method() === "POST") await gehalten;
+    await route.fallback();
+  });
+  await oeffnen("Erste Einlage");
+  await dialog.getByLabel("Datei").setInputFiles({ name: "Erster.pdf", mimeType: "application/pdf", buffer: Buffer.from("%PDF-1.4 Erster") });
+  await dialog.getByRole("button", { name: "Anhängen" }).click();
+  await expect(dialog.getByRole("button", { name: "Hänge an …" })).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  await oeffnen("Zweite Einlage");
+  ankommen();
+  await expect(page.getByText(/^Beleg an Nr\. \d+ angehängt\.$/)).toBeAttached();
+  await abgearbeitet(page);
+  await expect(dialog).toContainText("Zweite Einlage");
+  await page.unrouteAll({ behavior: "wait" });
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+
+  // Die Tests danach rechnen mit dem Bestand davor
+  for (const text of ["Erste Einlage", "Zweite Einlage"]) {
+    await zeile(text)
+      .getByRole("button", { name: /stornieren$/ })
+      .click();
+    await bestaetigen(page, "Stornieren");
+    await expect(zeile(text)).toHaveCount(0);
+  }
 });
 
 test("Kasse: nennt bar bezahlte Belege, die noch nicht gebucht sind, und führt zu ihnen (#3363)", async () => {

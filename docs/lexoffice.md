@@ -110,7 +110,7 @@ Bei Schlussrechnungen rechnet Haben die verrechneten Abschläge je Steuersatz he
 
 - **Zahllast der Voranmeldung:** Lexware Office führt sie als Ausgabebeleg des Finanzamts mit einer Nummer wie „UStVA-2026-10“. Haben erkennt sie daran oder am Finanzamt als Kontakt mit Umsatzsteuer in Kategorie oder Nummer und übernimmt sie nicht als Beleg ([Schritt 3](umzug.md#schritt-3-offene-posten-übernehmen)).
 - **Kategorie** eines übernommenen Ausgabebelegs leitet Haben je Position grob aus dem Kategorienamen ab.
-- **Gewerbesteuer und Einkommensteuer** erkennt Haben am Namen der Kategorie.
+- **Privates, Darlehen, Gewerbesteuer, Einkommensteuer und Anlagegüter** erkennt Haben am Namen der Kategorie und übernimmt solche Belege nicht, Anlagegüter nur bei EÜR ([Gründe](umzug.md#was-nicht-übernommen-wird)).
 - **Exporte:** den IDEA-Export für die Betriebsprüfung und den DATEV-Export findest du unter **Einstellungen › Export**.
 
 ### Einordnung bei GmbH und UG
@@ -125,7 +125,7 @@ Eine GmbH oder UG hat keine Privatsphäre: Was im Einzelunternehmen Privatentnah
 | Geldtransit | „Geldtransit“ |
 | bleibt Einnahme bzw. Ausgabe | Kategorien, die außer Gesellschafter oder Darlehen auch Zinsen, Gehalt, Lohn, Geschäftsführer, Vergütung, Miete, Pacht, Gebühr, Provision oder Beratung nennen; Lohnsteuer; jeder Beleg mit Umsatzsteuer |
 
-Neutral ist ein Beleg nur, wenn jede seiner Kategorien es ist. Haben ordnet beim Anzeigen ein; ändert sich die Rechtsform in den Firmendaten, ändert sich die Einordnung mit.
+Neutral ist ein Beleg nur, wenn jede seiner Kategorien es ist. Beim Übernehmen offener Posten sperrt schon eine davon den Beleg, ebenso ein Kredit oder „Tilgung und Zinsen“ in einem Betrag ([Gründe](umzug.md#was-nicht-übernommen-wird)). Haben ordnet beim Anzeigen ein; ändert sich die Rechtsform in den Firmendaten, ändert sich die Einordnung mit.
 
 ### Steuerarten im Abgleich
 

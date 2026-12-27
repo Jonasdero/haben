@@ -19,6 +19,7 @@ vi.mock("../../../server/functions/documents.ts", () => ({ checkSameInvoiceNumbe
 vi.mock("./-beleg-zustand.ts", () => ({ useDocumentForm: () => mocks.form }));
 vi.mock("./-beleg-aktionen.tsx", () => ({ useBelegAktionen: () => mocks.aktionen, useBelegFormApi: () => {} }));
 vi.mock("./-beleg-belegdaten.tsx", () => ({ Belegdaten: () => null }));
+vi.mock("./-beleg-bewirtung-abschnitt.tsx", () => ({ Bewirtung: () => null, BewirtungVorBuchen: () => null }));
 vi.mock("./-beleg-positionen-tabelle.tsx", () => ({ Positionen: () => null }));
 vi.mock("./-beleg-steuer-satz.tsx", () => ({ SteuerSatzHinweis: () => null, steuerHinweiseAmBeleg: () => [] }));
 vi.mock("./-beleg-so-wird-gebucht.tsx", () => ({ SoWirdGebucht: () => null }));

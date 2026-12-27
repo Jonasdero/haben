@@ -12,6 +12,7 @@ import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { saveDocument } from "../../../server/functions/documents.ts";
 import { abschnittVon, type DocumentFields, type DocumentRows, useDocumentFields, useDocumentRows } from "./-beleg-felder.ts";
+import { useBewirtung } from "./-beleg-bewirtung-zustand.ts";
 import { documentFieldErrors, documentFigures, documentInput, NUR_BEIM_BUCHEN, saetzeOhnePosition } from "./-beleg-pruefung.ts";
 import { aenderePositionen, type Basis, beruehrteSaetze, ohneNullProzent, type PositionState, wiederNullProzent } from "./-beleg-positionen.ts";
 import { basisWechseln, ohneSaetze, saetzeDerEntfernten } from "./-beleg-steuer-gehalten.ts";
@@ -47,22 +48,28 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
 
   const figures = documentFigures(fields, rowState, data, locked);
   const nurBeimBuchen = NUR_BEIM_BUCHEN(rowState.positionen, gelesenUnveraendert(data, rowState, Boolean(fields.reverseCharge)));
-  const { form, error, pruefen, mitFeldfehlern } = useFieldCheck(documentFieldErrors(fields, rowState, figures, data.today), fields.aufklappen);
+  const bewirtung = useBewirtung(data, fields, rowState);
+  const feldfehler = { ...documentFieldErrors(fields, rowState, figures, data.today), ...bewirtung.feldfehler };
+  const { form, error, pruefen, mitFeldfehlern } = useFieldCheck(feldfehler, fields.aufklappen);
   const actions = documentActions(fields, rowState, data.suppliers, Boolean(doc.abrechnung));
 
   // Stand, den das Formular zeigt: „Buchen“ gilt nur ihm, falls ein zweiter Tab oder die REST-API den Beleg ändert. Mit
   // eigenen Änderungen speichert „Buchen“ zuerst, was das Formular zeigt; dann gilt der neue Stand, auch wenn das Buchen
   // danach scheitert. Mit neuen Daten baut sich das Formular neu auf
   const version = useRef(doc.updatedAt.toISOString());
-  async function persist() {
-    version.current = (await save({ data: { id: doc.id, document: documentInput(fields, rowState, figures) } })).version;
-    setDirty(false);
+  // `mitBewirtung: false` lässt die Angaben zur Bewirtung aus, wenn „Angaben bestätigen“ sie gleich danach schreibt; bis
+  // dahin bleibt das Formular geändert
+  async function persist({ mitBewirtung = true }: { mitBewirtung?: boolean } = {}) {
+    const hospitality = mitBewirtung ? bewirtung.fuerSpeichern : undefined;
+    version.current = (await save({ data: { id: doc.id, document: { ...documentInput(fields, rowState, figures), hospitality } } })).version;
+    setDirty(!mitBewirtung);
   }
+  // Ein Entwurf speichert auch ohne Kategorie und mit Rest; erst das Buchen hält dafür an
+  const speicherbar = () => pruefen(nurBeimBuchen);
 
   const onSave = (event: FormEvent) => {
     event.preventDefault();
-    // Ein Entwurf speichert auch ohne Kategorie und mit Rest; erst das Buchen hält dafür an
-    if (!pruefen(nurBeimBuchen)) return;
+    if (readOnly || !speicherbar()) return;
     void run(() =>
       mitFeldfehlern(async () => {
         await persist();
@@ -87,6 +94,8 @@ export function useDocumentForm({ data, inhaber, onDirtyChange }: { data: Detail
     pruefen,
     mitFeldfehlern,
     ...actions,
+    bewirtung,
+    speicherbar,
     version,
     persist,
     onSave,

@@ -1,4 +1,6 @@
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
+import { unzipSync } from "fflate";
 import { THEMES } from "../src/lib/theme.ts";
 import { textPdf } from "../src/server/modules/belege/test-text-pdf.ts";
 import { SESSION } from "./daten.ts";
@@ -6,7 +8,7 @@ import { axeVerstoesse, belegMenue, bestaetigen } from "./einrichtung.ts";
 import { HANDY, LAPTOP } from "./kopfzeile.ts";
 import { bilder, gehe, warteAufHydrierung } from "./warten.ts";
 
-/** Vorschaubild je Zeile in Beleg- und Rechnungsliste und das Fenster dazu (#2253) */
+/** Vorschaubild je Zeile in Beleg- und Rechnungsliste und das Fenster dazu (#2253), dazu die Belegliste als ZIP (#4059) */
 
 test.use({ storageState: SESSION, viewport: LAPTOP });
 test.describe.configure({ mode: "serial" });
@@ -97,6 +99,21 @@ test("Belege: „Nächster Beleg“ folgt der Suche und endet beim letzten Treff
   await expect(page.getByRole("region", { name: "Belegliste" }).locator("a.table-row")).toHaveCount(1);
   await knopf(page, alt).click();
   await expect(page.getByRole("dialog", { name: alt }).getByRole("button", { name: "Nächster Beleg" })).toBeDisabled();
+});
+
+test("Belege: Die gefilterte Liste kommt als ZIP mit Originaldatei und CSV (#4059)", async ({ page }) => {
+  const [alt] = DATEIEN;
+  await gehe(page, `/belege?status=alle&suche=${alt}`);
+  const warten = page.waitForEvent("download");
+  await page.getByRole("search", { name: "Belege filtern" }).getByRole("link", { name: "Als ZIP herunterladen (1)" }).click();
+  const download = await warten;
+  expect(download.suggestedFilename()).toMatch(/^Belege-\d{4}-\d{2}-\d{2}-.+\.zip$/);
+  const dateien = unzipSync(await readFile(await download.path()));
+  const [name, csv, ...rest] = Object.keys(dateien);
+  expect(rest).toEqual([]);
+  expect(name).toMatch(/listenfenster-eins\.pdf$/);
+  expect(Buffer.from(dateien[name!]!).equals(Buffer.from(textPdf([alt])))).toBe(true);
+  expect(csv).toBe("belege.csv");
 });
 
 test("Belege: Ein unlesbares PDF zeigt auch nach dem Neuladen das Symbol statt eines kaputten Bildes", async ({ page }) => {

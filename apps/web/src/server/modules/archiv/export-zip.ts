@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { Zip, ZipDeflate, ZipPassThrough } from "fflate";
 
-// ZIP-Stream des Jahresarchivs mit Prüfsummen
+// ZIP-Stream für das Jahresarchiv und die gefilterten Listen (listen-zip.ts)
 
 const encoder = new TextEncoder();
 
@@ -16,9 +16,13 @@ export const CHECKSUM_FILE = "pruefsummen.sha256";
 
 /**
  * Packt die Dateien nacheinander ins ZIP und liefert die fertigen Bytes stückweise.
- * Zum Schluss kommt pruefsummen.sha256 im Format von `sha256sum` dazu.
+ * Zum Schluss kommt pruefsummen.sha256 im Format von `sha256sum` dazu, außer mit `pruefsummen: false`.
  */
-export async function* zipArchive(files: AsyncIterable<ArchiveFile>, mtime: Date): AsyncGenerator<Uint8Array> {
+export async function* zipArchive(
+  files: AsyncIterable<ArchiveFile>,
+  mtime: Date,
+  { pruefsummen = true }: { pruefsummen?: boolean } = {},
+): AsyncGenerator<Uint8Array> {
   const queue: Uint8Array[] = [];
   let failure: Error | null = null;
   let written = 0;
@@ -39,7 +43,7 @@ export async function* zipArchive(files: AsyncIterable<ArchiveFile>, mtime: Date
   const add = async function* (file: ArchiveFile): AsyncGenerator<Uint8Array> {
     // fflate kennt kein ZIP64: lieber abbrechen als ein still kaputtes Archiv ausliefern
     if (++entries > 0xffff || written >= 0xffffffff)
-      throw new Error("Das Jahresarchiv überschreitet 4 GB oder 65.535 Dateien; das kann das ZIP-Format ohne ZIP64 nicht.");
+      throw new Error("Das Archiv überschreitet 4 GB oder 65.535 Dateien; das kann das ZIP-Format ohne ZIP64 nicht.");
     const entry = file.compress ? new ZipDeflate(file.path, { level: 6 }) : new ZipPassThrough(file.path);
     entry.mtime = mtime;
     zip.add(entry);
@@ -60,8 +64,8 @@ export async function* zipArchive(files: AsyncIterable<ArchiveFile>, mtime: Date
   };
 
   for await (const file of files) yield* add(file);
-  yield* add({ path: CHECKSUM_FILE, content: encoder.encode(`${checksums.join("\n")}\n`), compress: true });
-  if (written >= 0xffffffff) throw new Error("Das Jahresarchiv überschreitet 4 GB; das kann das ZIP-Format ohne ZIP64 nicht.");
+  if (pruefsummen) yield* add({ path: CHECKSUM_FILE, content: encoder.encode(`${checksums.join("\n")}\n`), compress: true });
+  if (written >= 0xffffffff) throw new Error("Das Archiv überschreitet 4 GB; das kann das ZIP-Format ohne ZIP64 nicht.");
   zip.end();
   yield* drain();
 }
@@ -75,7 +79,7 @@ export function toReadableStream(chunks: AsyncGenerator<Uint8Array>): ReadableSt
           if (done) controller.close();
           else controller.enqueue(value);
         } catch (error) {
-          console.error("Jahresarchiv abgebrochen", error);
+          console.error("ZIP-Archiv abgebrochen", error);
           controller.error(error);
         }
       },

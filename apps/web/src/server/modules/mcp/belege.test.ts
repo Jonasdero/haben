@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { altbestandSchreiben, leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 
 /** Werkzeug beleg (#2657) */
 describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
@@ -110,10 +110,49 @@ describe.skipIf(!testDatabaseUrl)("MCP: einen Beleg lesen (Postgres)", () => {
     });
   }
 
+  it("Abrechnung mit verschiedenen Privatanteilen: nennt sie verschieden, statt den Privatanteil wegzulassen (#3005)", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    // 40 % und 20 % privat, je 100,00 € netto zu 19 %; Kosten 238,00 €, Zahlungen 119,00 €
+    const position = (net: number, parentId: number | null = null, business = 0) => ({
+      category: parentId ? "privatentnahme" : "miete",
+      taxRate: 1900,
+      net,
+      parentId,
+      ...(parentId ? { allocation: { kind: "area", business, total: 10 } } : {}),
+    });
+    const positions = [position(6_000), position(4_000, 1, 6), position(8_000), position(2_000, 3, 8)];
+    const abrechnung = { aufwand: 23_800, zahlungen: [11_900], saldo: 11_900, kostensumme: 23_800, betrag: 11_900 };
+    await documents.updateDocument(actor, id, felder({ amounts: [], positions, abrechnung } as unknown as Partial<Eingabe>));
+    const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
+    expect(beleg.privatanteil).toEqual({ verschieden: true });
+    expect(beleg.offenePunkte).toEqual([expect.stringContaining("die Positionen tragen verschiedene")]);
+  });
+
+  it("Abrechnung mit einer Entnahme aus v0.19.1: nennt den Privatanteil unklar, solange ihre Steuer nicht stimmt (#3005)", async () => {
+    await reset("SKR03");
+    const id = await upload();
+    // 1.000,00 € netto zu 19 %, 20 % privat, Differenz 119,00 €; die Entnahme trug die Steuer der Differenz (3,80 € statt 38,00 €)
+    const positions = [
+      { category: "miete", taxRate: 1900, net: 80_000 },
+      { category: "privatentnahme", taxRate: 1900, net: 20_000, parentId: 1 },
+    ];
+    const abrechnung = { aufwand: 119_000, zahlungen: [107_100], saldo: 11_900, kostensumme: 119_000, betrag: 11_900 };
+    await documents.updateDocument(actor, id, felder({ amounts: [], positions, abrechnung } as unknown as Partial<Eingabe>));
+    await sql`update document_splits set tax = 380 where document_id = ${id} and parent_id is not null`;
+    const beleg = await werkzeuge.beleg({ id }, link, "2026-09-20");
+    expect(beleg.privatanteil).toEqual({ unklar: true });
+    expect(beleg.offenePunkte).toEqual([expect.stringContaining("Die Steuer der Privatentnahme passt nicht")]);
+    // Gebucht nennt er, was in den Büchern steht: 17,63 € + 3,35 € wie in v0.19.1
+    await sql`update documents set locked_at = now(), status = 'gebucht' where id = ${id}`;
+    const gebucht = await werkzeuge.beleg({ id }, link, "2026-09-20");
+    expect(gebucht.privatanteil).toEqual({ steuersaetze: [{ satz: 19, netto: 17.63, steuer: 3.35 }] });
+  });
+
   it("Altbestand: Privatanteil als Prozent am Beleg, ohne daraus Beträge zu machen", async () => {
     await reset("SKR03");
     const id = await upload();
-    await sql`update documents set private_share = 25 where id = ${id}`;
+    await altbestandSchreiben(sql, (tx) => tx`update documents set private_share = 25 where id = ${id}`);
     expect((await werkzeuge.beleg({ id }, link, "2026-09-20")).privatanteil).toEqual({ prozent: 25 });
   });
 

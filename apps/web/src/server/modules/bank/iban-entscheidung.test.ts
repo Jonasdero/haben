@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { sperrtest } from "../../testdaten/test-banksperren.ts";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
 
@@ -230,6 +231,19 @@ describe.skipIf(!testDatabaseUrl)("Abweichende IBAN der E-Rechnung am Beleg (Pos
     expect(await bank.documentIbanCheck(id)).toEqual({ art: "gleich" });
     expect(await candidate(id)).toMatchObject({ iban: RECHNUNG_IBAN, ibanSource: "kontakt", problem: null });
   });
+
+  it("in den Kontakt auch, während jemand den Kontakt ändert (#4049)", async () => {
+    const contact = await contacts.createContact(actor, contactInput(""));
+    const id = await bookedEInvoice(contact.id);
+    const { gleichzeitig, protokoll } = sperrtest(sql);
+    const fehler = await gleichzeitig(
+      protokoll,
+      () => bank.decideDocumentIban(actor, id, { wahl: "e-rechnung", kontaktIban: null, rechnungsIban: RECHNUNG_IBAN, auchInKontakt: true }),
+      () => contacts.updateContact(actor, contact.id, { ...contactInput(RECHNUNG_IBAN), ort: "Hamburg" }),
+    );
+    expect(fehler).toEqual([]);
+    expect(await sql`select iban, ort from contacts where id = ${contact.id}`).toEqual([{ iban: RECHNUNG_IBAN, ort: "Hamburg" }]);
+  }, 30_000);
 
   it("in den Kontakt nie still überschrieben: hat er inzwischen eine IBAN, lehnt Haben ab", async () => {
     const contact = await contacts.createContact(actor, contactInput(""));

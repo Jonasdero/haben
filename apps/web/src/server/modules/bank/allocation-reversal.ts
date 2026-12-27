@@ -119,8 +119,8 @@ export async function reverseAllocationIn(tx: Tx, allocationId: string, date: st
   await darlehenAufhebenPruefen(tx, parts);
   await ueberzahlungAufhebenPruefen(tx, parts);
   await checkTopUpReversal(tx, parts);
-  for (const part of parts) await reverseOne(tx, part, tag);
-  // Mit der Zahlung ausgebuchter Rest (Skonto): ohne die Zahlung wäre er falsch, also mit aufheben
+  // Mit der Zahlung ausgebuchter Rest (Skonto): ohne die Zahlung wäre er falsch, also mit aufheben. Vor ihr, sonst rechnete die
+  // Steuerumbuchung der aufgehobenen Zahlung je KOST1 noch mit ihm (#4180)
   const targets = parts.flatMap((p) => [p.invoiceId, p.documentId]).filter((id): id is string => id !== null);
   if (targets.length > 0) {
     const linked = await tx
@@ -137,6 +137,7 @@ export async function reverseAllocationIn(tx: Tx, allocationId: string, date: st
     // Die mit der Zahlung ausgebuchte Restbuchung wirkt wie die Aufhebung selbst: an ihrem geklammerten Tag
     for (const writeOff of linked) await reverseWriteOffRow(tx, writeOff, tag);
   }
+  for (const part of parts) await reverseOne(tx, part, tag);
   await assertNoReturnWithoutPayment(tx, parts);
 }
 

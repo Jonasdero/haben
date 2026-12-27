@@ -1,5 +1,6 @@
 import { arbeitskostenFelder, discountFromColumns, invoiceDueDate, mitFestemSatz, zahlungsVorgabe } from "@haben/core";
 import type { z } from "zod";
+import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
 import {
   activeInvoiceByReference,
   createDraftForReference,
@@ -343,6 +344,8 @@ async function updateInvoice(request: ApiRequest): Promise<ApiResult | null> {
   if (neuerKunde) Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
   // Das Mandat gehört zu einem Kunden: Wechselt er, gilt ohne Angabe wieder dessen einziges gültiges Mandat
   if (neuerKunde && !("sepaMandateId" in body)) merged.sepaMandateId = null;
+  // Ebenso die Antwort zum Privatkunden im EU-Ausland (#3656)
+  if (neuerKunde && !("taxDetails" in body)) merged.taxDetails = ohneEuKunde(invoice.taxDetails);
   // Ohne Angabe passt sich das Skonto an wie beim Anlegen, damit ein Client ohne Skonto Zahlungsziel und Währung ändern
   // kann: Fristen über das neue Zahlungsziel hinaus entfallen, in Fremdwährung und bei Lastschrift keins
   if (!("skonto" in body)) {

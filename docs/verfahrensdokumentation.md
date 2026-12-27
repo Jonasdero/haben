@@ -44,7 +44,7 @@ Die Abschnitte folgen Rz. 153. Was dort nur kurz steht, beschreiben diese Seiten
 | Teil nach Rz. 153 | Abschnitt im Dokument | Ausführlich |
 | --- | --- | --- |
 | Allgemeine Beschreibung | 1 | [Einrichtung](einrichtung.md), [Buchhaltung in Haben](buchhaltung.md) |
-| Anwenderdokumentation | 2 | [Rechnungen](rechnungen.md), [Belege](belege.md), [Bank](bank.md), [Kasse](kasse.md), [Umsatzsteuer](umsatzsteuer.md), [Auswertungen und Jahresexport](auswertungen.md) |
+| Anwenderdokumentation | 2 | [Rechnungen](rechnungen.md), [Belege](belege.md), [Bewirtung](belege-bewirtung.md), [Bank](bank.md), [Kasse](kasse.md), [Umsatzsteuer](umsatzsteuer.md), [Auswertungen und Jahresexport](auswertungen.md) |
 | Technische Systemdokumentation | 3 Unveränderbarkeit und Änderungsprotokoll, 4 eingesetzte Versionen | [Buchhaltung in Haben](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel), [Architektur](architektur.md), [Datenmodell](architektur-datenmodell.md) |
 | Betriebsdokumentation mit internem Kontrollsystem (Rz. 100 bis 102) und Datensicherung (Rz. 106) | 5 Zugänge und Rechte, 6 Betrieb und Datensicherung | [Anmeldung und SSO-Modus](architektur-anmeldung.md), [Backup und Updates](installation-backup.md), [Konfiguration](installation-konfiguration.md) |
 

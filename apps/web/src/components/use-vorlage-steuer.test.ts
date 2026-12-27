@@ -26,6 +26,8 @@ const contacts = [
   { id: "ohne", taxTreatment: null, taxExemption: null },
   { id: "lang", taxTreatment: null, taxExemption: null, paymentTermDays: 60 },
   { id: "englisch", taxTreatment: null, taxExemption: null, language: "en" as const },
+  { id: "wien", taxTreatment: null, taxExemption: null, land: "AT", plz: "1010" },
+  { id: "lyon", taxTreatment: null, taxExemption: null, land: "FR", plz: "69002" },
 ];
 const person = (id: string, contactId: string, deactivated = false, isDefault = false) => ({ id, contactId, name: id, anrede: "", isDefault, deactivated });
 const contactPersons = [
@@ -51,6 +53,7 @@ function vorlage(gespeichert: boolean, kleinunternehmer = false) {
   } as unknown as Form;
   let lines = [{ ...emptyLine("Std.", 1900), itemNumber: "W-100", description: "Wartung", unitPrice: "100,00" }];
   let kunden: Parameters<typeof useVorlageSteuer>[0]["contacts"] = contacts;
+  const aufgeklappt: string[] = [];
   const hook = () => {
     zustand.index = 0;
     return useVorlageSteuer({
@@ -60,6 +63,7 @@ function vorlage(gespeichert: boolean, kleinunternehmer = false) {
       articles,
       kleinunternehmer,
       firmenZahlungsziel: 14,
+      steuerAufklappen: () => void aufgeklappt.push(v.contactId),
       v,
       set: (patch) => (v = { ...v, ...patch }),
       setLines: (neu) => (lines = typeof neu === "function" ? neu(lines) : neu),
@@ -69,11 +73,13 @@ function vorlage(gespeichert: boolean, kleinunternehmer = false) {
   const rates = () => lines.map((line) => parseLine(line, fixedRate(v.taxTreatment) === 0).taxRate);
   return {
     hook,
+    aufgeklappt,
     rates,
     setze: (taxRate: LineState["taxRate"]) => (lines = lines.map((line) => ({ ...line, taxRate }))),
     neuGeladen: (neu: typeof kunden) => (kunden = neu),
     ziel: () => v.paymentTermDays,
     ansprechpartner: () => v.contactPersonId,
+    steuer: () => v.taxDetails,
     text: () => lines[0]!.description,
     tippe: (description: string) => (lines = lines.map((l) => ({ ...l, description }))),
     stand: () => ({ taxTreatment: v.taxTreatment, contactId: v.contactId, rates: rates() }),
@@ -235,5 +241,46 @@ describe("Vorlage: Ansprechpartner beim Kundenwechsel (#3465)", () => {
     const { hook, ansprechpartner } = vorlage(true);
     hook().chooseContact("ohne");
     expect(ansprechpartner()).toBe("zwei");
+  });
+});
+
+describe("Vorlage: Privatkunde im EU-Ausland (#3656)", () => {
+  const digital = {
+    exemption: null,
+    ancillary: null,
+    foreignPlace: null,
+    assetDisposal: false,
+    euConsumer: { isPrivateCustomer: true, supplyKind: "electronic_or_distance" as const },
+  };
+
+  it("fragt je Kunde neu, auch wenn die Umsatzsteuer der gespeicherten Vorlage feststeht", () => {
+    const { hook, steuer } = vorlage(true);
+    expect(hook().euKunde).toBeNull();
+    hook().chooseContact("wien");
+    expect(hook().euKunde).toEqual({ land: "AT", offen: true, ohneSchwelle: false });
+    hook().setAbschnitte({ taxDetails: digital });
+    expect(hook().euKunde).toEqual({ land: "AT", offen: false, ohneSchwelle: false });
+    hook().chooseContact("lyon");
+    expect(hook().euKunde).toEqual({ land: "FR", offen: true, ohneSchwelle: false });
+    expect(steuer()).not.toHaveProperty("euConsumer");
+  });
+
+  it.each([
+    ["neuen", false],
+    ["gespeicherten", true],
+  ])("klappt in einer %s Vorlage „Steuer“ auf, wenn der neue Kunde die Frage auslöst, wie der Rechnungseditor", (_name, gespeichert) => {
+    const { hook, aufgeklappt } = vorlage(gespeichert);
+    hook().chooseContact("lang");
+    expect(aufgeklappt).toHaveLength(0);
+    hook().chooseContact("wien");
+    expect(aufgeklappt).toHaveLength(1);
+  });
+
+  it("hält mit der Antwort allein die Umsatzsteuer nicht fest", () => {
+    const { hook, stand } = vorlage(false);
+    hook().chooseContact("wien");
+    hook().setAbschnitte({ taxDetails: digital });
+    hook().chooseContact("bau");
+    expect(stand().taxTreatment).toBe("bauleistung_13b");
   });
 });

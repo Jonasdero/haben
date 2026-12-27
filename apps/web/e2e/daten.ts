@@ -62,6 +62,12 @@ export async function firstLink(p: Page, list: string, pattern: RegExp): Promise
   }, pattern.source);
 }
 
+/**
+ * Liste für `firstLink` mit nur dem gebuchten Mobilfunkbeleg aus dem Grundbestand. Der erste Beleg der ganzen Liste kann
+ * einem Test gehören, der gleichzeitig läuft und ihn wieder löscht (fundstellen.spec.ts)
+ */
+export const BELEG_GRUNDBESTAND = "/belege?suche=MF-0815";
+
 /** Für browser.newContext(): ohne Sitzung, auch wenn die Datei sonst SESSION verwendet */
 export const ANONYMOUS = { storageState: { cookies: [], origins: [] } };
 

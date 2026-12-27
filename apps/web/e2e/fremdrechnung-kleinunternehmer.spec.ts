@@ -67,6 +67,8 @@ test("Kleinunternehmer: § 19 oder Auslandsleistung mit Pflicht-Leistungsort; ü
   await frage.getByRole("button", { name: "Abbrechen", exact: true }).click();
   await expect(frage).toHaveCount(0);
   await expect(page).toHaveURL(/\/rechnungen$/);
+  // Der Fokus steht wieder auf „Übernehmen“, nicht am Seitenanfang (#4135)
+  await expect(page.getByRole("button", { name: "Übernehmen", exact: true })).toBeFocused();
 
   await uebernehmen(page);
   await expect(frage).toBeVisible();

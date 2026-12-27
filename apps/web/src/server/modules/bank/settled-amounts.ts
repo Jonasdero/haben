@@ -1,6 +1,6 @@
 // Erledigte Beträge und Steueranteile von Zahlungen und Ausbuchungen auf Rechnungen und Belege
 
-import { andererMix, erfasstVorAusbuchung, mitAllenSaetzen, recordedTaxShares, settlementTaxShares, type InvoiceTotals, type TaxShare } from "@haben/core";
+import { mitAllenSaetzen, recordedTaxShares, settlementTaxShares, type InvoiceTotals, type TaxShare } from "@haben/core";
 import { sql } from "drizzle-orm";
 import { db, type Db, type Tx } from "../../db/index.ts";
 import {
@@ -10,7 +10,7 @@ import {
   rechnungKost1,
   invoicePaymentGroup,
   paidByTarget,
-  stornosNachVerrechnung,
+  stornosWieGezahlt,
   verrechnungsZeilen,
 } from "../rechnungen/index.ts";
 
@@ -22,50 +22,37 @@ export async function settledOn(tx: Db | Tx, column: "invoice_id" | "document_id
 }
 
 /**
- * Steueranteil einer weiteren Zahlung bzw. Ausbuchung auf eine Rechnung, gegen das schon Erfasste (settlementTaxShares):
+ * Steueranteil einer weiteren Zahlung bzw. Kursdifferenz auf eine Rechnung, gegen das schon Erfasste (settlementTaxShares):
  * Alle zusammen ergeben so genau die Steuer der Rechnung. Ältere Zeilen ohne gespeicherten Anteil zählen, wie gebucht,
- * mit dem aus ihrem Betrag gerechneten. Erst nach dem Sperren der Rechnung aufrufen.
+ * mit dem aus ihrem Betrag gerechneten. Skonto und Forderungsausfall rechnet ausbuchungsAnteile. Erst nach dem Sperren der
+ * Rechnung aufrufen.
  */
 export async function invoiceTaxShares(tx: Tx, invoiceId: string, totals: InvoiceTotals, amount: number): Promise<TaxShare[]> {
   return (await invoiceTaxSharesWithRecorded(tx, invoiceId, totals, amount)).shares;
 }
 
-/** Was eine Ausbuchung anders rechnet als eine Zahlung */
-interface AusbuchungAufRest {
-  /** Entgelte je Satz nach den offenen Korrekturen (restNachKorrekturen), ohne offene Korrektur die Rechnung */
-  nachKorrekturen: InvoiceTotals;
-  /** Sie gleicht frühere Zahlungen nicht aus (erfasstVorAusbuchung), auch nicht, wenn eine Verrechnung wieder aufgehoben ist */
-  nurEigenerAnteil: boolean;
-}
-
 /**
  * Wie invoiceTaxShares, dazu die bis dahin erfassten Anteile (`recorded`), aus denen sich die KOST1-Teile des Zuwachses ergeben
- * (#484), auch bei `nurEigenerAnteil` wie gebucht: Aus der gerechneten Aufteilung bliebe je KOST1 ein Cent auf „Umsatzsteuer
- * nicht fällig“ stehen. Eine Ausbuchung verteilt sich über den Rest nach den offenen Korrekturen, eine Zahlung erst nach deren
- * Verrechnung.
+ * (#484). Eine Zahlung verteilt sich erst nach der Verrechnung einer Korrektur über den Rest nach ihr.
  */
 export async function invoiceTaxSharesWithRecorded(
   tx: Tx,
   invoiceId: string,
   totals: InvoiceTotals,
   amount: number,
-  ausbuchung: AusbuchungAufRest = { nachKorrekturen: totals, nurEigenerAnteil: false },
 ): Promise<{ shares: TaxShare[]; recorded: TaxShare[]; stornierte?: string }> {
-  const { settled, bisher, mixe, rest: offen, stornierte } = await erfasstAuf(tx, invoiceId, totals, ausbuchung.nachKorrekturen);
+  const { settled, bisher, nachVerrechnungen, stornierte } = await erfasstAuf(tx, invoiceId, totals);
   const zurueck = stornierte ? await zuErstatten(tx, stornierte) : undefined;
-  const rest = zurueck ?? offen;
-  const geaendert = [rest, ...mixe].some((mix) => andererMix(totals, mix));
   const recorded = bisher.flatMap((b) => b.shares);
-  const davor = ausbuchung.nurEigenerAnteil && geaendert ? erfasstVorAusbuchung(rest, bisher) : recorded;
-  return { shares: settlementTaxShares(rest, settled, davor, amount), recorded, stornierte: zurueck && stornierte };
+  return { shares: settlementTaxShares(zurueck ?? nachVerrechnungen(totals), settled, recorded, amount), recorded, stornierte: zurueck && stornierte };
 }
 
 /**
- * Zahlungen und Ausbuchungen auf eine Rechnung mit ihren Anteilen, dazu die Stände ihres Mix (mixeNachVerrechnungen) und der
- * `rest`, der von `nachKorrekturen` nach den Verrechnungen bleibt; `stornierte` bei einem Storno die Rechnung, falls sie
- * verrechnet war (stornosNachVerrechnung)
+ * Zahlungen und Ausbuchungen auf eine Rechnung mit ihren Anteilen, dazu die Stände ihres Mix (mixeNachVerrechnungen) und
+ * `nachVerrechnungen`, was von einem Mix nach ihren Verrechnungen bleibt; `stornierte` bei einem Storno die Rechnung, falls die
+ * Erstattung die Sätze ihrer Zahlungen zurücknimmt (stornosWieGezahlt)
  */
-async function erfasstAuf(tx: Tx, invoiceId: string, totals: InvoiceTotals, nachKorrekturen = totals) {
+export async function erfasstAuf(tx: Tx, invoiceId: string, totals: InvoiceTotals) {
   const ids = await invoicePaymentGroup(invoiceId, tx);
   const rows = await tx.execute<{
     zahlung: boolean;
@@ -84,9 +71,9 @@ async function erfasstAuf(tx: Tx, invoiceId: string, totals: InvoiceTotals, nach
   // In der Reihenfolge, in der sie entstanden sind: Die Gegenzeile einer Aufhebung gibt das Entgelt wieder zurück
   const verrechnet = await verrechnungsZeilen(ids, tx);
   const gegen = verrechnet.length > 0 ? await invoiceTotalsById([...new Set(verrechnet.map((r) => r.counterInvoiceId))], tx) : new Map<string, InvoiceTotals>();
-  const storniert = (await stornosNachVerrechnung([invoiceId], tx)).get(invoiceId);
+  const storniert = (await stornosWieGezahlt([invoiceId], tx)).get(invoiceId);
   const mixe = [...mixeNachVerrechnungen(totals, verrechnet, gegen), ...(storniert?.mixe ?? [])];
-  const rest = mixeNachVerrechnungen(nachKorrekturen, verrechnet, gegen)[0]!;
+  const nachVerrechnungen = (mix: InvoiceTotals) => mixeNachVerrechnungen(mix, verrechnet, gegen)[0]!;
   const bisher = [...rows].map((r) => {
     // Wie Voranmeldung und EÜR (recordedTaxShares): ein Anteil zählt nur für die Rechnung, für die er gerechnet ist
     const gespeichert = r.tax_shares_invoice_id === r.invoice_id ? r.tax_shares : null;
@@ -94,13 +81,14 @@ async function erfasstAuf(tx: Tx, invoiceId: string, totals: InvoiceTotals, nach
     const stored = gespeichert && !r.zahlung ? mitAllenSaetzen(totals, gespeichert) : gespeichert;
     return { zahlung: r.zahlung, amount: Number(r.amount), shares: recordedTaxShares(totals, Number(r.amount), stored, mixe) };
   });
-  return { settled, bisher, mixe, rest, stornierte: storniert?.rechnung };
+  return { settled, bisher, mixe, nachVerrechnungen, stornierte: storniert?.rechnung };
 }
 
 /**
- * Worüber sich die Erstattung auf ein Storno verteilt, wenn die stornierte Rechnung verrechnet war: über das, was ihre
- * Zahlungen erfasst haben, mit umgekehrtem Vorzeichen (§ 17 Abs. 2 Nr. 3 UStG). Die Zahlung nach der Verrechnung trug etwa
- * 19 % und 7 %, das Storno nennt nur 19 %; über das Storno verteilt bliebe Umsatzsteuer zu beiden Sätzen stehen (#3862).
+ * Worüber sich die Erstattung auf ein Storno verteilt, wenn die Zahlungen andere Sätze tragen können als die stornierte Rechnung
+ * (stornosWieGezahlt): über das, was sie erfasst haben, mit umgekehrtem Vorzeichen (§ 17 Abs. 2 Nr. 3 UStG). Die Zahlung nach
+ * der Verrechnung trug etwa 19 % und 7 %, das Storno nennt nur 19 %; über das Storno verteilt bliebe Umsatzsteuer zu beiden
+ * Sätzen stehen (#3862).
  * Ohne Zahlung undefined: Dann bleibt es beim Mix des Stornos.
  */
 async function zuErstatten(tx: Tx, stornierte: string): Promise<InvoiceTotals | undefined> {

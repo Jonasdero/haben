@@ -65,7 +65,7 @@ Den Rundgang in Bildern gibt die [Startseite](index.md). Hier der Einstieg je Be
 
     Belege hochladen, E-Rechnungen direkt und PDFs per KI auslesen, prüfen und buchen; dazu Pauschalen, Kasse und Anlagen.
 
-    [Belege bezahlen](belege-bezahlen.md) · [Pauschalen](pauschalen.md) · [Kassenbuch](kasse.md) · [Anlagen und AfA](anlagen.md)
+    [Belege bezahlen](belege-bezahlen.md) · [Bewirtung](belege-bewirtung.md) · [Pauschalen](pauschalen.md) · [Kassenbuch](kasse.md) · [Anlagen und AfA](anlagen.md)
 
 - :material-bank-outline:{ .lg .middle } **[Bank](bank.md)**
 
@@ -93,7 +93,7 @@ Den Rundgang in Bildern gibt die [Startseite](index.md). Hier der Einstieg je Be
 
     ---
 
-    EÜR, offene Posten, BWA, Liquidität und Verträge; DATEV-Export für die Kanzlei und Jahresarchiv für die Aufbewahrung.
+    EÜR, offene Posten, BWA, Planung, Liquidität und Verträge; DATEV-Export für die Kanzlei und Jahresarchiv für die Aufbewahrung.
 
     [DATEV-Export und Jahresarchiv](exporte.md) · [BWA](bwa.md) · [Liquidität](liquiditaet.md)
 

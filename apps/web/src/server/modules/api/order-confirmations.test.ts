@@ -75,6 +75,20 @@ describe.skipIf(!testDatabaseUrl)("REST-API für festgeschriebene Auftragsbestä
     expect((await call("POST", path, { ...external, issueDate, quoteId: crypto.randomUUID() })).status).toBe(400);
   });
 
+  it("lehnt Kostenstellen an Positionen ab, statt sie zu verwerfen, und nennt sie nicht in OpenAPI", async () => {
+    for (const [field, value] of [
+      ["kost1Id", crypto.randomUUID()],
+      ["kost2Id", null],
+    ] as const) {
+      const external = { externalSource: "testshop", externalId: field };
+      const response = await call("POST", path, { ...external, contactId, issueDate: "2026-10-08", lines: [{ ...lines[0], [field]: value }] });
+      expect(response.status).toBe(400);
+      expect(JSON.stringify(await response.json())).toContain(field);
+    }
+    const doc = await (await call("GET", "/openapi.json")).json();
+    expect(JSON.stringify(doc.components.schemas.OrderConfirmationCreate)).not.toMatch(/kost[12]Id/);
+  });
+
   it("legt eine Shop-Bestellung bei paralleler Wiederholung einmal an und liefert das gespeicherte PDF", async () => {
     const external = { externalSource: "testshop", externalId: "TEST-001" };
     const input = { ...external, contactId, issueDate: "2026-10-08", lines };

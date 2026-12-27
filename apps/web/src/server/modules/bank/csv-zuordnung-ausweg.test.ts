@@ -27,6 +27,38 @@ function vorschlag(d = KARTE): BankCsvMapping {
 const RICHTIG = vorschlag();
 const FALSCH: BankCsvMapping = { ...RICHTIG, columns: { ...RICHTIG.columns, direction: null } };
 
+describe.skipIf(!testDatabaseUrl)("Minus unter „Haben“ (Postgres, #4116)", () => {
+  const u = umgebung();
+
+  // Der Weg aus docs/bank-spaltenzuordnung.md, „Richtung und Vorzeichen“; von Hand geht der Umsatz nur nach dem letzten importierten Tag
+  it("nennt die Zeile nach dem Import; mit „Haben“ als Betrag kommt nur sie dazu, danach gilt wieder die alte Zuordnung", async () => {
+    const { importCsvZuordnung, importStatementFile } = await import("./csv-zuordnung.ts");
+    const csv = (zeilen: string[], filename: string) => ({ bytes: new TextEncoder().encode(`Datum;Zweck;Soll;Haben\n${zeilen.join("\n")}\n`), filename });
+    const oktober = csv(["01.10.2026;Gebühr;5,00;", "02.10.2026;Gutschrift;;5,00", "02.10.2026;Rücknahme;;-5,00", "05.10.2026;Honorar;;100,00"], "oktober.csv");
+    const november = csv(["10.11.2026;Miete;7,00;", "11.11.2026;Honorar;;100,00"], "november.csv");
+    const getrennt = vorschlag(oktober);
+    const alsBetrag: BankCsvMapping = { ...getrennt, columns: { ...getrennt.columns, amount: getrennt.columns.credit ?? null, debit: null, credit: null } };
+    const importieren = (mapping: BankCsvMapping) => importCsvZuordnung(actor, oktober, { accountId: u.kontoId, headerRow: 0, mapping });
+
+    expect(await importieren(getrennt)).toMatchObject({
+      added: 3,
+      warnings: [expect.stringMatching(/^Zeile 4 nicht übernommen: Unter „Haben“ steht „-5,00“ mit Minus;/)],
+    });
+    expect(await importieren(alsBetrag)).toMatchObject({ added: 1, skipped: 2 });
+    expect(await importieren(getrennt)).toMatchObject({ added: 0, skipped: 3, zuordnungGespeichert: true });
+    expect(await importStatementFile(actor, november, u.kontoId)).toMatchObject({ added: 2, warnings: [] });
+    const umsaetze = await u.sql`select purpose, amount from bank_transactions where bank_account_id = ${u.kontoId} order by booking_date, amount`;
+    expect(umsaetze.map((t) => [t.purpose, Number(t.amount)])).toEqual([
+      ["Gebühr", -500],
+      ["Rücknahme", -500],
+      ["Gutschrift", 500],
+      ["Honorar", 10000],
+      ["Miete", -700],
+      ["Honorar", 10000],
+    ]);
+  });
+});
+
 describe.skipIf(!testDatabaseUrl)("Nach einem Import mit falschem Vorzeichen (Postgres, #521)", () => {
   const u = umgebung();
   const modul = () => import("./csv-zuordnung.ts");

@@ -14,7 +14,7 @@ import {
 import { testDatabaseUrl } from "../../test-db.ts";
 
 /*
- * TDD-Review Runde 4 zu #2360 (#2136): offenerTeil liest die Verrechnung je Paar aus invoice_settlements (bceaaf34).
+ * TDD-Review Runde 4 zu #2360 (#2136): Der offene Teil einer Korrektur (rest-nach-korrekturen.ts) liest ihre Verrechnungen.
  * Randfälle: mehrere Verrechnungen je Paar, aufgehobene Verrechnung (Gegenzeilen), zwei Korrekturen, Zahlung nach der
  * Verrechnung. Erwartet wie in Runde 3: je Satz Entgelt nach den Korrekturen minus Erhaltenes ist genau die Ausbuchung.
  */

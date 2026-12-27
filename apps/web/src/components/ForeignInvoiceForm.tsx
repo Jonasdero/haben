@@ -12,6 +12,7 @@ import {
 import { useRouter } from "@tanstack/react-router";
 import { useId, useState } from "react";
 import type { UmsatzgrenzeBestaetigung } from "../lib/kleinunternehmer.ts";
+import { euFrage } from "../lib/eu-kunde.ts";
 import { fehlerFelder } from "../lib/format.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import { adoptForeignInvoiceFn, type readForeignInvoice } from "../server/functions/fremdrechnung.ts";
@@ -98,10 +99,13 @@ function centZeilen(rows: TaxRow[]): { rate: number; net: number; tax: number }[
   return taxes.map((t) => ({ rate: t.rate, net: t.net!, tax: t.tax! }));
 }
 
-/** Leistungsort nur bei einer Auslandsleistung (#1392), dazu der Verkauf aus dem Anlagevermögen (#2873); ohne beides null */
-function steuerDetails(treatment: TaxTreatment, foreignPlace: OutgoingTaxDetails["foreignPlace"], assetDisposal: boolean): OutgoingTaxDetails | null {
+/**
+ * Leistungsort nur bei einer Auslandsleistung (#1392), dazu der Verkauf aus dem Anlagevermögen (#2873) und die Antwort zum
+ * Privatkunden im EU-Ausland (#3656); ohne alles null
+ */
+function steuerDetails({ treatment, foreignPlace, assetDisposal, euConsumer }: Omit<ReturnType<typeof useSteuer>, "rows">): OutgoingTaxDetails | null {
   const ort = FOREIGN.has(treatment) ? foreignPlace : null;
-  return ort || assetDisposal ? { ...EMPTY_DETAILS, foreignPlace: ort, assetDisposal } : null;
+  return ort || assetDisposal || euConsumer ? { ...EMPTY_DETAILS, foreignPlace: ort, assetDisposal, ...(euConsumer ? { euConsumer } : {}) } : null;
 }
 
 /** Steuerbehandlung, Leistungsort und Beträge, als Eigenschaften von `TaxSection` */
@@ -112,6 +116,7 @@ function useSteuer(read: Read) {
   /** Nur der Leistungsort einer Auslandsleistung; null = ungeklärt, nie aus der Kundenanschrift vorbelegt */
   const [foreignPlace, setForeignPlace] = useState<OutgoingTaxDetails["foreignPlace"]>(null);
   const [assetDisposal, setAssetDisposal] = useState(p.assetDisposal);
+  const [euConsumer, setEuConsumer] = useState<OutgoingTaxDetails["euConsumer"]>(p.euConsumer);
   const [rows, setRows] = useState<TaxRow[]>(() => startZeilen(p.taxes, treatment));
   function onTreatment(value: TaxTreatment) {
     setTreatment(value);
@@ -127,11 +132,42 @@ function useSteuer(read: Read) {
     onForeignPlace: setForeignPlace,
     assetDisposal,
     onAssetDisposal: setAssetDisposal,
+    euConsumer,
+    onEuConsumer: setEuConsumer,
     exemptionReason,
     onExemptionReason: setExemptionReason,
     rows,
     onRows: setRows,
   };
+}
+
+type SteuerProps = { read: Read; basics: Basics; steuer: ReturnType<typeof useSteuer>; kunde: Read["customers"][number] | undefined };
+
+/** Frage nach Privatkunde und Art der Leistung bei einem Kunden im EU-Ausland (#3656), als Eigenschaft von `TaxSection` */
+function euKundeFrage({ read, basics, steuer, kunde }: SteuerProps) {
+  // Eine Gutschrift stellt nur ein Unternehmen oder eine juristische Person aus (§ 14 Abs. 2 Satz 5 UStG)
+  if (basics.art === "gutschrift") return undefined;
+  const frage = euFrage({
+    treatment: steuer.treatment,
+    details: steuerDetails(steuer),
+    kunde: kunde?.land ? { land: kunde.land, plz: kunde.plz, vatTerritory: kunde.vatTerritory } : null,
+    kleinunternehmer: read.kleinunternehmer,
+    kleinunternehmerAmLeistungstag: kuAmLeistungstag(read, basics),
+  });
+  return frage ? { land: frage.land, antwort: steuer.euConsumer, onAntwort: steuer.onEuConsumer } : undefined;
+}
+
+function Umsatzsteuer(props: SteuerProps) {
+  const { read, basics, steuer } = props;
+  return (
+    <TaxSection
+      {...steuer}
+      art={basics.art}
+      euKunde={euKundeFrage(props)}
+      kleinunternehmer={read.kleinunternehmer}
+      kleinunternehmerAmLeistungstag={kuAmLeistungstag(read, basics)}
+    />
+  );
 }
 
 type Taxes = NonNullable<ReturnType<typeof centZeilen>>;
@@ -146,7 +182,7 @@ function rechnungsPayload(basics: Basics, contactId: string, steuer: ReturnType<
     contactId,
     taxTreatment: steuer.treatment,
     exemptionReason: steuer.exemptionReason,
-    taxDetails: steuerDetails(steuer.treatment, steuer.foreignPlace, steuer.assetDisposal),
+    taxDetails: steuerDetails(steuer),
     serviceFrom: basics.serviceFrom || null,
     serviceTo: basics.serviceTo || null,
     taxes,
@@ -198,10 +234,12 @@ export function ForeignInvoiceForm({
   const pruefung = useSubmitCheck({ kunde: contactId ? null : KUNDE_FEHLT }, { feldregeln: true });
   /** Die geprüften Angaben, solange die Rückfrage offen ist */
   const [frage, setFrage] = useState<{ payload: object; gross: number } | null>(null);
-  const kunde = customers.find((c) => c.id === contactId)?.name ?? "";
+  const kunde = customers.find((c) => c.id === contactId);
 
   /** Aus der Liste oder dem Dialog „Neuer Kunde“: Die Meldung des Servers gilt dem alten */
   function waehleKunde(id: string) {
+    // Die Antwort zum Privatkunden gilt dem bisherigen Kunden; die der REST-API gilt dem Käufer, bis hier ein Kunde feststeht
+    if (contactId && id !== contactId) steuer.onEuConsumer(undefined);
     setContactId(id);
     setKundeFehler(null);
   }
@@ -240,7 +278,7 @@ export function ForeignInvoiceForm({
             setKontaktStand((n) => n + 1);
           }}
         />
-        <TaxSection {...steuer} art={art} kleinunternehmer={read.kleinunternehmer} kleinunternehmerAmLeistungstag={kuAmLeistungstag(read, basics)} />
+        <Umsatzsteuer read={read} basics={basics} steuer={steuer} kunde={kunde} />
         <ForeignInvoiceCostCenters art={art} kostenstellen={read.kostenstellen} value={kosten} onChange={setKosten} />
         <ForeignInvoiceReferences value={referenzen} onChange={setReferenzen} />
         <ForeignBookingPreview
@@ -270,7 +308,7 @@ export function ForeignInvoiceForm({
         confirmLabel="Übernehmen"
         facts={[
           { label: "Nummer", value: basics.number },
-          { label: "Kunde", value: kunde },
+          { label: "Kunde", value: kunde?.name ?? "" },
           ...(zuordnung ? [{ label: "Kostenstellen", value: zuordnung }] : []),
           { label: "Betrag", value: formatEuro(frage?.gross ?? 0), strong: true },
         ]}

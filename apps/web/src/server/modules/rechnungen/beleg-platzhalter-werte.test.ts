@@ -107,6 +107,7 @@ describe("Platzhalter in Einleitung und Hinweis (#1334)", () => {
     it("bleibt aus dem Versand heraus: E-Mail-Vorlagen und Mahnungen bekommen keinen Wert (kundenNamen)", () => {
       expect(kundenNamen({ name: "Musterhof", ansprechpartner: { name: "Mara Muster", anrede: "Sehr geehrte Frau Muster" } } as Buyer)).toEqual({
         kunde: "Musterhof",
+        kundennummer: "",
         ansprechpartner: "Mara Muster",
       });
     });

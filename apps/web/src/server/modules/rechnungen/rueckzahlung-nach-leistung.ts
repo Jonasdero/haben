@@ -1,5 +1,6 @@
 import { advanceVatDifference, type AdvanceBalanceEvent, type AdvanceVatChange, type TaxShare } from "@haben/core";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
+import { alias } from "drizzle-orm/pg-core";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { abzugNettoInEuro, anzahlungZurLeistung } from "./advance-deductions.ts";
 import { family } from "./advance-vat-kette.ts";
@@ -101,24 +102,75 @@ async function anzahlungenDerKette(original: Invoice, invoices: Invoice[], q: Db
   for (const r of rows) abzuege.set(r.invoiceId, [...(abzuege.get(r.invoiceId) ?? []), { rate: r.rate, base: -r.net, tax: 0 }]);
   const zahlungen: AdvanceBalanceEvent[] = [];
   for (const anzahlung of new Map(rows.map((r) => [r.anzahlung.id, r.anzahlung])).values()) {
-    const [neu] = await q
-      .select({ serviceDate: i.serviceDate, issueDate: i.issueDate })
-      .from(l)
-      .innerJoin(i, eq(i.id, l.invoiceId))
-      .where(
-        and(
-          eq(l.deductionOf, anzahlung.id),
-          eq(i.kind, "rechnung"),
-          eq(i.status, "final"),
-          sql`${i.lockedAt} > (select locked_at from invoices where id = ${original.id})`,
-        ),
-      )
-      .orderBy(asc(i.lockedAt))
-      .limit(1);
-    // Leistungstag wie in Kz 43 und 48 (leistungstag in invoice-tax.ts)
-    const ende = neu ? (neu.serviceDate ?? neu.issueDate) : null;
+    const ende = await wiederAbgezogenAm(anzahlung.id, original.id, q);
     const bezahlt = (await paymentEvents(await family(anzahlung.id, q), q)).flatMap((e) => (e.paid ? [{ date: e.date, paid: e.paid }] : []));
     zahlungen.push(...bisZumEnde(bezahlt, ende));
   }
   return { abzuege, zahlungen };
+}
+
+/** Leistungstag der ersten nach `originalId` festgeschriebenen Schlussrechnung mit derselben Anzahlung, wie in Kz 43 und 48 (leistungstag in invoice-tax.ts) */
+async function wiederAbgezogenAm(anzahlungId: string, originalId: string, q: Db | Tx): Promise<string | null> {
+  const l = schema.invoiceLines;
+  const i = schema.invoices;
+  const [neu] = await q
+    .select({ serviceDate: i.serviceDate, issueDate: i.issueDate })
+    .from(l)
+    .innerJoin(i, eq(i.id, l.invoiceId))
+    .where(
+      and(
+        eq(l.deductionOf, anzahlungId),
+        eq(i.kind, "rechnung"),
+        eq(i.status, "final"),
+        sql`${i.lockedAt} > (select locked_at from invoices where id = ${originalId})`,
+      ),
+    )
+    .orderBy(asc(i.lockedAt))
+    .limit(1);
+  return neu ? (neu.serviceDate ?? neu.issueDate) : null;
+}
+
+/**
+ * Was die abgezogenen Anzahlungen am Storno ihrer Schlussrechnung ausgleichen, negativ wie eine Rückzahlung darauf
+ * (anzahlungenDerKette). Im Storno steckt genau der Abzug: Ihn mindern Rückzahlungen auf Storno und Korrekturen der Anzahlung, die
+ * nach der Schlussrechnung festgeschrieben sind, frühere fehlen schon im Abzug. Zieht eine neue Schlussrechnung die Anzahlung
+ * wieder ab, ist an deren Leistungstag der Rest erledigt. Alles frühestens am Tag des Stornos.
+ */
+export async function anzahlungenImStorno(stornoIds: string[], q: Db | Tx): Promise<{ stornoId: string; date: string; base: number }[]> {
+  if (stornoIds.length === 0) return [];
+  const l = schema.invoiceLines;
+  const anzahlung = schema.invoices;
+  const storno = alias(schema.invoices, "storno");
+  const original = alias(schema.invoices, "original");
+  const rows = await q
+    .select({
+      stornoId: storno.id,
+      tag: storno.issueDate,
+      originalId: original.id,
+      festgeschrieben: original.lockedAt,
+      anzahlungId: anzahlung.id,
+      abzug: sql`sum(${abzugNettoInEuro(anzahlung)})`.mapWith(Number),
+    })
+    .from(l)
+    .innerJoin(storno, eq(storno.id, l.invoiceId))
+    .innerJoin(original, eq(original.id, storno.correctsId))
+    .innerJoin(anzahlung, eq(anzahlung.id, l.deductionOf))
+    .where(and(inArray(l.invoiceId, stornoIds), anzahlungZurLeistung(anzahlung)))
+    .groupBy(storno.id, original.id, anzahlung.id);
+  const result: { stornoId: string; date: string; base: number }[] = [];
+  for (const { stornoId, tag, originalId, festgeschrieben, anzahlungId, abzug } of rows) {
+    const ende = await wiederAbgezogenAm(anzahlungId, originalId, q);
+    const erstattet = (await zahlungenAufMinderungen(anzahlungId, festgeschrieben!, q)).filter(({ date }) => !ende || date < ende);
+    const rest = erstattet.reduce((s, x) => s + x.base, abzug);
+    for (const { date, base } of ende ? [...erstattet, { date: ende, base: -rest }] : erstattet)
+      result.push({ stornoId, date: [date, tag!].toSorted().at(-1)!, base });
+  }
+  return result;
+}
+
+/** Zahlungen auf Storno und Korrekturen einer Anzahlung, die nach `ab` festgeschrieben sind, nicht auf sie selbst */
+async function zahlungenAufMinderungen(anzahlungId: string, ab: Date, q: Db | Tx): Promise<{ date: string; base: number }[]> {
+  const mindernd = (await family(anzahlungId, q)).filter((i) => i.id !== anzahlungId && i.lockedAt! > ab);
+  if (mindernd.length === 0) return [];
+  return (await paymentEvents(mindernd, q)).map(({ date, paid = [] }) => ({ date, base: paid.reduce((s, x) => s + x.base, 0) }));
 }

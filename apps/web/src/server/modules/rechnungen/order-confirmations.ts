@@ -52,7 +52,11 @@ const fields = quoteDraftSchema.shape;
 export const directConfirmationSchema = z.strictObject({
   issueDate: issueDate.optional(),
   contactId: z.uuid(),
-  lines: z.array(invoiceDraftLineSchema.strict()).min(1, "Mindestens eine Position eintragen.").max(200),
+  // Kostenstellen trägt erst die Rechnung; das strenge Schema lehnt sie ab, statt sie zu verwerfen
+  lines: z
+    .array(invoiceDraftLineSchema.omit({ kost1Id: true, kost2Id: true }).strict())
+    .min(1, "Mindestens eine Position eintragen.")
+    .max(200),
   serviceFrom: fields.serviceFrom.optional(),
   serviceTo: fields.serviceTo.optional(),
   buyerOrderReference: fields.buyerOrderReference,

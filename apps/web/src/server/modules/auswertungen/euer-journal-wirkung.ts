@@ -1,7 +1,6 @@
 import {
   ACCOUNTS,
   euerAusZeilen,
-  istSphaerenEinnahme,
   isExternalSettlementPayment,
   istAusbuchung,
   istUstAufrechnung,
@@ -16,42 +15,22 @@ import {
   type Kontenrahmen,
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
-import type { KorrekturUndAusbuchung, Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
+import type { KorrigierteRechnung, Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
 import { type Buchung, imKontenrahmen, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
 import { belegTeilzahlung, nachbauHinweis, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
-import { mitNeuenSaetzen, offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten, unbezahlterTeil } from "./euer-journal-anteile.ts";
+import { mitNeuenSaetzen, rechnungsAnteile, type Rechnungskosten, unbezahlterTeil } from "./euer-journal-anteile.ts";
+import { offenerSaldo as offen, zeilenDerKorrektur } from "./euer-journal-stand.ts";
 import type { ImportAnteil } from "./euer-import.ts";
 import { belegKostenwirkungen } from "./euer-beleg-kosten.ts";
 import type { BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
-import { jedesSteuerkontoZaehlt } from "./euer-import-steuer.ts";
+import { herkunftVon, type Ziel } from "./euer-journal-herkunft.ts";
+
+export type { Ziel };
 
 /*
  * Was eine Buchung bzw. eine Verrechnung in der EÜR aus dem Journal bewirkt (euerAusJournal in euer-journal.ts), mit den
  * Daten, die euerAusJournal für das Jahr einmal lädt (EuerLauf).
  */
-
-export interface Ziel {
-  invoiceId: string | null;
-  documentId: string | null;
-  loanId?: string | null;
-  kategorie?: string | null;
-}
-
-/**
- * Herkunft einer Buchung in der EÜR: Pauschale, Anlage (auch ein Beleg der Kategorie Anlage ohne offenen Posten, etwa privat
- * bezahlt; sein GWG-Konto ist Anlagevermögen, #1397), Zahlung auf ein Darlehen für Anlagevermögen oder sonst
- */
-const herkunftVon = (b: Buchung, ziel: Ziel | undefined, anlageDarlehen: ReadonlySet<string>, anlagen: ReadonlySet<string>): EuerHerkunft => {
-  if (b.sourceType === "import" && jedesSteuerkontoZaehlt(b)) return "importZahlung";
-  if (b.sourceType === "allocation" && (ziel?.kategorie === "kartenCashback" || ziel?.kategorie === "sonstigeErtraege")) return ziel.kategorie;
-  // Spende und Zuschuss aus Bank und Kasse (#3769)
-  const kategorie = b.sourceType === "allocation" || b.sourceType === "kasse" ? ziel?.kategorie : null;
-  if (istSphaerenEinnahme(kategorie)) return kategorie;
-  if (b.sourceType === "pauschaleArbeitszimmer" || b.sourceType === "pauschale") return b.sourceType;
-  if (b.sourceType === "asset" || b.sourceType === "fahrzeug") return "asset";
-  if (b.sourceType === "document" && anlagen.has(b.sourceId)) return "anlage";
-  return ziel?.loanId && anlageDarlehen.has(ziel.loanId) ? "darlehenAnlagevermoegen" : "sonst";
-};
 
 /**
  * Verrechnung eines Belegs mit einem anderen (#274) oder mit einer Aufladung (#1908), ohne dass Geld fließt. In der EÜR wirkt
@@ -95,9 +74,13 @@ export interface EuerLauf {
   gebuchtVon: { invoice: Map<string, Buchung[]>; document: Map<string, Buchung[]> };
   ausgleicheVon: Map<string, Buchung[]>;
   verrechnungenVon: Map<string, RechnungsVerrechnung[]>;
-  korrekturVon: Map<string, KorrekturUndAusbuchung>;
-  /** Je Storno, dessen Rechnung verrechnet war oder bei Soll eine Korrektur und eine Ausbuchung hatte, diese Rechnung */
+  /** Je Gegenrechnung die Rechnungen, mit denen sie verrechnet ist oder war */
+  verrechnetMit: Map<string, string[]>;
+  korrekturVon: Map<string, KorrigierteRechnung>;
+  /** Je Storno, dessen Rechnung verrechnet war oder eine Korrektur und eine Ausbuchung hatte, diese Rechnung (stornosWieGezahlt) */
   stornierteVon: Map<string, string>;
+  /** Mit Kostenstellen: Korrekturen und deren Stornos (zeilenDerKorrektur) */
+  rechnungskorrekturen: Set<string>;
   nebenbuchVon: Map<string, BelegNebenbuch>;
   anlagen: Set<string>;
   /** Rechnungen mit „Verkauf aus dem Anlagevermögen“ (#2022) */
@@ -190,9 +173,10 @@ async function ursprungVon(l: EuerLauf, typ: "invoice" | "document", id: string,
   const stornierte = typ === "invoice" ? l.stornierteVon.get(id) : undefined;
   const rechnung = stornierte ? await ursprungVon(l, typ, stornierte, kontenrahmen) : undefined;
   const unbezahlt = rechnung && stornierte ? unbezahltBei(l, stornierte, rechnung, kontenrahmen) : undefined;
+  const eigene = ersatz?.zeilen ?? zwischenkontoAlsVorsteuer(kontenrahmen, alle);
   const zeilen = mitNeuenSaetzen(
     kontenrahmen,
-    ersatz?.zeilen ?? zwischenkontoAlsVorsteuer(kontenrahmen, alle),
+    typ === "invoice" && l.rechnungskorrekturen.has(id) ? zeilenDerKorrektur(eigene) : eigene,
     unbezahlt ? [unbezahlt(Infinity)] : verrechnungen,
   );
   const gesamt = ersatz ? ersatz.gesamt : alle.filter((z) => offenerPosten(kontenrahmen, z)).reduce((s, z) => s + z.debit - z.credit, 0);
@@ -312,9 +296,9 @@ function importZahlung(l: EuerLauf, summe: EuerAusJournal, a: ImportAnteil, herk
   return euerAusZeilen(a.kontenrahmen, zeilen, herkunft, summe, kleinunternehmer, l.nachKontoart, a.kosten !== undefined);
 }
 
-/** Was eine Zahlung, Ausbuchung oder Verrechnung zu einer Rechnung bewirkt: ihr Anteil an deren Zeilen */
+/** Was eine Zahlung, Ausbuchung oder Verrechnung zu einer Rechnung bewirkt, oder die Erstattung ihrer Korrektur: ihr Anteil an deren Zeilen */
 async function wirkungAufRechnung(l: EuerLauf, b: Buchung, rechnungId: string, summe: EuerAusJournal): Promise<EuerAusJournal> {
-  const ohneZufluss = b.sourceType === "verrechnung" || istAusbuchung(b.kontenrahmen, b.zeilen);
+  const ohneZufluss = l.zielVon.get(b.sourceId)?.invoiceId !== rechnungId || b.sourceType === "verrechnung" || istAusbuchung(b.kontenrahmen, b.zeilen);
   const u = await ursprungVon(l, "invoice", rechnungId, b.kontenrahmen);
   if (u.hinweis) return ohneZufluss ? summe : mitHinweis(summe, u, "sonstigeEinnahmen");
   // Storniert: nichts mehr offen, Zahlung und Gegenbuchung heben sich auf
@@ -328,8 +312,14 @@ async function wirkungAufRechnung(l: EuerLauf, b: Buchung, rechnungId: string, s
   return euerAusZeilen(u.kontenrahmen, zeilen, u.herkunft, summe, kleinunternehmer, false, kosten !== undefined);
 }
 
-/** Was eine Buchung in der EÜR bewirkt */
+/** Was eine Buchung in der EÜR bewirkt, die Erstattung einer Korrektur auch bei der Rechnung, mit der jene verrechnet ist oder war */
 export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> {
+  const summe = await wirkungDerBuchung(l, b);
+  for (const rechnungId of l.verrechnetMit.get(l.zielVon.get(b.sourceId)?.invoiceId ?? "") ?? []) await wirkungAufRechnung(l, b, rechnungId, summe);
+  return summe;
+}
+
+async function wirkungDerBuchung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> {
   const summe = leereEuerAusJournal(l.mitKonten);
   // Freigabe zum Leistungsdatum (#693): nur eine Umbuchung vom Zwischenkonto auf die Vorsteuer, kein Abfluss
   if (b.sourceType === "freigabe") return summe;
@@ -346,10 +336,14 @@ export async function wirkung(l: EuerLauf, b: Buchung): Promise<EuerAusJournal> 
     (b.sourceType === "invoice" || b.sourceType === "document" || b.sourceType === "asset" || (b.sourceType === "import" && !importAnteil))
   )
     return summe;
-  // Skonto und Forderungsausfall wirken nicht, eine Verrechnung ist kein Zufluss. Hat die Rechnung eine Korrektur und eine
-  // Ausbuchung, berichtigen sie aber deren Einnahmen auf Entgelt und Umsatzsteuer (rechnungsAnteile, #3907)
-  if (istAusbuchung(kr, b.zeilen) || (b.sourceType === "verrechnung" && ziel?.invoiceId))
-    return ziel?.invoiceId && l.korrekturVon.has(ziel.invoiceId) ? wirkungAufRechnung(l, b, ziel.invoiceId, summe) : summe;
+  // Skonto und Forderungsausfall wirken nicht, eine Verrechnung ist kein Zufluss. Nach einer Korrektur berichtigen sie aber die
+  // Einnahmen der Rechnung auf Entgelt und Umsatzsteuer (KorrigierteRechnung). Auch bei Ist verschiebt eine Verrechnung
+  // Einnahmen zwischen Kostenstellen, wenn die Korrektur Umsatz umhängt (rechnungsAnteile, #3907)
+  const verrechnet = b.sourceType === "verrechnung" && Boolean(ziel?.invoiceId);
+  if (istAusbuchung(kr, b.zeilen) || verrechnet) {
+    const berichtigt = ziel?.invoiceId && (l.korrekturVon.has(ziel.invoiceId) || (verrechnet && l.mitKostenstellen));
+    return berichtigt ? wirkungAufRechnung(l, b, ziel.invoiceId!, summe) : summe;
+  }
   // Umbuchung der Steuersalden auf die Verrechnungskonten, etwa im Abschluss der Kanzlei (#2647): Es fließt kein Geld
   // (§ 11 EStG). Hier und nicht in euerAusZeilen: Der Anteil einer Zahlung an einer Verbindlichkeit auf 1780 sähe genauso aus.
   if (istUstVerrechnung(kr, b.zeilen) && !istUstAufrechnung(kr, b.zeilen)) return summe;

@@ -1,10 +1,10 @@
 import { PERSONENKONTO_LABEL, personenkontoProblem } from "@haben/core";
 import { mapSevPersonenkonten, SevdeskApiError, type SevAccountingContact, type SevdeskClient, type SevPersonenkontoOhneKontakt } from "@haben/import";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, eq, inArray, isNull } from "drizzle-orm";
 import { withActor } from "../../db/actor.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import type { LexofficeImportProgress } from "../../db/schema.ts";
-import { personenkontoBelegtVon, personenkontoKontakt, reserveLedgerAccounts } from "../stammdaten/index.ts";
+import { lockLedgerAccounts, personenkontoBelegtVon, personenkontoKontakt, reserveLedgerAccounts } from "../stammdaten/index.ts";
 import { progressMessage } from "./umzug-gemeinsam.ts";
 
 /*
@@ -23,15 +23,18 @@ export async function importSevdeskPersonenkonten(actor: string, client: Sevdesk
     const counts = { uebernommen: 0, vorhanden: 0, abweichend: 0, ohneKontakt: ohneKontakt.length, nichtInHaben: 0 };
     let reserved: string[] = [];
     await withActor(actor, async (tx) => {
-      // Wie bei der Vergabe (personenkonten-vergabe.ts): gleichzeitige Vergaben hintereinander
-      await tx.select({ id: schema.company.id }).from(schema.company).where(eq(schema.company.id, 1)).for("update");
+      // Bis zum Schreiben gesperrt: Eine Nummer, die jemand gleichzeitig von Hand oder ein Export vergibt, ginge sonst verloren
+      const sevdeskIds = konten.map((konto) => konto.sevdeskId);
+      const betroffen = await tx.select({ id: schema.contacts.id }).from(schema.contacts).where(inArray(schema.contacts.sevdeskId, sevdeskIds));
+      await lockLedgerAccounts(
+        tx,
+        betroffen.map((c) => c.id),
+      );
       for (const konto of konten) {
         const [contact] = await tx
           .select({ id: schema.contacts.id, name: schema.contacts.name, debitorNr: schema.contacts.debitorNr, kreditorNr: schema.contacts.kreditorNr })
           .from(schema.contacts)
-          .where(eq(schema.contacts.sevdeskId, konto.sevdeskId))
-          // Die Zeile bis zum Schreiben sperren: Eine Nummer, die jemand gleichzeitig von Hand vergibt, ginge sonst verloren
-          .for("update");
+          .where(eq(schema.contacts.sevdeskId, konto.sevdeskId));
         if (!contact) {
           // Ansprechpartner und Kontakte, die der Umzug nicht übernimmt
           counts.nichtInHaben += 1;

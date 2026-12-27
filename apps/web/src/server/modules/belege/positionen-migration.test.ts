@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { altbestandSchreiben, leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { mitKontierung } from "./test-kontierung.ts";
 
 /*
@@ -193,7 +193,11 @@ describe.skipIf(!testDatabaseUrl)("Migration 0352: offene Belege werden Position
     );
     // Zurück in die Form der bisherigen Version: die Kontierung am Beleg, ohne Positionen
     await sql`delete from document_splits where document_id = ${id}`;
-    await sql`update documents set category = ${fall.category}, own_account_id = ${ownAccountId}, private_share = ${fall.privateShare ?? 0} where id = ${id}`;
+    await altbestandSchreiben(
+      sql,
+      (tx) =>
+        tx`update documents set category = ${fall.category}, own_account_id = ${ownAccountId}, private_share = ${fall.privateShare ?? 0} where id = ${id}`,
+    );
     return id;
   }
 

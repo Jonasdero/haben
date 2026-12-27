@@ -243,6 +243,10 @@ export const envSchema = z
       description: "Beim Einrichten nur die Challenge beantworten und noch keine Löschmeldungen annehmen.",
     }),
     STRIPE_API_URL: testAdresse,
+    STRIPE_ALLOW_TEST_KEYS: schalter.meta({
+      ebene: "instanz",
+      description: "Schlüssel des Testmodus von Stripe annehmen, nur für Entwicklungsumgebungen. Nie in einer Instanz mit echten Büchern setzen.",
+    }),
     AMAZON_SP_API_URL: testAdresse,
     AMAZON_LWA_TOKEN_URL: testAdresse,
     HABEN_FIRMEN: z.string().optional().meta({

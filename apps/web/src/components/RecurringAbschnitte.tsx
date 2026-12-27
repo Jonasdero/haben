@@ -3,6 +3,7 @@ import type { ReactNode } from "react";
 import { Accordion, useAbschnitteHalten } from "./Accordion.tsx";
 import { ArbeitskostenField } from "./ArbeitskostenField.tsx";
 import { Field } from "./Field.tsx";
+import type { EuFrage } from "../lib/eu-kunde.ts";
 import { type Aufklappen, EinklappAbschnitt } from "./firma/EinklappAbschnitt.tsx";
 import { FORMAT_KURZ, steuerKurz, zahlungKurz } from "./invoice-editor-abschnitte.ts";
 import { type AttachmentRow, InvoiceAttachments } from "./InvoiceAttachments.tsx";
@@ -70,7 +71,8 @@ export type RecurringAnhaenge = { id: string; dateien: (AttachmentRow & { nextOn
 
 export function RecurringAbschnitte(
   props: TeilProps & {
-    kleinunternehmer: boolean;
+    /** euKunde: Frage zu einem Kunden im EU-Ausland (#3656) */
+    steuer: { kleinunternehmer: boolean; euKunde: EuFrage };
     abschnitt: (id: RecurringAbschnitt) => Aufklappen;
     arbeitskosten: boolean;
     setArbeitskosten: (an: boolean) => void;
@@ -120,6 +122,7 @@ export function RecurringAbschnitte(
           kurs: "",
           grundstueck: v.propertyRetention,
           arbeitskosten: props.arbeitskosten,
+          euKundeOffen: props.steuer.euKunde?.offen,
         })}
         ebene={2}
         {...abschnitt("steuer")}
@@ -129,9 +132,10 @@ export function RecurringAbschnitte(
             treatment={v.taxTreatment}
             details={v.taxDetails}
             exemptionReason={v.exemptionReason}
-            kleinunternehmer={props.kleinunternehmer}
+            kleinunternehmer={props.steuer.kleinunternehmer}
             error={error("tax")}
             reasonError={error("exemption")}
+            euLand={props.steuer.euKunde?.land}
             onTreatmentChange={(taxTreatment) => set({ taxTreatment })}
             onDetailsChange={(taxDetails) => set({ taxDetails })}
             onReasonChange={(exemptionReason) => set({ exemptionReason })}
@@ -146,12 +150,7 @@ export function RecurringAbschnitte(
       {props.kostenstellen}
       <EinklappAbschnitt titel="Am Termin" kurz={terminKurz(v)} ebene={2} {...abschnitt("termin")}>
         <Raster>
-          <Field
-            label="Neue Rechnung"
-            hint={v.mode === "festschreiben" && v.sendByMail ? "Die E-Mail nimmt die Vorlage aus Einstellungen › E-Mail-Versand." : undefined}
-            announceHint
-            style={{ gridColumn: "1 / -1" }}
-          >
+          <Field label="Neue Rechnung" hint={terminHinweis(v, props.steuer.euKunde)} announceHint style={{ gridColumn: "1 / -1" }}>
             {(control) => (
               <Select {...control} name="mode" value={amTermin(v)} options={[...AM_TERMIN]} onChange={(wahl) => set(amTerminWerte(wahl as AmTermin))} />
             )}
@@ -187,6 +186,16 @@ const Raster = ({ children }: { children: ReactNode }) => <div className="form-g
 export function terminKurz(v: Pick<FormState, "mode" | "sendByMail" | "active">): string {
   const was = AM_TERMIN.find((wahl) => wahl.value === amTermin(v))!.label;
   return v.active ? was : `${was}, inaktiv`;
+}
+
+/** Unter „Neue Rechnung“: Was Haben selbst festschreibt, sieht vorher niemand mehr, auch keine offene Frage zum Privatkunden (#3656) */
+export function terminHinweis(v: Pick<FormState, "mode" | "sendByMail">, euKunde: EuFrage): string | undefined {
+  if (v.mode !== "festschreiben") return undefined;
+  const saetze = [
+    v.sendByMail && "Die E-Mail nimmt die Vorlage aus Einstellungen › E-Mail-Versand.",
+    euKunde?.offen && "Unter „Steuer“ fehlt noch, ob der Kunde Privatkunde ist und was er bekommt; bis dahin zählt jede Rechnung als ungeklärt.",
+  ].filter(Boolean);
+  return saetze.length > 0 ? saetze.join(" ") : undefined;
 }
 
 function VorlageAktiv({ checked, onChange }: { checked: boolean; onChange: (active: boolean) => void }) {

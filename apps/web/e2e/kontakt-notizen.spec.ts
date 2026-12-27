@@ -1,7 +1,7 @@
 import { expect, test } from "@playwright/test";
 import { SESSION } from "./daten.ts";
 import { type Kontakt, kontaktAnlegen, ueberSchnellsuche } from "./einrichtung.ts";
-import { gehe } from "./warten.ts";
+import { fokusAuf, gehe } from "./warten.ts";
 
 /*
  * Notizen am Kontakt (#2378, docs/kontakte.md): schreiben, über die Schnellsuche wiederfinden, ändern und löschen. Ein eigener
@@ -63,6 +63,10 @@ test("Notiz schreiben, über die Schnellsuche finden, ändern und löschen", asy
 
   await page.getByRole("button", { name: /^Notiz vom .* ändern$/ }).click();
   const dialog = page.getByRole("dialog", { name: "Notiz ändern" });
+  await dialog.getByRole("button", { name: "Abbrechen" }).click();
+  await expect(dialog).toBeHidden();
+  await fokusAuf(page, page.getByRole("button", { name: /^Notiz vom .* ändern$/ }));
+  await page.getByRole("button", { name: /^Notiz vom .* ändern$/ }).click();
   await dialog.getByRole("textbox", { name: "Notiz" }).fill("Rahmenvertrag verlängert");
   await dialog.getByRole("button", { name: "Speichern" }).click();
   await expect(dialog).toBeHidden();

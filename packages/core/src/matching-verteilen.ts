@@ -1,5 +1,6 @@
 import { GRUND_BETRAG_EXAKT, GRUND_DATUM, nenntPosten, PUNKTE_DATUM } from "./matching-gruende.ts";
-import { daysBetween, type MatchTransaction, type OpenItem, type Suggestion } from "./matching.ts";
+import type { MatchTransaction, OpenItem, Suggestion } from "./matching.ts";
+import { tageZumPosten } from "./matching-aufbereitet.ts";
 
 /** Rang eines Treffers, Stelle für Stelle verglichen (`vergleicheRang`); der kleinere steht vorn */
 type Rang = readonly (number | string)[];
@@ -9,10 +10,10 @@ export function vergleicheRang(a: Rang, b: Rang): number {
   return stelle < 0 ? 0 : a[stelle]! < b[stelle]! ? -1 : 1;
 }
 
-/** Tage zwischen Buchungstag und Beleg, nach Belegdatum oder Fälligkeit, was näher liegt; nach der Zahlung ein halber mehr */
-function abstandZumBeleg({ bookingDate }: MatchTransaction, { date, dueDate }: OpenItem): number {
-  const tage = Math.min(...[date, dueDate].flatMap((tag) => (tag ? [daysBetween(tag, bookingDate)] : [])));
-  return date > bookingDate ? tage + 0.5 : tage;
+/** Tage zwischen Buchungstag und Beleg (`tageZumPosten`); nach der Zahlung ein halber mehr */
+function abstandZumBeleg(tx: MatchTransaction, item: OpenItem): number {
+  const tage = tageZumPosten(tx, item);
+  return item.date > tx.bookingDate ? tage + 0.5 : tage;
 }
 
 /**

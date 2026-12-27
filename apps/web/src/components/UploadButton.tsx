@@ -19,6 +19,7 @@ export function UploadButton({
   className = "btn",
   inputLabel,
   knopfRef,
+  "aria-label": label,
   "aria-describedby": describedBy,
 }: {
   children: ReactNode;
@@ -33,12 +34,22 @@ export function UploadButton({
   inputLabel: string;
   /** Der sichtbare Knopf, etwa um ihn zu fokussieren; das Eingabefeld dahinter bleibt verborgen */
   knopfRef?: Ref<HTMLButtonElement>;
+  /** Name des Knopfs, wenn sein Text allein nicht sagt, worum es geht, etwa in einer Liste; er enthält den Text */
+  "aria-label"?: string | undefined;
   "aria-describedby"?: string | undefined;
 }) {
   const input = useRef<HTMLInputElement>(null);
   return (
     <>
-      <button ref={knopfRef} type="button" className={className} disabled={disabled} aria-describedby={describedBy} onClick={() => input.current?.click()}>
+      <button
+        ref={knopfRef}
+        type="button"
+        className={className}
+        disabled={disabled}
+        aria-label={label}
+        aria-describedby={describedBy}
+        onClick={() => input.current?.click()}
+      >
         {children}
       </button>
       <input

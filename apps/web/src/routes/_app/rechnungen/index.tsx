@@ -1,53 +1,40 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { belegartWorte, formatEuro } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { z } from "zod/mini";
-import { useVorschauFenster, VorschauKnopf } from "../../../components/DokumentVorschau.tsx";
-import { FilterLeiste, FilterSuche, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
-import { textInAdresse } from "../../../lib/text-in-adresse.ts";
+import { FilterLeiste, FilterSuche, grenzeText, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { MarkenprofilFilter } from "../../../components/MarkenprofilFilter.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
-import type { ActionMenuItem } from "../../../components/MoreActionsMenu.tsx";
-import { EntwurfLoeschenDialog, entwurfLoeschenPunkt, useEntwurfLoeschen, ZeilenAktionen } from "../../../components/ZeilenAktionen.tsx";
+import { EntwurfLoeschenDialog, useEntwurfLoeschen } from "../../../components/ZeilenAktionen.tsx";
 import { ZeitraumPicker } from "../../../components/ZeitraumPicker.tsx";
-import { isoDatum, zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
-import { FILTER_NAME, filterRechnungen, profileMitRechnungen, RECHNUNGSFILTER } from "../../../lib/rechnungsliste.ts";
+import { ListeAlsZip } from "../../../components/ListeAlsZip.tsx";
+import { zeitraumGesetzt } from "../../../lib/listen-zeitraum.ts";
+import { FILTER_NAME, profileMitRechnungen, RECHNUNG_SUCHE_HOECHSTENS, RECHNUNGSFILTER, rechnungenAuswahl } from "../../../lib/rechnungsliste.ts";
 import { FreigabeHinweis } from "../../../components/FreigabeHinweis.tsx";
-import { ForeignInvoiceImport } from "../../../components/ForeignInvoiceImport.tsx";
-import { PostfachAusgang } from "../../../components/PostfachAusgang.tsx";
+import { AusgangsrechnungEingang } from "../../../components/AusgangsrechnungEingang.tsx";
 import { InvoiceTabs } from "../../../components/InvoiceTabs.tsx";
-import { InvoiceStatus } from "../../../components/InvoiceStatus.tsx";
-import { rechnungBild } from "../../../lib/dokument-vorschau.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
-import { formatDate } from "../../../lib/format.ts";
-import { VARIANT_TITLE } from "../../../lib/invoice.ts";
-import { useTextTreffer } from "../../../lib/use-text-treffer.ts";
-import { parseSuchbetrag, suchbetragPasst } from "../../../lib/suchbetrag.ts";
-import { copyInvoiceAsDraft, getInvoiceTextHits, getInvoices, removeInvoiceDraft } from "../../../server/functions/invoices.ts";
+import { copyInvoiceAsDraft, getInvoices, removeInvoiceDraft } from "../../../server/functions/invoices.ts";
 import { getMarkenprofilNamen } from "../../../server/functions/markenprofile.ts";
 import styles from "../../../styles/dokument-vorschau.css?url";
 import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
-import { Icon } from "../../../components/Icon.tsx";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
-import { RechnungFenster } from "./-rechnung-fenster.tsx";
+import { RechnungenTabelle } from "./-rechnungen-tabelle.tsx";
+import { type Listenstand, useRechnungsliste } from "./-rechnungsliste-daten.ts";
 
 export const Route = createFileRoute("/_app/rechnungen/")({
-  validateSearch: z.object({
-    suche: z.optional(textInAdresse(z.string())),
-    status: z.optional(z.enum(RECHNUNGSFILTER)),
-    von: z.optional(isoDatum),
-    bis: z.optional(isoDatum),
-    /** Id eines Markenprofils (#245); eine unbekannte filtert nicht */
-    marke: z.optional(z.uuid()),
+  validateSearch: z.extend(rechnungenAuswahl, {
     /** Aus einem Beleg eingelieferte Gutschrift (#2584): Das Formular „Zu übernehmen“ öffnet diesen Eintrag */
     uebernehmen: z.optional(z.uuid()),
   }),
-  loader: async () => {
-    const [invoices, markenprofile] = await Promise.all([getInvoices(), getMarkenprofilNamen()]);
-    return { invoices, markenprofile };
+  // Filter und Suche fehlen in den Deps, damit sie allein nicht neu laden: Unter der Grenze hat die Seite alle Rechnungen,
+  // darüber lädt `useRechnungsliste` neu (#4128). Anders als bei den Belegen ohne `staleReloadMode: "blocking"`: Zurück zur
+  // Liste ginge sonst auch unter der Grenze erst nach der Antwort. Darüber lädt sie dann mit anderer Auswahl zweimal
+  loader: async ({ location }) => {
+    const [liste, markenprofile] = await Promise.all([getInvoices({ data: rechnungenAuswahl.parse(location.search) }), getMarkenprofilNamen()]);
+    return { liste, markenprofile };
   },
   head: () => ({
     meta: [{ title: tabTitel("Rechnungen") }],
@@ -59,24 +46,10 @@ export const Route = createFileRoute("/_app/rechnungen/")({
   component: InvoicesPage,
 });
 
-const ladeTextTreffer = (suche: string) => getInvoiceTextHits({ data: { suche } });
+/** Einzahl, Mehrzahl und Dativ für Zähler und Grenze */
+const RECHNUNGEN = ["Rechnung", "Rechnungen", "Rechnungen"] as const;
 
-type Zeile = Awaited<ReturnType<typeof getInvoices>>[number];
 type Markenprofil = Awaited<ReturnType<typeof getMarkenprofilNamen>>[number];
-
-/**
- * Menü ⋯ einer Zeile: Öffnen, Kopieren nur wo die Rechnung selbst „Kopieren“ anbietet (useInvoiceCopy), Entwurf löschen;
- * ohne Aktion (null) fehlt der Punkt
- */
-function rechnungMenue(invoice: Zeile, duplizieren: ((id: string) => void) | null, loeschen: ((invoice: Zeile) => void) | null): ActionMenuItem[] {
-  return [
-    { key: "open", label: invoice.number ? "Öffnen" : "Entwurf öffnen", icon: "invoice", href: `/rechnungen/${invoice.id}` },
-    ...(duplizieren && invoice.kind === "rechnung" && invoice.variant === null
-      ? [{ key: "duplicate", label: "Kopieren", icon: "plus" as const, onSelect: () => duplizieren(invoice.id) }]
-      : []),
-    ...(loeschen && !invoice.number ? [entwurfLoeschenPunkt(() => loeschen(invoice))] : []),
-  ];
-}
 
 /** Die Stände als Filter, „Überfällig“ mit Anzahl */
 function StandFilter({ ueberfaellig }: { ueberfaellig: number }) {
@@ -94,26 +67,35 @@ function StandFilter({ ueberfaellig }: { ueberfaellig: number }) {
 
 /** Suche, Zeitraum, Status und ab zwei Markenprofilen (#245) das Profil, rechts die Zahl der Rechnungen */
 function RechnungsFilter({
-  invoices,
-  gezeigt,
-  ueberfaellig,
-  markenprofile,
+  stand: { alle, treffer, ueberfaellig, festgeschrieben, zip, veraltet },
   query,
   setQuery,
 }: {
-  invoices: Zeile[];
-  gezeigt: number;
-  ueberfaellig: number;
-  markenprofile: Markenprofil[];
+  stand: Listenstand;
   query: string;
   setQuery: (query: string) => void;
 }) {
+  const { liste, markenprofile } = Route.useLoaderData();
   const rolle = Route.useRouteContext().user.role;
   const { von, bis, marke } = Route.useSearch();
   const navigate = Route.useNavigate();
   return (
-    <FilterLeiste label="Rechnungen filtern" zaehler={zaehlerText(gezeigt, invoices.length, ["Rechnung", "Rechnungen", "Rechnungen"])}>
-      <FilterSuche label="Rechnungen durchsuchen" placeholder="Suchen: Nummer, Kunde oder Text" value={query} onChange={setQuery} />
+    <FilterLeiste
+      label="Rechnungen filtern"
+      zaehler={zaehlerText(treffer, alle, RECHNUNGEN)}
+      veraltet={veraltet}
+      aktion={
+        // „vertrieb“ sieht nur Entwürfe, und die gehören nicht in die ZIP (#4059)
+        <ListeAlsZip adresse={zip} anzahl={festgeschrieben} art="Rechnungen" />
+      }
+    >
+      <FilterSuche
+        label="Rechnungen durchsuchen"
+        placeholder="Suchen: Nummer, Kunde oder Text"
+        value={query}
+        onChange={setQuery}
+        maxLength={RECHNUNG_SUCHE_HOECHSTENS}
+      />
       <ZeitraumPicker
         zeitraum={{ von, bis }}
         onChange={(z) => void navigate({ search: (prev) => ({ ...prev, von: z.von, bis: z.bis }), resetScroll: false })}
@@ -122,7 +104,7 @@ function RechnungsFilter({
       {rolle !== "vertrieb" && <StandFilter ueberfaellig={ueberfaellig} />}
       {markenprofile.length > 1 && (
         <MarkenprofilFilter
-          profile={profileMitRechnungen(markenprofile, invoices, marke)}
+          profile={profileMitRechnungen(markenprofile, liste.marken, marke)}
           gewaehlt={marke}
           onWahl={(id) => void navigate({ search: (prev) => ({ ...prev, marke: id }), resetScroll: false })}
         />
@@ -152,25 +134,8 @@ function KeineTreffer({ query, profil, onReset }: { query: string; profil: Marke
   );
 }
 
-/** Rechnungen, die zur Suche passen: Nummer, Kunde, Bestellnummern, Betrag oder Text */
-function useGesuchte(invoices: Zeile[], query: string): Zeile[] {
-  const needle = query.trim().toLowerCase();
-  const range = parseSuchbetrag(query);
-  // Positionen, Einleitung, Hinweis und Lieferscheinnummer durchsucht der Server (#2075)
-  const nachText = useTextTreffer(query, ladeTextTreffer, invoices);
-  if (!needle) return invoices;
-  return invoices.filter(
-    (invoice) =>
-      nachText.has(invoice.id) ||
-      (range !== null && suchbetragPasst(range, invoice)) ||
-      [invoice.number, invoice.customer, invoice.contactName, invoice.buyerOrderReference, invoice.sellerOrderReference].some((v) =>
-        v?.toLowerCase().includes(needle),
-      ),
-  );
-}
-
 function InvoicesPage() {
-  const { invoices, markenprofile } = Route.useLoaderData();
+  const { liste: geladen, markenprofile } = Route.useLoaderData();
   const rolle = Route.useRouteContext().user.role;
   const inhaber = rolle === "inhaber";
   // „vertrieb“ legt Entwürfe an und löscht sie; Import, Postfach, Wiederkehrend und Mahnwesen bleiben beim Inhaber (#607)
@@ -181,6 +146,8 @@ function InvoicesPage() {
   const [query, setQuery] = useTextInAdresse(
     suche,
     (suche) => void navigate({ search: { suche, status, von, bis, marke }, replace: true, resetScroll: false }),
+    "suche",
+    RECHNUNG_SUCHE_HOECHSTENS,
   );
   const [importing, setImporting] = useState(false);
   const schreiben = useBereichAktiv("rechnungserstellung");
@@ -193,8 +160,8 @@ function InvoicesPage() {
       await navigate({ to: "/rechnungen/$id", params: { id: draft.id } });
     });
   const loeschen = useEntwurfLoeschen((id) => deleteInvoice({ data: id }), run);
-  const { treffer: shown, ueberfaellig } = filterRechnungen(useGesuchte(invoices, query), { status, von, bis, profil });
-  const fenster = useVorschauFenster(shown.map((invoice) => invoice.id));
+  const liste = useRechnungsliste(query);
+  const { gezeigt } = liste;
   return (
     <>
       <div className="page-head">
@@ -219,22 +186,12 @@ function InvoicesPage() {
       </div>
       {/* Wiederkehrend und Mahnwesen sind Arbeit des Inhabers */}
       {inhaber && <InvoiceTabs />}
-      {inhaber && importing && <ForeignInvoiceImport onClose={() => setImporting(false)} />}
-      {inhaber && <PostfachAusgang eingehend={uebernehmen} />}
+      {inhaber && <AusgangsrechnungEingang importing={importing} onClose={() => setImporting(false)} eingehend={uebernehmen} />}
       <NoticeBanner notice={notice} />
-      {inhaber && <FreigabeHinweis rechnungen={invoices} />}
-      {invoices.length > 0 && (
-        <RechnungsFilter
-          invoices={invoices}
-          gezeigt={shown.length}
-          ueberfaellig={ueberfaellig}
-          markenprofile={markenprofile}
-          query={query}
-          setQuery={setQuery}
-        />
-      )}
+      {inhaber && <FreigabeHinweis weg={geladen.freigabe} />}
+      {liste.alle > 0 && <RechnungsFilter stand={liste} query={query} setQuery={setQuery} />}
       <section className="card" aria-label="Rechnungsliste">
-        {invoices.length === 0 ? (
+        {liste.alle === 0 ? (
           <>
             <p className="muted" style={{ margin: 0 }}>
               {eigenesMenue && schreiben ? "Hier stehen die Rechnungen, die du an Kunden schreibst." : "Hier stehen die Rechnungen an Kunden."}
@@ -245,60 +202,25 @@ function InvoicesPage() {
               </Link>
             )}
           </>
-        ) : shown.length === 0 ? (
-          <KeineTreffer query={query} profil={profil} onReset={() => setQuery("")} />
+        ) : gezeigt.length === 0 && liste.veraltet ? (
+          <p className="muted" style={{ margin: 0 }}>
+            Lädt …
+          </p>
+        ) : gezeigt.length === 0 ? (
+          <KeineTreffer query={liste.gesucht} profil={profil} onReset={() => setQuery("")} />
         ) : (
-          <div className="table">
-            <div className="table-row head invoice-cols">
-              <div>Nummer</div>
-              <div>Kunde</div>
-              <div>Datum</div>
-              <div className="num">Brutto</div>
-              <div>Status</div>
-            </div>
-            {shown.map((invoice) => (
-              <div key={invoice.id} className="doc-wrap">
-                <VorschauKnopf
-                  bild={rechnungBild(invoice.id, invoice.number)}
-                  name={`${invoice.customer}, ${invoice.number ?? "Entwurf"}`}
-                  onOeffnen={(knopf) => fenster.oeffnen(invoice.id, knopf)}
-                />
-                <Link to="/rechnungen/$id" params={{ id: invoice.id }} className="table-row invoice-cols">
-                  <div className="mono small">{invoice.number ?? "–"}</div>
-                  <div>
-                    {invoice.customer}
-                    {(invoice.variant ?? invoice.documentType) && (
-                      <span className="small muted" style={{ display: "block" }}>
-                        {invoice.variant ? VARIANT_TITLE[invoice.variant] : belegartWorte(invoice.documentType).wort}
-                      </span>
-                    )}
-                  </div>
-                  <div className="muted small">{formatDate(invoice.issueDate)}</div>
-                  <div className="num">{formatEuro(invoice.gross)}</div>
-                  <div>
-                    <InvoiceStatus invoice={invoice} />
-                    {invoice.mailed && (
-                      <span className="small muted mail-mark" title="per E-Mail versendet">
-                        <Icon name="mail" size={14} />
-                        <span className="visually-hidden"> per E-Mail versendet</span>
-                      </span>
-                    )}
-                  </div>
-                </Link>
-                <ZeilenAktionen
-                  name={`${invoice.number ?? "Entwurf"}, ${invoice.customer}`}
-                  pdfUrl={invoice.number ? `/api/rechnung/${invoice.id}/pdf` : `/api/entwurf/rechnung/${invoice.id}`}
-                  busy={busy}
-                  items={rechnungMenue(
-                    invoice,
-                    inhaber && schreiben ? onDuplicate : null,
-                    eigenesMenue ? ({ id, customer }) => loeschen.fragen({ id, kunde: customer }) : null,
-                  )}
-                />
-              </div>
-            ))}
-            <RechnungFenster rechnungen={shown} fenster={fenster} rolle={rolle} />
-          </div>
+          <RechnungenTabelle
+            rechnungen={gezeigt}
+            veraltet={liste.veraltet}
+            busy={busy}
+            onKopieren={inhaber && schreiben ? onDuplicate : null}
+            onLoeschen={eigenesMenue ? ({ id, customer }) => loeschen.fragen({ id, kunde: customer }) : null}
+          />
+        )}
+        {gezeigt.length < liste.treffer && !liste.veraltet && (
+          <p className="muted small" style={{ margin: "12px 0 0" }}>
+            {grenzeText(gezeigt.length, liste.treffer, RECHNUNGEN)}
+          </p>
         )}
       </section>
       <EntwurfLoeschenDialog loeschen={loeschen}>

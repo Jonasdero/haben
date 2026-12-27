@@ -7,7 +7,7 @@ import { withActor } from "../../db/actor.ts";
 import { reverseLinesIn } from "./gegenbuchung.ts";
 import { loadCostCenterCodes, type CostCenterCodes } from "../kostenstellen/index.ts";
 import { openBooks, post } from "./ledger.ts";
-import { tagespauschaleAusschlussAus } from "./pauschalen-ausschluss.ts";
+import { kost1DerPauschale, tagespauschaleAusschlussAus } from "./pauschalen-ausschluss.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 
 /**
@@ -190,12 +190,8 @@ export async function reversePauschale(actor: string, id: string): Promise<void>
 
 /** Pauschalen eines Jahres, neueste zuerst, mit Summen je Art, den Homeoffice-Tagen und den Auslandssätzen des Jahres */
 export async function listPauschalen(year: number) {
-  // Die KOST1 steht nur an der Aufwandszeile der Buchung (die Einlage trägt keine), wie bei Direktbuchung und Bareinnahme
-  const kost1 = sql<
-    string | null
-  >`(select l.kost1 from journal_lines l where l.entry_id = ${schema.pauschalen.journalEntryId} and l.kost1 is not null limit 1)`;
   const rows = await db
-    .select({ ...getTableColumns(schema.pauschalen), kost1 })
+    .select({ ...getTableColumns(schema.pauschalen), kost1: kost1DerPauschale() })
     .from(schema.pauschalen)
     .where(and(gte(schema.pauschalen.date, kalenderjahrZeitraum(year).von), lt(schema.pauschalen.date, kalenderjahrZeitraum(year + 1).von)))
     .orderBy(asc(schema.pauschalen.date), asc(schema.pauschalen.createdAt));

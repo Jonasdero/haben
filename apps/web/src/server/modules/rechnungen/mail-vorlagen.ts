@@ -1,17 +1,18 @@
 import { type InvoiceDocumentType, mailTemplateChoices, type MailLanguage, type MailTemplateKind } from "@haben/core";
 import { db } from "../../db/index.ts";
-import { loadMailSettings, mitAbsender, senderName } from "../mail/index.ts";
+import { ladeSignatur, loadMailSettings, mitAbsender, senderName } from "../mail/index.ts";
 import { loadCompany, markenversandFuerBeleg } from "../stammdaten/index.ts";
 import { profilDesBelegs } from "./beleg-markenprofil.ts";
 import { fillTemplate } from "./beleg-platzhalter.ts";
 
 /**
  * Was der Versand von Rechnung, Mahnung und Angebot braucht (invoice-mail.ts): Firmendaten, Zugang und Markenprofil des
- * Belegs (#245). `settings` nennt schon den Absender der Marke; ohne eigene Angabe bleibt der aus den Einstellungen.
+ * Belegs (#245). `settings` nennt schon den Absender der Marke, `signatur` (#4021) ihre Signatur; ohne eigene Angabe bleibt die aus
+ * den Einstellungen.
  */
 export async function belegVersand(beleg: Parameters<typeof profilDesBelegs>[0]) {
   const [settings, company, marke] = await Promise.all([loadMailSettings(), loadCompany(), markenversandFuerBeleg(db, profilDesBelegs(beleg))]);
-  return { settings: settings && mitAbsender(settings, marke), company, marke };
+  return { settings: settings && mitAbsender(settings, marke), company, marke, signatur: await ladeSignatur(settings, marke, company.name) };
 }
 
 export type BelegVersand = Awaited<ReturnType<typeof belegVersand>>;

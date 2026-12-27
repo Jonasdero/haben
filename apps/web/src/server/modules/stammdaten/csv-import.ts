@@ -5,6 +5,7 @@ import {
   CONTACT_FIELDS,
   contactCandidates,
   contactKeys,
+  planContacts,
   planRows,
   type ColumnMapping,
   type CsvTable,
@@ -68,7 +69,7 @@ export async function planContactImport(q: Db | Tx, table: CsvTable, mapping: Co
     validated(row, (c) => contactSchema.safeParse({ ...c, defaultFormat: null, language: "de" }), CONTACT_FIELDS),
   );
   // Erst Dubletten, dann freigehaltene Nummern: Eine Zeile zu einem vorhandenen Kontakt bleibt eine Dublette
-  return markReservedPlan(q, planRows(candidates, await contactKeysInStock(q)));
+  return markReservedPlan(q, planContacts(candidates, await contactKeysInStock(q)));
 }
 
 /**

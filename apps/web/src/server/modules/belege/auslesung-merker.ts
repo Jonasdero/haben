@@ -33,8 +33,9 @@ function juengsteAuslesung(doc: Stufe, vorgaenger: (Stufe & { id: string })[]): 
  * Was der Hinweis zur E-Rechnung über die Datei wissen muss (#4058): ob sie eine E-Rechnung ist, ob sie der Vertrag
  * eines Dauerbelegs ist und ob sie als eigene Ausgangsrechnung oder Gutschrift eines Kunden erkannt ist (dort ist niemand
  * der Lieferant). Nach „Neu erfassen“ auch über den stornierten Beleg mit derselben Datei; für die Erkennung nur, solange
- * die Neuerfassung nicht selbst ausgelesen ist. Die Neuerfassung bekommt nichts davon selbst: Mit gesetzter `extraction` gälte sie als neu ausgelesen (ki-iban-abgleich.ts), mit
- * Dauerbeleg als dessen Beleg zum Termin (dauerbelege-lauf.ts).
+ * die Neuerfassung nicht selbst ausgelesen ist. Selbst bekommt sie nur die Daten einer E-Rechnung (#4121): Mit der
+ * Auslesung der KI gälte sie als neu ausgelesen (ki-iban-abgleich.ts), mit Dauerbeleg als dessen Beleg zum Termin
+ * (dauerbelege-lauf.ts).
  */
 export async function dateiAngaben(
   doc: Pick<typeof schema.documents.$inferSelect, "id" | "sha256" | "replacesDocumentId" | "recurringDocumentId" | "extractedBy" | "mimeType" | "extraction">,

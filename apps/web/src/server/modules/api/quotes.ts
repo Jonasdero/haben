@@ -1,3 +1,4 @@
+import { ohneEuKunde } from "../../../lib/eu-kunde.ts";
 import { arbeitskostenFelder, mitFestemSatz } from "@haben/core";
 import type { z } from "zod";
 import {
@@ -216,6 +217,8 @@ async function updateQuote(request: ApiRequest): Promise<ApiResult | null> {
   // Ebenso die Bankverbindung (#1887): Ohne Angabe gilt dann die Vorgabe des neuen Kunden (bankverbindungFuerEntwurf)
   // und das Markenprofil (#245, markenprofilFuerEntwurf)
   if (neuerKunde) Object.assign(merged, { contactPersonId: null, bankverbindungId: undefined, letterheadProfileId: undefined });
+  // Die Antwort zum Privatkunden im EU-Ausland gilt dem bisherigen Kunden (#3656), wie bei Rechnungen
+  if (neuerKunde && !("taxDetails" in body)) merged.taxDetails = ohneEuKunde(quote.taxDetails);
   const input = validatePatched(merged);
   if ("failure" in input) return input.failure;
   const problem = await contactProblem(input.data.contactId);

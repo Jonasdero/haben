@@ -3,7 +3,7 @@ import { actor, firma, gebuchteAnteile, korrektur, pruefeInvarianten, rechnung, 
 import { testDatabaseUrl } from "../../test-db.ts";
 
 /*
- * TDD-Review Runde 2 zu #2360 (#2136): offener Teil einer Korrektur (offenerTeil) je Satz.
+ * TDD-Review Runde 2 zu #2360 (#2136): offener Teil einer Korrektur je Satz (rest-nach-korrekturen.ts).
  */
 describe.skipIf(!testDatabaseUrl)("Review #2360 Runde 2: offener Teil einer Korrektur (Postgres)", () => {
   const u = umgebung();
@@ -36,9 +36,9 @@ describe.skipIf(!testDatabaseUrl)("Review #2360 Runde 2: offener Teil einer Korr
   );
 
   it.each([
-    // Bei Soll nur der Anteil am Rest nach der offenen Korrektur (#3906): 86,50 € von 186,50 €, davon 79,50 € zu 19 % und
-    // 107,00 € zu 7 %; die erstatteten 20,00 € zählen wie beim Verrechnen noch zur Rechnung
-    { versteuerung: "soll", zu19: { base: 3_099, tax: 588 }, zu7: { base: 4_638, tax: 325 } },
+    // Bei Soll nur der Anteil am Rest nach der Korrektur: 86,50 € von 166,50 €, davon 59,50 € zu 19 % und 107,00 € zu 7 %, auch
+    // für den erstatteten Teil der Korrektur (#4136)
+    { versteuerung: "soll", zu19: { base: 2_598, tax: 493 }, zu7: { base: 5_195, tax: 364 } },
     // Bei Ist räumt der Ausfall des ganzen Rests „Umsatzsteuer nicht fällig“, also je Satz Entgelt minus Erhaltenes.
     // 19 %: Entgelt 59,50 €, erhalten 52,65 − 20,00 = 32,65 €, Ausfall 26,85 €; 7 %: 107,00 − 47,35 = 59,65 €
     { versteuerung: "ist", zu19: { base: 2_256, tax: 429 }, zu7: { base: 5_575, tax: 390 } },

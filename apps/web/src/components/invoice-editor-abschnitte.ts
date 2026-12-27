@@ -51,7 +51,15 @@ export function zahlungKurz(werte: {
 }
 
 /** Steuer und Währung: „Inland: Regulär (19 %, 7 % oder 0 %), USD (Kurs 1,0812)“ */
-export function steuerKurz(werte: { behandlung: string; waehrung: string | null; kurs: string; grundstueck: boolean; arbeitskosten: boolean }): string {
+export function steuerKurz(werte: {
+  behandlung: string;
+  waehrung: string | null;
+  kurs: string;
+  grundstueck: boolean;
+  arbeitskosten: boolean;
+  /** Frage nach Privatkunde und Art der Leistung ohne Antwort (#3656) */
+  euKundeOffen?: boolean | undefined;
+}): string {
   const code = werte.waehrung?.trim().toUpperCase();
   // Nur ein Kurs, den der Editor liest; bei einem ungültigen steht der Fehler am Feld
   const kurs = parseExchangeRate(werte.kurs) ? werte.kurs.trim() : "";
@@ -60,6 +68,7 @@ export function steuerKurz(werte: { behandlung: string; waehrung: string | null;
     code && code !== "EUR" && (kurs ? `${code} (Kurs ${kurs})` : code),
     werte.grundstueck && "Leistung am Grundstück",
     werte.arbeitskosten && "Arbeitskosten ausgewiesen",
+    werte.euKundeOffen && "Kunde in der EU noch nicht geklärt",
   ]);
 }
 

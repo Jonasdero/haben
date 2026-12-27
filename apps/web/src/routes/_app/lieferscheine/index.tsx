@@ -117,6 +117,7 @@ function DeliveryNotesPage() {
                 <ZeilenAktionen
                   name={`${row.number ?? "Entwurf"}, ${row.customer || "Ohne Empfänger"}`}
                   pdfUrl={row.status === "final" ? `/api/dokument/lieferschein/${row.id}` : undefined}
+                  teilen={row.status === "final" ? [`/api/dokument/lieferschein/${row.id}`] : undefined}
                   items={[
                     {
                       key: "open",

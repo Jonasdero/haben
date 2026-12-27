@@ -2,7 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { expect, test } from "@playwright/test";
 import { ladeKonfiguration } from "../../firmenportal/src/env.ts";
 import { portal } from "../../firmenportal/src/server.ts";
-import { listenAbdruck, SITZUNG_COOKIE, SITZUNG_MS, signieren } from "../../firmenportal/src/sitzung.ts";
+import { auswahlAus, listenAbdruck, SITZUNG_COOKIE, SITZUNG_MS, signieren } from "../../firmenportal/src/sitzung.ts";
 
 /*
  * Review #504: Abmelden im Firmenportal leitet zur Abmeldung des Anmeldedienstes (end_session_endpoint, RP-Initiated
@@ -69,7 +69,7 @@ test.beforeAll(async () => {
   await lauschen(portalServer, PORTAL_PORT);
   (globalThis as { reviewSitzung?: string }).reviewSitzung = signieren(
     geladen.config.secret,
-    { typ: "sitzung", sitzung: { sub: "inhaberin", anzeige: "", firmen: [0], liste: listenAbdruck(geladen.config.firmen) } },
+    { typ: "sitzung", sitzung: { sub: "inhaberin", anzeige: "", auswahl: auswahlAus([true]), liste: listenAbdruck(geladen.config.firmen) } },
     Date.now() + SITZUNG_MS,
   );
 });

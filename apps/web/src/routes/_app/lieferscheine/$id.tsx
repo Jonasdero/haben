@@ -14,6 +14,7 @@ import {
 import { Icon } from "../../../components/Icon.tsx";
 import { LieferscheineAbrechnenKnopf } from "../../../components/LieferscheineAbrechnen.tsx";
 import { PdfVorschau } from "../../../components/PdfVorschau.tsx";
+import { TeilenKnopf } from "../../../components/Teilen.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { useSubmitCheck } from "../../../lib/use-submit-check.ts";
 import { getDeliveryNoteDetail, saveDeliveryNote } from "../../../server/functions/delivery-notes.ts";
@@ -61,6 +62,7 @@ function DeliveryNotePage() {
             <a className="btn" href={`/api/dokument/lieferschein/${data.id}?download`}>
               PDF herunterladen
             </a>
+            <TeilenKnopf pfade={[`/api/dokument/lieferschein/${data.id}`]} />
             {data.billing?.billable && data.contactId && <LieferscheineAbrechnenKnopf vorauswahl={{ id: data.id, contactId: data.contactId }} />}
           </>
         }

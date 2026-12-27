@@ -2,6 +2,7 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { BUILTIN_LAYOUTS, LAYOUT_DOCUMENT_LABELS, LAYOUT_DOCUMENT_TYPES, type LayoutDocumentType, type LayoutRef, type LetterheadDesign } from "@haben/core";
 import { useAction } from "../lib/use-action.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { assignLayoutFn } from "../server/functions/layouts.ts";
 import { useMarkenprofil } from "./markenprofil-kontext.ts";
 import { Field } from "./Field.tsx";
@@ -26,11 +27,13 @@ export function LayoutZuordnung({ design, layouts }: { design: LetterheadDesign;
   const assign = useServerFn(assignLayoutFn);
   const profil = useMarkenprofil();
   const { busy, notice, run } = useAction();
+  useFokusNachSperre(busy);
 
   const onAssign = (type: LayoutDocumentType, value: string) =>
     run(async () => {
       await assign({ data: { type, ref: parseRef(value), profil } });
-      await router.invalidate();
+      // sync: Die Auswahl zeigt die gespeicherte Zuordnung, bei der Meldung also schon die neue
+      await router.invalidate({ sync: true });
     }, GESPEICHERT);
 
   return (

@@ -4,6 +4,7 @@ import {
   filingPeriodsOfYear,
   frequencyAt,
   latestEndedPeriod,
+  laufenderZeitraum,
   openFilingPeriods,
   periodMatchesFrequency,
   recentFilingPeriods,
@@ -15,6 +16,22 @@ import {
 } from "./voranmeldungszeitraum.ts";
 
 const quartal2026: VatFrequencySetting[] = [{ year: 2026, fromMonth: 1, frequency: "vierteljaehrlich" }];
+
+describe("laufenderZeitraum", () => {
+  it("nimmt Monat oder Quartal nach der Einstellung", () => {
+    expect(laufenderZeitraum([], { year: 2026, month: 5 })).toEqual({ year: 2026, month: 5 });
+    expect(laufenderZeitraum(quartal2026, { year: 2026, month: 5 })).toEqual(filingPeriodOfMonth({ year: 2026, month: 5 }, "vierteljaehrlich"));
+  });
+
+  it("bleibt ohne Voranmeldung im laufenden Jahr, statt den letzten Zeitraum davor zu nehmen (#3656)", () => {
+    const befreit: VatFrequencySetting[] = [
+      { year: 2025, fromMonth: 1, frequency: "vierteljaehrlich" },
+      { year: 2026, fromMonth: 1, frequency: "keine" },
+    ];
+    expect(laufenderZeitraum(befreit, { year: 2026, month: 1 })).toEqual({ year: 2026, month: 1 });
+    expect(laufenderZeitraum(befreit, { year: 2026, month: 12 })).toEqual({ year: 2026, month: 12 });
+  });
+});
 
 describe("frequencyAt", () => {
   it("ohne Einstellung monatlich, wie bisher", () => {

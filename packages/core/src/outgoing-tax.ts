@@ -2,6 +2,18 @@ import type { Section4Provision, TurnoverClassification } from "./gesamtumsatz.t
 import type { TaxTreatment } from "./treatment.ts";
 import { vatTerritory, type VatTerritory } from "./vat-territories.ts";
 
+/**
+ * Was ein Privatkunde im EU-Ausland bekommt (#3656): elektronische Leistung oder Fernverkauf (§ 3a Abs. 5, § 3c Abs. 1 UStG,
+ * mit Schwelle), virtuelle Teilnahme an einer Veranstaltung (§ 3a Abs. 3 Nr. 3 Satz 2 UStG, ohne Schwelle), sonst übrig
+ */
+export const EU_SUPPLY_KINDS = ["electronic_or_distance", "virtual_event", "other_supply"] as const;
+
+/** Angaben für einen Kunden im EU-Ausland ohne Reverse Charge; `supplyKind` nur beim Privatkunden, null = noch nicht geklärt */
+export interface EuConsumerDetails {
+  isPrivateCustomer: boolean;
+  supplyKind: (typeof EU_SUPPLY_KINDS)[number] | null;
+}
+
 /** Festgestellte Tatsachen der Ausgangsleistung; null bedeutet ungeklärt, keine Ableitung aus dem Belegfreitext. */
 export interface OutgoingTaxDetails {
   exemption: Section4Provision | null;
@@ -9,6 +21,8 @@ export interface OutgoingTaxDetails {
   /** Tatsächlicher Leistungsort; noForeignVat bestätigt gesondert, dass keine ausländische Steuer auszuweisen ist. */
   foreignPlace: { country: string; postalCode?: string; vatTerritory?: VatTerritory; noForeignVat: boolean } | null;
   assetDisposal: boolean;
+  /** Fehlt es, hat niemand die Frage beantwortet; ältere Belege haben es nie */
+  euConsumer?: EuConsumerDetails | undefined;
 }
 
 /** Bekannte Vorschriften und Leistungsorte müssen zum Ganzen passen; ungeklärte Altdaten werden nicht ergänzt. */

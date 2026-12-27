@@ -62,6 +62,13 @@ describe.skipIf(!testDatabaseUrl)("Belegliste mit vielen Belegen (Postgres, #211
     expect(alle.findIndex((d) => d.id === offen.documents.at(-1)!.id)).toBeGreaterThanOrEqual(liste.BELEGLISTE_GRENZE);
   });
 
+  it("nennt der ZIP alle Treffer, auch jenseits der Grenze, und sucht dabei immer (#4059)", async () => {
+    expect((await liste.belegtreffer({}, "SKR03")).map((d) => d.id)).toEqual(alle.map((d) => d.id));
+    expect((await liste.belegtreffer({ status: "pruefen", suche: "Lieferant 3" }, "SKR03")).map((d) => d.id)).toEqual(
+      alle.filter((d) => d.status === "neu" && d.supplierName === "Lieferant 3").map((d) => d.id),
+    );
+  });
+
   it("filtert nach Zeitraum über alle Belege, auch hinter der Grenze und mit Status (#2330)", async () => {
     // Belegdatum 1.1.2026 + (g % 300): am 1. Januar liegen g = 300, 600, …
     const tag = await liste.belegliste({ von: "2026-01-01", bis: "2026-01-01" }, "SKR03");

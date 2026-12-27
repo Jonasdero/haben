@@ -15,6 +15,7 @@ import { createFileRoute, notFound, useNavigate } from "@tanstack/react-router";
 import { useState } from "react";
 import { Icon } from "../../../components/Icon.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
+import { EuSchwelleAbschnitt } from "../../../components/umsatzsteuer/EuSchwelleAbschnitt.tsx";
 import { FristenAbschnitt } from "../../../components/umsatzsteuer/FristenAbschnitt.tsx";
 import { VatStatus } from "../../../components/umsatzsteuer/VatStatus.tsx";
 import { JournalVergleich } from "../../../components/umsatzsteuer/JournalVergleich.tsx";
@@ -31,6 +32,7 @@ import { Field } from "../../../components/Field.tsx";
 import { ZeitraumAuswahl, Zeitraumwahl } from "../../../components/Zeitraumwahl.tsx";
 import { IM_KALENDERJAHR, zeitraumSchritt } from "../../../lib/jahre.ts";
 import { useFokusNachSperre } from "../../../lib/use-fokus-nach-sperre.ts";
+import styles from "../../../styles/auswertungen.css?url";
 
 export const Route = createFileRoute("/_app/umsatzsteuer/$zeitraum")({
   loader: ({ params }) => {
@@ -40,6 +42,7 @@ export const Route = createFileRoute("/_app/umsatzsteuer/$zeitraum")({
   },
   head: ({ loaderData }) => ({
     meta: [{ title: tabTitel(`Umsatzsteuer ${loaderData ? periodLabel(loaderData.period) : ""}`) }],
+    links: [{ rel: "stylesheet", href: styles }],
   }),
   component: VatPeriodPage,
 });
@@ -179,6 +182,7 @@ function VatPeriodPage() {
           ericSenden: { offen: ericSenden, onOffen: setEricSenden },
         }}
       />
+      <EuSchwelleAbschnitt key={`eu-${data.period.year}`} stand={data.euSchwelle} />
       {/* Außerhalb des Editors: der baut sich nach jedem Speichern der Anmeldung neu auf und verwürfe sonst die Auswahl hier */}
       <FristenAbschnitt frequency={data.frequency} dauerfrist={data.dauerfrist} setup={data} offen={fristenOffen} onOffen={setFristen} />
     </>

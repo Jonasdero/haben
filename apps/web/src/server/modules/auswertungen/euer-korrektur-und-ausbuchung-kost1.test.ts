@@ -196,6 +196,32 @@ describe.skipIf(!testDatabaseUrl)("EÜR nach Korrektur und Ausbuchung, je KOST1 
       // 714,00 € minus Ausfall 165,16 € / 31,38 € und 107,00 € minus 27,53 € / 1,93 €
       expect(await jeKost1()).toEqual({ A: 51_746, C: 7_754 });
     });
+
+    /** Ohne Ausbuchung: `gezahlt`, B zurückgenommen und verrechnet, dann der Rest von 714,00 € */
+    async function ohneAusbuchung(gezahlt: number) {
+      const id = await beleg([A, B], "2026-09-01");
+      await zahle(id, gezahlt, "2026-09-05");
+      await verrechne(id, await beleg([{ ...B, netto: -B.netto }], "2026-09-10", id), 47_600, "2026-10-05");
+      if (gezahlt < 71_400) await zahle(id, 71_400 - gezahlt, "2026-10-06");
+      expect(await einnahmen()).toEqual({ einnahmenSteuerpflichtig: 60_000, vereinnahmteUst: 11_400 });
+    }
+
+    it.each(ALLE)(
+      "$kontenrahmen/$versteuerung $leistung: Ohne Ausbuchung berichtigt bei Soll schon die Verrechnung",
+      async ({ kontenrahmen, versteuerung, ab }) => {
+        await firma(u, { kontenrahmen, versteuerung });
+        leistungAb = ab;
+        await ohneAusbuchung(71_400);
+        expect(await jeKost1()).toEqual(versteuerung === "soll" ? { A: 71_400 } : { A: 42_840, B: 28_560 });
+      },
+    );
+
+    it.each(ALLE)("$kontenrahmen/$versteuerung $leistung: ebenso die Restzahlung danach", async ({ kontenrahmen, versteuerung, ab }) => {
+      await firma(u, { kontenrahmen, versteuerung });
+      leistungAb = ab;
+      await ohneAusbuchung(59_500);
+      expect(await jeKost1()).toEqual({ A: 71_400 });
+    });
   });
 
   describe("Eine Buchung im neuen Jahr ändert das alte nicht, auch wenn sie Umsatzsteuer umbucht", () => {

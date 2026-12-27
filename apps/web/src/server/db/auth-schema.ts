@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { bigserial, boolean, check, index, integer, jsonb, pgTable, primaryKey, text, timestamp, uniqueIndex, uuid } from "drizzle-orm/pg-core";
 import { ROLLEN } from "../../lib/rollen.ts";
+import type { Karte } from "../../lib/uebersicht-karten.ts";
 
 // Tabellen für Better Auth (Kern + Passkey-Plugin)
 
@@ -28,6 +29,8 @@ export const user = pgTable(
      * mindestens zwei Passkeys; der Trigger auf passkey hält sie, solange der Schalter an ist.
      */
     passwordLoginDisabledAt: timestamp("password_login_disabled_at", { withTimezone: true }),
+    /** Karten der Übersicht in der Reihenfolge dieses Benutzers (#4067), leer wie ab Werk; gelesen mit `kartenLesen` */
+    overviewCards: jsonb("overview_cards").$type<Karte[]>(),
   },
   // Trigger halten immer einen aktiven Inhaber und lassen weitere nur über eine Einladung zu (#3937)
   (t) => [check("user_role", sql`${t.role} in ('inhaber', 'steuerberatung', 'vertrieb')`)],

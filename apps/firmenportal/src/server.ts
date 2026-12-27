@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { type PortalZeile, portalFirmenFuer, ssoEinstieg } from "@haben/core";
 import type { PortalConfig } from "./env.ts";
+import type { Firmenstand } from "./firmenliste.ts";
 import { type Begrenzer, begrenzer, clientAdresse } from "./grenze.ts";
 import type { LogoDatei } from "./logos.ts";
 import { abmeldeAdresse, abschliessen, anmeldeAdresse, entdecken, istAnmeldeFehler } from "./oidc.ts";
@@ -11,6 +12,8 @@ import {
   ABLAUF_COOKIE,
   ABLAUF_MS,
   ABMELDE_COOKIE,
+  ausgewaehlt,
+  auswahlAus,
   cookieLesen,
   cookieLoeschen,
   cookieSetzen,
@@ -55,8 +58,9 @@ const weiter = (ziel: string, cookies: string[] = []) => antwort("", 303, { loca
  */
 function sitzungLesen(config: PortalConfig, request: Request, jetzt: number): { firmen: PortalZeile[]; anzeige: string } | null {
   const inhalt = pruefen(config.secret, cookieLesen(request, SITZUNG_COOKIE), "sitzung", jetzt);
-  if (!inhalt || inhalt.sitzung.liste !== listenAbdruck(config.firmen)) return null;
-  const sichtbar = inhalt.sitzung.firmen.map((i) => config.firmen[i]).filter((f) => f !== undefined);
+  // Ohne `auswahl` stammt das Cookie von einer Version vor #1284
+  if (!inhalt || inhalt.sitzung.liste !== listenAbdruck(config.firmen) || typeof inhalt.sitzung.auswahl !== "string") return null;
+  const sichtbar = ausgewaehlt(inhalt.sitzung.auswahl, config.firmen);
   const firmen = portalFirmenFuer(
     sichtbar.map((f) => f.gruppe),
     sichtbar,
@@ -106,16 +110,18 @@ async function callback(config: PortalConfig, request: Request, jetzt: number): 
     return antwort(anmeldeSeite(config.displayName, "Die Anmeldung ist nicht möglich.", nochmal(config, request, jetzt)), 400, {}, ohneAblauf);
   const meta = await entdecken(config, jetzt);
   const { sub, gruppen, anzeige, idToken } = await abschliessen(config, meta, url.search, gespeichert.ablauf);
-  const firmen = config.firmen.flatMap((firma, i) => (gruppen.includes(firma.gruppe) ? [i] : []));
-  const sitzung = signieren(config.secret, { typ: "sitzung", sitzung: { sub, anzeige, firmen, liste: listenAbdruck(config.firmen) } }, jetzt + SITZUNG_MS);
+  const eigene = new Set(gruppen);
+  const auswahl = auswahlAus(config.firmen.map((firma) => eigene.has(firma.gruppe)));
+  const sitzung = signieren(config.secret, { typ: "sitzung", sitzung: { sub, anzeige, auswahl, liste: listenAbdruck(config.firmen) } }, jetzt + SITZUNG_MS);
   const cookies = [...ohneAblauf, cookieSetzen(SITZUNG_COOKIE, sitzung, SITZUNG_MS)];
   // Ein Cookie trägt höchstens 4096 Byte; ein größeres ID-Token (viele Gruppen) geht nicht mit, dann ohne id_token_hint
   const abmeldung = signieren(config.secret, { typ: "abmeldung", idToken }, jetzt + SITZUNG_MS);
   // Ohne neues Cookie das alte löschen: Es könnte das ID-Token einer anderen Person aus diesem Browser tragen
   cookies.push(abmeldung.length <= 3_500 ? cookieSetzen(ABMELDE_COOKIE, abmeldung, SITZUNG_MS) : cookieLoeschen(ABMELDE_COOKIE));
   // Mit genau einer Firma gibt es nichts zu wählen, außer man kommt aus Haben: Dann führte das zurück in dieselbe Instanz
-  const direkt = firmen.length === 1 && !gespeichert.liste;
-  return weiter(direkt ? ssoEinstieg(config.firmen[firmen[0]!]!.url) : "/", cookies);
+  const [erste, ...weitere] = ausgewaehlt(auswahl, config.firmen);
+  const direkt = erste && weitere.length === 0 && !gespeichert.liste;
+  return weiter(direkt ? ssoEinstieg(erste.url) : "/", cookies);
 }
 
 async function abmelden(config: PortalConfig, request: Request, jetzt: number): Promise<Response> {
@@ -128,7 +134,7 @@ async function abmelden(config: PortalConfig, request: Request, jetzt: number): 
   return weiter(abmeldeAdresse(config, meta, hinweis?.idToken), cookies);
 }
 
-/** Logos der Kacheln (#1036), beim Start einmal geladen */
+/** Logos der Kacheln (#1036), geladen mit der Liste (firmenliste) */
 interface Zeichen {
   logos: ReadonlyMap<string, LogoDatei>;
 }
@@ -225,17 +231,19 @@ function zuViele(grenze: Begrenzer, request: Request, verbindung: string | undef
 
 /**
  * Der Request-Handler des Firmenportals; `verbindung` ist die Adresse der Verbindung (Bun: server.requestIP), `jetzt`
- * nur für Tests, `logos` die beim Start geladenen Logos (ladeLogos)
+ * nur für Tests, `stand` die Firmen und Logos, die gerade gelten (firmenliste)
  */
 export function portal(
-  config: PortalConfig,
+  grund: PortalConfig,
   jetzt: () => number = Date.now,
-  logos: ReadonlyMap<string, LogoDatei> = new Map(),
+  stand: () => Firmenstand = () => ({ firmen: grund.firmen, logos: new Map() }),
 ): (request: Request, verbindung?: string) => Promise<Response> {
   const grenze = begrenzer();
-  const zeichen: Zeichen = { logos };
   return async (request, verbindung) => {
     const zeit = jetzt();
+    // Eine Anfrage rechnet durchgehend mit derselben Liste, auch wenn währenddessen eine neue gilt
+    const zeichen = stand();
+    const config = { ...grund, firmen: zeichen.firmen };
     try {
       const begrenzt = zuViele(grenze, request, verbindung, zeit);
       if (begrenzt) return begrenzt;

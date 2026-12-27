@@ -1,6 +1,6 @@
 // Vorrat für die eindeutige Gegenbuchung eines Geldtransits (Bankliste, Sammelbestätigung #2856)
 import { and, inArray, sql } from "drizzle-orm";
-import { db, schema } from "../../db/index.ts";
+import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { bankDuplicateProposalEligibleSql, bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
 
 /**
@@ -8,9 +8,9 @@ import { bankDuplicateProposalEligibleSql, bankOpenAmountSql as openAmountSql } 
  * Umsätze auf einmal die eindeutige Gegenbuchung eines Geldtransits sucht (eindeutigeGegenbuchung im Core). Eine Abfrage,
  * nicht eine je Zeile.
  */
-export async function offeneUebertragsKandidaten(amounts: readonly number[], von: string, bis: string) {
+export async function offeneUebertragsKandidaten(amounts: readonly number[], von: string, bis: string, q: Db | Tx = db) {
   if (amounts.length === 0) return [];
-  return db
+  return q
     .select({
       id: schema.bankTransactions.id,
       bankAccountId: schema.bankTransactions.bankAccountId,

@@ -247,6 +247,7 @@ export function InvoiceTaxFields({ editor, territoryDescription }: { editor: Inv
     chooseTreatment,
     editable,
     error,
+    euKunde,
     exemptionReason,
     kleinunternehmer,
     kleinunternehmerAmLeistungstag,
@@ -264,6 +265,7 @@ export function InvoiceTaxFields({ editor, territoryDescription }: { editor: Inv
       disabled={!editable}
       error={error("tax")}
       reasonError={error("exemption")}
+      euLand={euKunde?.land}
       onTreatmentChange={chooseTreatment}
       onDetailsChange={chooseTaxDetails}
       onReasonChange={chooseExemptionReason}

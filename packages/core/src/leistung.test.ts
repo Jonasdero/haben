@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { Discount } from "./rabatt.ts";
 import {
   billableAmount,
   billableMinutes,
@@ -190,5 +191,68 @@ describe("Uhrzeiten eines Eintrags (#2572)", () => {
   it("ohne Uhrzeit nichts", () => {
     expect(formatTimeRange(null, null)).toBe("");
     expect(formatTimeRange(undefined, undefined)).toBe("");
+  });
+});
+
+describe("billingPreview mit Artikel (#2920)", () => {
+  const eintrag = (minutes: number, hourlyRateCents: number, articleId: string | null = null, discount: Discount | null = null) => ({
+    workedOn: "2026-03-02",
+    minutes,
+    billableMinutes: null,
+    nonBillable: false,
+    hourlyRateCents,
+    project: "",
+    articleId,
+    discount,
+  });
+
+  it("bildet je Artikel eine Position, Einträge ohne Artikel je Satz", () => {
+    const preview = billingPreview([eintrag(390, 12_000, "beratung"), eintrag(600, 9_500, "software"), eintrag(240, 9_500, "software"), eintrag(60, 9_500)]);
+    expect(preview.lines.map((l) => [l.articleId ?? null, l.quantity, l.rateCents, l.net])).toEqual([
+      ["software", 14_000, 9_500, 133_000],
+      [null, 1000, 9_500, 9_500],
+      ["beratung", 6500, 12_000, 78_000],
+    ]);
+    expect(preview.net).toBe(220_500);
+  });
+
+  it("rechnet den Rabatt des Kunden in den Betrag: Prozent auf die Zeile, fester Betrag je Stunde", () => {
+    const preview = billingPreview([
+      eintrag(120, 10_000, "prozent", { kind: "prozent", value: 1000 }),
+      eintrag(90, 10_000, "betrag", { kind: "betrag", value: 500 }),
+    ]);
+    expect(Object.fromEntries(preview.lines.map((l) => [l.articleId, [l.discount, l.net]]))).toEqual({
+      prozent: [{ kind: "prozent", value: 1000 }, 18_000],
+      betrag: [{ kind: "betrag", value: 750 }, 14_250],
+    });
+  });
+});
+
+describe("timesheetMismatches mit Artikel (#2920)", () => {
+  const eintrag = (minutes: number, billedDescription: string | null) => ({ minutes, hourlyRateCents: 9_500, billedDescription });
+  const zeile = (quantity: number, description: string) => ({ unit: "Std.", unitPrice: 9_500, quantity, description });
+  const eintraege = [eintrag(60, "Beratung"), eintrag(120, "Software"), eintrag(60, null)];
+
+  it("unterscheidet Artikel mit gleichem Preis nach der Bezeichnung", () => {
+    expect(timesheetMismatches(eintraege, [zeile(1000, "Beratung"), zeile(2000, "Software"), zeile(1000, "Leistungen")])).toEqual([]);
+    // Stunden von einem Artikel zum anderen verschoben: die Summe zum Preis stimmt, die Zuordnung nicht
+    expect(timesheetMismatches(eintraege, [zeile(2000, "Beratung"), zeile(1000, "Software"), zeile(1000, "Leistungen")])).toEqual([
+      { rateCents: 9_500, description: "Beratung", entries: 1000, invoiced: 2000 },
+      { rateCents: 9_500, description: "Software", entries: 2000, invoiced: 1000 },
+    ]);
+  });
+
+  it("meldet Stunden ohne Artikel, die auf einen Artikel umgebucht sind", () => {
+    expect(timesheetMismatches(eintraege, [zeile(2000, "Beratung"), zeile(2000, "Software")])).toEqual([
+      { rateCents: 9_500, description: "Beratung", entries: 1000, invoiced: 2000 },
+    ]);
+  });
+
+  it.each(["Leistungen", "Services"])("lässt unter „%s“ auch die Stunden ohne Artikel zu, wenn ein Artikel so heißt", (titel) => {
+    expect(timesheetMismatches([eintrag(60, titel), eintrag(120, null)], [zeile(1000, titel), zeile(2000, titel)])).toEqual([]);
+  });
+
+  it("lässt bei nur einem Artikel zum Preis eine geänderte Bezeichnung zu", () => {
+    expect(timesheetMismatches([eintrag(60, "Beratung")], [zeile(1000, "Beratung März")])).toEqual([]);
   });
 });

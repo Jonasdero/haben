@@ -1499,6 +1499,27 @@
       "function": "public.haben_seal()"
     },
     {
+      "table": "public.document_hospitality",
+      "name": "document_hospitality_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER document_hospitality_append_only BEFORE DELETE OR UPDATE ON public.document_hospitality FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.document_hospitality",
+      "name": "document_hospitality_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER document_hospitality_audit AFTER INSERT ON public.document_hospitality FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.document_hospitality",
+      "name": "document_hospitality_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER document_hospitality_no_truncate BEFORE TRUNCATE ON public.document_hospitality FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.document_iban_decisions",
       "name": "document_iban_decisions_append_only",
       "enabled": "O",
@@ -1588,6 +1609,48 @@
       "enabled": "O",
       "definition": "CREATE TRIGGER documents_no_truncate BEFORE TRUNCATE ON public.documents FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
       "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_category_insert",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_category_insert BEFORE INSERT ON public.documents FOR EACH ROW WHEN ((new.category IS NOT NULL)) EXECUTE FUNCTION public.haben_reject_retired_column('category', 'document_splits.category', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_category_update",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_category_update BEFORE UPDATE ON public.documents FOR EACH ROW WHEN (((new.category IS NOT NULL) AND (new.category IS DISTINCT FROM old.category))) EXECUTE FUNCTION public.haben_reject_retired_column('category', 'document_splits.category', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_own_account_id_insert",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_own_account_id_insert BEFORE INSERT ON public.documents FOR EACH ROW WHEN ((new.own_account_id IS NOT NULL)) EXECUTE FUNCTION public.haben_reject_retired_column('own_account_id', 'document_splits.own_account_id', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_own_account_id_update",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_own_account_id_update BEFORE UPDATE ON public.documents FOR EACH ROW WHEN (((new.own_account_id IS NOT NULL) AND (new.own_account_id IS DISTINCT FROM old.own_account_id))) EXECUTE FUNCTION public.haben_reject_retired_column('own_account_id', 'document_splits.own_account_id', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_private_share_insert",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_private_share_insert BEFORE INSERT ON public.documents FOR EACH ROW WHEN ((new.private_share <> 0)) EXECUTE FUNCTION public.haben_reject_retired_column('private_share', 'document_splits (Position privatentnahme)', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_private_share_update",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_private_share_update BEFORE UPDATE ON public.documents FOR EACH ROW WHEN (((new.private_share <> 0) AND (new.private_share IS DISTINCT FROM old.private_share))) EXECUTE FUNCTION public.haben_reject_retired_column('private_share', 'document_splits (Position privatentnahme)', '#1975')",
+      "function": "public.haben_reject_retired_column()"
     },
     {
       "table": "public.documents",
@@ -2189,6 +2252,27 @@
       "name": "input_tax_adjustments_no_truncate",
       "enabled": "O",
       "definition": "CREATE TRIGGER input_tax_adjustments_no_truncate BEFORE TRUNCATE ON public.input_tax_adjustments FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
+      "table": "public.integrity_explanations",
+      "name": "integrity_explanations_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER integrity_explanations_append_only BEFORE DELETE OR UPDATE ON public.integrity_explanations FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.integrity_explanations",
+      "name": "integrity_explanations_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER integrity_explanations_audit AFTER INSERT ON public.integrity_explanations FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.integrity_explanations",
+      "name": "integrity_explanations_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER integrity_explanations_no_truncate BEFORE TRUNCATE ON public.integrity_explanations FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
       "function": "public.haben_reject_truncate()"
     },
     {
@@ -3676,6 +3760,20 @@
       "function": "public.haben_seal()"
     },
     {
+      "table": "public.recurring_document_dismissals",
+      "name": "recurring_document_dismissals_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER recurring_document_dismissals_audit AFTER INSERT OR DELETE OR UPDATE ON public.recurring_document_dismissals FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.recurring_document_dismissals",
+      "name": "recurring_document_dismissals_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER recurring_document_dismissals_no_truncate BEFORE TRUNCATE ON public.recurring_document_dismissals FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.recurring_documents",
       "name": "recurring_documents_audit",
       "enabled": "O",
@@ -4899,8 +4997,8 @@
       "config": [],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "91bebc4b4a125ef1824dbcd3e3ab87d2161c6bb8024ef79678cb0a2f97ba97b0",
-      "definitionHash": "2c2ba7b31bb16991481d161a8fa9e8395ad4943fa4acc0e239919922870f151c"
+      "sourceHash": "88f15b69ec4a975c1ea55c35445951f4b3142c4706e7aff7691cf284d2595119",
+      "definitionHash": "42f96480ef699f98e7615f9dbe838ea06277308e4810f2add91f9a83f8c25606"
     },
     {
       "name": "public.haben_bank_duplicate(umsatz_id uuid)",
@@ -4949,6 +5047,22 @@
       "securityDefiner": false,
       "sourceHash": "130cea69d88a86a48ef995b4c6c6c9b3df8e2cb4ecda12510937335f23e0edf5",
       "definitionHash": "ea37e4985a386347d2f45f0b7819db938f5b2fed889e252a2f4b036081d160da"
+    },
+    {
+      "name": "public.haben_befund_stand(art text, tabelle text, zeile text, eintrag bigint, befund text, bis_eintrag bigint)",
+      "config": [
+        "DateStyle=ISO, MDY",
+        "IntervalStyle=postgres",
+        "TimeZone=UTC",
+        "bytea_output=hex",
+        "extra_float_digits=1",
+        "lc_monetary=C",
+        "search_path=public, pg_temp"
+      ],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "eae056707f8cbb147160e55d692904903d9e93ec59ec0bc31d50f74086a61361",
+      "definitionHash": "a25ddfc92753609cfe76caa54a4362c26c55ca9a62df6d658a81506aa354811c"
     },
     {
       "name": "public.haben_betriebe_fest()",
@@ -5871,6 +5985,14 @@
       "definitionHash": "fbc08a334095578986137c8cbdce3f5b98a92905c47a37e5b3cc59f77b9ee524"
     },
     {
+      "name": "public.haben_ohne_leere_felder(datensatz jsonb)",
+      "config": ["search_path=public, pg_temp"],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "de2a94465e76dace6668af3663efed8270665d7e58a96e65944999d07de629df",
+      "definitionHash": "86b1be3a3bb12772e2d3f49f6429858dfd017389104983798e71609bfdccce37"
+    },
+    {
       "name": "public.haben_own_accounts_fest()",
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
@@ -5923,8 +6045,8 @@
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
       "securityDefiner": false,
-      "sourceHash": "8ea4169649014d83372db7c233b58aff72c9601720affea06721ccda1de9c9df",
-      "definitionHash": "b9f62cc2aede1094fbabe0c969588a53040b7724f210b3eda8cd6dea933cae18"
+      "sourceHash": "41e67fda707e6b674194b97585b7182498a155635c3f01aa2a77b24ca0bee156",
+      "definitionHash": "7df9070a43c83842fbcc498abf46246092c1d5f4ecc6e5a07671bef04d77a4e1"
     },
     {
       "name": "public.haben_reject_booked_asset()",
@@ -6013,6 +6135,14 @@
       "securityDefiner": false,
       "sourceHash": "5096c89b5233cfdbf7accefe50a90200fe797aad12d2a1c7165af9d3745bc9ab",
       "definitionHash": "610c3344f6019845fb7fd7f6fbd5767b029accaf1a63ddd623e0b261043b930c"
+    },
+    {
+      "name": "public.haben_reject_retired_column()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "1b13790abd70fe9d5bd5c27615f54360fba42640ea851c01d16cdaf09a360e69",
+      "definitionHash": "b9dab821598902a4ab88aaf7d4629342da8c46c3c8e60af2ec12e7e4a98d72a1"
     },
     {
       "name": "public.haben_reject_truncate()",
@@ -6147,8 +6277,8 @@
       "config": ["search_path=public, pg_temp"],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "29afd80a684666ba8c7e1595a4f8d1ea930bdacf4f13d4250f6240c37a9ffd20",
-      "definitionHash": "0eedf5ee30145b1fb207af8fc446a8c9d0429d2e5621681bc05fd2eb4198c7b0"
+      "sourceHash": "b842ce8895b81c8976eae0d70d7c230163000305a67a7c84c758f6d8ed55fdd3",
+      "definitionHash": "7a049e1ff9552dc5cea5bc0b3ab385be11f4f99fd4b0c0f0b434cc22e76b9730"
     },
     {
       "name": "public.haben_seal_legacy(doc jsonb, cols jsonb)",
@@ -6173,6 +6303,14 @@
       "securityDefiner": false,
       "sourceHash": "1e05ac2647ffa561f44ba97b41c141716886f28b97bfa83fdeace2859675d43c",
       "definitionHash": "ccc1706473e6b8e3cf6c9d2f8306f4f8e285090e4206118a8c0b6b3239ff93ea"
+    },
+    {
+      "name": "public.haben_seal_neue_felder(felder jsonb, doc jsonb)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "321a5b65305701fa5260f383def7523191bfb8f9af489f55be02220aaf7ce03b",
+      "definitionHash": "07e49f5e8f59424486ac5cf3505892495a9e5abb81214a7bc3753235b7ed2e48"
     },
     {
       "name": "public.haben_seal_path(VARIADIC keys text[])",

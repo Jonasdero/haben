@@ -30,6 +30,23 @@ export async function bilder(page: Page, anzahl = 2): Promise<void> {
 }
 
 /**
+ * Arbeitet in `feld` weiter, während eine Aktion läuft. Die neue Rollposition kennt der Router erst nach dem nächsten Bild;
+ * sind die Daten der Seite vorher da, stellt er die alte her
+ */
+export async function weiterIn(page: Page, feld: Locator): Promise<void> {
+  await feld.focus();
+  await bilder(page);
+}
+
+/** Der Fokus liegt auf `element` und das Element im Fenster, erst nach zwei Bildern geprüft: Einem Knopf, der gesperrt wird oder verschwindet, nimmt Chromium den Fokus erst beim nächsten Zeichnen */
+export async function fokusAuf(page: Page, element: Locator): Promise<void> {
+  await expect(element).toBeVisible();
+  await bilder(page);
+  await expect(element).toBeFocused();
+  await expect(element).toBeInViewport({ ratio: 1 });
+}
+
+/**
  * Rollt ganz nach unten und wartet, bis die Seite nach einigen Bildern noch dort steht. Nach einem Wechsel der Breite baut
  * sie sich in mehreren Schritten um: Der Editor nimmt die angeheftete Vorschau erst weg, wenn sein ResizeObserver die neue
  * Breite meldet, und wird am Handy danach über 1.000 px höher. Wer davor rollt, steht nicht mehr am Ende (#4072)
@@ -79,6 +96,20 @@ export function serverAufrufe(page: Page) {
       page.off("requestfailed", raus);
       await abgearbeitet(page);
     },
+  };
+}
+
+/** Hält Anfragen an Server-Funktionen zurück, bis `freigeben()` läuft; mit `nurLaden` geht durch, was schreibt (POST) */
+export async function anhalten(page: Page, { nurLaden = false } = {}): Promise<() => Promise<void>> {
+  const frei = Promise.withResolvers<void>();
+  await page.route("**/_serverFn/**", async (route) => {
+    if (!nurLaden || route.request().method() === "GET") await frei.promise;
+    await route.continue();
+  });
+  return async () => {
+    frei.resolve();
+    // Erst wenn die angehaltenen Anfragen weitergelaufen sind; sonst trifft route.continue() eine schon abgemeldete Route
+    await page.unrouteAll({ behavior: "wait" });
   };
 }
 

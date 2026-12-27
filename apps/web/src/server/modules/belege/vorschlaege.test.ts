@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { altbestandSchreiben, leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import type { ExtractedFields } from "./extraction.ts";
 import { alsBeleg, mitKontierung } from "./test-kontierung.ts";
 
@@ -101,12 +101,23 @@ describe.skipIf(!testDatabaseUrl)("Vorschläge für Belege aus früheren Belegen
   const kiosk = { supplierName: "Kiosk am Markt", supplierUstId: "", supplierContactId: null };
 
   it("erkennt den Lieferanten auch an einer USt-IdNr., die mit Leerzeichen gespeichert ist, etwa aus einer E-Rechnung (#1599)", async () => {
-    await sql`insert into documents (sha256, filename, mime_type, size, status, supplier_name, supplier_ust_id, category, payment, locked_at)
-      select 'ust-' || g, 'e-rechnung.xml', 'application/xml', 1000, 'gebucht', 'Netzwerk Hosting GmbH', 'de 987 654 328', 'internet', 'privat', now()
-        from generate_series(1, 2) g`;
+    await sql`with beleg as (insert into documents (sha256, filename, mime_type, size, status, supplier_name, supplier_ust_id, payment)
+      select 'ust-' || g, 'e-rechnung.xml', 'application/xml', 1000, 'gebucht', 'Netzwerk Hosting GmbH', 'de 987 654 328', 'privat'
+        from generate_series(1, 2) g returning id)
+      insert into document_splits (document_id, position, category, tax_rate, net, tax) select id, 1, 'internet', 1900, 0, 0 from beleg`;
+    await sql`update documents set locked_at = now() where sha256 like 'ust-%'`;
     const lieferant = { supplierName: "Netzwerk Hosting", supplierUstId: "DE987654328", supplierContactId: null };
     expect(await vorschlaege.supplierCategory(lieferant)).toMatchObject({ category: "internet", count: 2 });
     expect(await vorschlaege.supplierPayment(lieferant)).toMatchObject({ payment: "privat", count: 2 });
+  });
+
+  it("lernt die Kategorie auch aus Altbestand ohne Positionen, sie steht am Beleg (#1975)", async () => {
+    await altbestandSchreiben(
+      sql,
+      (tx) => tx`insert into documents (sha256, filename, mime_type, size, status, supplier_name, category, payment, locked_at)
+        select 'alt-' || g, 'alt.pdf', 'application/pdf', 1000, 'gebucht', 'Kiosk am Markt', 'internet', 'privat', now() from generate_series(1, 2) g`,
+    );
+    expect(await vorschlaege.supplierCategory(kiosk)).toMatchObject({ category: "internet", count: 2, total: 2, unique: true });
   });
 
   it("Kategorie mit Anzahl und Zeitpunkt der letzten Buchung so", async () => {

@@ -66,7 +66,7 @@ it("eine Voranmeldung steht in der Detailansicht nach Punkten zwischen den Beleg
   const fremd = (id: string) => ({ ...beleg(id, -1350, ""), partyIbans: [], date: "2026-10-01" });
   const belege = [{ ...beleg("Druckerei", -1350, ""), partyName: "Druckerei Musterstadt" }, fremd("B-1"), fremd("B-2")];
   const voranmeldung: OpenItem = { ...fremd("USt"), type: "ustva", partyName: "Finanzamt" };
-  const vorschlaege = await vorschlaegeImDetail(kasse, belege, [voranmeldung], []);
+  const vorschlaege = await vorschlaegeImDetail(kasse, [voranmeldung], vorschlagsverteilung(belege, []));
   expect(vorschlaege.map(({ item, score }) => [item.id, score])).toEqual([
     ["Druckerei", 75],
     ["USt", 65],
@@ -79,7 +79,7 @@ it("bei Gleichstand steht die Voranmeldung hinter Belegen, unter Korrekturen nac
   const zahlung = { ...umsatz("zahlung", "2026-12-20", -1350, ""), counterpartyName: "Unbekannt", purpose: "Umsatzsteuer" };
   const posten = (id: string, type: OpenItem["type"], date: string): OpenItem => ({ ...beleg(id, -1350, ""), partyIbans: [], type, date });
   const imDetail = async (items: OpenItem[]) =>
-    (await vorschlaegeImDetail(zahlung, items, [posten("USt", "ustva", "2026-11-10")], [])).map(({ item }) => item.id);
+    (await vorschlaegeImDetail(zahlung, [posten("USt", "ustva", "2026-11-10")], vorschlagsverteilung(items, []))).map(({ item }) => item.id);
   expect(await imDetail([posten("K-1", "invoice", "2026-12-01"), posten("B-1", "document", "2026-12-01")])).toEqual(["B-1", "USt", "K-1"]);
   expect(await imDetail([posten("K-0", "invoice", "2026-11-01")])).toEqual(["K-0", "USt"]);
 });

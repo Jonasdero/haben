@@ -40,7 +40,7 @@ export interface SettingsImportResult {
   articles: number;
   textBlocks: number;
   layouts: number;
-  /** Absender und Vorlagen der E-Mails: übernommen, oder nicht, weil der Versand hier noch nicht eingerichtet ist; null = keine in der Datei */
+  /** Absender, Vorlagen und Signatur der E-Mails: übernommen, oder nicht, weil der Versand hier noch nicht eingerichtet ist; null = keine in der Datei */
   mail: boolean | null;
 }
 

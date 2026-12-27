@@ -2,7 +2,7 @@ import { countsInTotal, keepLayout, TAX_TREATMENTS } from "@haben/core";
 import { deliveryAddressInput } from "./DeliveryAddressFields.tsx";
 import { useNavigate } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import type { FormEvent } from "react";
+import type { FormEvent, MouseEvent } from "react";
 import { downloadFrom } from "../lib/download.ts";
 import type { FestschreibBestaetigung } from "../lib/festschreib-bestaetigung.ts";
 import { finalizeInvoiceDraft } from "../server/functions/invoice-finalize.ts";
@@ -95,7 +95,7 @@ export function useInvoiceEditorPersist(editor: InvoiceEditorFigures) {
 const gezeigterAbzug = (editor: InvoiceEditorFigures): GezeigterAbzug[] => editor.deducted.flatMap((a) => a.rates);
 
 /**
- * Festschreiben, bei Rechnungen mit den Rückfragen zur Kleinunternehmergrenze und zu 0 % auf „Regulär“. Festgeschrieben wird nur der Stand, den das
+ * Festschreiben, bei Rechnungen mit den Rückfragen zur Kleinunternehmergrenze, zu 0 % auf „Regulär“ und zur EU-Schwelle. Festgeschrieben wird nur der Stand, den das
  * Formular zeigt; hat ihn inzwischen ein anderer Tab geändert, lehnt der Server ab (draft-version.ts)
  */
 function useInvoiceEditorFinalize(
@@ -106,6 +106,7 @@ function useInvoiceEditorFinalize(
   const {
     anhangLaeuft,
     dirty,
+    festschreibenRef,
     id,
     initialId,
     pruefe,
@@ -113,6 +114,7 @@ function useInvoiceEditorFinalize(
     reload,
     run,
     setConfirming,
+    setEuSchwellenfrage,
     setNeuerEntwurf,
     setNotice,
     setNullsatzfrage,
@@ -122,7 +124,8 @@ function useInvoiceEditorFinalize(
   const finalize = useServerFn(finalizeInvoiceDraft);
   const finalizeQuote = useServerFn(finalizeQuoteDraft);
 
-  const onFinalize = () => {
+  const onFinalize = (event: MouseEvent<HTMLButtonElement>) => {
+    festschreibenRef.current = event.currentTarget;
     if (pruefe()) setConfirming(true);
   };
 
@@ -150,14 +153,20 @@ function useInvoiceEditorFinalize(
     });
   };
 
+  /** `bestaetigt` sammelt alle Antworten: Fehlte eine frühere, käme ihre Rückfrage nach der nächsten wieder */
   async function finalizeSaved(savedId: string, version: string, bestaetigt?: FestschreibBestaetigung) {
     const result = await finalize({ data: { id: savedId, version, bestaetigt } });
     if (result.status === "umsatzgrenze") {
-      setUmsatzwarnung({ ...result, version });
+      setUmsatzwarnung({ ...result, version, bestaetigt: bestaetigt ?? {} });
       return;
     }
     if (result.status === "nullsatz") {
-      setNullsatzfrage({ id: result.id, netto: result.netto, version });
+      setNullsatzfrage({ id: result.id, netto: result.netto, version, bestaetigt: bestaetigt ?? {} });
+      return;
+    }
+    if (result.status === "euSchwelle") {
+      const { jahr, vorjahr, laufend, rechnung } = result;
+      setEuSchwellenfrage({ id: result.id, jahr, stand: { vorjahr, laufend, rechnung }, version, bestaetigt: bestaetigt ?? {} });
       return;
     }
     if (initialId === null) await openSaved(result.id);

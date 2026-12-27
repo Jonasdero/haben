@@ -113,6 +113,7 @@ function abschnitteKurz(editor: InvoiceEditorModel): Record<Exclude<Abschnitt, "
       kurs: foreign && !quote ? exchangeRate : "",
       grundstueck: !quote && propertyRetention,
       arbeitskosten: arbeitskostenAusweisen,
+      euKundeOffen: editor.euKunde?.offen,
     }),
     bezug: bezugKurz({ ...references, delivery: delivery.art !== "kunde" }),
     dokument: dokumentKurz({

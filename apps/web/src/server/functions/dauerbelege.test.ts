@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { getDauerbelegForm, getDauerbelegList, pruefeVorlagegrundlagen, saveDauerbeleg } from "./dauerbelege.ts";
+import { dismissDauerbelegVorschlag, getDauerbelegForm, getDauerbelegList, pruefeVorlagegrundlagen, saveDauerbeleg } from "./dauerbelege.ts";
 
 /*
  * saveDauerbeleg ohne hochgeladene Datei (#3298): Mit `beleg` kommt die Datei aus dem Speicher (derselbe SHA-256 wie der
@@ -11,6 +11,8 @@ const M = vi.hoisted(() => ({
   createDauerbelegAusBeleg: vi.fn(),
   updateDauerbeleg: vi.fn(),
   vorlageAusBeleg: vi.fn(),
+  vorlageAusUmsatz: vi.fn(),
+  dauerbelegNichtVorschlagen: vi.fn(),
   offeneOriginaleZurSha: vi.fn(async () => [] as { id: string; name: string }[]),
   shaAusBeleg: vi.fn(async () => null as string | null),
   formContext: vi.fn(async () => ({ suppliers: [], categories: [], kleinunternehmer: false, today: "2026-12-16" })),
@@ -43,6 +45,7 @@ vi.mock("../modules/kostenstellen/index.ts", () => ({ kostenstellenZurWahl: vi.f
 vi.mock("../modules/eigene-konten/index.ts", () => ({
   ownAccountsOverview: vi.fn(async () => ({ accounts: [{ id: "mobil", account: "4926", name: "Mobilfunk" }] })),
 }));
+vi.mock("../modules/bank/index.ts", () => ({ dauerbelegNichtVorschlagen: M.dauerbelegNichtVorschlagen }));
 vi.mock("../modules/belege/index.ts", async () => {
   const { z } = await import("zod");
   return {
@@ -71,6 +74,7 @@ vi.mock("../modules/belege/index.ts", async () => {
     createDauerbelegAusBeleg: M.createDauerbelegAusBeleg,
     updateDauerbeleg: M.updateDauerbeleg,
     vorlageAusBeleg: M.vorlageAusBeleg,
+    vorlageAusUmsatz: M.vorlageAusUmsatz,
     offeneOriginaleZurSha: M.offeneOriginaleZurSha,
     shaAusBeleg: M.shaAusBeleg,
   };
@@ -156,6 +160,22 @@ describe("saveDauerbeleg aus einem Beleg (#3298)", () => {
     const ergebnis = await formAngaben(aufruf({ beleg: lang }));
     expect(M.vorlageAusBeleg).toHaveBeenCalledWith(lang, expect.any(String));
     expect(ergebnis.vorlage).toBeNull();
+  });
+
+  it("getDauerbelegForm belegt aus einem Umsatz vor, bei einer ungültigen Kennung bleibt das Formular leer (#4063)", async () => {
+    const umsatz = "7c1f3a52-6f0e-4b1d-9a54-2c7d1e0f8b36";
+    M.vorlageAusUmsatz.mockResolvedValue({ transactionId: umsatz });
+    expect(await formAngaben(aufruf({ umsatz }))).toMatchObject({ vorlage: null, ausUmsatz: { transactionId: umsatz } });
+    expect(await formAngaben(aufruf({ umsatz: "quatsch" }))).toMatchObject({ ausUmsatz: null });
+    expect(M.vorlageAusUmsatz).toHaveBeenCalledOnce();
+  });
+
+  it("dismissDauerbelegVorschlag reicht Nutzer und Umsatz weiter (#4063)", async () => {
+    const umsatz = "7c1f3a52-6f0e-4b1d-9a54-2c7d1e0f8b36";
+    const ablehnen = dismissDauerbelegVorschlag as unknown as (args: unknown) => Promise<unknown>;
+    await ablehnen(aufruf({ transactionId: umsatz }));
+    expect(M.dauerbelegNichtVorschlagen).toHaveBeenCalledWith("nutzer-1", umsatz);
+    await expect(ablehnen(aufruf({ transactionId: "quatsch" }))).rejects.toThrow();
   });
 
   it("getDauerbelegForm fragt ohne Beleg-Kennung nicht nach einer Vorlage", async () => {

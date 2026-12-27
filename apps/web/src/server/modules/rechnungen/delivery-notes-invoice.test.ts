@@ -841,6 +841,44 @@ describe.skipIf(!testDatabaseUrl)("Rechnung aus Lieferscheinen (Postgres)", () =
     await expect(abrechnen(lsR.id)).rejects.toThrow("hat einen festen Rabatt");
   });
 
+  it("Privatkunde im EU-Ausland (#3656): behält die gemeinsame Antwort; fehlt sie an einer Bestätigung, fragt die Rechnung neu", async () => {
+    await sql`update contacts set land = 'AT', plz = '1010', ort = 'Wien' where id = ${contactId}`;
+    const euConsumer = { isPrivateCustomer: true, supplyKind: "electronic_or_distance" };
+    const mitAntwort = { taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false, euConsumer } };
+    const lieferung = async (extra: Record<string, unknown>) =>
+      (await geliefert((await bestaetigung([SG], extra)).id, "2026-10-05", [{ position: 1, quantity: 1_000 }])).id;
+    const beide = await abrechnen(await lieferung(mitAntwort), await lieferung(mitAntwort));
+    expect(beide.taxDetails?.euConsumer).toEqual(euConsumer);
+    const eine = await abrechnen(await lieferung(mitAntwort), await lieferung({}));
+    expect(eine.taxTreatment).toBe("regulaer");
+    expect(eine.taxDetails?.euConsumer).toBeUndefined();
+  });
+
+  describe("Steuerangaben zweier Bestätigungen an einen Kunden im EU-Ausland (#3656)", () => {
+    const angaben = (patch: Record<string, unknown>) => ({
+      taxDetails: { exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false, ...patch },
+    });
+    const privat = (supplyKind: string) => angaben({ euConsumer: { isPrivateCustomer: true, supplyKind } });
+    const lieferung = async (extra: Record<string, unknown>) =>
+      (await geliefert((await bestaetigung([SG], extra)).id, "2026-10-05", [{ position: 1, quantity: 1_000 }])).id;
+    beforeEach(async () => {
+      await sql`update contacts set land = 'AT', plz = '1010', ort = 'Wien' where id = ${contactId}`;
+    });
+
+    it("zwei verschiedene Arten der Leistung gehen auf getrennte Rechnungen (docs/rechnungen.md, Grenzen)", async () => {
+      await expect(abrechnen(await lieferung(privat("electronic_or_distance")), await lieferung(privat("other_supply")))).rejects.toThrow("getrennt ab");
+    });
+
+    it("ein freier Lieferschein hat keine Antwort: Die Rechnung fragt neu", async () => {
+      const rechnung = await abrechnen(await lieferung(privat("other_supply")), (await frei()).id);
+      expect(rechnung.taxDetails?.euConsumer).toBeUndefined();
+    });
+
+    it("andere Steuerangaben trennen weiter: Verkauf aus dem Anlagevermögen", async () => {
+      await expect(abrechnen(await lieferung(angaben({ assetDisposal: true })), await lieferung({}))).rejects.toThrow("unterscheiden sich (Umsatzsteuer)");
+    });
+  });
+
   it("freier Lieferschein neben einer Bestätigung mit § 13b: getrennt, außer der Kunde hat dieselbe Vorgabe", async () => {
     await sql`update contacts set ust_id = 'DE811115368' where id = ${contactId}`;
     const a = await bestaetigung([{ ...SG, taxRate: 0 }], { taxTreatment: "bauleistung_13b" });

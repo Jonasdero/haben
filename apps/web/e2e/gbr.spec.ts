@@ -5,10 +5,10 @@ import { bezahlungWaehlen, nettoEintragen } from "./beleg-positionen.ts";
 import { currentDay, currentYear } from "./daten.ts";
 import { wegWaehlen } from "./bank-panel.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
-import { ericSenden } from "./elster-senden.ts";
+import { ericSenden, vermerkDialog, vermerkKarte } from "./elster-senden.ts";
 import { einrichten } from "./einrichtung.ts";
 import { waehleKategorie } from "./kategorie.ts";
-import { aufgeklappt, gehe, warteAufSeite } from "./warten.ts";
+import { aufgeklappt, fokusAuf, gehe, warteAufSeite } from "./warten.ts";
 
 test("GbR einrichten, Schlüssel speichern und eine Einlage in der Feststellung ausweisen", async ({ page }) => {
   await einrichten(page);
@@ -324,7 +324,22 @@ test("GbR einrichten, Schlüssel speichern und eine Einlage in der Feststellung 
 
   await test.step("Bankabgleich auf dem Privatkonto fragt bei jeder Buchungsart nach dem Gesellschafter (#2771)", () => privatkontoBuchen(page, feststellung));
   await test.step("Gewerbesteuer der GbR mit ELSTER prüfen (#2731)", () => gewstPruefen(page));
+  await test.step("Gewerbesteuer des Vorjahres als anders abgegeben vermerken: Der Fokus geht auf die Meldung", () => gewstVermerken(page, year - 1));
 });
+
+async function gewstVermerken(page: Page, jahr: number) {
+  await gehe(page, `/jahreserklaerung/${jahr}`);
+  const dialog = await vermerkDialog(page, "gewst", jahr);
+  await dialog.getByLabel("Transferticket").fill("GEWST123456789");
+  await dialog.getByLabel("Begründung").fill("Von der Steuerberatung über DATEV übermittelt.");
+  await dialog.getByRole("button", { name: "Vermerken" }).click();
+  await fokusAuf(
+    page,
+    vermerkKarte(page, "gewst", jahr)
+      .getByRole("status")
+      .filter({ hasText: `Gewerbesteuererklärung ${jahr} als abgegeben vermerkt.` }),
+  );
+}
 
 async function erloesBuchen(page: Page, datum?: string) {
   await gehe(page, "/buchungen/neu");

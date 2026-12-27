@@ -1,7 +1,7 @@
 import { lstbKmId, toElsterSteuernummer, type LstbWerte, kalenderjahrZeitraum } from "@haben/core";
 import { buildLstbAusdruckPdf, companyFilename, namePart } from "@haben/dokumente";
 import { buildLStBStornoXml, buildLStBXml, lstbOhneSchnittstelle, type ElsterClient, type ElsterResult, type LStBAnweisung } from "@haben/elster";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -40,12 +40,13 @@ async function angaben(employeeId: string, year: number, q: Db | Tx): Promise<Ls
   const company = await loadCompany(q);
   const fehler = firmenfehler(company);
   if (fehler.length > 0) throw new LohnError(fehler.join(" "));
-  // Die Angaben zur Person aus der letzten festgeschriebenen Abrechnung des Jahres, wie im Lohnkonto
+  // Die Angaben zur Person aus der letzten festgeschriebenen, nicht stornierten Abrechnung des Jahres, wie im Lohnkonto
   const p = schema.payslips;
   const [letzte] = await q
     .select({ mitarbeiter: p.mitarbeiter })
     .from(p)
-    .where(and(eq(p.employeeId, employeeId), eq(p.year, year), isNotNull(p.lockedAt)))
+    .leftJoin(schema.payslipCancellations, eq(schema.payslipCancellations.payslipId, p.id))
+    .where(and(eq(p.employeeId, employeeId), eq(p.year, year), isNotNull(p.lockedAt), isNull(schema.payslipCancellations.id)))
     .orderBy(sql`${p.month} desc`, sql`${p.createdAt} desc`)
     .limit(1);
   if (!letzte) throw new LohnError(`Für ${year} ist keine Abrechnung festgeschrieben.`);
@@ -231,10 +232,19 @@ export function stornoLstb(actor: string, client: ElsterClient, options: LstbSub
   });
 }
 
+/** Werte, die ein Vermerk festhält; keine beim Storno und dort, wo Haben nicht bescheinigen kann („nicht unterstützt“) */
+function vermerkWerte(art: z.infer<typeof lstbVermerkSchema>["art"], ergebnis: LstbMitarbeiter["ergebnis"]): LstbWerte | null {
+  if (art === "storno") return null;
+  if (ergebnis.status === "bereit") return ergebnis.werte;
+  if (ergebnis.status !== "nicht-unterstuetzt") throw new LohnError(ergebnis.meldung);
+  return null;
+}
+
 /**
  * Vermerkt eine im ELSTER-Portal übermittelte Bescheinigung, Korrektur oder Stornierung mit Tag und Transferticket. Neu und
- * Korrektur halten die Werte fest, die Haben gerade rechnet; kann Haben für den Mitarbeiter nicht bescheinigen („nicht
- * unterstützt“), steht die Bescheinigung ohne Werte im Verlauf.
+ * Korrektur halten die Werte und die Angaben zu Firma und Person fest, wie Haben sie beim Vermerk hat, wie beim Senden über
+ * ERiC: Eine Korrektur trägt eigene Angaben zu beiden (§ 93c Abs. 3 Satz 2 mit Abs. 1 Nr. 2 AO). Das Storno behält die der
+ * Bescheinigung, die es aufhebt. Kann Haben für den Mitarbeiter nicht bescheinigen, steht sie ohne Werte im Verlauf.
  */
 export async function vermerkeLstb(actor: string, input: z.input<typeof lstbVermerkSchema>, heute: string): Promise<void> {
   const v = lstbVermerkSchema.parse(input);
@@ -242,18 +252,9 @@ export async function vermerkeLstb(actor: string, input: z.input<typeof lstbVerm
   const vermerken = async (tx: Tx) => {
     const m = await mitarbeiterStand(v.employeeId, v.year, heute, tx);
     const offen = !m.aktuell || m.aktuell.art === "storno";
-    let werte: LstbWerte | null = null;
-    if (v.art === "neu") {
-      if (!offen) throw new LohnError("Für das Jahr ist schon eine Bescheinigung übermittelt; vermerke eine Korrektur oder ein Storno.");
-      if (m.ergebnis.status === "bereit") werte = m.ergebnis.werte;
-      else if (m.ergebnis.status !== "nicht-unterstuetzt") throw new LohnError(m.ergebnis.meldung);
-    } else {
-      if (offen) throw new LohnError("Es gibt keine übermittelte Bescheinigung, die sich korrigieren oder stornieren ließe.");
-      if (v.art === "korrektur") {
-        if (m.ergebnis.status === "bereit") werte = m.ergebnis.werte;
-        else if (m.ergebnis.status !== "nicht-unterstuetzt") throw new LohnError(m.ergebnis.meldung);
-      }
-    }
+    if (v.art === "neu" && !offen) throw new LohnError("Für das Jahr ist schon eine Bescheinigung übermittelt; vermerke eine Korrektur oder ein Storno.");
+    if (v.art !== "neu" && offen) throw new LohnError("Es gibt keine übermittelte Bescheinigung, die sich korrigieren oder stornieren ließe.");
+    const werte = vermerkWerte(v.art, m.ergebnis);
     await tx.insert(schema.lstbSubmissions).values({
       employeeId: v.employeeId,
       year: v.year,
@@ -262,7 +263,7 @@ export async function vermerkeLstb(actor: string, input: z.input<typeof lstbVerm
       kmId: null,
       refKmId: v.art === "neu" ? null : (m.aktuell?.kmId ?? null),
       werte,
-      angaben: m.aktuell?.angaben ?? (await angaben(v.employeeId, v.year, tx)),
+      angaben: v.art === "storno" && m.aktuell ? m.aktuell.angaben : await angaben(v.employeeId, v.year, tx),
       datum: v.datum,
       grund: v.grund,
       ok: true,

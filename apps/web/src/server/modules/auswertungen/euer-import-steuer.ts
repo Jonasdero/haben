@@ -17,7 +17,8 @@ import {
 import { and, eq, inArray, isNotNull, lt, notInArray } from "drizzle-orm";
 import { alias } from "drizzle-orm/pg-core";
 import { schema, type Db, type Tx } from "../../db/index.ts";
-import { offenerSaldo, rechnungsAnteile } from "./euer-journal-anteile.ts";
+import { rechnungsAnteile } from "./euer-journal-anteile.ts";
+import { offenerSaldo } from "./euer-journal-stand.ts";
 import {
   anhaengen,
   bloecke,

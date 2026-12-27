@@ -85,16 +85,19 @@ describe.skipIf(!testDatabaseUrl)("Pläne der Schnellsuche (#1051, Postgres)", (
     expect(teureScans(alle, ["invoices", "documents"])).toEqual([]);
   }, 60_000);
 
-  it("liest bei 5.000 Kontakten mit Ansprechpartnern nicht jeden Kontakt", async () => {
+  it("liest bei 5.000 Kontakten mit Ansprechpartnern und Notizen nicht jeden Kontakt", async () => {
     await sql`insert into contacts (id, name, kundennummer) select md5('k' || i)::uuid, 'Kunde ' || i, 'K-' || i from generate_series(1, 5000) i`;
     await sql`insert into contact_persons (contact_id, name, email, created_by) select md5('k' || i)::uuid, 'Person ' || i, 'p' || i || '@example.com', 'test' from generate_series(1, 5000) i`;
-    for (const tabelle of ["contacts", "contact_persons"]) await sql.unsafe(`vacuum analyze ${tabelle}`);
+    await sql`insert into contact_notes (contact_id, text, created_by) select md5('k' || i)::uuid, 'Notiz ' || md5(i::text), 'test' from generate_series(1, 5000) i`;
+    for (const tabelle of ["contacts", "contact_persons", "contact_notes"]) await sql.unsafe(`vacuum analyze ${tabelle}`);
     const { contactsPart } = await import("../modules/stammdaten/contact-search.ts");
     const { searchPartsQuery } = await import("../db/search-parts.ts");
     const { PgDialect } = await import("drizzle-orm/pg-core");
     const alle = await plan(new PgDialect().sqlToQuery(searchPartsQuery({ contacts: contactsPart("Bergblick") })));
-    expect(teureScans(alle, ["contacts", "contact_persons"])).toEqual([]);
-    expect(alle.map((k) => k["Index Name"])).toEqual(expect.arrayContaining(["contacts_name_suchform_trgm_idx", "contact_persons_name_suchform_trgm_idx"]));
+    expect(teureScans(alle, ["contacts", "contact_persons", "contact_notes"])).toEqual([]);
+    expect(alle.map((k) => k["Index Name"])).toEqual(
+      expect.arrayContaining(["contacts_name_suchform_trgm_idx", "contact_persons_name_suchform_trgm_idx", "contact_notes_text_trgm_idx"]),
+    );
   }, 60_000);
 
   it("liest für ein Konto in jeder von 20.000 Buchungen nur die neuesten, nicht alle", async () => {
@@ -105,6 +108,8 @@ describe.skipIf(!testDatabaseUrl)("Pläne der Schnellsuche (#1051, Postgres)", (
       await tx`insert into journal_lines (entry_id, account, debit, credit)
         select md5('jk' || i)::uuid, a.account, a.debit, a.credit
         from generate_series(1, 20000) i, (values ('4930', 5000, 0), ('1200', 0, 5000)) a(account, debit, credit)`;
+      // Sonst dauert das Festschreiben Minuten, wenn Autovacuum die Tabellen gerade noch leer sah (siehe search.test.ts)
+      await tx`analyze journal_entries, journal_lines`;
       await tx`update journal_entries set locked_at = now() where locked_at is null`;
     });
     for (const tabelle of ["journal_entries", "journal_lines"]) await sql.unsafe(`vacuum analyze ${tabelle}`);

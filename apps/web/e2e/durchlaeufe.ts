@@ -167,6 +167,14 @@ export const DURCHLAEUFE = {
   // Ansprechpartner und Anrede aus rechnungen-kasse getrennt, damit beide unter 240 s bleiben (e2e/dauern.ts). 116 bis 123
   // bleiben frei: Ab dem Standard 3100 sind das die festen Ports der SSO-Specs
   "rechnungen-ansprechpartner": 124,
+  // Angaben zur Bewirtung am Beleg (#4055), der ganze Weg am Handy; in belege-steuern-handy läge der Abschnitt zu nah an 240 s
+  "belege-steuern-bewirtung": 125,
+  // Abschlag, Lieferscheine und Verrechnung aus rechnungen-abrechnung getrennt, ebenso
+  "rechnungen-lieferscheine": 126,
+  // Liste der eigenen Layouts aus layouts.spec.ts getrennt, damit „mit-daten“ unter 280 s bleibt (e2e/dauern.ts)
+  "gestaltung-layouts": 127,
+  // Fokus in der Karte „Markenprofile“, aus demselben Grund nicht in markenprofile.spec.ts
+  "gestaltung-markenprofile": 128,
 } as const;
 export type Durchlauf = keyof typeof DURCHLAEUFE;
 
@@ -187,6 +195,7 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
   "belege-steuern-einstellungen": "belege-steuern",
   "belege-steuern-steuersatz": "belege-steuern",
   "belege-steuern-handy": "belege-steuern",
+  "belege-steuern-bewirtung": "belege-steuern",
   "belege-steuern-positionen": "belege-steuern",
   "belege-steuern-vorsteuer": "belege-steuern",
   "belege-steuern-kostenstellen": "belege-steuern",
@@ -201,6 +210,7 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
   "rechnungen-verlassen": "rechnungen",
   "rechnungen-positionen": "rechnungen",
   "rechnungen-abrechnung": "rechnungen",
+  "rechnungen-lieferscheine": "rechnungen",
   "rechnungen-speichern": "rechnungen",
   "rechnungen-editor": "rechnungen",
   "gmbh-geschaeftsbrief": "gmbh",
@@ -214,12 +224,12 @@ export const ABZUG_AUS: Partial<Record<Durchlauf, Durchlauf>> = {
 /** Die Spec eines Durchlaufs; „ablauf“ heißt app.spec.ts */
 export const specDatei = (durchlauf: Durchlauf) => (durchlauf === "ablauf" ? "app.spec.ts" : `${durchlauf}.spec.ts`);
 
-/** Projekte in playwright.config.ts, die den Hauptserver auf PORT nutzen; „mit-daten“ in vier Gruppen (MIT_DATEN) */
-export const HAUPTPROJEKTE = ["grundbestand", "mit-daten", "mit-daten-2", "mit-daten-3", "mit-daten-4", "handy-webkit", "ohne-daten"] as const;
-export type Projekt = (typeof HAUPTPROJEKTE)[number] | Durchlauf;
-
 /** Die Gruppen, die nach „grundbestand“ mit dessen Daten und Sitzung laufen; jede in einem eigenen CI-Teil */
-export const MIT_DATEN = ["mit-daten", "mit-daten-2", "mit-daten-3", "mit-daten-4"] as const satisfies readonly Projekt[];
+export const MIT_DATEN = ["mit-daten", "mit-daten-2", "mit-daten-3", "mit-daten-4", "mit-daten-5"] as const;
+
+/** Projekte in playwright.config.ts, die den Hauptserver auf PORT nutzen */
+export const HAUPTPROJEKTE = ["grundbestand", ...MIT_DATEN, "handy-webkit", "ohne-daten"] as const;
+export type Projekt = (typeof HAUPTPROJEKTE)[number] | Durchlauf;
 
 /**
  * Die Dateien, die nach „grundbestand“ mit dessen Daten und Sitzung laufen. e2e/zuschnitt.ts verteilt sie nach ihrer
@@ -247,6 +257,7 @@ export const MIT_DATEN_DATEIEN = [
   "datumsfelder.spec.ts",
   "einstellungen-export.spec.ts",
   "firmenname.spec.ts",
+  "formular-dialog.spec.ts",
   "formularhinweise.spec.ts",
   "fundstellen.spec.ts",
   "handy-felder.spec.ts",
@@ -268,8 +279,10 @@ export const MIT_DATEN_DATEIEN = [
   "markenprofile.spec.ts",
   "mehrere-inhaber.spec.ts",
   "nav-einfahrbar.spec.ts",
+  "planung.spec.ts",
   "platzhalter.spec.ts",
   "rechtsform.spec.ts",
+  "rollposition.spec.ts",
   "seiten.spec.ts",
   "seitenansicht.spec.ts",
   "seitenwechsel.spec.ts",
@@ -279,6 +292,7 @@ export const MIT_DATEN_DATEIEN = [
   "steuerberatung.spec.ts",
   "vertrieb.spec.ts",
   "theme-picker.spec.ts",
+  "uebersicht-anpassen.spec.ts",
   "verfahrensdokumentation.spec.ts",
   "vertraege.spec.ts",
   "vorpruefung.spec.ts",

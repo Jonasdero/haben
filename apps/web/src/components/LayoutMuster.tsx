@@ -11,7 +11,9 @@ import {
   type LayoutRef,
   type LetterheadDesign,
 } from "@haben/core";
+import { meldungMitFokus } from "../lib/fokus-woanders.ts";
 import { useAction } from "../lib/use-action.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { fehlendeSchriftenText } from "../lib/schriften-meldungen.ts";
 import { type LoadedSheet, type SheetRenderer, useRenderedSheet } from "../lib/use-rendered-sheet.ts";
 import { assignLayoutToAllFn, renderLayoutMuster } from "../server/functions/layouts.ts";
@@ -87,6 +89,9 @@ export function LayoutMusterWahl({
     ...layouts.map(({ id, name, art }) => ({ ref: { kind: "eigen" as const, id }, name, art })),
   ];
   const [entwurf, setEntwurf] = useState<Entwurf | null>(null);
+  // Die Zeile mit „Verwerfen“ und „Übernehmen“ verschwindet mit dem Entwurf, der Fokus geht dann auf die Meldung
+  const zeile = useRef<HTMLDivElement>(null);
+  useFokusNachSperre(busy);
   // Das Blatt soll neu gesetzt werden, wenn die Gestaltung, das Logo, das Briefpapier oder ein eigenes Layout sich ändert
   const revision = JSON.stringify([profil, logo, background, design, layouts.map(({ id, updatedAt }) => [id, String(updatedAt)])]);
   // Welche Kachel „Aktuell“ trägt: ein Layout kann für mehrere Belegarten gelten
@@ -100,13 +105,25 @@ export function LayoutMusterWahl({
   const optionen = entwurf?.optionen ?? design.layoutOptions;
   const optionsId = betrachteteOptionen(design, entwurf);
 
-  const waehlen = (ref: LayoutRef) => setEntwurf((stand) => ({ ref, optionen: stand?.optionen ?? design.layoutOptions }));
+  /** Ein neuer Entwurf nimmt die Meldung zum vorigen weg */
+  const vormerken = (naechster: (stand: Entwurf | null) => Entwurf) => {
+    setEntwurf(naechster);
+    setNotice(null);
+  };
 
-  const aendern = (layoutOptions: LetterheadDesign["layoutOptions"]) => setEntwurf((stand) => ({ ref: stand?.ref ?? null, optionen: layoutOptions }));
+  const waehlen = (ref: LayoutRef) => vormerken((stand) => ({ ref, optionen: stand?.optionen ?? design.layoutOptions }));
+
+  const aendern = (layoutOptions: LetterheadDesign["layoutOptions"]) => vormerken((stand) => ({ ref: stand?.ref ?? null, optionen: layoutOptions }));
+
+  const verwerfen = () => {
+    setNotice(meldungMitFokus("Verworfen. Es gilt weiter, was gespeichert ist.", zeile.current));
+    setEntwurf(null);
+  };
 
   const senden = async () => {
     if (!entwurf) return;
     let ohne: string[] = [];
+    const weg = zeile.current;
     const ok = await run(async () => {
       if (entwurf.ref) {
         const { types } = await assignAll({ data: { ref: entwurf.ref, profil } });
@@ -116,11 +133,11 @@ export function LayoutMusterWahl({
       await router.invalidate();
       setEntwurf(null);
     });
-    if (ok)
-      setNotice({
-        tone: "ok",
-        text: ohne.length === 0 ? GESPEICHERT : `Gespeichert, außer für ${ohne.join(", ")}: Dort passt das Layout nicht, es bleibt beim bisherigen.`,
-      });
+    if (!ok) return;
+    const text = ohne.length === 0 ? GESPEICHERT : `Gespeichert, außer für ${ohne.join(", ")}: Dort passt das Layout nicht, es bleibt beim bisherigen.`;
+    const meldung = meldungMitFokus(text, weg);
+    // Was nicht gespeichert ist, kommt auch dann ins Bild, wenn man schon woanders ist
+    setNotice(ohne.length === 0 ? meldung : { ...meldung, ruhig: undefined });
   };
 
   return (
@@ -152,11 +169,11 @@ export function LayoutMusterWahl({
       )}
       <LayoutZuordnung design={design} layouts={layouts} />
       {entwurf && (
-        <div className="actions layout-muster-entwurf">
+        <div ref={zeile} className="actions layout-muster-entwurf">
           <p className="small muted" style={{ margin: 0 }}>
             Angesehen und verändert, noch nicht gespeichert.
           </p>
-          <button type="button" className="btn" disabled={busy} onClick={() => setEntwurf(null)}>
+          <button type="button" className="btn" disabled={busy} onClick={verwerfen}>
             Verwerfen
           </button>
           <button type="button" className="btn btn-primary" disabled={busy} onClick={() => void senden()}>

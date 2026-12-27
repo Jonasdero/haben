@@ -10,8 +10,9 @@
  * Budget bleibt. Nur Läufe mit dem Zuschnitt von main nehmen: Ein Lauf, in dem Abschnitte neben anderen Servern liefen,
  * misst sie zu langsam (e2e/zuschnitt.ts).
  *
- * Braucht `gh` mit Lesezugriff auf das Repository. Die Logs reichen: Playwright (Reporter „list“) schreibt jede Zeile mit
- * Projekt, Datei und Dauer, GitHub stellt jeder Zeile die Uhrzeit voran; Vitest schreibt je Datei die Dauer.
+ * Braucht `gh` ab 2.97 mit Lesezugriff auf das Repository: Ohne `--allow-escape-sequences` bricht es bei den Farbcodes
+ * der Logs ab. Die Logs reichen: Playwright (Reporter „list“) schreibt jede Zeile mit Projekt, Datei und Dauer, GitHub
+ * stellt jeder Zeile die Uhrzeit voran; Vitest schreibt je Datei die Dauer.
  */
 import { execFileSync } from "node:child_process";
 import { writeFileSync } from "node:fs";
@@ -118,7 +119,7 @@ export function alsJson(daten: object): string {
 }
 
 const REPO = "Speicherstadt/haben";
-const gh = (pfad: string) => execFileSync("gh", ["api", pfad], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
+const gh = (pfad: string, ...optionen: string[]) => execFileSync("gh", ["api", pfad, ...optionen], { encoding: "utf8", maxBuffer: 256 * 1024 * 1024 });
 
 if (import.meta.main) {
   const laeufe = process.argv.slice(2);
@@ -131,7 +132,9 @@ if (import.meta.main) {
   );
   // Ein übersprungener Job (Lauf nur mit Doku) hat kein Log
   const logs = (praefix: string) =>
-    jobs.filter((job) => job.name.startsWith(praefix) && job.conclusion === "success").map((job) => gh(`repos/${REPO}/actions/jobs/${job.id}/logs`));
+    jobs
+      .filter((job) => job.name.startsWith(praefix) && job.conclusion === "success")
+      .map((job) => gh(`repos/${REPO}/actions/jobs/${job.id}/logs`, "--allow-escape-sequences"));
   const e2e = logs("e2e-teil").map(e2eAusLog);
   const vitest = logs("test-teil").map(vitestAusLog);
   if (e2e.length === 0 || vitest.length === 0) throw new Error(`Läufe ${laeufe.join(", ")}: keine Jobs e2e-teil oder test-teil`);

@@ -24,7 +24,7 @@ export function istVolltextSuche(query: string): boolean {
   return q.length >= VOLLTEXT_AB && parseDateSearch(q) === null && !istBetragseingabe(q);
 }
 
-export type FundArt = "position" | "einleitung" | "hinweis" | "lieferschein" | "notiz" | "pdf";
+export type FundArt = "position" | "einleitung" | "hinweis" | "lieferschein" | "notiz" | "pdf" | "ocr";
 
 /** Wo eine Eingabe nur in Positionen oder Texten passt; der Text so, wie er gespeichert ist */
 export interface Fundstelle {
@@ -39,6 +39,7 @@ const FUND_ART: Record<FundArt, string> = {
   lieferschein: "Lieferscheinnummer",
   notiz: "Notiz",
   pdf: "PDF",
+  ocr: "OCR-Text",
 };
 
 /** Zeichen, die `unaccent` in PostgreSQL zu mehreren Buchstaben oder ohne Zerlegung umschreibt */

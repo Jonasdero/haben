@@ -2,6 +2,7 @@ import { formatDecimal, formatEuro } from "@haben/core";
 import { useState } from "react";
 import { ArticleDialog } from "./ArticleDialog.tsx";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
+import { EuSchwelleDialog } from "./EuSchwelleDialog.tsx";
 import { FestschreibenHinweise } from "./FestschreibenHinweise.tsx";
 import { FINALIZE_DIALOG_TEXT } from "./InvoiceEditorHinweise.tsx";
 import { NewContactDialog } from "./NewContactDialog.tsx";
@@ -9,7 +10,7 @@ import { NullsatzDialog } from "./NullsatzDialog.tsx";
 import { UmsatzgrenzeDialog } from "./UmsatzgrenzeDialog.tsx";
 import type { InvoiceEditorModel } from "./use-invoice-editor.ts";
 
-// Dialoge des Editors: Festschreiben, 0 %, Umsatzgrenze, Entwurf löschen, neuer Kunde und neuer Artikel
+// Dialoge des Editors: Festschreiben, 0 %, Umsatzgrenze, EU-Schwelle, Entwurf löschen, neuer Kunde und neuer Artikel
 
 export function InvoiceEditorDialogs({ editor }: { editor: InvoiceEditorModel }) {
   const {
@@ -20,24 +21,19 @@ export function InvoiceEditorDialogs({ editor }: { editor: InvoiceEditorModel })
     currencyCode,
     deleteNow,
     earlierThanLast,
+    euKunde,
     finalizeNow,
-    finalizeSaved,
     newArticle,
     newContactName,
     nextNumber,
-    nullsatzfrage,
     numberDate,
     pickArticle,
     previewGross,
     quote,
-    run,
     setConfirming,
     setConfirmingDelete,
     setNewArticle,
     setNewContactName,
-    setNullsatzfrage,
-    setUmsatzwarnung,
-    umsatzwarnung,
     units,
     ustIdPruefen,
   } = editor;
@@ -65,29 +61,20 @@ export function InvoiceEditorDialogs({ editor }: { editor: InvoiceEditorModel })
           </>
         ) : (
           <>
-            <FestschreibenHinweise open={confirming} earlierThanLast={earlierThanLast} numberDate={numberDate} ustId={ustIdPruefen} onSperre={setUstIdSperrt} />
+            <FestschreibenHinweise
+              open={confirming}
+              earlierThanLast={earlierThanLast}
+              numberDate={numberDate}
+              ustId={ustIdPruefen}
+              euKunde={euKunde}
+              onSperre={setUstIdSperrt}
+            />
             <p>{FINALIZE_DIALOG_TEXT}</p>
             <p>Danach ist die Rechnung nicht mehr änderbar; Korrekturen laufen über Storno oder Rechnungskorrektur.</p>
           </>
         )}
       </ConfirmDialog>
-      {nullsatzfrage && (
-        <NullsatzDialog
-          netto={nullsatzfrage.netto}
-          onClose={() => setNullsatzfrage(null)}
-          onConfirm={() => void run(() => finalizeSaved(nullsatzfrage.id, nullsatzfrage.version, { nullsatz: true }))}
-        />
-      )}
-      {umsatzwarnung && (
-        <UmsatzgrenzeDialog
-          warnung={umsatzwarnung}
-          action="festschreiben"
-          onClose={() => setUmsatzwarnung(null)}
-          onConfirm={() => void run(() => finalizeSaved(umsatzwarnung.id, umsatzwarnung.version, { umsatzgrenze: umsatzwarnung }))}
-        >
-          <p>Bei Abbruch bleibt die Rechnung als Entwurf gespeichert.</p>
-        </UmsatzgrenzeDialog>
-      )}
+      {!quote && <Rueckfragen editor={editor} />}
       <ConfirmDialog
         open={confirmingDelete}
         title="Entwurf löschen?"
@@ -114,6 +101,49 @@ export function InvoiceEditorDialogs({ editor }: { editor: InvoiceEditorModel })
         }}
         onClose={() => setNewArticle(null)}
       />
+    </>
+  );
+}
+
+/**
+ * Rückfragen des Servers beim Festschreiben einer Rechnung; jede gibt weiter, was davor schon bestätigt wurde, und beim
+ * Schließen den Fokus an „Festschreiben“ zurück (#4135)
+ */
+function Rueckfragen({ editor }: { editor: InvoiceEditorModel }) {
+  const { euSchwellenfrage, festschreibenRef, finalizeSaved, nullsatzfrage, run, setEuSchwellenfrage, setNullsatzfrage, setUmsatzwarnung, umsatzwarnung } =
+    editor;
+  return (
+    <>
+      {nullsatzfrage && (
+        <NullsatzDialog
+          netto={nullsatzfrage.netto}
+          fokusDanach={festschreibenRef}
+          onClose={() => setNullsatzfrage(null)}
+          onConfirm={() => void run(() => finalizeSaved(nullsatzfrage.id, nullsatzfrage.version, { ...nullsatzfrage.bestaetigt, nullsatz: true }))}
+        />
+      )}
+      {umsatzwarnung && (
+        <UmsatzgrenzeDialog
+          warnung={umsatzwarnung}
+          action="festschreiben"
+          fokusDanach={festschreibenRef}
+          onClose={() => setUmsatzwarnung(null)}
+          onConfirm={() => void run(() => finalizeSaved(umsatzwarnung.id, umsatzwarnung.version, { ...umsatzwarnung.bestaetigt, umsatzgrenze: umsatzwarnung }))}
+        >
+          <p>Bei Abbruch bleibt die Rechnung als Entwurf gespeichert.</p>
+        </UmsatzgrenzeDialog>
+      )}
+      {euSchwellenfrage && (
+        <EuSchwelleDialog
+          jahr={euSchwellenfrage.jahr}
+          stand={euSchwellenfrage.stand}
+          fokusDanach={festschreibenRef}
+          onClose={() => setEuSchwellenfrage(null)}
+          onConfirm={() =>
+            void run(() => finalizeSaved(euSchwellenfrage.id, euSchwellenfrage.version, { ...euSchwellenfrage.bestaetigt, euSchwelle: euSchwellenfrage.stand }))
+          }
+        />
+      )}
     </>
   );
 }

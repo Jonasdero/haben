@@ -13,8 +13,8 @@ export interface KiIbanAbweichung {
 
 /**
  * Der Beleg, dessen Auslesung gilt: er selbst, nach „Neu erfassen“ (reenterDocument) der stornierte Vorgänger, auch über
- * mehrere Schritte. Die Neuerfassung nutzt dieselbe Datei, aber ohne deren Auslesung; liest die KI sie neu aus, gilt die
- * neue. `union` statt `union all` beendet die Suche auch, falls sich Belege im Kreis ersetzen.
+ * mehrere Schritte. Die Neuerfassung nutzt dieselbe Datei, aber ohne die Auslesung der KI; liest die KI sie neu aus, gilt
+ * die neue. `union` statt `union all` beendet die Suche auch, falls sich Belege im Kreis ersetzen.
  */
 async function belegMitAuslesung(documentId: string): Promise<string | null> {
   const [zeile] = await db.execute<{ id: string }>(sql`with recursive kette(id, vorgaenger, ausgelesen) as (

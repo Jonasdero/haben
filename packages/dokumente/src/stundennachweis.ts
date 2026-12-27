@@ -24,6 +24,10 @@ export interface TimesheetEntry {
   description: string;
   project: string;
   hourlyRateCents: Cents | null;
+  /** Bezeichnung der Position eines Eintrags mit Artikel (#2920); ohne zählt er beim Satz */
+  position?: string | null;
+  /** Trennt gleich benannte Artikel: Jeder hat auf der Rechnung seine eigene Position */
+  articleId?: string | null | undefined;
 }
 
 export interface TimesheetDocument extends Letterhead {
@@ -85,14 +89,22 @@ function distinctRates(entries: readonly TimesheetEntry[]): Cents[] {
 
 const sum = (entries: readonly TimesheetEntry[]) => entries.reduce((total, e) => total + e.minutes, 0);
 
+/** Die Einträge je Position der Rechnung: je Artikel und Satz, ohne Artikel je Satz; nach Satz aufsteigend */
+function byPosition(entries: readonly TimesheetEntry[]): TimesheetEntry[][] {
+  const groups = new Map<string, TimesheetEntry[]>();
+  for (const e of entries) {
+    const key = `${e.articleId ?? ""}\n${e.position ?? ""}\n${e.hourlyRateCents}`;
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  return [...groups.values()].sort((a, b) => (a[0]!.hourlyRateCents ?? 0) - (b[0]!.hourlyRateCents ?? 0));
+}
+
 /**
- * Menge in Std. wie auf der Rechnung: je Stundensatz einmal gerundet (billingPreview), die Summe aus diesen Mengen. Über
- * alle Minuten gerundet wiche sie bei mehreren Sätzen von der Summe der Positionen ab (2 × 20 Minuten: 0,666 statt 0,667).
+ * Menge in Std. wie auf der Rechnung: je Position einmal gerundet (billingPreview), die Summe aus diesen Mengen. Über
+ * alle Minuten gerundet wiche sie bei mehreren Positionen von deren Summe ab (2 × 20 Minuten: 0,666 statt 0,667).
  */
 function invoicedMillis(entries: readonly TimesheetEntry[]): Millis {
-  const byRate = new Map<Cents | null, number>();
-  for (const e of entries) byRate.set(e.hourlyRateCents, (byRate.get(e.hourlyRateCents) ?? 0) + e.minutes);
-  return [...byRate.values()].reduce((total, minutes) => total + minutesToMillis(minutes), 0);
+  return byPosition(entries).reduce((total, group) => total + minutesToMillis(sum(group)), 0);
 }
 
 /** Nummer null: zu einem Entwurf, der noch keine hat (#2397) */
@@ -125,8 +137,16 @@ export function timesheetPdfData(doc: TimesheetData) {
     formatDuration(e.minutes),
   ]);
   const total = (entries: readonly TimesheetEntry[]) => l.durationWithHours(formatDuration(sum(entries)), decimalHours(invoicedMillis(entries), language));
+  // Summe je Position, sobald es mehrere gibt: mit Artikel unter seinem Namen, sonst „Stunden zu …“
+  const positions = byPosition(doc.entries).filter((group) => group[0]!.hourlyRateCents !== null);
   const totals = [
-    ...(withRate ? rates.map((rate) => ({ label: l.totalAt(t.money(rate)), value: total(doc.entries.filter((e) => e.hourlyRateCents === rate)) })) : []),
+    ...(positions.length > 1
+      ? positions.map((group) => {
+          const { position, hourlyRateCents } = group[0]!;
+          const atRate = l.totalAt(t.money(hourlyRateCents!));
+          return { label: position ? `${position}: ${atRate}` : atRate, value: total(group) };
+        })
+      : []),
     { label: l.total, value: total(doc.entries) },
   ];
   // Ohne Briefpapier gesetzt: Den Fuß blendet footerData nur mit Briefpapier aus, hier muss er also immer stehen

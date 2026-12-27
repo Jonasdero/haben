@@ -19,9 +19,11 @@ export function useAbschnitte<K extends string>(props: {
   formId: string;
   busy: boolean;
   runAction: Aktion;
+  /** Der Abschnitt, in dem beim Öffnen schon etwas zu tun ist; er steht dann offen (DESIGN.md, Aufklappen) */
+  zuTun?: NoInfer<K> | undefined;
 }) {
-  const { ids, felder, formId, busy, runAction } = props;
-  const [offen, setOffen] = useState(() => Object.fromEntries(Object.keys(ids).map((k) => [k, false])) as Record<K, boolean>);
+  const { ids, felder, formId, busy, runAction, zuTun } = props;
+  const [offen, setOffen] = useState(() => Object.fromEntries(Object.keys(ids).map((k) => [k, k === zuTun])) as Record<K, boolean>);
   const [fokus, setFokus] = useState<readonly string[] | null>(null);
 
   // Erst wenn die Felder nicht mehr gesperrt sind: Ein gesperrtes Feld nimmt den Fokus nicht an

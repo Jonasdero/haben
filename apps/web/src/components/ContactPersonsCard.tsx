@@ -10,8 +10,8 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { Trait } from "./Status.tsx";
 
 /**
- * Ansprechpartner eines Kontakts (#424): Name, Anrede, E-Mail, Telefon und Funktion. Im Entwurf von Rechnung und Angebot wählbar
- * und in der Vorlage einer wiederkehrenden Rechnung (#3465); im PDF steht „z. Hd. <Name>“, in der E-Rechnung der Name als BT-56.
+ * Ansprechpartner eines Kontakts (#424): Name, Anrede, E-Mail, Telefon, Funktion und Abteilung. Im Entwurf von Rechnung und Angebot wählbar
+ * und in der Vorlage einer wiederkehrenden Rechnung (#3465); im PDF stehen Abteilung (#3958) und Name unter dem Firmennamen, in der E-Rechnung als BT-56.
  * Die Anrede setzt nur {anrede} im Text des Belegs ein (#3129). Löschen lässt sich eine Person nur, solange sie auf keinem
  * Angebot, keiner Rechnung und in keiner Vorlage steht (#3832), sonst nur deaktivieren. Höchstens eine aktive Person ist der
  * Standard, den neue Rechnungen, Angebote und Vorlagen vorwählen (#3880).
@@ -23,6 +23,7 @@ export type ContactPersonRow = {
   email: string;
   telefon: string;
   funktion: string;
+  abteilung: string;
   anrede: string;
   isDefault: boolean;
   deactivatedAt: string | null;
@@ -42,6 +43,7 @@ function personAusFormular(formular: HTMLFormElement) {
     email: text("email"),
     telefon: text("telefon"),
     funktion: text("funktion"),
+    abteilung: text("abteilung"),
     isDefault: form.has("isDefault"),
   };
 }
@@ -114,7 +116,7 @@ export function ContactPersonsCard({ contactId, persons }: Props) {
         Ansprechpartner
       </h2>
       <p className="small muted" style={{ margin: 0 }}>
-        Im Angebot, in der Rechnung und in der Vorlage einer wiederkehrenden Rechnung wählbar; das PDF nennt die Person als „z. Hd.“ unter dem Firmennamen, die
+        Im Angebot, in der Rechnung und in der Vorlage einer wiederkehrenden Rechnung wählbar; das PDF nennt Abteilung und Person unter dem Firmennamen, die
         E-Rechnung als Ansprechpartner des Käufers. Beleg und Mahnung behalten den Stand vom Festschreiben, auch wenn sich die Person später ändert. Wer nicht
         mehr dabei ist, wird deaktiviert. Löschen geht, solange die Person auf keinem Angebot und keiner Rechnung steht, auch nicht im Entwurf, und in keiner
         Vorlage gewählt ist.
@@ -192,8 +194,8 @@ function PersonZeile({
         {person.isDefault && <Trait>Standard</Trait>}
         {person.deactivatedAt && <Trait>deaktiviert</Trait>}
       </div>
-      {(person.funktion || person.email || person.telefon) && (
-        <span className="small muted">{[person.funktion, person.email, person.telefon].filter(Boolean).join(" · ")}</span>
+      {(person.funktion || person.abteilung || person.email || person.telefon) && (
+        <span className="small muted">{[person.funktion, person.abteilung, person.email, person.telefon].filter(Boolean).join(" · ")}</span>
       )}
       <div className="actions" style={{ marginTop: 4 }}>
         <button type="button" className="btn btn-sm" disabled={busy} onClick={onAendern} aria-label={`${person.name} ändern`}>
@@ -247,9 +249,14 @@ function PersonFormular({
         <Field label="E-Mail">{(control) => <input {...control} name="email" type="email" maxLength={200} defaultValue={person?.email} />}</Field>
         <Field label="Telefon">{(control) => <input {...control} name="telefon" type="tel" maxLength={50} defaultValue={person?.telefon} />}</Field>
       </div>
-      <Field label="Funktion" hint="Funktion oder Abteilung, etwa „Einkauf“. Steht nur hier, nicht im PDF und nicht in der E-Rechnung.">
-        {(control) => <input {...control} name="funktion" maxLength={100} defaultValue={person?.funktion} />}
-      </Field>
+      <div className="form-row cols-2">
+        <Field label="Funktion" hint="Etwa „Einkaufsleitung“. Steht nur hier, nicht im PDF und nicht in der E-Rechnung.">
+          {(control) => <input {...control} name="funktion" maxLength={100} defaultValue={person?.funktion} />}
+        </Field>
+        <Field label="Abteilung" hint="Etwa „Einkauf“. Steht im PDF zwischen Firma und Name, nicht in der E-Rechnung.">
+          {(control) => <input {...control} name="abteilung" maxLength={100} defaultValue={person?.abteilung} />}
+        </Field>
+      </div>
       {!person?.deactivatedAt && (
         <div className="checkbox-hinted">
           <label className="checkbox">

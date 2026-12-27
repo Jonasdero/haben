@@ -2,6 +2,7 @@ import { PERSONENKONTO_LABEL, type PersonenkontoRolle } from "@haben/core";
 import type { PlannedRow } from "@haben/import";
 import { and, eq } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
+import { lockContacts } from "./contact-sperre.ts";
 
 /*
  * Freigehaltene Personenkonten (Refs #2315): Debitoren und Kreditoren gelöschter Kontakte aus einem Umzug. Kein Kontakt in
@@ -34,11 +35,15 @@ export const reservedOwner = (r: ReservedLedgerAccount) =>
 
 /**
  * Sperre der Firmenzeile wie bei der Vergabe (personenkonten-vergabe.ts) und im Umzug: Wer eine Nummer prüft und setzt,
- * hält sie bis zum Ende der Transaktion. Vor dem ersten Schreiben nehmen, sonst hält der Audit-Trigger schon die Kette,
- * und eine Vergabe, die erst die Firmenzeile und dann die Kette sperrt, wartet im Kreis.
+ * hält sie bis zum Ende der Transaktion. Überall dieselbe Reihenfolge, sonst warten zwei Vorgänge im Kreis (#4049):
+ * 1. die vorhandenen Kontakte, die eine Nummer bekommen sollen (`contactIds`), nach ihrer id; updateContact hält seinen schon
+ * 2. die Firmenzeile
+ * 3. das erste Schreiben, mit dem der Audit-Trigger die Kette sperrt
  */
-export async function lockLedgerAccounts(tx: Tx): Promise<void> {
-  await tx.select({ id: schema.company.id }).from(schema.company).where(eq(schema.company.id, 1)).for("update");
+export async function lockLedgerAccounts(tx: Tx, contactIds: readonly string[] = []): Promise<void> {
+  const { company } = schema;
+  await lockContacts(tx, contactIds);
+  await tx.select({ id: company.id }).from(company).where(eq(company.id, 1)).for("update");
 }
 
 export async function reservedLedgerAccount(q: Db | Tx, role: PersonenkontoRolle, number: number): Promise<ReservedLedgerAccount | null> {
@@ -104,12 +109,18 @@ export async function markReserved<R extends { value: Numbers | null; errors: re
   });
 }
 
-/** Im CSV-Import nach der Suche nach Dubletten: Eine neue Zeile mit freigehaltener Nummer wird ein Fehler */
+/**
+ * Im CSV-Import nach der Suche nach Dubletten: Eine neue Zeile mit freigehaltener Nummer wird ein Fehler, eine Dublette lässt
+ * sich damit auch nicht trotzdem anlegen
+ */
 export async function markReservedPlan<T extends Numbers>(q: Db | Tx, rows: readonly PlannedRow<T>[]): Promise<PlannedRow<T>[]> {
   const problems = await reservedProblems(q);
   return rows.map((row) => {
-    const found = row.status === "neu" ? problems(row.value) : [];
-    return found.length === 0 ? row : { line: row.line, title: row.title, status: "fehler", value: null, message: found.join("; ") };
+    const found = problems(row.status === "dublette" ? (row.createAnyway ?? null) : row.value);
+    if (found.length === 0) return row;
+    const { line, title } = row;
+    if (row.status === "dublette") return { line, title, status: "dublette", value: null, message: [row.message, ...found].join("; ") };
+    return { line, title, status: "fehler", value: null, message: found.join("; ") };
   });
 }
 

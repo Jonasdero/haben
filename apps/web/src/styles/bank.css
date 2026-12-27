@@ -16,8 +16,11 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 @media (forced-colors: active) { .konto-kachel[aria-current="page"] { border-color: Highlight; box-shadow: none; outline: 2px solid Highlight; } }
 .konto-kachel-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .konto-kachel-zeile + .konto-kachel-zeile { line-height: 24px; }
-/* Mit Status oder Vorbehalt ist die Kachel so breit, dass Name und Text ganz zu lesen sind */
-.konto-kachel:has(.status, .konto-vorbehalt) { flex-basis: max-content; max-width: 440px; }
+/* Das Merkmal gehört zum Namen, nicht in die Mitte zwischen Name und Zeit */
+.konto-kachel-zeile > .trait { margin-right: auto; }
+.konto-kachel[aria-current="page"] .trait { border-color: var(--line-strong); }
+/* Mit Status, Vorbehalt oder Merkmal ist die Kachel so breit, dass Name und Text ganz zu lesen sind */
+.konto-kachel:has(.status, .konto-vorbehalt, .trait) { flex-basis: max-content; max-width: min(440px, 100%); }
 /* Der Saldo ist die Hauptsache */
 .konto-saldo { font-size: 18px; font-weight: 600; color: var(--ink); }
 .konto-saldo.betrag-negativ { color: var(--danger-ink); }
@@ -109,6 +112,10 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 .tx-fakten { display: flex; flex-direction: column; gap: 12px; padding: 20px var(--card-pad); }
 .tx-panel > .card > .tx-leer { margin-top: 20px; }
 .tx-handeln { display: flex; flex-direction: column; gap: 12px; }
+/* Vorschlag für einen Dauerbeleg (#4063): gehört nicht zur Zuordnung darüber, deshalb die Linie; Knöpfe so breit wie „Zuordnen“ */
+.tx-reihe { display: flex; flex-direction: column; gap: 12px; }
+.tx-handeln > .tx-reihe:not(:first-child) { margin-top: 8px; padding-top: 20px; border-top: 1px solid var(--line); }
+.tx-reihe > .actions { flex-direction: column; align-items: stretch; }
 .tx-detail-kopf > h2 { margin: 0; font: inherit; overflow-wrap: anywhere; }
 .tx-detail-kopf > .zugang { color: var(--accent-ink); }
 /* Die Liste zählt für Screenreader; den Abstand der Zeilen setzt der Behälter */
@@ -255,6 +262,8 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
   .verbindungen-tabelle .spalte-abruf { grid-area: abruf; padding-left: 44px; }
   .verbindungen-tabelle .spalte-status { grid-area: status; padding-left: 44px; }
   .verbindungen-tabelle .spalte-status:empty { display: none; }
+  /* Lange Namen wie HABEN_ENCRYPTION_KEY schieben die Meldung sonst unter den Knopf */
+  .verbindungen-tabelle .spalte-status .status-detail { overflow-wrap: anywhere; }
   .verbindungen-tabelle .spalte-offen { display: none; }
   .verbindungen-tabelle .spalte-aktionen, .verbindung-aktionen { display: contents; }
   .verbindung-symbole { grid-area: symbole; align-self: center; justify-self: end; margin: -8px -8px -8px 0; }

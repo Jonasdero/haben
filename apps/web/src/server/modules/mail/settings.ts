@@ -1,24 +1,16 @@
-import {
-  MAIL_LANGUAGES,
-  MAIL_TEMPLATE_KINDS,
-  mailTemplateMapSchema,
-  MAX_NAMED_MAIL_TEMPLATES,
-  namedMailTemplateProblem,
-  type MailLanguage,
-  type MailNamedTemplate,
-  type MailTemplateKind,
-} from "@haben/core";
+import { mailTemplateMapSchema } from "@haben/core";
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { encrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Tx } from "../../db/index.ts";
 import { env } from "../../env.ts";
-import { markenVorlagenSetzen, MAX_MARKENPROFILE } from "../stammdaten/index.ts";
+import { mailSignaturSchema, markenSignaturSetzen, markenVorlagenSetzen } from "../stammdaten/index.ts";
 import { localOwnerEmail } from "./recipient.ts";
 import type { MailSettingsRow } from "./transport.ts";
 import { MailError } from "./errors.ts";
 import { readCertificate } from "./graph/certificate.ts";
+import { type MailSignatureInput, mailSignatureSchema, type MailTemplatesInput, mailTemplatesSchema, namedTemplatesSchema } from "./vorlagen-schema.ts";
 
 /** Bekannte Anbieter zum Vorbelegen; Gmail und GMX brauchen ein App-Passwort bzw. freigeschaltetes SMTP */
 export const SMTP_PRESETS = {
@@ -37,43 +29,6 @@ const serverName = (beispiel: string) =>
     .max(253)
     .regex(/^[A-Za-z0-9.-]*$/, `Nur der Servername, z. B. ${beispiel}`);
 const guid = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-const namedTemplateSchema = z
-  .object({
-    id: z.string().trim().min(1).max(40),
-    name: z.string().trim().min(1, "Name der Vorlage fehlt").max(60, "Name der Vorlage: höchstens 60 Zeichen"),
-    kind: z.enum(Object.keys(MAIL_TEMPLATE_KINDS) as [MailTemplateKind, ...MailTemplateKind[]]),
-    language: z.enum(Object.keys(MAIL_LANGUAGES) as [MailLanguage, ...MailLanguage[]]),
-    subject: z.string().trim().max(300).default(""),
-    body: z.string().trim().max(5000).default(""),
-  })
-  .refine((t) => (MAIL_TEMPLATE_KINDS[t.kind].languages as readonly MailLanguage[]).includes(t.language), {
-    message: "Vorlagen für Mahnungen nur auf Deutsch",
-    path: ["language"],
-  });
-
-/** Benannte Vorlagen (#2501); Namen wie in der Karte geprüft (namedMailTemplateProblem in @haben/core) */
-const namedTemplatesSchema = z
-  .array(namedTemplateSchema)
-  .max(MAX_NAMED_MAIL_TEMPLATES, `Höchstens ${MAX_NAMED_MAIL_TEMPLATES} benannte Vorlagen`)
-  .superRefine((list, ctx) => {
-    const problem = list.map((t) => namedMailTemplateProblem(t, list)).find(Boolean);
-    if (problem) ctx.addIssue({ code: "custom", message: problem });
-    if (new Set(list.map((t) => t.id)).size !== list.length) ctx.addIssue({ code: "custom", message: "Doppelte Kennung einer Vorlage" });
-  })
-  .transform((list): MailNamedTemplate[] => list);
-
-/** Die Karte „E-Mail-Vorlagen“ (#2501) speichert für sich, ohne den Zugang */
-export const mailTemplatesSchema = z.object({
-  templates: mailTemplateMapSchema,
-  namedTemplates: namedTemplatesSchema,
-  /** Geänderte Vorlagen von Markenprofilen (#245); sie gehen denen der Firma vor */
-  marken: z
-    .array(z.object({ id: z.uuid(), templates: mailTemplateMapSchema }))
-    .max(MAX_MARKENPROFILE)
-    .default([]),
-});
-export type MailTemplatesInput = z.input<typeof mailTemplatesSchema>;
 
 /** Was beide Versandwege teilen: Absender, Erinnerungen, Vorlagen */
 const common = {
@@ -97,8 +52,8 @@ const common = {
   pruefwertMail: z.boolean().default(true),
 };
 
-/** Absender, Erinnerungen und Vorlagen ohne Versandweg, für die Übernahme aus einer anderen Instanz */
-export const mailCommonSchema = z.object(common);
+/** Absender, Erinnerungen, Vorlagen und Signatur ohne Versandweg, für die Übernahme aus einer anderen Instanz; ohne Signatur bleibt die gespeicherte */
+export const mailCommonSchema = z.object({ ...common, signature: z.optional(mailSignaturSchema), signatureLogo: z.optional(z.boolean()) });
 
 const smtpSchema = z.object({
   transport: z.literal("smtp"),
@@ -197,6 +152,8 @@ export async function loadMailSettings(): Promise<MailSettingsRow | null> {
     pruefwertMail: row?.pruefwertMail ?? true,
     templates: row?.templates ?? {},
     namedTemplates: row?.namedTemplates ?? [],
+    signature: row?.signature ?? "",
+    signatureLogo: row?.signatureLogo ?? false,
     updatedAt: row?.updatedAt ?? new Date(0),
   };
 }
@@ -216,7 +173,10 @@ export async function mailSettingsSummary() {
 
 const MANAGED = "Der E-Mail-Zugang steht in der Konfiguration der Instanz.";
 
-async function savePreferences(tx: Tx, values: z.output<typeof mailPreferencesSchema> | Omit<z.output<typeof mailTemplatesSchema>, "marken">) {
+/** Was die Karten neben dem Zugang speichern */
+type Karte = Omit<z.output<typeof mailTemplatesSchema>, "marken"> | Omit<z.output<typeof mailSignatureSchema>, "marken">;
+
+async function savePreferences(tx: Tx, values: z.output<typeof mailPreferencesSchema> | Karte) {
   const changes = { ...values, updatedAt: new Date() };
   await tx
     .insert(schema.mailSettings)
@@ -323,7 +283,7 @@ export async function saveMailSettings(actor: string, input: MailSettingsInput):
 }
 
 /**
- * Absender, Erinnerungen und Vorlagen aus der Einstellungsdatei einer anderen Instanz (#488), ohne Zugang. Eine Vorgabe der Instanz
+ * Absender, Erinnerungen, Vorlagen und Signatur aus der Einstellungsdatei einer anderen Instanz (#488), ohne Zugang. Eine Vorgabe der Instanz
  * bleibt beim Import unangetastet.
  */
 export async function putMailTemplates(tx: Tx, input: z.input<typeof mailCommonSchema>): Promise<boolean> {
@@ -344,20 +304,32 @@ export async function putMailTemplates(tx: Tx, input: z.input<typeof mailCommonS
   return true;
 }
 
-/** Vorlagen, benannte Vorlagen und die der Markenprofile (#245) in einem Zug; nur bei eingerichtetem Zugang, denn ohne ihn gibt es keinen Versand */
+/** Eine Karte neben dem Zugang, nur bei eingerichtetem Zugang: Ohne ihn gibt es keinen Versand. `folge` ergänzt die Meldung */
+async function karteSpeichern(tx: Tx, werte: Karte, folge: string): Promise<void> {
+  if (env().HABEN_MAIL_FROM) return savePreferences(tx, werte);
+  const updated = await tx
+    .update(schema.mailSettings)
+    .set({ ...werte, updatedAt: new Date() })
+    .where(and(eq(schema.mailSettings.id, 1), ne(schema.mailSettings.transport, "instance")))
+    .returning({ id: schema.mailSettings.id });
+  if (updated.length === 0) throw new MailError(`Richte zuerst den E-Mail-Zugang ein, dann ${folge}.`);
+}
+
+/** Vorlagen, benannte Vorlagen und die der Markenprofile (#245) in einem Zug */
 export async function saveMailTemplates(actor: string, input: MailTemplatesInput): Promise<void> {
   const { marken, ...vorlagen } = mailTemplatesSchema.parse(input);
   await withActor(actor, async (tx) => {
-    if (env().HABEN_MAIL_FROM) await savePreferences(tx, vorlagen);
-    else {
-      const updated = await tx
-        .update(schema.mailSettings)
-        .set({ ...vorlagen, updatedAt: new Date() })
-        .where(and(eq(schema.mailSettings.id, 1), ne(schema.mailSettings.transport, "instance")))
-        .returning({ id: schema.mailSettings.id });
-      if (updated.length === 0) throw new MailError("Richte zuerst den E-Mail-Zugang ein, dann lassen sich Vorlagen speichern.");
-    }
+    await karteSpeichern(tx, vorlagen, "lassen sich Vorlagen speichern");
     for (const { id, templates } of marken) await markenVorlagenSetzen(tx, id, templates);
+  });
+}
+
+/** Signatur, Schalter für das Logo und die Signaturen der Markenprofile in einem Zug (#4021) */
+export async function saveMailSignature(actor: string, input: MailSignatureInput): Promise<void> {
+  const { marken, ...signatur } = mailSignatureSchema.parse(input);
+  await withActor(actor, async (tx) => {
+    await karteSpeichern(tx, signatur, "lässt sich die Signatur speichern");
+    for (const { id, signature } of marken) await markenSignaturSetzen(tx, id, signature);
   });
 }
 

@@ -118,6 +118,10 @@ export const paypalAdapter: PspAdapter<PayPalZugang, PayPalConfig> = {
   zugangAusEingabe(eingabe, config, bisher) {
     const clientId = eingabe.clientId?.trim();
     const clientSecret = eingabe.clientSecret?.trim();
+    if (!bisher && Boolean(clientId) !== Boolean(clientSecret))
+      throw new PayPalError(clientId ? "Das Secret der PayPal-App fehlt." : "Die Client-ID der PayPal-App fehlt.", {
+        felder: [clientId ? "clientSecret" : "clientId"],
+      });
     if (Boolean(clientId) !== Boolean(clientSecret)) throw new PayPalError("Client-ID und Secret gehören zusammen: Trage beide ein oder keines.", AM_ZUGANG);
     if (!clientId || !clientSecret) {
       if (!bisher) throw new PayPalError("Client-ID und Secret der PayPal-App fehlen.", AM_ZUGANG);

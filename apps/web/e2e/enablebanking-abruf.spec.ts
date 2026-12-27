@@ -392,7 +392,7 @@ test("Nach abgelehnter Freigabe steht je Bank höchstens eine Zeile mit dem Grun
 
   // „Neu anmelden“ an der fehlgeschlagenen Zeile: erst noch einmal abgelehnt, dann freigegeben
   await zuVerbindungen();
-  await zurBank("Testbank");
+  await zurBank("Testbank", AB);
   await beiDerBank("Ablehnen", "fehler");
   await zuVerbindungen();
   await expect(fehlgeschlagen).toHaveCount(1);
@@ -401,6 +401,10 @@ test("Nach abgelehnter Freigabe steht je Bank höchstens eine Zeile mit dem Grun
   await expect(fehlgeschlagen.locator(".spalte-status")).toContainText("Die Freigabe wurde bei der Bank abgelehnt.");
   await neuAnmelden("Freigeben", "ok");
   await nurDieVerbindung();
+  // Der Tag vom ersten Versuch gilt weiter (#4119); am Abruf zeigt er sich hier nicht, das Konto hat schon Umsätze
+  expect(await mitDatenbank(async (sql) => [...(await sql`select fetch_from::text as ab from bank_connections where aspsp_name = 'Testbank'`)])).toEqual([
+    { ab: AB },
+  ]);
 
   // Erneuern abgelehnt: Die bisherige Verbindung bleibt daneben aktiv, bis „Bank hinzufügen“ gelingt
   await konto.getByRole("button", { name: "Weitere Aktionen für Testbank Girokonto …9890" }).click();

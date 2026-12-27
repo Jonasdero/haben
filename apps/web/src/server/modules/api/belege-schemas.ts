@@ -11,6 +11,9 @@ import { CENTS, isoDate, page, pageQuery, requestSchemas, responseSchemas, times
 /** Formate wie beim Upload unter Belege; Haben erkennt sie am Inhalt, nicht am Namen oder am angegebenen Typ */
 export const DOCUMENT_MEDIA_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp", "image/heic", "application/xml", "text/xml"] as const;
 
+/** Rund 40 dicht beschriebene Seiten; ein Beleg hat selten mehr als eine, und der Text bleibt weit unter der Grenze des Suchindex */
+const MAX_OCR_TEXT_CHARS = 100_000;
+
 const kostenstelle = (dimension: "KOST1" | "KOST2") =>
   kennungAngabe(
     `Kennung einer Kostenstelle in ${dimension}, z. B. KFZ_A, Groß- und Kleinschreibung zählt; belegt alle betrieblichen Positionen vor. Unbekannt oder archiviert: 422; leer: keine`,
@@ -39,6 +42,13 @@ export const documentUploadSchema = z
         "Anzeigename des Belegs, wenn die Quelle ihn kennt und die Datei unter einem festen Namen schickt, etwa die Webhook-Aktion von Paperless-ngx mit „document.pdf“ (#1904); ohne Endung ergänzt Haben die des erkannten Dateityps, leer gilt der Name aus dem Upload",
       ),
     note: z.string().max(2000).optional().describe("Notiz am Beleg, z. B. woher er kommt"),
+    ocrText: z
+      .string()
+      .max(MAX_OCR_TEXT_CHARS)
+      .optional()
+      .describe(
+        "Text aus der Texterkennung des Archivs, für Scans ohne Textebene und Fotos: Er geht in die KI-Auslesung (nicht mit Anthropic, das die Datei selbst liest) und in die Suche. Text und E-Rechnungsdaten der Datei gehen vor; an einem vorhandenen Beleg ändert er nichts",
+      ),
     kost1: kostenstelle("KOST1"),
     kost2: kostenstelle("KOST2"),
     externalSource: documentReferenceSchema.shape.externalSource
@@ -194,6 +204,16 @@ export const documentSchema = z
       .describe(
         "Positionen des Belegs (Kontierung); je Satz ergeben sie Netto und Steuer aus amounts. Ein gebuchter Beleg aus der Zeit vor den Positionen hat eine je Satz; mit kost1 oder kost2 hochgeladen steht bis zu den Beträgen eine leere mit den Kostenstellen da",
       ),
+    hospitality: z
+      .object({
+        occasion: z.string().describe("Anlass"),
+        participants: z.array(z.string()).describe("Teilnehmer, auch wer bewirtet hat"),
+        place: z.string(),
+        day: isoDate.nullable(),
+        confirmedAt: timestamp.nullable().describe("Wann jemand diesen Stand in Haben bestätigt hat; null, solange er nicht bestätigt ist"),
+      })
+      .nullable()
+      .describe("Angaben zur Bewirtung von Geschäftspartnern (Kategorie bewirtung), nur zum Lesen; eintragen und bestätigen in Haben; null ohne"),
     issues: z.array(z.string()).describe("Was vor dem Buchen noch fehlt; leer, wenn bereit oder gebucht"),
     replacedById: z.uuid().nullable().describe("Bei einem stornierten Beleg: der neu erfasste Beleg mit derselben Datei"),
     replacesId: z.uuid().nullable().describe("Bei einer Neuerfassung: der stornierte Beleg, den dieser ersetzt"),

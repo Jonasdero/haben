@@ -11,6 +11,7 @@ import {
   isValidIban,
   issueDateBeforeLastFinalized,
   kleinunternehmerNachWechsel,
+  leistungsdatum,
   orderRateAmounts,
   outgoingTaxIssues,
   planSchedule,
@@ -207,6 +208,7 @@ export function editorPayment(
     kind === "rechnung" && kleinunternehmerStand
       ? kleinunternehmerNachWechsel(kleinunternehmerStand, { belegdatum, leistungVon: serviceFrom || null, leistungBis: serviceTo || null })
       : undefined;
+  const leistungstag = leistungsdatum({ belegdatum, leistungVon: serviceFrom || null, leistungBis: serviceTo || null });
   const taxIssues = editable ? outgoingTaxIssues(taxTreatment, taxDetails, kleinunternehmer, land.inland, kleinunternehmerAmLeistungstag) : [];
   return {
     lastschrift,
@@ -226,6 +228,7 @@ export function editorPayment(
     planIssue,
     taxNote,
     kleinunternehmerAmLeistungstag,
+    leistungstag,
     taxIssues,
   };
 }

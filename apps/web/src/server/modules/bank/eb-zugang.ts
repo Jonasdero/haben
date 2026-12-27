@@ -58,11 +58,20 @@ export const enableBankingSettingsSchema = z.object({
   privateKey: z.string().max(20_000).optional(),
 });
 
+/** Der gespeicherte Schlüssel; nach einem neuen HABEN_ENCRYPTION_KEY eine Meldung statt eines Fehlers der Entschlüsselung */
+function gespeicherterSchluessel(ciphertext: Uint8Array): string {
+  try {
+    return decrypt(ciphertext).toString("utf8");
+  } catch (error) {
+    throw new BankError(`Der gespeicherte Schlüssel für Enable Banking ist nicht lesbar: ${fehlertext(error)}. Bitte die .pem-Datei neu eintragen.`);
+  }
+}
+
 /** Prüft den Schlüssel und den Zugang bei Enable Banking und speichert beides verschlüsselt. */
 export async function saveEnableBankingSettings(actor: string, input: z.input<typeof enableBankingSettingsSchema>): Promise<void> {
   const data = enableBankingSettingsSchema.parse(input);
   const existing = await loadSettingsRow();
-  const pem = data.privateKey?.trim() ? `${data.privateKey.trim()}\n` : existing ? decrypt(existing.ciphertext).toString("utf8") : null;
+  const pem = data.privateKey?.trim() ? `${data.privateKey.trim()}\n` : existing ? gespeicherterSchluessel(existing.ciphertext) : null;
   if (!pem) throw new BankError("Der private Schlüssel (.pem) fehlt.");
   try {
     const key = createPrivateKey(pem);

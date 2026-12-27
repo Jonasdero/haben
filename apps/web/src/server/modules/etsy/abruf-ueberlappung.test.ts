@@ -54,6 +54,25 @@ describe.skipIf(!testDatabaseUrl)("Etsy-Abruf mit überlappenden Fenstern (Postg
     await sql?.end();
   });
 
+  it("fragt auch bei mehr Zeilen, als eine Anweisung Werte aufnimmt, welche schon übernommen sind (#4115)", async () => {
+    await etsy.importEtsyLedger(actor, [verkauf], { ...optionen, reference: "1" }, abruf("2023-06-13T10:10:00Z"));
+    // Zeilen in fremder Währung werden kein Umsatz, so bleibt der Test kurz
+    const viele = Array.from({ length: 65_600 }, (_, i): EtsyLedgerEntry => ({ ...verkauf, entry_id: 1000 + i, currency: "USD" }));
+    const zweiter = await etsy.importEtsyLedger(actor, viele, { ...optionen, reference: "2" }, abruf("2023-06-13T11:00:00Z"));
+    expect(zweiter).toMatchObject({ added: 0, messages: ["65600 Zeilen nicht in Euro übersprungen."] });
+    expect(await summe()).toBe(2495);
+  });
+
+  it("erkennt eine schon übernommene Zeile auch am Ende eines langen Abrufs (#4115)", async () => {
+    await etsy.importEtsyLedger(actor, [verkauf], { ...optionen, reference: "1" }, abruf("2023-06-13T10:10:00Z"));
+    // Mehr Zeilen davor, als eine Suche auf einmal nimmt. Erkennt der Abruf den Verkauf nicht, verrechnet er die neue Steuer
+    // mit ihm, und sie fehlt im Konto
+    const davor = Array.from({ length: 5500 }, (_, i): EtsyLedgerEntry => ({ ...verkauf, entry_id: 1000 + i, currency: "USD" }));
+    const zweiter = await etsy.importEtsyLedger(actor, [...davor, verkauf, steuer], { ...optionen, reference: "2" }, abruf("2023-06-13T11:00:00Z"));
+    expect(zweiter.added).toBe(1);
+    expect(await summe()).toBe(2495 - 145);
+  });
+
   describe("Sales Tax", () => {
     it("verliert die Steuer nicht, wenn sie erst mit dem nächsten Abruf kommt", async () => {
       // Erster Abruf um 10:10: nur der Verkauf

@@ -181,6 +181,27 @@ export async function ohneTrigger(sql: postgres.Sql, work: (tx: postgres.Transac
   });
 }
 
+/** Schaltet die Sperren abgelöster Spalten; ihre Trigger erkennt man an der gemeinsamen Funktion */
+const spaltensperren = (tx: postgres.TransactionSql, zustand: "enable" | "disable") =>
+  tx.unsafe(`do $$ declare t record; begin
+    for t in select tgrelid::regclass as tabelle, tgname from pg_trigger where tgfoid = to_regproc('public.haben_reject_retired_column') loop
+      execute format('alter table %s ${zustand} trigger %I', t.tabelle, t.tgname);
+    end loop;
+  end $$`);
+
+/**
+ * Schreibt Altbestand in abgelöste Spalten, etwa Kategorie und Privatanteil am Beleg aus der Zeit vor den Positionen
+ * (#1975). Anders als bei `ohneTrigger` ruhen nur die Sperren dieser Spalten, und nur in dieser einen Transaktion;
+ * Festschreibung, Audit-Log und Siegel gelten weiter.
+ */
+export async function altbestandSchreiben(sql: postgres.Sql, work: (tx: postgres.TransactionSql) => Promise<unknown>): Promise<void> {
+  await sql.begin(async (tx) => {
+    await spaltensperren(tx, "disable");
+    await work(tx);
+    await spaltensperren(tx, "enable");
+  });
+}
+
 /**
  * Dokument des Siegels einer Zeile (#2780): die Spalten der Zeile, Kindzeilen als Liste unter ihrer Tabelle; Binärdaten als
  * SHA-256. null, wenn die Zeile kein Siegel hat.

@@ -28,6 +28,7 @@ import {
   extractionAvailable,
   extractionSettings,
   getDocument,
+  hospitalityVersions,
   kiIbanAbweichung,
   loadExtractionLimits,
   nextExtractionAttempt,
@@ -140,6 +141,8 @@ export const getDocumentDetail = createServerFn({ method: "GET" })
       referenzen: await rechnungsReferenzen(data),
       cancellation,
       reentryId,
+      // Angaben zur Bewirtung (#4055), die jüngste Fassung zuerst; der eigene Name steht als Teilnehmer vorbelegt
+      bewirtung: { fassungen: await hospitalityVersions(data), ich: context.user.name },
       // Buchung des Belegs, Freigabe der Vorsteuer (#693) und Storno im Journal (#1855)
       buchungen: result.document.lockedAt ? ((await buchungenZu(["document", "freigabe", "belegzahlung"], [data])).get(data) ?? []) : [],
       sepaTransfers: await documentSepaTransfers(data),

@@ -19,15 +19,17 @@ import {
   zahlungsReferenz,
 } from "@haben/core";
 import { paypalKundenzahlungsart } from "@haben/import";
-import { db } from "../../db/index.ts";
+import { eq } from "drizzle-orm";
+import { db, schema } from "../../db/index.ts";
 import { listCostCenters } from "../kostenstellen/index.ts";
 import { lstaZahlbetraege } from "../lohn/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
-import { ownAccounts } from "./accounts.ts";
+import type { ownAccounts } from "./accounts.ts";
 import { reassignmentSourcesForTransactions } from "./allocation-reassignment.ts";
 import type { AllocationInput, SplitInput } from "./allocation.ts";
 import { learnedDirectSuggestions } from "./learned-suggestions.ts";
-import { openItems } from "./offene-posten.ts";
+import type { openItems } from "./offene-posten.ts";
+import { postenJeAufruf } from "./posten-je-aufruf.ts";
 import { offeneSvBeitraege } from "./sv-offen.ts";
 import { referenzGegenbuchungen } from "./geldtransit-referenz.ts";
 import { gebuehrPartnerLaden, listTransactions, UMSATZ_LISTENLIMIT, type UmsatzSuche } from "./transaction-list.ts";
@@ -191,7 +193,11 @@ export async function mitHinweisen(
 ) {
   const lohnsteuer = await lstaZahlbetraege();
   const svOffen = await offeneSvBeitraege();
-  const learned = await learnedDirectSuggestions(umsatze.filter((row) => !row.duplicatePending && row.open !== 0 && row.open === row.amount));
+  const [learned, posten] = await Promise.all([
+    learnedDirectSuggestions(umsatze.filter((row) => !row.duplicatePending && row.open !== 0 && row.open === row.amount)),
+    // Dieselben Umsätze, die unten einen Vorschlag bekommen können
+    verteilung(umsatze.filter((row) => !row.duplicateConfirmed && !row.duplicatePending && !row.neutralized && !row.privat && row.open !== 0)),
+  ]);
   // Nur mit Gelerntem kommt es darauf an, ob es die Gegenbuchung gibt
   const gelerntStattAusgleich = await ohneKartenausgleich(
     umsatze.filter((row) => learned.has(row.id)),
@@ -203,10 +209,6 @@ export async function mitHinweisen(
   const beimDienstleister = new Set(konten.filter((konto) => konto.provider).map((konto) => konto.id));
   const ueberReferenz = await referenzGegenbuchungen(umsatze, own);
   const uebertraege = new Set<string>();
-  // Dieselben Umsätze, die unten einen Vorschlag bekommen können
-  const posten = await verteilung(
-    umsatze.filter((row) => !row.duplicateConfirmed && !row.duplicatePending && !row.neutralized && !row.privat && row.open !== 0),
-  );
   const mitVorschlaegen = umsatze.map((row) => {
     if (row.duplicateConfirmed) return { ...row, suggestion: null, buchungsart: null, bestaetigung: null, hint: "bestaetigteDublette" as const };
     if (row.duplicatePending) return { ...row, suggestion: null, buchungsart: null, bestaetigung: null, hint: "dublette" as const };
@@ -314,22 +316,35 @@ async function uebertraegeErgaenzen(
   }
 }
 
+/** Das Konto eines Umsatzes, damit ein Link auf ihn das richtige Konto zeigt (`kontowahl`); undefined, wenn es ihn nicht gibt */
+export async function kontoDesUmsatzes(id: string): Promise<string | undefined> {
+  const [umsatz] = await db.select({ konto: schema.bankTransactions.bankAccountId }).from(schema.bankTransactions).where(eq(schema.bankTransactions.id, id));
+  return umsatz?.konto;
+}
+
 type UmsatzAuswahlFilter = Parameters<typeof listTransactions>[1] | "vorschlag";
 
 /**
  * Umsätze eines Kontos oder, in „Alle Konten“, mehrerer, mit Hinweis und Filter wie in der Liste der Bankseite. An der
  * Grenze kommen hinten die Partner von Zahlung und Gebühr hinzu, die dahinter liegen (#2248); die Liste hat dann mehr
- * als 500 Umsätze.
+ * als 500 Umsätze. `jeAufruf` teilt die offenen Posten mit den Details eines Umsatzes (transaction-detail.ts).
  */
-export async function umsatzauswahl(konten: readonly Konto[], filter: UmsatzAuswahlFilter, search: UmsatzSuche, sortierung: UmsatzSortierung) {
+export async function umsatzauswahl(
+  konten: readonly Konto[],
+  filter: UmsatzAuswahlFilter,
+  search: UmsatzSuche,
+  sortierung: UmsatzSortierung,
+  jeAufruf = postenJeAufruf(),
+) {
   const ids = konten.map((konto) => konto.id);
   const dienstleister = konten.filter((konto) => konto.purpose === "zahlungsdienstleister").map((konto) => konto.id);
   const proposalsOnly = filter === "vorschlag";
   const sqlFilter = proposalsOnly ? "offen" : filter;
   let rows = await listTransactions(ids, sqlFilter, search, sortierung, proposalsOnly ? 0 : undefined);
   if (!proposalsOnly) rows = mitGebuehrPartnern(rows, await gebuehrPartnerLaden(dienstleister, sqlFilter, search, sortierung, rows), new Set(dienstleister));
-  const [items, own] = rows.some((row) => row.open !== 0) ? await Promise.all([openItems(), ownAccounts()]) : [[], []];
-  const verteilung = vorschlagsverteilung(items, own);
+  const [items, own, verteilung] = rows.some((row) => row.open !== 0)
+    ? await Promise.all([jeAufruf.posten(), jeAufruf.konten(), jeAufruf.verteilung()])
+    : [[], [], vorschlagsverteilung([], [])];
   const withHints = await mitHinweisen(rows, items, own, konten, verteilung);
   if (!proposalsOnly) return sortierung.feld === "status" ? nachStatusSortieren(withHints, sortierung.richtung) : withHints;
 

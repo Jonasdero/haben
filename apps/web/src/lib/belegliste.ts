@@ -1,6 +1,7 @@
 import { type DocumentListStatus, formatEuro, germanDay, kategorieMitKonto, type Kontenrahmen } from "@haben/core";
 import { z } from "zod";
 import { formatDayMonth } from "./format.ts";
+import { listenZipAdresse } from "./listen-zip.ts";
 import { imZeitraum, type ListenZeitraum, zeitraumFelder } from "./listen-zeitraum.ts";
 import { parseSuchbetrag, suchbetragPasst, type Suchbetraege } from "./suchbetrag.ts";
 import { suchform, suchformNadel } from "./volltext.ts";
@@ -41,6 +42,10 @@ export const beleglisteSchema = z.object({
   ...zeitraumFelder,
 });
 export type BelegAuswahl = z.output<typeof beleglisteSchema>;
+
+/** Die Auswahl in der Adresse der ZIP (#4059); `beleglisteSchema` liest sie dort zurück */
+export const belegeZipAdresse = ({ suche, status, sort, dir, von, bis }: BelegAuswahl) =>
+  listenZipAdresse("/api/belege-zip", { suche, status, sort, dir, von, bis });
 
 export type ExtractionStatus = "keine" | "wartet" | "laeuft" | "fertig" | "fehler";
 /**

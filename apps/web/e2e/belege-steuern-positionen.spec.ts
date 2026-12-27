@@ -18,7 +18,7 @@ import {
 import { footerAction, optionList, pickOption } from "./pick-option.ts";
 import { abzugEinspielen } from "./abzug.ts";
 import { receiptJpeg } from "./belegbild.ts";
-import { gehe, serverAufrufe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
+import { gehe, mitServerAufrufen, serverAufrufe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 import { pickTaxRate } from "./pick-tax-rate.ts";
 import {
   aufBrutto,
@@ -74,11 +74,10 @@ async function neuerBeleg(browser: Browser, dateiname: string, lieferant: string
 }
 
 async function speichernUndNeuLaden(): Promise<void> {
-  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
-  await page.locator(".page-head").getByRole("button", { name: "Speichern" }).click();
-  const antwort = await gespeichert;
-  expect(antwort.ok()).toBe(true);
-  expect(await antwort.finished()).toBeNull();
+  // Nicht auf die nächste Antwort warten: Das kann die einer Anfrage von vor dem Klick sein, etwa der Buchungsvorschau
+  await mitServerAufrufen(page, () => page.locator(".page-head").getByRole("button", { name: "Speichern" }).click());
+  // Gesperrt bleibt der Knopf nur, wenn gespeichert ist; nach einem Fehler ist das Formular weiter ungespeichert
+  await expect(page.locator(".page-head").getByRole("button", { name: "Speichern" })).toBeDisabled();
   await page.reload();
   await warteAufHydrierung(page);
 }
@@ -107,9 +106,7 @@ test("Review #2463: Entfernen gibt die festgehaltene Steuer frei, leere Zeile, G
   await karte.getByRole("button", { name: "Position 1 entfernen" }).click();
   await expect(summenWert(page, /^USt 7/)).toHaveText(/^7,00\s€$/);
   // Gespeichert und neu geladen: eine Position mit 7,00 € Steuer, die leere Zeile ist nicht gespeichert
-  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  expect((await gespeichert).ok()).toBe(true);
+  await mitServerAufrufen(page, () => page.getByRole("button", { name: "Speichern" }).click());
   await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await page.reload();
   await warteAufHydrierung(page);
@@ -559,9 +556,7 @@ test("Beleg mit mehreren Positionen: hinzufügen und entfernen, Summen gegen den
 
   // Gespeichert und neu geladen: die Positionen bleiben, nichts fehlt mehr vor dem Buchen
   // Erst neu laden, wenn der Server das Speichern beantwortet hat: „Speichern“ ist schon während der Anfrage gesperrt
-  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  expect((await gespeichert).ok()).toBe(true);
+  await mitServerAufrufen(page, () => page.getByRole("button", { name: "Speichern" }).click());
   await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await page.reload();
   await warteAufHydrierung(page);
@@ -695,9 +690,7 @@ test("Satz laut Beleg falsch ausgelesen: Netto vorbelegt, Satz ändern oder Zeil
   await expect(buchung.locator("details")).not.toHaveAttribute("open");
 
   // Gespeichert und neu geladen: Der korrigierte Satz kommt nicht wieder, die Steuer steht bei 19 %
-  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  expect((await gespeichert).ok()).toBe(true);
+  await mitServerAufrufen(page, () => page.getByRole("button", { name: "Speichern" }).click());
   await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await page.reload();
   await warteAufHydrierung(page);
@@ -737,9 +730,7 @@ test("Review: Satz an der Position korrigiert, nach Speichern und Neuladen diese
   await pickTaxRate(satzFeld(page), "7");
   await nettoEintragen(page, "38,57");
   const speichern = async () => {
-    const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
-    await page.getByRole("button", { name: "Speichern" }).click();
-    expect((await gespeichert).ok()).toBe(true);
+    await mitServerAufrufen(page, () => page.getByRole("button", { name: "Speichern" }).click());
     await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
   };
   await speichern();
@@ -805,9 +796,7 @@ test("Beleg mit § 13b und zwei Kategorien: Steuer aus dem Netto, Erwerb nur mit
   await expect(steuer13b).toHaveText(/^47,50\s€$/);
   await expect(summenWert(page, /^Zu zahlen/)).toHaveText(/^250,00\s€$/);
 
-  const gespeichert = page.waitForResponse((r) => r.url().includes("/_serverFn/") && r.request().method() === "POST");
-  await page.getByRole("button", { name: "Speichern" }).click();
-  expect((await gespeichert).ok()).toBe(true);
+  await mitServerAufrufen(page, () => page.getByRole("button", { name: "Speichern" }).click());
   await expect(page.getByRole("button", { name: "Speichern" })).toBeDisabled();
   await page.reload();
   await warteAufHydrierung(page);

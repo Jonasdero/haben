@@ -1,14 +1,27 @@
 import { type Cents, formatEuro } from "@haben/core";
+import type { RefObject } from "react";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 
 /** Rückfrage beim Festschreiben, wenn „Regulär“ einen Anteil zu 0 % enthält (#3550) */
-export function NullsatzDialog({ netto, onClose, onConfirm }: { netto: Cents; onClose: () => void; onConfirm: () => void }) {
+export function NullsatzDialog({
+  netto,
+  fokusDanach,
+  onClose,
+  onConfirm,
+}: {
+  netto: Cents;
+  /** Der Knopf „Festschreiben“, siehe ConfirmDialog */
+  fokusDanach: RefObject<HTMLElement | null>;
+  onClose: () => void;
+  onConfirm: () => void;
+}) {
   return (
     <ConfirmDialog
       open
       title="Rechnung mit 0 % festschreiben?"
       confirmLabel="Trotzdem festschreiben"
       facts={[{ label: "Netto zu 0 %", value: formatEuro(netto), strong: true }]}
+      fokusDanach={fokusDanach}
       onClose={onClose}
       onConfirm={onConfirm}
     >

@@ -390,6 +390,18 @@ describe("portal: Abgleich", () => {
     expect([roh("firmenportal"), roh("nord")]).toEqual([vorher[0], ohneGruppe]);
   });
 
+  it("ändert nichts, wenn das Firmenportal seine Liste aus einer Datei liest: Mit beiden Angaben startete es nicht (#1284)", async () => {
+    await einrichten();
+    const mitDatei = roh("firmenportal").replace(/^PORTAL_FIRMEN=.*$/m, "PORTAL_FIRMEN_FILE=/firmen/firmen.txt");
+    writeFileSync(join(portalDir(), ".env"), mitDatei);
+    t.docker.aufrufe.length = 0;
+    const r = await t.lauf("portal");
+    expect(r.status).toBe(1);
+    expect(r.stderr).toContain("PORTAL_FIRMEN_FILE");
+    expect(roh("firmenportal")).toBe(mitDatei);
+    expect(starts()).toEqual([]);
+  });
+
   it("läuft nicht zweimal zugleich", async () => {
     await einrichten();
     writeFileSync(join(portalDir(), ".abgleich.lock"), "123\n");

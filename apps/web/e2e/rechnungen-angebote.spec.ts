@@ -189,6 +189,11 @@ test("Lieferscheine zur Auftragsbestätigung: eigene Nummer, Restmenge, Übermen
   const bestaetigung = new URL(page.url()).pathname;
   const karte = page.getByRole("region", { name: "Lieferscheine" });
   await expect(karte).toContainText("Noch kein Lieferschein");
+  // Lieferstand je Position und für die ganze Bestätigung (#2712)
+  const stand = page.locator(".title-with-status .status");
+  const ersteZeile = page.getByRole("region", { name: "Lieferstand" }).getByRole("row").nth(1);
+  await expect(stand).toHaveText("Nicht geliefert");
+  await expect(ersteZeile.getByRole("cell")).toHaveText([/^16\s/, /^0\s/, /^16\s/]);
   await karte.getByRole("button", { name: "Lieferschein anlegen" }).click();
   await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: "Lieferscheinentwurf" })).toBeVisible();
@@ -266,6 +271,11 @@ test("Lieferscheine zur Auftragsbestätigung: eigene Nummer, Restmenge, Übermen
 
   // Mit dem festgeschriebenen Lieferschein bleibt die Annahme des Angebots
   await page.getByRole("link", { name: /^Auftragsbestätigung AB-/ }).click();
+  await expect(stand).toHaveText("Teilgeliefert");
+  await expect(ersteZeile.getByRole("cell")).toHaveText([/^16\s/, /^10\s/, /^6\s/]);
+  await go("/auftragsbestaetigungen");
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-001(?!\d)/ })).toContainText("Teilgeliefert");
+  await gehe(page, bestaetigung);
   await page.getByRole("link", { name: "Zum Angebot" }).click();
   await page.waitForURL(/angebote\/[0-9a-f-]{36}$/);
   await warteAufSeite(page);
@@ -318,6 +328,8 @@ test("Lieferscheine zur Auftragsbestätigung: eigene Nummer, Restmenge, Übermen
   await expect(page.getByRole("region", { name: /Antwort des Kunden/ })).not.toContainText(/Bleibt angenommen/);
   await expect(page.getByRole("button", { name: "Antwort zurücknehmen" })).toBeVisible();
   await gehe(page, bestaetigung);
+  // Storniert und ersetzt zählt nicht (#2712)
+  await expect(stand).toHaveText("Nicht geliefert");
   await karte.getByRole("button", { name: "Lieferschein anlegen" }).click();
   await page.waitForURL(/lieferscheine\/[0-9a-f-]{36}$/);
   await expect(page.getByLabel("Diese Lieferung Position 1")).toHaveValue("16");
@@ -362,10 +374,13 @@ test("Alle Lieferscheine unter Verkauf: Menüpunkt, Status, Suche in der Adresse
   await expect(karte.getByRole("button", { name: "Lieferschein anlegen" })).toHaveCount(0);
   // Ohne Lieferscheine fehlt die Karte ganz
   await go("/auftragsbestaetigungen");
+  // In der Liste bleibt der Stand nur, wo schon geliefert ist (#2712)
+  await expect(page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ })).not.toContainText("geliefert");
   await page.getByRole("link", { name: /^AB-\d{4}-002(?!\d)/ }).click();
   await page.waitForURL(/auftragsbestaetigungen\/[0-9a-f-]{36}$/);
   await expect(page.getByRole("heading", { level: 1, name: /^Auftragsbestätigung AB-\d{4}-002$/ })).toBeVisible();
   await expect(karte).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "Lieferstand" })).toHaveCount(0);
   await gehe(page, "/einstellungen?bereich=bereiche");
   await lieferscheine.check();
   await expect(page.getByText("Lieferscheine steht wieder im Menü.")).toBeVisible();

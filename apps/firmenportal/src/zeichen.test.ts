@@ -205,7 +205,8 @@ describe("Firmenportal mit Farbe und Logo", () => {
 
   async function handlerFuer(firmen: string[]) {
     const config = konfiguration(firmen);
-    return portal(config, Date.now, await ladeLogos(config.logos, config.firmen, () => {}));
+    const logos = await ladeLogos(config.logos, config.firmen, () => {});
+    return portal(config, Date.now, () => ({ firmen: config.firmen, logos }));
   }
 
   const anfrage = (pfad: string, cookies: Record<string, string> = {}) =>

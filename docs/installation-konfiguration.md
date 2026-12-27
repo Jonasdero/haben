@@ -109,6 +109,7 @@ Lass optionale Variablen ohne eigene Vorgabe weg. So bleiben im Container die Pf
 | `EBAY_DELETION_TOKEN` | nein | Derselbe Prüf-Token wie im eBay Developer Portal: 32–80 Buchstaben, Ziffern, `_` oder `-`. Geheim halten. | Ausgabe von `openssl rand -hex 32` |
 | `EBAY_DELETION_SETUP` | nein | Nur für den Erstaufbau einer neuen Production-App: Mit `true`, URL und Prüf-Token ausschließlich die Challenge beantworten. POST bleibt im Einrichtungsmodus 404. Nach Aktivierung des Keysets und Einrichtung der Verbindung wieder entfernen. Standard `false`. | `true` |
 | `EBAY_DELETION_CONNECTION_ID` | nein | Optionale feste Vorgabe für bestehende Installationen: UUID einer eBay-Verbindung derselben Entwickler-App und Umgebung. Ohne Vorgabe ordnet Haben eine einzelne Verbindung automatisch zu; bei mehreren wählst du unter Einstellungen › Bank. | UUID der Verbindung |
+| `STRIPE_ALLOW_TEST_KEYS` | nein | Nur für Entwicklungsumgebungen: Mit `true` nimmt Haben [Testschlüssel von Stripe](bank-zahlungsdienstleister.md#stripe-testschlüssel) an. Nie in einer Instanz mit echten Büchern setzen, Testumsätze lassen sich nicht löschen. Standard `false`. | `true` |
 | `LEXOFFICE_API_URL` | nein | Andere Basis-URL der Lexware-Office-API. Standard `https://api.lexware.io/v1` | `https://api.lexoffice.io/v1` |
 | `SEVDESK_API_URL` | nein | Andere Basis-URL der sevDesk-API, nur zum Testen oder falls sevDesk die Adresse ändert. Standard `https://my.sevdesk.de/api/v1`; Ablauf in [Umzug aus sevDesk](sevdesk.md) | `https://my.sevdesk.de/api/v1` |
 

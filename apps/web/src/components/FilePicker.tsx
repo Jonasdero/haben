@@ -1,4 +1,4 @@
-import { type ChangeEvent, useState, type MouseEvent, type Ref } from "react";
+import { type ChangeEvent, type DragEvent, useState, type MouseEvent, type Ref } from "react";
 
 /**
  * Dateiauswahl mit deutscher Beschriftung; der Browser schreibt sonst je nach Sprache „Choose Files“.
@@ -20,6 +20,7 @@ export function FilePicker({
   required,
   disabled,
   onChange,
+  onAblegen,
   id,
   inputRef,
   ariaLabel,
@@ -32,6 +33,8 @@ export function FilePicker({
   required?: boolean;
   disabled?: boolean;
   onChange?: (event: ChangeEvent<HTMLInputElement>) => unknown;
+  /** Macht die Fläche zum Ziel fürs Ziehen; bekommt die hineingezogenen Dateien, ungeprüft von `accept` */
+  onAblegen?: (files: File[]) => void;
   id?: string;
   inputRef?: Ref<HTMLInputElement>;
   ariaLabel?: string;
@@ -40,6 +43,25 @@ export function FilePicker({
   "aria-invalid"?: true | undefined;
 }) {
   const [files, setFiles] = useState<string[]>([]);
+  const [dragging, setDragging] = useState(false);
+  // Auch deaktiviert abfangen: Sonst öffnet der Browser die abgelegte Datei und verlässt die Seite
+  const ziehen = onAblegen !== undefined;
+  const ueber = (event: DragEvent) => {
+    event.preventDefault();
+    setDragging(!disabled);
+  };
+  const ablegen = (event: DragEvent) => {
+    event.preventDefault();
+    setDragging(false);
+    if (disabled) return;
+    const abgelegt = [...event.dataTransfer.files];
+    if (abgelegt.length === 0) return;
+    setFiles(abgelegt.map((f) => f.name));
+    // Die frühere Auswahl aus dem Dialog leeren, sonst meldet er dieselbe nicht noch einmal
+    const feld = event.currentTarget.querySelector("input");
+    if (feld) feld.value = "";
+    onAblegen?.(abgelegt);
+  };
   const open = (event: MouseEvent<HTMLSpanElement>) => {
     const input = event.currentTarget.querySelector<HTMLInputElement>("input[type=file]");
     if (event.target === input || input?.disabled) return;
@@ -48,7 +70,13 @@ export function FilePicker({
     input?.click();
   };
   return (
-    <span className="file-picker" onClick={open}>
+    <span
+      className={`file-picker${dragging ? " dragging" : ""}`}
+      onClick={open}
+      onDragOver={ziehen ? ueber : undefined}
+      onDragLeave={ziehen ? () => setDragging(false) : undefined}
+      onDrop={ziehen ? ablegen : undefined}
+    >
       <input
         id={id}
         ref={inputRef}

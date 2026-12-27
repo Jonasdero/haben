@@ -2,7 +2,7 @@
 
 import { randomUUID } from "node:crypto";
 import { BankError } from "./bank-error.ts";
-import { type Cents, documentOpen, inCents, invoiceOpen, mitAllenSaetzen, paidTaxShares } from "@haben/core";
+import { type Cents, documentOpen, inCents, invoiceOpen } from "@haben/core";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
@@ -13,8 +13,8 @@ import { angezeigterRest, assertAngezeigterRest, bookPart, type Part } from "./a
 import { type LockedTransaction, lockPaymentTargets, lockTransaction } from "./payment-booking.ts";
 import { settledOn } from "./settled-amounts.ts";
 import { bookWriteOff } from "./write-offs.ts";
-import { restMixeNachKorrekturen } from "./offene-posten.ts";
-import { offeneKorrekturen } from "../rechnungen/index.ts";
+import { ausbuchungsAnteile, ausfallNachErstattung } from "./ausbuchung-anteile.ts";
+import { invoiceTotalsById, offeneKorrekturen } from "../rechnungen/index.ts";
 import { ausbuchbarerRest } from "./ausbuchbarer-rest.ts";
 import { reassignmentSource } from "./allocation-reassignment.ts";
 
@@ -82,7 +82,14 @@ async function bookWithRest(
     input.target.kind === "invoice"
       ? { kind: "invoice", invoiceId: input.target.invoiceId, amount: bank.open }
       : { kind: "document", documentId: input.target.documentId, amount: bank.open };
-  const date = await bookPart(tx, company, bank, { ...part, reassignsId: input.reassignsId, partnerNumber: input.partnerNumber }, null);
+  const zugeordnet = { ...part, reassignsId: input.reassignsId, partnerNumber: input.partnerNumber };
+  // Vor dem Rechnen, bookPart sperrte erst danach: Sonst gälte ein Stand von vor einer gleichzeitigen Erstattung oder Ausbuchung
+  if (input.target.kind === "invoice") await lockPaymentTargets(tx, [{ ...input.target, counterpartyIban: bank.counterpartyIban }]);
+  const ausfall =
+    input.target.kind === "invoice"
+      ? await ausfallNachErstattung(tx, input.target.invoiceId, (await ausbuchbarerRest(input.target.invoiceId, tx)).offen - bank.open)
+      : undefined;
+  const date = await bookPart(tx, company, bank, zugeordnet, null, { ausfall });
   const base = { date, transactionId: bank.id };
   // Der ganze Rest nach der Zahlung, wie angeboten: Mindern offene Korrekturen ihn, weist das Ausbuchen ab und nennt den
   // möglichen Betrag (#2136), statt still weniger auszubuchen und Rechnung und Korrektur offen zu lassen
@@ -97,6 +104,7 @@ async function bookWithRest(
           amount: (await ausbuchbarerRest(input.target.invoiceId, tx)).offen,
         }
       : { ...base, kind: "skontoErhalten", documentId: input.target.documentId },
+    ausfall && { taxShares: ausfall.shares },
   );
   // Erst hier: Das Ausbuchen ermittelt den Rest nach der Zahlung selbst; weicht er ab, geht auch die Zuordnung zurück
   vergleichen(ausgebucht);
@@ -134,24 +142,22 @@ async function allocateWithCorrectionsAndSkonto(
   if (parts.length !== gewaehlt.size || parts.some((p) => p.kind === "invoice" && !gewaehlt.has(p.invoiceId))) {
     throw new BankError("Die gewählten Korrekturen passen nicht zu den offenen Korrekturen der Rechnung. Bitte die Ansicht neu laden.");
   }
-  const mix = (
-    await restMixeNachKorrekturen(new Map([[invoice.id, parts.flatMap((p) => (p.kind === "invoice" ? [{ id: p.invoiceId, open: p.amount }] : []))]]), tx)
-  ).get(invoice.id);
-  if (!mix) {
+  const invoiceAmount = bank.open - parts.reduce((sum, p) => sum + p.amount, 0);
+  const skonto = invoiceOpen({ ...invoice, paid: 0, cancelled: false }) - invoiceAmount;
+  if (skonto <= 0) throw new BankError(`Die Zahlung deckt Rechnung ${invoice.number} samt Korrekturen; es bleibt kein Skonto.`);
+  // Das Skonto mindert die Entgelte nach den Korrekturen (§ 17 Abs. 1 Satz 1 UStG, #1586), nicht den Mix der Rechnung. Es
+  // bucht zuerst; die Zuordnung danach schließt die Rechnung ab und bekommt so genau den Rest (settlementTaxShares).
+  const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
+  const anteile = await ausbuchungsAnteile(tx, invoice.id, totals, skonto, false);
+  if (!anteile) {
     throw new BankError(
       "Skonto nach einer Korrektur geht nur, wenn die Korrekturen keinen Steuersatz haben, den die Rechnung nicht hat. Teile den Umsatz auf und buche den Rest einzeln.",
     );
   }
-  const invoiceAmount = bank.open - parts.reduce((sum, p) => sum + p.amount, 0);
-  const skonto = invoiceOpen({ ...invoice, paid: 0, cancelled: false }) - invoiceAmount;
-  if (skonto <= 0) throw new BankError(`Die Zahlung deckt Rechnung ${invoice.number} samt Korrekturen; es bleibt kein Skonto.`);
   vergleichen(skonto);
-  // Das Skonto mindert die Entgelte nach den Korrekturen (§ 17 Abs. 1 Satz 1 UStG, #1586), nicht den Mix der Rechnung. Es
-  // bucht zuerst; die Zuordnung danach schließt die Rechnung ab und bekommt so genau den Rest (settlementTaxShares).
-  const taxShares = mitAllenSaetzen(mix.rechnung, paidTaxShares(mix.rest, skonto));
   const source = await reassignmentSource(tx, bank.id, invoiceAmount, reassignsId);
   const date = source?.date ?? bank.bookingDate;
-  await bookWriteOff(tx, company, { kind: "skonto", invoiceId, date, transactionId: bank.id, amount: skonto }, { taxShares });
+  await bookWriteOff(tx, company, { kind: "skonto", invoiceId, date, transactionId: bank.id, amount: skonto }, { taxShares: anteile.shares });
   const splitId = randomUUID();
   await bookPart(tx, company, bank, { kind: "invoice", invoiceId, amount: invoiceAmount, reassignsId, partnerNumber }, splitId);
   for (const part of parts) await bookPart(tx, company, bank, { ...part, partnerNumber }, splitId);

@@ -120,6 +120,7 @@ Dazu kommt ein Schutz vor Anfragen fremder Seiten (CSRF):
 
 - Das Sitzungscookie ist `SameSite=Lax`, und `createCsrfMiddleware` in `start.ts` lehnt jede schreibende Anfrage (alles außer GET, HEAD, OPTIONS) ab, deren `Sec-Fetch-Site` nicht `same-origin` ist oder deren `Origin` bzw. `Referer` nicht zu `BETTER_AUTH_URL` passt (`server/csrf.ts`). Das hält auch Seiten auf Nachbar-Subdomains derselben Domain ab.
 - `/api/mcp` und das Teilen-Ziel `/api/belege/teilen` prüfen selbst.
+- Dieselbe Prüfung gilt beim Lesen für `/api/rechnungen-zip` und `/api/belege-zip`, weil ihre Antwort an einer freien Suche hängt. Eine eingetippte Adresse geht durch (`Sec-Fetch-Site: none`).
 - `/api/v1/…` ist ausgenommen, weil die REST-API das Sitzungscookie gar nicht liest, nur das Token im Header; eine fremde Seite erbt dort also keine Rechte.
 - `/api/carddav/…` bleibt in der Prüfung: Adressbuch-Apps schicken keinen der drei Header und kommen durch, eine fremde Seite im Browser nicht.
 
@@ -155,7 +156,7 @@ Eine stornierte Rechnung behält ihre Referenz. Der Index geht deshalb auch übe
 
 Die drei Spalten sind gewöhnliche Spalten der versiegelten Tabelle: Das Siegel einer ab jetzt festgeschriebenen Rechnung schließt sie ein (den Zähler seit Format 8), ältere Siegel behalten ihre Spaltenliste und bleiben gültig; an ihren Zeilen erwartet die Prüfung den Zähler 0.
 
-Belege aus der API (`POST /api/v1/belege`, multipart/form-data mit eigener Grenze je Endpunkt statt der 1 MB für JSON) gehen durch `uploadDocument` wie ein Upload in Haben: dieselbe Prüfung der Datei (`documentFileProblem`), Ablage unter dem SHA-256, E-Rechnung lesen oder KI-Auslesung im Hintergrund, Status `neu`.
+Belege aus der API (`POST /api/v1/belege`, multipart/form-data mit eigener Grenze je Endpunkt statt der 1 MB für JSON) gehen durch `uploadDocument` wie ein Upload in Haben: dieselbe Prüfung der Datei (`documentFileProblem`), Ablage unter dem SHA-256, E-Rechnung lesen oder KI-Auslesung im Hintergrund, Status `neu`. Ein mitgeschickter OCR-Text (`ocrText`) steht mit eigener Herkunft in `file_texts` und geht als fremder Text gekennzeichnet in die Nutzernachricht der Auslesung, nie in die Anweisung.
 
 Die Referenz (`documents.external_source`, `external_id`) wird nur beim Anlegen gesetzt. `uploadDocument` sucht zuerst nach ihr, dann nach dem Hash; fängt der eindeutige Index `documents_external_ref` eine gleichzeitige Anfrage ab, gilt der Beleg der anderen. Ob ein vorhandener Beleg zur Anfrage passt (gleiche oder keine Referenz: `200`, sonst `409`), entscheidet der Handler. Wie bei Rechnungen sind die Spalten gewöhnliche Spalten der versiegelten Tabelle: Ein ab jetzt gebuchter Beleg schließt sie in sein Siegel ein, der Trigger `documents_locked` sperrt sie mit dem Beleg; Siegel älterer Belege bleiben gültig.
 

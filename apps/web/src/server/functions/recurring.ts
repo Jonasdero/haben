@@ -57,6 +57,10 @@ async function formContext() {
       id: c.id,
       name: c.name,
       ort: c.ort,
+      /** Land und Sondergebiet für die Frage nach Privatkunden im EU-Ausland (#3656) */
+      land: c.land,
+      plz: c.plz,
+      vatTerritory: c.vatTerritory,
       defaultFormat: c.defaultFormat,
       leitwegId: c.leitwegId,
       nummer: c.kundennummer,

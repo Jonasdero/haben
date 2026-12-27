@@ -2,12 +2,14 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { kleinunternehmerStand } from "../modules/auswertungen/index.ts";
 import {
+  ausgangsDateien,
   deleteInboxSettings,
   discardOutgoing,
   documentTypeOf,
   eindeutigePruefen,
   eindeutigeUebernehmen,
   fetchInbox,
+  hochladenAusgang,
   inboxSettingsSchema,
   inboxSummary,
   listOutgoing,
@@ -40,7 +42,13 @@ export const fetchInboxNow = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async ({ context }) => fetchInbox(context.user.id, (work) => void work.catch(() => {})));
 
-/** Ausgangsrechnungen aus dem Postfach oder der REST-API, die auf „Übernehmen“ warten; bei der API ist sender der Name des Tokens */
+/** Mehrere PDFs auf einmal unter „Zu übernehmen“ legen (#4170); gebucht wird nichts */
+export const uploadInboxOutgoing = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(ausgangsDateien)
+  .handler(({ data, context }) => hochladenAusgang(context.user.id, data));
+
+/** Ausgangsrechnungen aus dem Postfach, der REST-API oder einem Upload, die auf „Übernehmen“ warten; bei der API ist sender der Name des Tokens */
 export const getInboxOutgoing = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .handler(async () => {

@@ -22,6 +22,7 @@ import type { openBooks } from "../buchhaltung/index.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { bankOpenAmountSql as openAmountSql } from "../../db/bank-open.ts";
 import {
+  type Ausfall,
   invoicePaymentPostingMode,
   invoiceTotalsById,
   lockInvoice,
@@ -33,7 +34,8 @@ import {
 import { setContactIbanIfEmpty } from "../stammdaten/index.ts";
 import { belegTotals } from "../umsatzsteuer/index.ts";
 import { vorsteuerAusgleich } from "./vorsteuer-ausgleich.ts";
-import { invoiceTaxSharesWithKost1, settledOn } from "./settled-amounts.ts";
+import { zahlungMitAusbuchung } from "./ausbuchung-anteile.ts";
+import { settledOn } from "./settled-amounts.ts";
 
 /** Ein stornierter Beleg (#237) ist erledigt: keine Zahlung, kein Skonto, keine Kursdifferenz mehr */
 export async function assertNotCancelled(tx: Tx, documentId: string): Promise<void> {
@@ -137,10 +139,13 @@ export type LockedTransaction = Awaited<ReturnType<typeof lockTransaction>>;
 
 type GesperrteRechnung = NonNullable<Awaited<ReturnType<typeof lockInvoice>>>;
 
-/** Zeilen und Steueranteile einer Zahlung auf eine Rechnung (bei Rücklastschrift negativ), wie Bank und Lastschrift sie buchen */
-async function zahlungAufRechnung(tx: Tx, invoice: GesperrteRechnung, kontenrahmen: Kontenrahmen, amount: number) {
+/**
+ * Zeilen und Steueranteile einer Zahlung auf eine Rechnung (bei Rücklastschrift negativ), wie Bank und Lastschrift sie buchen;
+ * `ausfall` wie in Buchungsoptionen
+ */
+async function zahlungAufRechnung(tx: Tx, invoice: GesperrteRechnung, kontenrahmen: Kontenrahmen, amount: number, ausfall?: Ausfall) {
   const totals = (await invoiceTotalsById([invoice.id], tx)).get(invoice.id)!;
-  const { shares: taxShares, kost1 } = await invoiceTaxSharesWithKost1(tx, invoice.id, totals, amount);
+  const { shares: taxShares, kost1 } = await zahlungMitAusbuchung(tx, invoice.id, totals, amount, ausfall);
   const mode = await invoicePaymentPostingMode(invoice, tx);
   return {
     lines: await zeilenZurRechnung(tx, invoice, invoicePaymentPosting(totals, amount, kontenrahmen, mode, taxShares, invoice.taxTreatment, kost1)),
@@ -199,6 +204,8 @@ export type Zuordnungsziel = {
  */
 export interface Buchungsoptionen {
   ibanAmKontakt?: boolean;
+  /** Der Rest, den derselbe Schritt nach einer erstatteten Korrektur ausbucht (ausfallNachErstattung) */
+  ausfall?: Ausfall | undefined;
 }
 
 /**
@@ -210,7 +217,7 @@ export async function invoiceBooking(
   company: Awaited<ReturnType<typeof openBooks>>,
   bank: LockedTransaction,
   part: { invoiceId: string; amount: number },
-  { ibanAmKontakt = true }: Buchungsoptionen = {},
+  { ibanAmKontakt = true, ausfall }: Buchungsoptionen = {},
 ): Promise<{ lines: PostingLine[]; description: string; target: Zuordnungsziel }> {
   const invoice = await lockInvoice(tx, part.invoiceId);
   if (invoice?.status !== "final") throw new BankError("Rechnung nicht zuordenbar.");
@@ -236,7 +243,7 @@ export async function invoiceBooking(
   if (Math.sign(open) !== Math.sign(part.amount) || Math.abs(part.amount) > Math.abs(open)) {
     throw new BankError(`Rechnung ${invoice.number} ist nur noch über ${formatEuro(open)} offen.`);
   }
-  const { lines, taxShares } = await zahlungAufRechnung(tx, invoice, company.kontenrahmen, part.amount);
+  const { lines, taxShares } = await zahlungAufRechnung(tx, invoice, company.kontenrahmen, part.amount, ausfall);
   // IBAN des Kunden für künftige Vorschläge merken
   if (ibanAmKontakt && invoice.contactId && bank.counterpartyIban) await setContactIbanIfEmpty(tx, invoice.contactId, bank.counterpartyIban);
   return {

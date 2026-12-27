@@ -46,7 +46,7 @@ async function patchDocumentHandler(request: ApiRequest): Promise<ApiResult> {
 async function previewDocumentHandler(request: ApiRequest): Promise<ApiResult> {
   const vorschau = await belegBuchungsvorschau(request.params.id!);
   if (!vorschau) return notFound(NICHT_GEFUNDEN);
-  const kopf = { version: vorschau.version, duplicates: duplicatesOut(vorschau.gleicheNummer) };
+  const kopf = { version: vorschau.version, duplicates: duplicatesOut(vorschau.gleicheNummer), hospitalityNotice: vorschau.bewirtung };
   if ("problem" in vorschau) return ok({ ...kopf, problem: vorschau.problem, chartOfAccounts: null, entries: [], hint: null } satisfies Vorschau);
   return ok({
     ...kopf,

@@ -2,7 +2,7 @@ import { mkdirSync, writeFileSync } from "node:fs";
 import { expect, test, type Page } from "@playwright/test";
 import { einrichten } from "./einrichtung.ts";
 import { HANDY } from "./kopfzeile.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { fokusAuf, gehe, warteAufSeite } from "./warten.ts";
 
 /**
  * Tags an Kontakten (#2377): im Formular per Tastatur und Maus vergeben, in der Liste mit ODER filtern und unter
@@ -240,6 +240,8 @@ test("Einstellungen › Stammdaten: umbenennen, zusammenführen und löschen mit
   await page.getByRole("option", { name: /^Stammkunde/ }).click();
   await dialog.getByRole("button", { name: "Zusammenführen" }).click();
   await expect(zeile("Messe Hamburg")).toHaveCount(0);
+  // Mit der Zeile verschwindet ⋯, der Fokus geht auf die Meldung
+  await fokusAuf(page, karte.getByRole("status").filter({ hasText: "„Messe Hamburg“ ist jetzt „Stammkunde“." }));
   await expect(zeile("Stammkunde")).toContainText("1 Kontakt");
 
   await menue("Agentur").click();
@@ -282,6 +284,68 @@ test("Unberührtes Feld: Nach Umbenennen im zweiten Tab bringt das Speichern der
   await page.reload();
   await warteAufSeite(page);
   await expect(kopfTags(page).getByRole("listitem")).toHaveText(["Neuname"]);
+});
+
+test("Zusammenführen: Ein Fehler vom Umbenennen steht nicht mehr hinter dem Dialog (#4267)", async ({ page }) => {
+  await gehe(page, "/einstellungen?bereich=stammdaten");
+  const karte = page.getByRole("region", { name: "Tags", exact: true });
+  await karte.getByRole("button", { name: "Aktionen für Tag Neuname" }).click();
+  await page.getByRole("menuitem", { name: "Umbenennen" }).click();
+  const name = karte.getByRole("textbox", { name: "Neuer Name für „Neuname“" });
+  await name.fill("Stammkunde");
+  await name.press("Enter");
+  await expect(karte.getByRole("alert")).toBeVisible();
+  await name.press("Escape");
+  await karte.getByRole("button", { name: "Aktionen für Tag Neuname" }).click();
+  await page.getByRole("menuitem", { name: "Zusammenführen …" }).click();
+  await expect(page.getByRole("dialog", { name: "Tag „Neuname“ zusammenführen" })).toBeVisible();
+  // Über das Attribut: Hinter dem modalen Dialog findet getByRole nichts
+  await expect(karte.locator('[role="alert"]')).toHaveCount(0);
+});
+
+/** Zusammenführen von „Neuname“ abschicken, während der Server hängt; `scheitern` lässt die Anfrage danach abbrechen */
+async function zusammenfuehrenHaengt(page: Page) {
+  await gehe(page, "/einstellungen?bereich=stammdaten");
+  const karte = page.getByRole("region", { name: "Tags", exact: true });
+  await karte.getByRole("button", { name: "Aktionen für Tag Neuname" }).click();
+  await page.getByRole("menuitem", { name: "Zusammenführen …" }).click();
+  const dialog = page.getByRole("dialog", { name: "Tag „Neuname“ zusammenführen" });
+  await dialog.getByRole("combobox", { name: "Aufgehen in" }).click();
+  await page.getByRole("option", { name: /^Stammkunde/ }).click();
+  let scheitern = () => {};
+  const gehalten = new Promise<void>((resolve) => {
+    scheitern = resolve;
+  });
+  await page.route("**/_serverFn/**", async (route) => {
+    if (route.request().method() !== "POST") return route.fallback();
+    await gehalten;
+    await route.abort();
+  });
+  const absenden = dialog.getByRole("button", { name: "Zusammenführen" });
+  await absenden.focus();
+  await absenden.press("Enter");
+  await expect(absenden).toBeDisabled();
+  return { dialog, absenden, scheitern };
+}
+
+test("Zusammenführen: Der Dialog bleibt mit Esc offen, solange er speichert, und zeigt einen Fehler (#4267)", async ({ page }) => {
+  const { dialog, scheitern } = await zusammenfuehrenHaengt(page);
+  // Zweimal: Beim zweiten schließt Chrome auch einen Dialog, der das erste abgelehnt hat
+  await page.keyboard.press("Escape");
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeVisible();
+  scheitern();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await page.unrouteAll({ behavior: "wait" });
+});
+
+test("Zusammenführen: Scheitert es, steht der Fokus wieder auf „Zusammenführen“ (#4267)", async ({ page }) => {
+  const { dialog, absenden, scheitern } = await zusammenfuehrenHaengt(page);
+  scheitern();
+  await expect(dialog.getByRole("alert")).toBeVisible();
+  await expect(absenden).toBeEnabled();
+  await fokusAuf(page, absenden);
+  await page.unrouteAll({ behavior: "wait" });
 });
 
 test.describe("Handy", () => {

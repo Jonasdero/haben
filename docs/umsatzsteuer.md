@@ -201,6 +201,23 @@ Ein Storno oder eine Gutschrift in einem späteren Quartal ist keine Berichtigun
 - Keine Monatsmeldung (§ 18a Abs. 1 Satz 2 und Abs. 3 UStG). Die vier vorangegangenen Quartale prüft Haben nicht.
 - Eine außerhalb von Haben abgegebene Berichtigung lässt sich nicht [vermerken](#außerhalb-von-haben-abgegeben).
 
+## Privatkunden in anderen EU-Ländern
+
+Ob dich die Schwelle von 10.000 € für [Privatkunden in anderen EU-Ländern](rechnungen-umsatzsteuer.md#privatkunden-in-anderen-eu-ländern) betrifft, sagt der gleichnamige Abschnitt unten auf der Seite **Umsatzsteuer**, für das Jahr des gewählten Zeitraums:
+
+| Ergebnis | Bedeutung |
+| --- | --- |
+| Betrifft dich nicht | Keine Rechnung zählt zur Schwelle, keine ist ungeklärt, und es gibt keine Live-Angebote an Privatkunden dort |
+| Deutsche Umsatzsteuer gilt: 3.420,00 € von 10.000,00 € netto | Unter der Schwelle, es bleibt bei deutscher Umsatzsteuer |
+| Schwelle mit Rechnung … überschritten | Ab dieser Rechnung gilt die Umsatzsteuer im Land des Kunden |
+| Schwelle schon 2025 überschritten | Das ganze folgende Jahr gilt die Umsatzsteuer im Land des Kunden |
+| Ausländische Steuer ohne Schwelle: Live-Angebote in Österreich | Hier gilt immer die Umsatzsteuer im Land des Kunden |
+| vorläufig, 2 Rechnungen ungeklärt | Bei diesen Rechnungen fehlt die Angabe zu Privatkunde oder Leistung; [nachholen](rechnungen-umsatzsteuer.md#privatkunden-in-anderen-eu-ländern) lässt sie sich nicht immer |
+
+Aufgeklappt stehen dort die Summen je Land für das Vorjahr und das Jahr und die Rechnungen dahinter. Abschläge zählen mit ihrem eigenen Leistungstag. Verkäufe ohne Rechnung in Haben, etwa aus Kasse, Marktplatz oder der Zeit vor dem Umzug, fehlen; rechne sie selbst dazu.
+
+Die **Übersicht** meldet sich ab 8.000 €, beim Überschreiten mit der Frist für die Anmeldung zum One-Stop-Shop und bei Live-Angeboten an Privatkunden schon ab der ersten Rechnung.
+
 ## Wie die Kennzahlen entstehen
 
 Haben rechnet die Kennzahlen wie DATEV aus Konto und Steuerschlüssel der Buchungen im Zeitraum ([Steuerschlüssel und Kennzahlen](buchhaltung.md#steuerschlüssel-und-kennzahlen)), nicht aus einer eigenen Eingabe. Die Abschnitte unten sagen, welcher Vorgang in welchem Zeitraum zählt. Ob das Journal in sich und zu den gespeicherten Daten passt, prüft der [Abgleich](buchhaltung.md#abgleich-im-journal). Gesendete Voranmeldungen ändern sich durch Updates nicht. Bei mehreren [Betrieben](buchhaltung.md#mehrere-betriebe) führt **Je Betrieb aufschlüsseln** unter den Kennzahlen zu Umsatzsteuer, Vorsteuer und Zahllast je Betrieb in **Auswertungen › Betriebe**.

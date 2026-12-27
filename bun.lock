@@ -54,7 +54,7 @@
         "@myriaddreamin/typst-ts-node-compiler": "0.7.0",
         "@speicherstadt/auth-baseline": "https://github.com/Speicherstadt/bausteine/releases/download/auth-baseline-v0.2.12/auth-baseline.tgz",
         "@speicherstadt/auth-security": "https://github.com/Speicherstadt/bausteine/releases/download/auth-security-v0.2.11/auth-security.tgz",
-        "@speicherstadt/gobd-kern": "https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.7.56/gobd-kern.tgz",
+        "@speicherstadt/gobd-kern": "https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.7.57/gobd-kern.tgz",
         "@speicherstadt/mail": "https://github.com/Speicherstadt/bausteine/releases/download/mail-v0.2.13/mail.tgz",
         "@speicherstadt/mcp": "https://github.com/Speicherstadt/bausteine/releases/download/mcp-v0.1.30/mcp.tgz",
         "@speicherstadt/pdf": "https://github.com/Speicherstadt/bausteine/releases/download/pdf-v0.1.53/pdf.tgz",
@@ -552,7 +552,7 @@
 
     "@speicherstadt/einvoice": ["@speicherstadt/einvoice@https://github.com/Speicherstadt/bausteine/releases/download/einvoice-v0.3.54/einvoice.tgz", { "dependencies": { "fast-xml-parser": "^5.12.1", "pdf-lib": "^1.17.1" } }, "sha512-+K7A0JfpZWKKzwxUbr6s6Gu/CGnIVluCAzW9D9MEdnYk+/SMEWTLV+LeRFKPLb159KYBwqPgVVYHpzuN7cMxdA=="],
 
-    "@speicherstadt/gobd-kern": ["@speicherstadt/gobd-kern@https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.7.56/gobd-kern.tgz", { "dependencies": { "zod": "^4.6.5" } }, "sha512-gESbzB7pI1UErDXR19ks/8AUeXMEHfPzy0mfZyN29cMQmQBkygxHr/D4tDU586oRLWROR9ljZ9SHkuQ64jOjxQ=="],
+    "@speicherstadt/gobd-kern": ["@speicherstadt/gobd-kern@https://github.com/Speicherstadt/bausteine/releases/download/gobd-kern-v0.7.57/gobd-kern.tgz", { "dependencies": { "zod": "^4.6.5" } }, "sha512-E980Ob1pTB3BMEflHqE7gzAlVj9cAESOuQLuocuGIVlgiIt/64oEXVAi0Cyv02jlUl+tgeQA8kaeWtB4U5jD4g=="],
 
     "@speicherstadt/mail": ["@speicherstadt/mail@https://github.com/Speicherstadt/bausteine/releases/download/mail-v0.2.13/mail.tgz", {}, "sha512-YSK34l9iJqvjO+z8bg3YcyDxQPcE6W1M7NbeW0x01CUrvsUDoCHTwFPf+wPAqwyn9hffsm3peTcfT6Q4WKt9hg=="],
 

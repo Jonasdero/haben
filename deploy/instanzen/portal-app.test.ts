@@ -3,7 +3,7 @@
  * bun install). Hier laufen dieselben Fälle durch portal und gegen parsePortalFirmen des Firmenportals (#1036): Was
  * das Werkzeug schreibt, nimmt das Firmenportal an, und was das Firmenportal ablehnte, schreibt das Werkzeug nicht.
  */
-import { readFileSync, writeFileSync } from "node:fs";
+import { cpSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { parsePortalFirmen } from "../../packages/core/src/firmen.ts";
@@ -87,5 +87,23 @@ describe("PORTAL_FIRMEN aus dem Werkzeug und im Firmenportal", () => {
     // Eine ungültige Farbe aus dem Status wird zur Kachel mit Buchstaben, nie zu einem Abbruch
     const farbe = (zeichen?.a as { farbe?: string } | undefined)?.farbe;
     expect(firmen.find((f) => f.gruppe === "haben-a-inhaber")?.farbe ?? null).toBe(farbe && /^#[0-9a-f]{6}$/i.test(farbe) ? farbe.toUpperCase() : null);
+  });
+
+  it("nimmt mehr als 50 Instanzen auf (#1284)", async () => {
+    expect((await zwei([])).status).toBe(0);
+    // Kopien von b statt 49-mal neu, das dauerte ein Vielfaches
+    const vorlage = readFileSync(join(t.basis, "b", ".env"), "utf8").replace(/^HABEN_FIRMENPORTAL_URL=.*$/m, "");
+    for (let n = 3; n <= 51; n++) {
+      cpSync(join(t.basis, "b"), join(t.basis, `b${n}`), { recursive: true });
+      const env = vorlage
+        .replace(/^COMPOSE_PROJECT_NAME=(.*)b$/m, `COMPOSE_PROJECT_NAME=$1b${n}`)
+        .replace(/^DOMAIN=.*$/m, `DOMAIN=b${n}.example.de`)
+        .replace(/^OIDC_GROUP_INHABER=.*$/m, `OIDC_GROUP_INHABER=haben-b${n}-inhaber`);
+      writeFileSync(join(t.basis, `b${n}`, ".env"), env);
+    }
+    const r = await t.lauf("portal");
+    expect(r.stderr).toBe("");
+    const liste = parsePortalFirmen(envWerte(readFileSync(join(t.basis, "firmenportal", ".env"), "utf8")).get("PORTAL_FIRMEN") ?? "");
+    expect((liste as { firmen: unknown[] }).firmen).toHaveLength(51);
   });
 });

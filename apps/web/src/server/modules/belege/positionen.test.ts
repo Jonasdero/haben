@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { altbestandSchreiben, leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { formatDecimal, privatanteilInProzent, verweisIssues } from "@haben/core";
 import { alsBeleg, mitKontierung } from "./test-kontierung.ts";
 
@@ -627,7 +627,7 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     // Stand aus der Zeit vor den Positionen, den Migration 0352 stehen lässt: Aufteilung und daneben ein Privatanteil am
     // Beleg (über einen eigenen Aufruf der Serverfunktion; das Formular schickte mit Aufteilung 0 %, seit #287). Es gelten
     // die gespeicherten Positionen; der Prozentsatz am Beleg wird keine Entnahme, auch nicht im Duplikat
-    await sql`update documents set private_share = 25 where id = ${id}`;
+    await altbestandSchreiben(sql, (tx) => tx`update documents set private_share = 25 where id = ${id}`);
     const aufteilung = [
       { category: "internet", net: 2_000 },
       { category: "telefon", net: 1_360 },
@@ -652,9 +652,8 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
     const id = await beleg({ category: "telefon", privateShare: 25, amounts: [{ taxRate: 1900, net: 1_001, tax: 190 }] });
     const erwartet = await positionen(id);
     // Stand aus der Zeit vor den Positionen: gebucht, Kategorie und Privatanteil am Beleg, keine Zeilen (Migration 0352
-    // lässt ihn so). An den Triggern vorbei hergestellt; das Duplikat liest nur
-    await sql.begin(async (tx) => {
-      await tx`set local session_replication_role = replica`;
+    // lässt ihn so)
+    await altbestandSchreiben(sql, async (tx) => {
       await tx`delete from document_splits where document_id = ${id}`;
       await tx`update documents set category = 'telefon', private_share = 25, locked_at = now() where id = ${id}`;
     });
@@ -711,6 +710,27 @@ describe.skipIf(!testDatabaseUrl)("Belege aus Positionen (Postgres, #1975)", () 
       // Die betrieblichen Zeilen behalten ihre Beschreibung, die Entnahme trägt keine
       expect(ergebnis.filter((p) => p.category !== "privatentnahme").map((p) => p.description)).toEqual(["Internet", "Telefon"]);
       expect(verweisIssues(ergebnis)).toEqual([]);
+    });
+
+    it("Kostenpositionen einer Abrechnung tragen die Steuer ihres eigenen Netto, nicht die der Differenz (#3005)", () => {
+      // Beträge des Belegs sind die Differenz: 100,00 € und 19,00 €
+      const ergebnis = positionenModul.positionenAusZeilen(
+        [
+          { description: "Strom", taxRate: 1900 as const, net: 100_000 },
+          { description: "Wasser", taxRate: 700 as const, net: 10_000 },
+          { description: "Gutschrift", taxRate: 1900 as const, net: -5_000 },
+        ],
+        { ...altbeleg(20), abrechnung: true },
+        [{ taxRate: 1900 as const, net: 10_000, tax: 1_900 }],
+      );
+      expect(ergebnis.map((p) => [p.category, p.net, p.tax, p.parentId ?? null])).toEqual([
+        ["edv", 80_000, 15_200, null],
+        ["edv", 8_000, 560, null],
+        ["edv", -4_000, -760, null],
+        ["privatentnahme", 20_000, 3_800, 1],
+        ["privatentnahme", 2_000, 140, 2],
+        ["privatentnahme", -1_000, -190, 3],
+      ]);
     });
 
     it("Zeilen mit eigener Kategorie tragen deren Privatanteil, die übrigen den des Belegs (#3636)", () => {

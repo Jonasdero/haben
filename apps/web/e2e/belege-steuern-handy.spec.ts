@@ -203,6 +203,53 @@ test("Handy: Positionen als Knöpfe mit Kategorie, Betrag und Privatanteil, Bear
   await expect(positionKnopf(handy, 1)).toContainText("Telefon");
 });
 
+/** Breite des Texts in einem Feld und der Platz, den × und Kalender ihm lassen, aus dem Rahmen des Felds gerechnet */
+const textUndPlatz = (feld: Locator) =>
+  feld.evaluate((el: HTMLInputElement) => {
+    const stil = getComputedStyle(el);
+    const rand = [stil.borderLeftWidth, stil.paddingLeft, stil.paddingRight, stil.borderRightWidth].map(Number.parseFloat);
+    const stift = document.createElement("canvas").getContext("2d")!;
+    stift.font = stil.font;
+    return {
+      text: stift.measureText(el.value).width,
+      platz: el.getBoundingClientRect().width - rand.reduce((summe, breite) => summe + breite, 0),
+    };
+  });
+
+test("Handy: Unter „Leistung“ steht in beiden Feldern das ganze Datum, auch mit einer Meldung darunter (#4123)", async () => {
+  await handyLaden();
+  const von = handy.getByLabel("Leistung von", { exact: true });
+  const bis = handy.getByLabel("Leistung bis", { exact: true });
+  try {
+    for (const width of [320, 375, 430, 700, 1280]) {
+      await handy.setViewportSize({ width, height: 812 });
+      await von.fill("04.12.2026");
+      await bis.fill("08.12.2026");
+      for (const feld of [von, bis]) {
+        const { text, platz } = await textUndPlatz(feld);
+        expect(platz, `${width} px`).toBeGreaterThanOrEqual(text);
+        for (const knopf of await feld.locator("xpath=..").getByRole("button").all()) {
+          const box = (await knopf.boundingBox())!;
+          expect(Math.min(box.width, box.height), `${width} px`).toBeGreaterThanOrEqual(44);
+        }
+        // Kein ganzes Datum: Die Meldung steht unter ihrem Feld, und das Feld bleibt so breit, wie es war
+        await feld.fill("31.12.");
+        await feld.blur();
+        const meldung = handy.locator(".beleg-leistung .field-error");
+        await expect(meldung).toBeVisible();
+        expect((await textUndPlatz(feld)).platz, `${width} px, mit Meldung`).toBeCloseTo(platz, 0);
+        const box = (await feld.boundingBox())!;
+        expect((await meldung.boundingBox())!.y, `${width} px, Meldung`).toBeGreaterThanOrEqual(box.y + box.height);
+        await feld.fill("08.12.2026");
+        await expect(meldung).toHaveCount(0);
+      }
+    }
+  } finally {
+    await handy.setViewportSize(HANDY);
+    await handyLaden();
+  }
+});
+
 test("Handy: „Buchen“ springt an die Position mit Fehler, „Rest als Position“ öffnet ihr Blatt", async () => {
   await handyLaden();
   // Ohne Kategorie bucht der Beleg nicht: Der Knopf der Position ist ungültig und nennt den Grund

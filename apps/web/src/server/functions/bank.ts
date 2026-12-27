@@ -19,6 +19,7 @@ import {
   providerAccountSchema,
   listAccounts,
   hebePrivatAuf,
+  kontoDesUmsatzes,
   markierePrivat,
   excludeBlocker,
   listExcludedAccounts,
@@ -29,6 +30,7 @@ import {
   umsatzauswahl,
   listVormerkungen,
   listenGrenze,
+  postenJeAufruf,
   updateAccount,
   reverseAllocation,
   splitSchema,
@@ -82,12 +84,22 @@ export const getBankOverview = createServerFn({ method: "GET" })
   .handler(async ({ data }) => {
     const suche = { text: data.suche, von: data.von, bis: data.bis, richtung: data.bewegung, dublette: data.dublette, ohneAuszug: data.ohneauszug };
     const [accounts, company] = await Promise.all([listAccounts(), loadCompany()]);
-    const gewaehlt = data.umsatz ? await transactionDetail(data.umsatz) : null;
-    const { shown, allAccounts, adresseAlle } = kontowahl(accounts, data.konto, gewaehlt?.transaction.bankAccountId);
-    const transactions = shown.length > 0 ? await umsatzauswahl(shown, data.filter, suche, { feld: data.sort, richtung: data.dir }) : [];
+    const { shown, allAccounts, adresseAlle } = kontowahl(accounts, data.konto, data.umsatz && (await kontoDesUmsatzes(data.umsatz)));
+    // Liste und Details teilen sich die offenen Posten, die Liste zuerst (#4129)
+    const jeAufruf = postenJeAufruf();
+    const transactions = shown.length > 0 ? await umsatzauswahl(shown, data.filter, suche, { feld: data.sort, richtung: data.dir }, jeAufruf) : [];
     const dienstleister = new Set(accounts.filter((a) => a.purpose === "zahlungsdienstleister").map((a) => a.id));
     const vorauswahlId = vorauswahlUmsatz(transactions, dienstleister)?.id;
-    const found = gewaehlt ?? (!data.umsatz && vorauswahlId ? await transactionDetail(vorauswahlId) : null);
+    const umsatzId = data.umsatz ?? vorauswahlId;
+    const [found, grenze] = await Promise.all([
+      umsatzId ? transactionDetail(umsatzId, jeAufruf) : null,
+      listenGrenze(
+        shown.map((a) => a.id),
+        data.filter,
+        suche,
+        transactions.length,
+      ),
+    ]);
     const detail = found && shown.some((a) => a.id === found.transaction.bankAccountId) ? found : null;
     // Das gewählte Konto; in „Alle Konten“ das des gewählten Umsatzes, nach dessen Zweck sich die Buchungsarten richten
     const account = allAccounts ? (accounts.find((a) => a.id === detail?.transaction.bankAccountId) ?? null) : (shown[0] ?? null);
@@ -121,12 +133,7 @@ export const getBankOverview = createServerFn({ method: "GET" })
       ),
       vorauswahlId,
       /** Steht die Liste an ihrer Grenze von 500, die Zahl aller Treffer (#1974) */
-      grenze: await listenGrenze(
-        shown.map((a) => a.id),
-        data.filter,
-        suche,
-        transactions.length,
-      ),
+      grenze,
       ...(await umsatzZuordnung(detail, account ?? { purpose: "geschaeft" }, company.rechtsform)),
       /** Steuerzahlung: Steuerarten der Rechtsform und Teile (Steuer, Zinsen, Zuschläge) */
       steuerarten: steuerartenFor(company.rechtsform).map((value) => ({ value, label: STEUERARTEN[value] })),
@@ -305,8 +312,10 @@ export const connectBank = createServerFn({ method: "POST" })
     z.object({
       aspspName: z.string().min(1).max(200),
       psuType: z.enum(["personal", "business"]),
-      /** Erster Abruf neuer Konten ab diesem Tag; fehlt = ab Jahresbeginn */
+      /** Erster Abruf neuer Konten ab diesem Tag; fehlt = Tag der erneuerten Verbindung, sonst ab Jahresbeginn */
       fetchFrom: z.iso.date().nullish(),
+      /** „Neu anmelden“: die Verbindung, die erneuert wird */
+      renewedConnectionId: z.uuid().optional(),
     }),
   )
   .handler(async ({ data, context }) => startConnection(context.user.id, { ...data, country: "DE" }));

@@ -1,7 +1,7 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useId, useState, type FormEvent } from "react";
-import { defaultFetchFrom, fetchFromForConnect } from "../lib/bank-connect.ts";
+import { defaultFetchFrom, fetchFromFields, storedFetchFrom } from "../lib/bank-connect.ts";
 import { errorMessage, formatDate } from "../lib/format.ts";
 import { useSubmitCheck } from "../lib/use-submit-check.ts";
 import type { getBankOverview } from "../server/functions/bank.ts";
@@ -151,7 +151,8 @@ function VerbindenForm({ vorlage, onSchritt, onAbbrechen }: { vorlage: Verbindun
   const [benutzer, setBenutzer] = useState(vorlage?.login ?? "");
   const [kundenId, setKundenId] = useState(vorlage?.customerId ?? "");
   const [pin, setPin] = useState("");
-  const [fetchFrom, setFetchFrom] = useState(defaultFetchFrom(today));
+  const [storedFrom] = useState(vorlage && storedFetchFrom(vorlage.accounts, today));
+  const [fetchFrom, setFetchFrom] = useState(storedFrom ?? defaultFetchFrom(today));
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const {
@@ -178,7 +179,7 @@ function VerbindenForm({ vorlage, onSchritt, onAbbrechen }: { vorlage: Verbindun
         benutzer,
         kundenId: kundenId.trim() || undefined,
         pin,
-        fetchFrom: fetchFromForConnect(fetchFrom, today),
+        ...fetchFromFields(fetchFrom, storedFrom, today),
       };
       await antwort(await connect({ data }));
     } catch (e) {
@@ -216,7 +217,7 @@ function VerbindenForm({ vorlage, onSchritt, onAbbrechen }: { vorlage: Verbindun
       <Field
         label="Umsätze abrufen ab"
         error={fehler("fetchFrom")}
-        hint="Gilt für Konten, die Haben noch nicht abruft, auch für ein wieder angehaktes. Mit der Vorgabe holt Haben ab Jahresbeginn oder schließt an Umsätze an, die schon da sind."
+        hint="Gilt für Konten, die Haben noch nicht abruft, auch für ein wieder angehaktes. Lässt du den Tag stehen, schließt Haben an Umsätze an, die schon da sind."
       >
         {(control) => <DatumFeld {...control} value={fetchFrom} max={today} onChange={setFetchFrom} />}
       </Field>

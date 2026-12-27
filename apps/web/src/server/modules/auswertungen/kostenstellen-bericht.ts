@@ -6,6 +6,7 @@ import {
   postenOf,
   resolveOwnAccount,
   type KostenstellenBetraege,
+  type KostenstellenDatum,
   type Kontenrahmen,
 } from "@haben/core";
 import { and, asc, desc, eq, gte, inArray, isNull, lt, min, ne, not, or, sql, type SQLWrapper } from "drizzle-orm";
@@ -15,6 +16,7 @@ import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { today } from "../../today.ts";
 import { listCostCenters } from "../kostenstellen/index.ts";
 import { loadOwnAccountParents } from "../eigene-konten/index.ts";
+import { datumsbezug, zurBuchung, type Datumsbezug } from "./kostenstellen-datum.ts";
 import { kostenstellenEuer } from "./kostenstellen-euer.ts";
 import { reportYears } from "./reports.ts";
 
@@ -31,7 +33,8 @@ export interface KostenstellenZeitraum {
   kost2?: string | undefined;
   /** „alle“ für den Export: jede Buchung, auch ohne Filter */
   seite: number | "alle";
-  modus?: "buchung" | "euer";
+  /** Welches Datum über den Zeitraum entscheidet; ohne Angabe das Buchungsdatum */
+  modus?: KostenstellenDatum;
 }
 
 type Filter = Pick<KostenstellenZeitraum, "kost1" | "kost2">;
@@ -119,7 +122,7 @@ async function nachEuer(zeitraum: KostenstellenZeitraum, q: Db | Tx) {
 }
 
 /** 0480/0670 ist bei Kategorie „Hardware“ direkter GWG-Aufwand, bei einer Anlage dagegen Bestandskonto (wie journal-euer.ts). */
-function kostenFilter(von: string | undefined, bis: string | undefined) {
+function kostenFilter({ von, bis }: KostenstellenZeitraum, { datum }: Datumsbezug) {
   const l = schema.journalLines;
   const e = schema.journalEntries;
   const gwgKonto = or(
@@ -128,7 +131,7 @@ function kostenFilter(von: string | undefined, bis: string | undefined) {
   );
   const istAnlageBeleg = sql`exists (select 1 from ${schema.documents} d where d.id = ${e.sourceId} and ${belegKategorieSql(sql`d.id`, sql`d.category`)} = 'anlage')`;
   const ohneAnlageGwg = or(not(gwgKonto!), and(ne(e.sourceType, "asset"), or(ne(e.sourceType, "document"), not(istAnlageBeleg))));
-  return and(von ? gte(e.date, von) : undefined, bis ? lt(e.date, addDays(bis, 1)) : undefined, ne(e.sourceType, "eroeffnung"), ohneAnlageGwg);
+  return and(von ? gte(datum, von) : undefined, bis ? lt(datum, addDays(bis, 1)) : undefined, ne(e.sourceType, "eroeffnung"), ohneAnlageGwg);
 }
 
 function erfolgsart(kontenrahmen: Kontenrahmen, sachkonto: string): "betrag" | "ertrag" | null {
@@ -145,22 +148,24 @@ const betraege = (art: "betrag" | "ertrag", saldo: number) => ({ betrag: art ===
 const nachStelle = (spalte: SQLWrapper, filter: string | undefined) => (filter === undefined ? undefined : filter === "" ? isNull(spalte) : eq(spalte, filter));
 
 /** Die Summen je Kontenrahmen, Konto, KOST1 und KOST2, nur Aufwands- und Ertragskonten */
-async function erfolgsZeilen(kosten: ReturnType<typeof kostenFilter>, q: Db | Tx) {
+async function erfolgsZeilen(zeitraum: KostenstellenZeitraum, bezug: Datumsbezug, q: Db | Tx) {
   const l = schema.journalLines;
   const e = schema.journalEntries;
+  const abfrage = q
+    .select({
+      kontenrahmen: e.kontenrahmen,
+      konto: l.account,
+      kost1: l.kost1,
+      kost2: l.kost2,
+      saldo: sql<number>`sum(${l.debit} - ${l.credit})`.mapWith(Number),
+    })
+    .from(l)
+    .innerJoin(e, eq(e.id, l.entryId))
+    .where(kostenFilter(zeitraum, bezug))
+    .groupBy(e.kontenrahmen, l.account, l.kost1, l.kost2)
+    .$dynamic();
   const [roh, skr03, skr04] = await Promise.all([
-    q
-      .select({
-        kontenrahmen: e.kontenrahmen,
-        konto: l.account,
-        kost1: l.kost1,
-        kost2: l.kost2,
-        saldo: sql<number>`sum(${l.debit} - ${l.credit})`.mapWith(Number),
-      })
-      .from(l)
-      .innerJoin(e, eq(e.id, l.entryId))
-      .where(kosten)
-      .groupBy(e.kontenrahmen, l.account, l.kost1, l.kost2),
+    bezug.tabelle ? abfrage.innerJoin(bezug.tabelle, zurBuchung) : abfrage,
     loadOwnAccountParents("SKR03", q),
     loadOwnAccountParents("SKR04", q),
   ]);
@@ -173,10 +178,10 @@ async function erfolgsZeilen(kosten: ReturnType<typeof kostenFilter>, q: Db | Tx
 }
 
 /** Die einzelnen Buchungszeilen der gefilterten Summen, neueste zuerst */
-async function buchungszeilen(zeitraum: KostenstellenZeitraum, passende: Awaited<ReturnType<typeof erfolgsZeilen>>, q: Db | Tx) {
+async function buchungszeilen(zeitraum: KostenstellenZeitraum, bezug: Datumsbezug, passende: Awaited<ReturnType<typeof erfolgsZeilen>>, q: Db | Tx) {
   const l = schema.journalLines;
   const e = schema.journalEntries;
-  const { von, bis, kost1, kost2, seite } = zeitraum;
+  const { kost1, kost2, seite } = zeitraum;
   const arten = new Map(passende.map((z) => [`${z.kontenrahmen} ${z.konto}`, z.art]));
   const konten = (["SKR03", "SKR04"] as const).flatMap((rahmen) => {
     const nummern = passende.filter((z) => z.kontenrahmen === rahmen).map((z) => z.konto);
@@ -187,7 +192,8 @@ async function buchungszeilen(zeitraum: KostenstellenZeitraum, passende: Awaited
     .select({
       id: l.id,
       buchungId: e.id,
-      datum: e.date,
+      datum: sql<string>`${bezug.datum}::text`,
+      buchungsdatum: e.date,
       text: e.description,
       kontenrahmen: e.kontenrahmen,
       konto: l.account,
@@ -197,16 +203,16 @@ async function buchungszeilen(zeitraum: KostenstellenZeitraum, passende: Awaited
     })
     .from(l)
     .innerJoin(e, eq(e.id, l.entryId))
-    .where(and(kostenFilter(von, bis), nachStelle(l.kost1, kost1), nachStelle(l.kost2, kost2), or(...konten)))
-    .orderBy(desc(e.date), desc(e.createdAt), asc(l.id))
+    .where(and(kostenFilter(zeitraum, bezug), nachStelle(l.kost1, kost1), nachStelle(l.kost2, kost2), or(...konten)))
+    .orderBy(desc(bezug.datum), desc(e.createdAt), asc(l.id))
     .$dynamic();
+  if (bezug.tabelle) abfrage.innerJoin(bezug.tabelle, zurBuchung);
   const zeilen = await (seite === "alle" ? abfrage : abfrage.limit(EINTRAEGE_JE_SEITE + 1).offset((seite - 1) * EINTRAEGE_JE_SEITE));
   const sichtbar = seite === "alle" ? zeilen : zeilen.slice(0, EINTRAEGE_JE_SEITE);
   return {
     buchungen: sichtbar.map(({ saldo, kontenrahmen, ...b }) => ({
       ...b,
       ...betraege(arten.get(`${kontenrahmen} ${b.konto}`)!, saldo),
-      buchungsdatum: b.datum,
       belegId: null,
     })),
     weitere: zeilen.length > sichtbar.length,
@@ -216,10 +222,11 @@ async function buchungszeilen(zeitraum: KostenstellenZeitraum, passende: Awaited
 /** Aufwand und Ertrag je Kombination aus KOST1 und KOST2 mit den Buchungen dazu, auch Korrekturen und unzugeordnete Buchungen. */
 export async function kostenstellenBericht(zeitraum: KostenstellenZeitraum, q: Db | Tx = db) {
   if (zeitraum.modus === "euer") return nachEuer(zeitraum, q);
-  const [erhebliche, stammdaten] = await Promise.all([erfolgsZeilen(kostenFilter(zeitraum.von, zeitraum.bis), q), listCostCenters(q)]);
+  const bezug = datumsbezug(zeitraum.modus ?? "buchung");
+  const [erhebliche, stammdaten] = await Promise.all([erfolgsZeilen(zeitraum, bezug, q), listCostCenters(q)]);
   const passende = gefiltert(erhebliche, zeitraum);
   const kombinationen = gruppen(erhebliche).length;
   const ergebnis = { gruppen: gruppen(passende), kombinationen, auswahl: auswahl(stammdaten, erhebliche, zeitraum) };
   if (!zeigtBuchungen(zeitraum)) return { ...ergebnis, buchungen: [], weitere: false };
-  return { ...ergebnis, ...(await buchungszeilen(zeitraum, passende, q)) };
+  return { ...ergebnis, ...(await buchungszeilen(zeitraum, bezug, passende, q)) };
 }

@@ -110,7 +110,7 @@ export function TextBlockForm({
         <PlaceholderField
           label="Text"
           placeholders={PLACEHOLDERS}
-          hint="In Rechnung und Angebot siehst du die Werte in der Vorschau. In Mahnungen gilt nur {ansprechpartner}, in wiederkehrenden Rechnungen gibt es zusätzliche Platzhalter."
+          hint="In Rechnung und Angebot siehst du die Werte in der Vorschau. In Mahnungen gelten {ansprechpartner} und {kundennummer}, in wiederkehrenden Rechnungen gibt es zusätzliche Platzhalter."
           style={{ gridColumn: "1 / -1" }}
         >
           {(control) => <FormattedTextarea {...control} name="text" rows={5} defaultValue={block?.text ?? ""} maxLength={2000} required />}

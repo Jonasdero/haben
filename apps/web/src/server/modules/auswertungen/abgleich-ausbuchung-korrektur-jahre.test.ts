@@ -216,6 +216,27 @@ describe.skipIf(!testDatabaseUrl)("Abgleich: Ausbuchungen von früher nach einer
     60_000,
   );
 
+  it("Ist: Sind zwei entgegengesetzt falsche Skonti aufgehoben, bleibt 2026 das neue genannt, das gegen sie gerechnet ist", async () => {
+    await firma(u, { kontenrahmen: "SKR03", versteuerung: "ist" });
+    const { id, korrekturId } = await mitOffenerKorrektur({ netto: 5_000 });
+    await verrechne(id, korrekturId, 5_350, "2025-09-15");
+    await alteAusbuchung(id, MIT_UNTERSCHIED, { date: "2025-10-05" });
+    await zahle(id, 30_000, "2025-10-08");
+    const andersherum = [
+      { rate: 1900, base: -2_200, tax: -418 },
+      { rate: 700, base: 3_381, tax: 237 },
+    ];
+    await alteAusbuchung(id, andersherum, { date: "2026-02-05" });
+    await ausbuchen("skonto", id, "2026-02-10", 1_000);
+    await aufheben(id, "2026-02-15");
+    await aufheben(id, "2026-02-16");
+    // Neu gebucht trüge das Skonto 8,04 € und 0,40 €; der Cent zu 19 % stammt aus der Rundung der Zahlungen
+    expect(await benannt(2026)).toEqual([
+      ["2026-02", "Ausbuchung 19", 1_835, 805],
+      ["2026-02", "Ausbuchung 7", -1_105, 40],
+    ]);
+  }, 60_000);
+
   it("Soll: Wird 2026 nur das alte Skonto aufgehoben, das ein neues ausgeglichen hat, sind beide Jahre falsch", async () => {
     await firma(u, { kontenrahmen: "SKR04", versteuerung: "soll" });
     const { id, korrekturId } = await mitOffenerKorrektur({ netto: 5_000 });

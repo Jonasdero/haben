@@ -1,6 +1,6 @@
 import { einzigeKontierung, formatEuro, gemischteVorzeichen, privatZulaessig, type BasisPoints, type Cents, type Rechtsform } from "@haben/core";
 import { ABRECHNUNG_VERSCHIEDENE_ANTEILE, abrechnungPrivatteil } from "./abrechnung-privatanteil.ts";
-import { abrechnungNichtTeilbar } from "./beleg-eingabe.ts";
+import { abrechnungNichtTeilbar, steuerPasstZumNetto } from "./beleg-eingabe.ts";
 import { nettosumme } from "./belegbetraege.ts";
 import { totalsOf } from "./belegbuchung.ts";
 import type { Document, DocumentAmount } from "./documents.ts";
@@ -36,6 +36,8 @@ export function abrechnungKontierung(
       "Bei einer Abrechnung bucht die Differenz auf eine Kontierung (Kategorie, eigenes Konto, Kostenstelle); die Positionen tragen mehrere. Lege für jede Kontierung einen Beleg an",
     ];
   if (weitereAnlagen?.length) return ["Bei einer Abrechnung bucht die Differenz auf ein Konto, deshalb geht nur ein Anlagegut. Entferne die übrigen"];
+  // Mit der Steuer einer älteren Auslesung sagt der Anteil nichts; der Hinweis dazu kommt aus abrechnungBetragIssues
+  if (entnahmeMitSteuerDerDifferenz(positionen)) return [];
   if (abrechnungPrivatteil(amounts, positionen).verschieden) return [ABRECHNUNG_VERSCHIEDENE_ANTEILE];
   // Die Positionen tragen die Kosten, die Beträge die Differenz: satzIssues vergliche beides und meldete jeden Beleg als Fehler
   return [];
@@ -54,12 +56,26 @@ export function abrechnungBetragIssues(
   if (veraltet) return [veraltet];
   const saldo = saldoIssue(merker, totalsOf(amounts, reverseCharge).gross);
   const aufteilung = aufteilungIssue(merker, amounts, positionen, Boolean(reverseCharge));
-  return [saldo, aufteilung].filter((issue) => issue !== null);
+  return [saldo, aufteilung, entnahmeIssue(positionen)].filter((issue) => issue !== null);
 }
 
 type AbrechnungIssue = { text: string; feld?: "abrechnung" | "amounts" };
 
 const NEU_SPEICHERN = "speichere den Beleg neu";
+
+/**
+ * Bis v0.19.1 gab die Auslesung den Kostenpositionen die Steuer der Differenz. Das Speichern stellte sie an der Position
+ * richtig, nicht an ihrer Entnahme: 800,00 € mit 152,00 € neben 200,00 € mit 3,80 €. Der Anteil käme zu klein heraus. Tragen
+ * beide noch die Steuer der Differenz, stimmt das Verhältnis, und der Beleg bucht richtig.
+ */
+export const entnahmeMitSteuerDerDifferenz = (positionen: readonly Belegposition[]): boolean =>
+  positionen.some((p) => {
+    const kosten = istEntnahme(p) && p.parentId ? positionen[p.parentId - 1] : undefined;
+    return kosten !== undefined && steuerPasstZumNetto(kosten) && !steuerPasstZumNetto(p);
+  });
+
+const entnahmeIssue = (positionen: readonly Belegposition[]): AbrechnungIssue | null =>
+  entnahmeMitSteuerDerDifferenz(positionen) ? { text: `Die Steuer der Privatentnahme passt nicht zu ihrem Netto; ${NEU_SPEICHERN}`, feld: "amounts" } : null;
 
 /**
  * Bei § 13b und Erwerb ist der Betrag der Abrechnung netto. Bis v0.19.1 rechnete das Speichern die Steuer heraus: Aus

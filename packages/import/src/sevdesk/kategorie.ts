@@ -9,6 +9,7 @@ import {
   hatEigenschaft,
   KAPG_STEUER_KONTEN,
   nichtAbziehbareNebenleistungen,
+  postenOf,
   STEUER_KONTEN,
   STEUER_KONTO_NAMEN,
   ustVerrechnungskonten,
@@ -27,7 +28,8 @@ import { RANGES, type Kontenrahmen } from "../datev.ts";
  *   Standardkonten von sevDesk ohne eigene Kategorie (STANDARD_AUFWAND): die Kategorie mit derselben Zeile der Anlage EÜR
  *   oder „Sonstiger Aufwand“ unter dem Namen des DATEV-Kontos.
  * - Anlagekonto (afa.ts): „anlage“ mit dem Namen des Kontos, keine Ausgabe einer Kategorie, das Anlagegut braucht das
- *   Anlagenverzeichnis. Die Einfuhrumsatzsteuer bleibt außen vor, sie braucht den Bescheid.
+ *   Anlagenverzeichnis. Jedes andere Konto des Anlagevermögens (postenOf), etwa Maschinen oder der Sammelposten:
+ *   „Anlagevermögen“. Die Einfuhrumsatzsteuer bleibt außen vor, sie braucht den Bescheid.
  * - Neutrale Konten (NEUTRAL_NAMES): Name des DATEV-Kontos und Kontoart. legacyNeutralKind ordnet den Namen bei GmbH und UG
  *   ein wie den einer Kategorie aus Lexoffice; die Kontoart trägt dieselben Werte wie LegacyAccountKind in @haben/core.
  * - Nebenleistungen zu Steuern (steuerzahlung.ts): abziehbare (Zinsen und Verspätungszuschläge zur Umsatzsteuer) sind
@@ -193,6 +195,9 @@ const STANDARD_AUFWAND: Record<string, StandardAufwand> = {
   abgaben: { SKR03: "4390", SKR04: "6430", name: "Sonstige Abgaben" },
 };
 
+/** Anlagevermögen ohne eigene Art in Haben */
+const FIXED_ASSET = "anlage:weitere";
+
 /** Ergebnis einer Nummer als Schlüssel zum Vergleich; "?" = nicht erkannt, null = keine Nummer */
 function numberKey(kr: Kontenrahmen, value: string | null | undefined): string | null {
   const account = (value ?? "").trim();
@@ -215,6 +220,7 @@ function numberKey(kr: Kontenrahmen, value: string | null | undefined): string |
   if (anlage) return `anlage:${ASSET_ACCOUNTS.SKR03.anlage[anlage[0] as keyof typeof ASSET_ACCOUNTS.SKR03.anlage]}`;
   const neutral = NEUTRAL[kr].get(padded);
   if (neutral) return `neutral:${neutral}`;
+  if (postenOf(kr, padded) === "aktiva.A") return FIXED_ASSET;
   const n = Number(padded);
   if (RANGES[kr].erloese.some(([from, to]) => n >= from && n <= to)) return "erloes";
   return "?";
@@ -229,7 +235,7 @@ function fromKey(key: string): SevAccountCategory | null {
     if ("name" in entry) return { art: "ausgabe", kategorie: "sonstiges", name: entry.name };
     return { art: "ausgabe", kategorie: entry.kategorie, name: EXPENSE_CATEGORIES[entry.kategorie].label, nichtAbziehbar: true };
   }
-  if (art === "anlage") return { art, name: ASSET_ACCOUNT_NAMES.SKR03[rest]! };
+  if (art === "anlage") return { art, name: ASSET_ACCOUNT_NAMES.SKR03[rest] ?? "Anlagevermögen" };
   if (art === "nebenleistung") return { art: "ausgabe", kategorie: "sonstiges", name: STEUER_KONTO_NAMEN.SKR03[rest]! };
   if (art === "nebenleistungNicht") return { art: "neutral", name: STEUER_KONTO_NAMEN.SKR03[rest]!, kontoart: "ertragsteuern" };
   if (art === "neutral") {
@@ -253,6 +259,7 @@ export function sevAccountCategory(answers: readonly SevAccountNumbers[]): SevAc
     "kategorie" in entry && entry.nichtAbziehbar && keys.has(`aufwand:${key}`) && keys.has(`ausgabe:${entry.kategorie}`) ? [`ausgabe:${entry.kategorie}`] : [],
   );
   for (const key of split) keys.delete(key);
+  if (keys.size > 1 && [...keys].every((key) => key.startsWith("anlage:"))) return fromKey(FIXED_ASSET);
   if (keys.size !== 1) return null;
   const category = fromKey([...keys][0]!);
   return split.length && category?.art === "ausgabe" ? { ...category, nichtAbziehbar: "unklar" } : category;

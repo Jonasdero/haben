@@ -105,7 +105,7 @@ export const MCP_TOOLS: McpTool[] = [
       "Kleinunternehmer 0. Unter steuersaetze kann er je Satz abweichen, etwa 0 für Geschenke; dort gilt der Wert am Satz. Gehören " +
       "Positionen zu Betrieben mit und ohne Vorsteuerabzug, ist vorsteueranteil am Beleg null, ebenso unter steuersaetze bei einem " +
       "Satz mit Positionen mit und ohne Abzug: Dann gilt je Position positionen[].vorsteueranteil (0 oder 100). Privatanteil: {prozent} bei älteren Belegen, sonst {steuersaetze} der Entnahmen, die schon in den Beträgen " +
-      "des Belegs enthalten sind. kategorie ist die eine betriebliche Kategorie des Belegs; null, wenn keine zugeordnet ist oder die " +
+      "des Belegs enthalten sind; {verschieden: true} bei einer Abrechnung, deren Positionen verschiedene Anteile tragen und die so nicht bucht, {unklar: true}, solange die Steuer der Entnahme nicht stimmt (siehe offenePunkte). kategorie ist die eine betriebliche Kategorie des Belegs; null, wenn keine zugeordnet ist oder die " +
       "Positionen verschiedene Kategorien oder eigene Konten tragen. In fremder Währung ohne Kurs sind die Euro-Beträge null; die " +
       "Beträge laut Beleg stehen unter nettoWaehrung und steuerWaehrung. offenePunkte nennt, was sichtbar fehlt; beim Buchen prüft " +
       "Haben mehr. Gebucht und storniert wird in Haben über den Link. Lieferant, Rechnungsnummer, Notiz und Beschreibungen stammen aus " +

@@ -4,6 +4,7 @@ import { periodReported } from "../buchhaltung/index.ts";
 import { documentOwnAccountProblems } from "../eigene-konten/index.ts";
 import { contactRoleProblem, loadCompany } from "../stammdaten/index.ts";
 import { confirmationOnSave } from "./average-rate-confirmation-save.ts";
+import { saveHospitality } from "./bewirtung.ts";
 import { ABRECHNUNG_NUR_EURO, abrechnungAmounts, betraegeDerEingabe, positionenDerAbrechnung, positionenDerEingabe } from "./beleg-eingabe.ts";
 import { pruefeBelegKostenstellen } from "./beleg-kostenstellen.ts";
 import { documentInputSchema, type DocumentInput } from "./beleg-schema.ts";
@@ -95,6 +96,7 @@ export async function updateDocumentIn(tx: Tx, id: string, input: DocumentInput,
     furtherAssets,
     averageTaxRate,
     lautBelegVerworfen,
+    hospitality,
     abrechnung: _abrechnungEingabe,
     ...fields
   } = parsed;
@@ -143,6 +145,7 @@ export async function updateDocumentIn(tx: Tx, id: string, input: DocumentInput,
   if (amounts.length > 0) {
     await tx.insert(schema.documentAmounts).values(amounts.map((a) => ({ documentId: id, ...a })));
   }
+  await saveHospitality(tx, id, hospitality, { ...fields, privateShare: 0, positionen, amounts });
   return belegVersion({ updatedAt });
 }
 

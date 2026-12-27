@@ -73,7 +73,7 @@ export function ohneSteueranteile(totals: InvoiceTotals, weggenommen: readonly T
 }
 
 /**
- * Was vor einer Ausbuchung nach einer Korrektur als erfasst gilt, verrechnet (#3862) oder noch offen (#3906), für
+ * Was vor einer Ausbuchung nach einer Korrektur als erfasst gilt, ob verrechnet (#3862), offen (#3906) oder erstattet (#4136), für
  * settlementTaxShares, wenn sie nur ihren eigenen Anteil trägt. Hat die Korrektur den Mix geändert (`rest`), tragen Zahlungen
  * davor noch die Sätze der vollen Rechnung. Umsatzsteuer meldet bei Soll nur die Ausbuchung, bei Ist nur die Zahlung: Holte die
  * Ausbuchung den Unterschied nach, minderte sie bei Soll das falsche Entgelt (§ 17 Abs. 2 Nr. 1 UStG), bei Ist meldete ihn

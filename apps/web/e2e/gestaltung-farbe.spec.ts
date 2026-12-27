@@ -4,7 +4,8 @@ import { readFileSync } from "node:fs";
 import { expect, test } from "@playwright/test";
 import { pickOption } from "./pick-option.ts";
 import { HANDY, ziehen } from "./kopfzeile.ts";
-import { warteAufHydrierung } from "./warten.ts";
+import { serverAnhalten } from "./bank-panel.ts";
+import { fokusAuf, warteAufHydrierung, weiterIn } from "./warten.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import {
   WCAG,
@@ -25,6 +26,11 @@ import {
   einstellungenNav,
   bereichHinUndZurueck,
   gestaltungEinrichten,
+  aktionenEinzeln,
+  amUnterenRandDruecken,
+  aufrufScheitert,
+  meldungMitNeuenDaten,
+  neueDatenSpaeter,
 } from "./gestaltung.ts";
 
 /**
@@ -330,6 +336,101 @@ test("Das Logo lässt sich mittig setzen, die Wahl bleibt nach dem Speichern", a
     await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
     await page.context().close();
   }
+});
+
+test("Logo und Blatt, Akzentfarbe: Nach jeder Aktion bleibt der Fokus auf dem Element oder geht auf die Meldung (#4246)", async ({ browser }) => {
+  const page = await einstellungen(browser);
+  const karte = page.getByRole("region", { name: "Logo und Blatt" });
+  const farbe = page.getByRole("form", { name: "Akzentfarbe" });
+  const speichern = karte.getByRole("button", { name: "Speichern" });
+  const gespeichert = karte.getByRole("status").filter({ hasText: "Gespeichert. Gilt" });
+  const zuruecksetzen = farbe.getByRole("button", { name: "Auf Standard zurücksetzen" });
+  const uebernommen = farbe.getByRole("status").filter({ hasText: "Akzentfarbe gespeichert." });
+  await karte.getByLabel("GiroCode").click();
+  await aufrufScheitert(page);
+  await speichern.press("Enter");
+  await expect(karte.getByRole("alert")).toBeVisible();
+  await fokusAuf(page, speichern);
+  // Gespeichert ist „Speichern“ gesperrt, weil nichts mehr zu speichern ist
+  await speichern.press("Enter");
+  await fokusAuf(page, gespeichert);
+
+  // Wer während des Speicherns woanders weiterarbeitet, bleibt dort
+  await karte.getByLabel("GiroCode").click();
+  const server = await serverAnhalten(page);
+  server.anhalten();
+  await speichern.press("Enter");
+  await server.wartet();
+  const hex = farbe.getByLabel("Hex-Wert");
+  await weiterIn(page, hex);
+  await server.freigeben();
+  await expect(gespeichert).toBeVisible();
+  await fokusAuf(page, hex);
+
+  await hex.fill("#123456");
+  await farbe.getByRole("button", { name: "Übernehmen" }).press("Enter");
+  await expect(uebernommen).toBeVisible();
+  await fokusAuf(page, farbe.getByRole("button", { name: "Übernehmen" }));
+  await zuruecksetzen.press("Enter");
+  await expect(zuruecksetzen).toHaveCount(0);
+  await fokusAuf(page, uebernommen);
+  const vomLayout = farbe.getByLabel("Farbe des Layouts");
+  const vorher = await vomLayout.isChecked();
+  await neueDatenSpaeter(page);
+  for (const an of [!vorher, vorher]) {
+    await vomLayout.press("Space");
+    await expect(farbe.getByRole("status").filter({ hasText: `Gespeichert. ${an ? "Jedes Layout" : "Alle Layouts"}` })).toBeVisible();
+    // Schon mit der Meldung: Sonst schickte ein zweiter Druck gleich danach denselben Wert noch einmal
+    expect(await vomLayout.isChecked()).toBe(an);
+    await fokusAuf(page, vomLayout);
+  }
+  await page.context().close();
+});
+
+test("Logo und Blatt: Fokus und Meldung bleiben im Bild, auch wenn die neuen Daten später kommen (#4246)", async ({ browser }) => {
+  const page = await einstellungen(browser);
+  const karte = page.getByRole("region", { name: "Logo und Blatt" });
+  const meldung = (text: string) => karte.getByRole("status").filter({ hasText: text });
+  await neueDatenSpaeter(page);
+  await karte.getByLabel("GiroCode").click();
+  await meldungMitNeuenDaten(page, meldung("Gespeichert. Gilt"), () => amUnterenRandDruecken(karte.getByRole("button", { name: "Speichern" })));
+  await fokusAuf(page, meldung("Gespeichert. Gilt"));
+
+  const [auswahl] = await Promise.all([page.waitForEvent("filechooser"), amUnterenRandDruecken(karte.getByRole("button", { name: "Logo hochladen" }))]);
+  await meldungMitNeuenDaten(page, meldung("Logo gespeichert."), () => auswahl.setFiles("public/icon-192.png"));
+  await fokusAuf(page, karte.getByRole("button", { name: "Anderes Logo wählen" }));
+  await amUnterenRandDruecken(karte.getByRole("button", { name: "Entfernen" }));
+  const bestaetigen = page.getByRole("dialog", { name: "Logo entfernen?" }).getByRole("button", { name: "Entfernen" });
+  await meldungMitNeuenDaten(page, meldung("Logo entfernt."), () => bestaetigen.press("Enter"));
+  await fokusAuf(page, meldung("Logo entfernt."));
+  await page.context().close();
+});
+
+test("Wer schon in der nächsten Karte speichert, behält dort den Fokus (#4246)", async ({ browser }) => {
+  const page = await einstellungen(browser);
+  const karte = page.getByRole("region", { name: "Logo und Blatt" });
+  const farbe = page.getByRole("form", { name: "Akzentfarbe" });
+  const fusszeile = page.getByRole("region", { name: "Fußzeile" }).getByRole("button", { name: "Fußzeile speichern" });
+  const naechste = await aktionenEinzeln(page);
+  await karte.getByLabel("GiroCode").click();
+  await farbe.getByLabel("Hex-Wert").fill("#123456");
+  // Die erste Aktion gäbe den Fokus der Meldung, die zweite ihrem Knopf; „Fußzeile speichern“ ist da gesperrt und hat ihn verloren
+  const zuerst = [
+    { knopf: karte.getByRole("button", { name: "Speichern" }), fertig: karte.getByRole("status").filter({ hasText: "Gespeichert. Gilt" }) },
+    { knopf: farbe.getByRole("button", { name: "Übernehmen" }), fertig: farbe.getByRole("status").filter({ hasText: "Akzentfarbe gespeichert." }) },
+  ];
+  for (const { knopf, fertig } of zuerst) {
+    await knopf.press("Enter");
+    const erste = await naechste();
+    await fusszeile.press("Enter");
+    const zweite = await naechste();
+    await erste.continue();
+    await expect(fertig).toBeVisible();
+    await zweite.continue();
+    await expect(fusszeile).toBeEnabled();
+    await fokusAuf(page, fusszeile);
+  }
+  await page.context().close();
 });
 
 test("Ein hochgeladenes Logo steht nach dem Wechsel des Bereichs noch da", async ({ browser }) => {

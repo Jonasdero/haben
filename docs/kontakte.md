@@ -21,7 +21,7 @@ Kontakte erreichst du in der Navigation unter **Verkauf › Kontakte**. Es gibt 
 | E-Mail | Je Zeile eine Adresse mit Zweck: **Allgemein**, **Angebote**, **Buchhaltung**, **Mahnungen** oder **E-Rechnung**. Der Versand nimmt die spezifischste Stufe mit Adressen, die allgemeineren bekommen dann keine Kopie: Rechnung an E-Rechnung, sonst Buchhaltung, sonst Allgemein; Mahnung an Mahnungen, sonst Buchhaltung, sonst Allgemein; Angebot an den Ansprechpartner am Beleg, sonst Angebote, sonst Allgemein. Steht auf dem Beleg eine Adresse, die der Kontakt nicht mehr führt, geht sie mit; führt er sie, hat aber keine Stufe mit Adressen, geht sie bei Rechnung und Mahnung mit, bei einem Angebot nie. Für die E-Rechnung gilt die erste E-Rechnungs-Adresse als elektronische Adresse des Käufers (BT-49), ohne eine solche die erste Adresse; die Buchhaltung als Kontakt-E-Mail (BT-58), sonst Allgemein. |
 | Telefon | Je Zeile eine Nummer mit Zweck **Arbeit**, **Mobil**, **Privat** oder **Fax**, frei mit Ziffern, Leerzeichen und `+ ( ) / - .`, z. B. `+49 941 123456`. Die erste Nummer steht in der Kontaktliste unter der E-Mail und lässt sich suchen, aber nicht auf Rechnungen; für eine Person bei der Firma gibt es die [Ansprechpartner](#ansprechpartner). |
 | Webseite | Je Zeile eine Adresse ohne Leerzeichen, z. B. `www.kunde.de`. Ohne Zweck. |
-| Adresszusatz | Optional, etwa Abteilung, c/o oder Gebäude. Steht im PDF als eigene Zeile vor der Straße und in der E-Rechnung. |
+| Adresszusatz | Optional, etwa c/o oder Gebäude; die Abteilung einer Person trägst du am [Ansprechpartner](#ansprechpartner) ein. Steht im PDF als eigene Zeile vor der Straße und in der E-Rechnung. Hätte die Anschrift damit mehr als sechs Zeilen, steht er im PDF hinter der Straße, etwa `Hafenweg 3 // Hinterhaus`; ein c/o behält seine Zeile. |
 | Straße und Hausnummer, PLZ, Ort | Für das Festschreiben vollständig nötig. Eine deutsche PLZ hat fünf Ziffern, im Ausland ist sie frei, etwa `SW1A 1AA`. Nach einer deutschen PLZ schlägt das Ortsfeld die Orte dazu vor (siehe unten). |
 | Land | Auswahl mit Suche nach dem Namen oder dem Code aus zwei Buchstaben (ISO 3166-1), Vorgabe Deutschland. Andere Länder erscheinen ausgeschrieben in der Anschrift. |
 | USt-IdNr. | Form `DE123456789`, steht dann auf der Rechnung. Leerzeichen, Punkte und Bindestriche nimmt Haben beim Tippen heraus, vor neun Ziffern allein setzt es `DE`. Beim Speichern prüft Haben den Aufbau: eine deutsche hat neun Ziffern nach `DE`, die erste keine 0, die letzte ist die Prüfziffer ([Konstruktionsregeln der UID](https://www.bmf.gv.at/dam/jcr:d6794f8f-d321-43df-9840-1a841f9bf5dc/BMF_UID_Konstruktionsregeln_Stand_November%202020.pdf), DE; beides prüfen das Formular und der [CSV-Import](csv-import.md#kontakte), nicht die [REST-API](api.md)), eine aus einem anderen EU-Mitgliedstaat den Aufbau laut BZSt (Nordirland `XI` zählt zu den Mitgliedstaaten); Nummern von Ländern außerhalb der Tabelle nimmt Haben ungeprüft. Eine gespeicherte, die nicht passt, hält das Speichern anderer Felder nicht auf; erst wer die Nummer ändert, braucht eine passende. Gibt es sie schon bei einem anderen Kontakt, weist Haben mit Link darauf hin; gespeichert wird trotzdem. Die Nummer eines anderen EU-Mitgliedstaats oder Nordirlands (`XI`) [bestätigt das BZSt](#ust-idnr-beim-bzst-bestätigen). |
@@ -68,13 +68,13 @@ Die Liste steht nach Name; ein Klick auf einen Spaltenkopf sortiert nach ihm, ei
 
 ## Ansprechpartner
 
-Auf der Detailseite eines Kontakts steht die Karte **Ansprechpartner**: eine oder mehrere Personen mit Name, Anrede, E-Mail, Telefon und Funktion (etwa „Einkauf“). Im Entwurf von Rechnung und Angebot und in der Vorlage einer [wiederkehrenden Rechnung](rechnungen.md#wiederkehrende-rechnungen) wählst du unter **Kunde** den **Ansprechpartner**; das Feld erscheint nur, wenn der Kunde Personen hat. Gleich ausgewählt ist der Standard, ohne Standard der einzige aktive Ansprechpartner; mit **Keiner** wählst du ihn ab.
+Auf der Detailseite eines Kontakts steht die Karte **Ansprechpartner**: eine oder mehrere Personen mit Name, Anrede, E-Mail, Telefon, Funktion (etwa „Einkaufsleitung“) und Abteilung (etwa „Einkauf“). Im Entwurf von Rechnung und Angebot und in der Vorlage einer [wiederkehrenden Rechnung](rechnungen.md#wiederkehrende-rechnungen) wählst du unter **Kunde** den **Ansprechpartner**; das Feld erscheint nur, wenn der Kunde Personen hat. Gleich ausgewählt ist der Standard, ohne Standard der einzige aktive Ansprechpartner; mit **Keiner** wählst du ihn ab.
 
 - **Anrede:** Freitext, etwa „Sehr geehrte Frau Muster“. Der [Platzhalter](rechnungen-texte.md#platzhalter) `{anrede}` setzt sie in Rechnung und Angebot ein.
 - **Standard:** Der Haken **Standard für neue Belege** im Formular der Person gilt für höchstens eine je Kontakt; setzt du ihn bei einer anderen, wechselt er dorthin. Bestehende Entwürfe und Vorlagen behalten ihre Auswahl. Eine Schlussrechnung, die du aus der Abschlagsrechnung vorbereitest, beginnt mit **Keiner**.
-- **PDF:** Hinter dem Firmennamen steht eine Zeile **z. Hd. <Name>**, englisch **FAO <Name>**, auf Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Mahnung.
-- **E-Rechnung:** Der Name steht als Ansprechpartner des Käufers darin. E-Mail, Telefon und Funktion der Person stehen weder in der E-Rechnung noch im PDF; die Anrede nur in den Texten, in die du `{anrede}` setzt.
-- **Festschreiben:** Mit der Rechnung oder dem Angebot wird der **Stand der Person** festgehalten. Ändert sich ihr Name später, bleibt der Beleg unverändert; Storno, Korrektur, Mahnung und Lieferschein nennen dieselbe Person wie die Rechnung.
+- **PDF:** Unter dem Firmennamen stehen die Abteilung, falls eingetragen, und der Name, englisch **FAO <Name>**, auf Rechnung, Angebot, Auftragsbestätigung, Lieferschein und Mahnung.
+- **E-Rechnung:** Der Name steht als Ansprechpartner des Käufers darin. Die Abteilung steht nur im PDF; E-Mail, Telefon und Funktion der Person stehen weder in der E-Rechnung noch im PDF, die Anrede nur in den Texten, in die du `{anrede}` setzt.
+- **Festschreiben:** Mit der Rechnung oder dem Angebot wird der **Stand der Person** festgehalten. Ändert sich später ihr Name oder ihre Abteilung, bleibt der Beleg unverändert; Storno, Korrektur, Mahnung und Lieferschein nennen dieselbe Person wie die Rechnung.
 - **Deaktivieren:** nimmt eine Person aus der Auswahl; ein Entwurf, der sie schon gewählt hat, behält sie. War sie der Standard, hat der Kontakt danach keinen, auch nicht, wenn du sie wieder aktivierst. In der Vorlage einer wiederkehrenden Rechnung bleibt sie stehen, neue Rechnungen daraus entstehen aber ohne Ansprechpartner, bis du eine andere Person wählst oder sie wieder aktivierst.
 - **Löschen:** geht nach einer Rückfrage, solange die Person auf keinem Angebot und keiner Rechnung steht, auch nicht im Entwurf, und in keiner Vorlage einer wiederkehrenden Rechnung gewählt ist. Sonst fehlt der Knopf, und du deaktivierst sie. Im [Änderungsprotokoll](buchhaltung.md#änderungsprotokoll) bleibt ihr letzter Stand mit Name, E-Mail und Telefon stehen.
 - **Umzug:** Aus [FastBill](fastbill.md), [MOCO](moco.md) und [Papierkram](papierkram.md) kommen Ansprechpartner mit, ohne Standard.
@@ -182,13 +182,25 @@ Deutsche Nummern bestätigt das BZSt nicht. Mit `HABEN_EVATR=off` ([Umgebungsvar
 Unter dem Formular zeigt die Detailseite, was mit dem Kontakt gelaufen ist:
 
 - **Umsatz und Rechnungen** (Kunde): festgeschriebene Rechnungen aus Haben und die Einnahmen aus dem Archiv des Umzugs. Entwürfe zählen nicht. Storno, Korrektur und Gutschriften an den Kunden mindern im Jahr ihres eigenen Datums; eine [erhaltene Gutschrift](rechnungen.md#erhaltene-gutschrift) zählt wie eine Rechnung.
+- **Restguthaben:** nur mit Aufladungen, siehe [unten](#restguthaben-beim-anbieter).
 - **Ausgaben und Belege** (Lieferant): gebuchte [Belege](belege.md), mit Kategorie und Konto, und die Ausgaben aus dem Archiv. Stornierte und ungebuchte Belege zählen nicht.
 
-Oben stehen die Summen je Jahr, netto und brutto; ein Klick auf ein Jahr zeigt seine Einträge.
+Bei Umsatz und Ausgaben stehen oben die Summen je Jahr, netto und brutto; ein Klick auf ein Jahr zeigt seine Einträge.
 
-- **Zugeordnet wird nur über den Kontakt**, nie über den Namen: Ein zweiter Kontakt mit gleichem Namen zählt nicht mit, ebenso wenig eine Rechnung, ein Beleg oder ein archivierter Beleg ohne Kontakt.
+- **Zugeordnet werden Rechnungen und Belege nur über den Kontakt**, nie über den Namen: Ein zweiter Kontakt mit gleichem Namen zählt nicht mit, ebenso wenig eine Rechnung, ein Beleg oder ein archivierter Beleg ohne Kontakt.
 - **Das Jahr ist das Rechnungs- bzw. Belegdatum.** Die Seite ist eine Übersicht, keine EÜR: Zahlungsdatum, Ist- und Soll-Versteuerung spielen keine Rolle.
 - Ein [übernommener offener Posten](umzug.md#schritt-3-offene-posten-übernehmen) steht nur einmal da, als Rechnung bzw. Beleg in Haben.
+
+### Restguthaben beim Anbieter
+
+Hast du bei einem Anbieter [Guthaben aufgeladen](bank.md#aufladung-eines-guthabens), zeigt sein Kontakt unter **Restguthaben**, was davon übrig ist: jede Aufladung mit den Rechnungen, die du [damit verrechnet](belege-bezahlen.md#mit-einer-aufladung-verrechnen) hast, und ihrem Rest. Verbrauchte Aufladungen stehen eingeklappt darunter. Aufgehobene Aufladungen und Verrechnungen zählen nicht, ebenso wenig ein Guthaben aus der Zeit vor Haben. Zahlt dir der Anbieter Guthaben zurück, zieht Haben das hier nicht ab.
+
+Am Bankumsatz steht kein Kontakt. Haben ordnet eine Aufladung deshalb so zu:
+
+1. Ist sie schon mit einer Rechnung verrechnet, gehört sie zu deren Kontakt, auch wenn du über einen Zahlungsdienst gezahlt hast. Sind Rechnungen mehrerer Kontakte mit ihr verrechnet, steht sie bei jedem davon mit demselben Rest.
+2. Sonst zählt die IBAN der Gegenseite, danach ihr Name, wenn er genauso am Kontakt steht (Groß- und Kleinschreibung egal). Tragen mehrere Kontakte dieselbe Angabe, zählt der einzige aktive Lieferant darunter.
+
+Fehlt eine Aufladung, verrechne sie mit einer Rechnung, in der dieser Kontakt als Lieferant gewählt ist. Hast du direkt an den Anbieter gezahlt, kannst du stattdessen seine IBAN am Kontakt eintragen. Die IBAN eines Zahlungsdienstes gehört dort nicht hin: Haben überweist an sie, wenn du Rechnungen des Anbieters bezahlst.
 
 ## SEPA-Lastschriftmandate
 

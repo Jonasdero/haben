@@ -18,6 +18,7 @@ vi.mock("@tanstack/react-router", () => ({ useRouter: () => ({}) }));
 vi.mock("@tanstack/react-start", () => ({ useServerFn: () => () => {} }));
 vi.mock("../server/functions/bank-bestaetigen.ts", () => ({ confirmProposalsFn: {} }));
 vi.mock("../lib/use-action.ts", () => ({ useAction: () => ({}) }));
+vi.mock("./Icon.tsx", () => ({ Icon: () => null }));
 vi.mock("./NoticeBanner.tsx", () => ({ NoticeBanner: () => null }));
 vi.mock("./ConfirmDialog.tsx", () => ({ INPUT_SELECTOR: "input", isDialogOpen: () => false }));
 

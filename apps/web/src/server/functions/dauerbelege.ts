@@ -22,7 +22,9 @@ import {
   shaAusBeleg,
   updateDauerbeleg,
   vorlageAusBeleg,
+  vorlageAusUmsatz,
 } from "../modules/belege/index.ts";
+import { dauerbelegNichtVorschlagen } from "../modules/bank/index.ts";
 import { ownAccountsOverview } from "../modules/eigene-konten/index.ts";
 import { kostenstellenZurWahl } from "../modules/kostenstellen/index.ts";
 import { listContactChoices, loadCompany } from "../modules/stammdaten/index.ts";
@@ -62,15 +64,26 @@ export const getDauerbelegList = createServerFn({ method: "GET" })
 
 /**
  * Angaben fürs Formular; mit `beleg` die Vorbelegung aus einem Beleg (#3298), ungültige oder unpassende id → keine.
- * Kein Längenrand: Vorlagegrundlage ist nur eine UUID (`vorlageAusBeleg`), alles andere ergibt das leere Formular
+ * Kein Längenrand: Vorlagegrundlage ist nur eine UUID (`vorlageAusBeleg`), alles andere ergibt das leere Formular.
+ * Mit `umsatz` die Vorbelegung aus einer regelmäßigen Abbuchung (#4063), nach denselben Regeln
  */
 export const getDauerbelegForm = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
-  .validator(z.object({ beleg: z.string().nullable().optional() }).optional())
+  .validator(z.object({ beleg: z.string().nullable().optional(), umsatz: z.string().nullable().optional() }).optional())
   .handler(async ({ data }) => ({
     ...(await formContext()),
     vorlage: data?.beleg ? await vorlageAusBeleg(data.beleg, today()) : null,
+    ausUmsatz: z.uuid().safeParse(data?.umsatz).success ? await vorlageAusUmsatz(data!.umsatz!, today()) : null,
   }));
+
+/** „Nicht mehr vorschlagen“ an einer regelmäßigen Abbuchung (#4063): gilt für die Gegenpartei des Umsatzes */
+export const dismissDauerbelegVorschlag = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(z.object({ transactionId: z.uuid() }))
+  .handler(async ({ data, context }) => {
+    await dauerbelegNichtVorschlagen(context.user.id, data.transactionId);
+    return { ok: true };
+  });
 
 export const getDauerbelegDetail = createServerFn({ method: "GET" })
   .middleware([authMiddleware])

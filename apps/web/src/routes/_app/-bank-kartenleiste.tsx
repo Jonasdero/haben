@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef } from "react";
 import { amazonMenuePunkt } from "../../components/AmazonAbruf.tsx";
 import { Icon, type IconName } from "../../components/Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "../../components/MoreActionsMenu.tsx";
-import { Status } from "../../components/Status.tsx";
+import { Status, Trait } from "../../components/Status.tsx";
 import type { Kontokarte } from "../../lib/kontenkarten.ts";
 import { abrufZugang } from "../../lib/kontenkarten-store.ts";
 import type { KontoAbruf } from "./-bank-abruf.tsx";
@@ -44,6 +44,7 @@ function Kachel({
   status,
   aktualisiert = null,
   vorbehalt = null,
+  testdaten = false,
   leise,
 }: {
   konto: string;
@@ -56,6 +57,7 @@ function Kachel({
   /** Zeitpunkt der letzten Aktualisierung, kurz */
   aktualisiert?: string | null;
   vorbehalt?: string | null;
+  testdaten?: boolean;
   /** Statt des Saldos, wenn keiner bekannt ist: Weg und Zeit */
   leise: string;
 }) {
@@ -63,6 +65,7 @@ function Kachel({
     <Link to="/bank" search={{ konto, filter }} aria-current={aktiv ? "page" : undefined} className="konto-kachel">
       <span className="konto-kachel-zeile">
         <span className="ellipsis">{name}</span>
+        {testdaten && <Trait>Testdaten</Trait>}
         {status ? (
           <Status tone={status.tone} emphasis={status.emphasis} detail={status.detail ?? undefined} inline>
             {status.text}
@@ -137,6 +140,7 @@ export function KontenKacheln({ data, filter }: Props) {
           status={k.status}
           aktualisiert={k.aktualisiert}
           vorbehalt={k.vorbehalt}
+          testdaten={k.testdaten}
           leise={k.quelle}
         />
       ))}

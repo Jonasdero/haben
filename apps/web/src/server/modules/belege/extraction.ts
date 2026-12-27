@@ -21,6 +21,7 @@ export type ExtractDeps = {
     bytes: Uint8Array,
     kind: DocumentKind,
     gate: RequestGate,
+    ocrText?: string | null,
   ) => Promise<ProviderResult>;
 };
 
@@ -49,7 +50,8 @@ export async function extractionSettings(): Promise<ExtractionSettings> {
 
 /**
  * Liest einen Beleg (PDF oder Bild) aus. Das Ergebnis wird immer vom Nutzer bestätigt. `gate` hält jede Anfrage an den
- * Dienst an, bis sie die eingestellten Grenzen einhält (extraction-limits.ts).
+ * Dienst an, bis sie die eingestellten Grenzen einhält (extraction-limits.ts). `ocrText` kam mit dem Upload über die API
+ * (#1685); Anthropic liest Scans und Fotos selbst und bekommt ihn nicht.
  */
 export async function extractDocument(
   bytes: Uint8Array,
@@ -57,12 +59,13 @@ export async function extractDocument(
   configured?: ExtractionConfig | null,
   providers: ExtractDeps = PROVIDERS,
   gate: RequestGate = openGate,
+  ocrText: string | null = null,
 ): Promise<{ extraction: Extraction; fields: ExtractedFields }> {
   const config = configured === undefined ? await activeConfig() : configured;
   if (!config) throw new ExtractionError("Die KI-Auslesung ist nicht eingerichtet.", "nicht-eingerichtet");
   let result: ProviderResult;
   try {
-    result = await callProvider(config, bytes, kind, providers, gate);
+    result = await callProvider(config, bytes, kind, providers, gate, ocrText);
   } catch (error) {
     // Angehalten ist kein Fehlschlag: Der Beleg wartet weiter
     if (isPaused(error)) throw error;
@@ -74,8 +77,15 @@ export async function extractDocument(
   return { extraction: result.extraction, fields: { ...fields, warnings: [...result.warnings, ...fields.warnings] } };
 }
 
-function callProvider(config: ExtractionConfig, bytes: Uint8Array, kind: DocumentKind, providers: ExtractDeps, gate: RequestGate): Promise<ProviderResult> {
-  return config.provider === "anthropic" ? providers.anthropic(config, bytes, kind, gate) : providers["openai-compatible"](config, bytes, kind, gate);
+function callProvider(
+  config: ExtractionConfig,
+  bytes: Uint8Array,
+  kind: DocumentKind,
+  providers: ExtractDeps,
+  gate: RequestGate,
+  ocrText: string | null,
+): Promise<ProviderResult> {
+  return config.provider === "anthropic" ? providers.anthropic(config, bytes, kind, gate) : providers["openai-compatible"](config, bytes, kind, gate, ocrText);
 }
 
 function failureReason(error: unknown): string {

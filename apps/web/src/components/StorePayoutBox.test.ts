@@ -38,6 +38,7 @@ const angebot = (months: Monat[], store: "appstore" | "googleplay" = "appstore")
   label: "App Store",
   accountName: "App Store",
   privat: false,
+  openingBalance: null as { amount: number; cutoff: string } | null,
   months,
 });
 
@@ -136,6 +137,14 @@ describe("StorePayoutBox: Auswahl folgt dem Angebot (#1851)", () => {
     const b = box(neu);
     expect(b.gewaehlt).toEqual(["c", "d"]);
     expect(b.gesperrt).toBe(false);
+  });
+
+  it("Google Play: lässt den Eingang mit dem verfügbaren Anfangsbestand übernehmen", () => {
+    const view = { ...angebot([monat("nov", 6426, true)], "googleplay"), openingBalance: { amount: 70, cutoff: "2026-08-31" } };
+    expect(box(view, 6496).gesperrt).toBe(false);
+    expect(box(view, 6497).gesperrt).toBe(true);
+    expect(box(view, 6425).gesperrt).toBe(true);
+    expect(box({ ...view, openingBalance: { amount: 70, cutoff: "2026-09-30" } }, 6496).gesperrt).toBe(true);
   });
 
   it("zeigt beim Absenden den fehlenden Gesellschafter am Feld und sendet nach der Auswahl seine Nummer", () => {

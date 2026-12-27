@@ -22,6 +22,8 @@ export { datevAbschluss, type DatevAbschluss, type DatevVortrag } from "./datev-
 export { archivSearchParts, searchArchive, type ArchiveHit } from "./search.ts";
 export { backupArchive, exportFilename, exportYear, exportYears } from "./export.ts";
 export { toReadableStream } from "./export-zip.ts";
+export { belegeZip } from "./belege-zip.ts";
+export { rechnungenZip } from "./rechnungen-zip.ts";
 export { archivJahre } from "./vollexport-jahre.ts";
 export { openItemsOverview, openLegacyItems, takeOverAll, takeOverLegacyItem } from "./legacy-open.ts";
 export { legacyVouchersForContact } from "./kontakt-altbestand.ts";

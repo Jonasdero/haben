@@ -93,7 +93,7 @@ export const documentPreviewSchema = z.object({
   // Unfertige Feldtexte kommen als 0 an; ein leeres dueDate hält ihre Fälligkeit in der Vorschau leer
   paymentTermDays: z.number().int().min(0).max(1000).catch(0),
   contactId: z.uuid().nullable(),
-  /** Ansprechpartner des Kunden (#424), für die Zeile „z. Hd.“ in der Vorschau */
+  /** Ansprechpartner des Kunden (#424), für seine Zeile im Empfängerblock der Vorschau */
   contactPersonId: z.uuid().nullable().default(null),
   /** Gewähltes Zahlungskonto (#1887); null = Standard aus den Firmendaten */
   bankverbindungId: z.uuid().nullable().default(null),

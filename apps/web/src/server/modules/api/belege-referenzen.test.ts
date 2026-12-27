@@ -438,7 +438,7 @@ describe.skipIf(!testDatabaseUrl)("Bestell- und Lieferscheinnummer am Beleg übe
     }
   });
 
-  it("Grenze: An der Neuerfassung nach dem Storno fehlen sie, der stornierte Beleg behält sie und verweist auf sie", async () => {
+  it("stehen auch an der Neuerfassung nach dem Storno (#4121): Der Filter findet beide Belege, die aufeinander verweisen", async () => {
     const { id } = await hochladen(UBL("PO-77", ["LS-1"]), "r.xml");
     await belege.updateDocument(
       actor,
@@ -458,9 +458,10 @@ describe.skipIf(!testDatabaseUrl)("Bestell- und Lieferscheinnummer am Beleg übe
     await belege.bookDocument(actor, id);
     await belege.cancelDocument(actor, id, {}, "2026-10-06");
     const neu = await belege.reenterDocument(actor, id);
-    expect(await lesen(neu)).toMatchObject({ extractedBy: "xrechnung", replacesId: id, buyerOrderReference: "", despatchAdviceReference: "" });
+    expect(await lesen(neu)).toMatchObject({ extractedBy: "xrechnung", replacesId: id, buyerOrderReference: "PO-77", despatchAdviceReference: "LS-1" });
     expect(await lesen(id)).toMatchObject({ replacedById: neu, buyerOrderReference: "PO-77", despatchAdviceReference: "LS-1" });
-    expect(await filtern({ buyerOrderReference: "PO-77" })).toEqual({ total: 1, ids: [id] });
+    const treffer = await filtern({ buyerOrderReference: "PO-77" });
+    expect({ ...treffer, ids: treffer.ids.sort() }).toEqual({ total: 2, ids: [id, neu].sort() });
   }, 30_000);
 
   it("Grenze: Nach „Mit KI neu auslesen“ fehlen sie, auch wenn die KI dieselben Schlüssel nennt", async () => {

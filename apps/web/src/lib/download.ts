@@ -3,7 +3,7 @@
  * der Seite statt als leere Textseite.
  */
 
-function saveBlob(blob: Blob, filename: string) {
+export function saveBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
@@ -50,13 +50,23 @@ export function hinweisHeader(zeilen: string[]): string {
   return kodiert(weitere > 0 ? [...shown, ...rest(weitere)] : shown);
 }
 
-/** Datei einer API-Route laden und speichern; bei einem Fehler wirft sie dessen Text. Liefert den Hinweis zur Datei oder "" */
-export async function downloadFrom(url: string, fallback: string): Promise<string> {
-  const response = await fetch(url);
+/** Datei einer API-Route laden, mit ihrem Namen und dem Hinweis dazu oder ""; bei einem Fehler wirft sie dessen Text */
+export async function holeDatei(url: string, fallback: string, signal?: AbortSignal): Promise<{ blob: Blob; filename: string; hinweis: string }> {
+  const response = await fetch(url, { signal });
   if (!response.ok) throw new Error((await response.text()) || "Die Datei ließ sich nicht laden.");
-  saveBlob(await response.blob(), filenameFrom(response.headers.get("Content-Disposition"), fallback));
   const hinweis = response.headers.get(HINWEIS_HEADER);
-  return hinweis ? decodeURIComponent(hinweis) : "";
+  return {
+    blob: await response.blob(),
+    filename: filenameFrom(response.headers.get("Content-Disposition"), fallback),
+    hinweis: hinweis ? decodeURIComponent(hinweis) : "",
+  };
+}
+
+/** Datei einer API-Route laden und speichern. Liefert den Hinweis zur Datei oder "" */
+export async function downloadFrom(url: string, fallback: string): Promise<string> {
+  const { blob, filename, hinweis } = await holeDatei(url, fallback);
+  saveBlob(blob, filename);
+  return hinweis;
 }
 
 /** Datei, die eine Server Function Base64-kodiert liefert, speichern */

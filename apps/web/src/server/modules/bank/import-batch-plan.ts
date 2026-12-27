@@ -1,5 +1,6 @@
 import { type ImportMovement, type ParsedTransaction, transactionHash } from "@haben/import";
 import { and, eq, inArray, lt, sql } from "drizzle-orm";
+import { inBloecken } from "../../db/in-bloecken.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { otherImports } from "./andere-importe.ts";
 import { knownHashes } from "./statement-import.ts";
@@ -19,18 +20,19 @@ export async function freeHash(tx: Tx, accountId: string, row: Row, taken: Set<s
 
 /** Umsätze vor der Bindung mit diesem Hash, die noch keiner Bewegung gehören */
 async function aliasCandidates(tx: Tx, accountId: string, source: { createdAt: Date }, hashes: string[]): Promise<Map<string, string>> {
-  if (hashes.length === 0) return new Map();
-  const rows = await tx
-    .select({ id: schema.bankTransactions.id, hash: schema.bankTransactions.dedupHash })
-    .from(schema.bankTransactions)
-    .where(
-      and(
-        eq(schema.bankTransactions.bankAccountId, accountId),
-        inArray(schema.bankTransactions.dedupHash, hashes),
-        lt(schema.bankTransactions.createdAt, source.createdAt),
-        sql`not exists (select 1 from import_movements m where m.transaction_id = ${schema.bankTransactions.id})`,
+  const rows = await inBloecken(hashes, (block) =>
+    tx
+      .select({ id: schema.bankTransactions.id, hash: schema.bankTransactions.dedupHash })
+      .from(schema.bankTransactions)
+      .where(
+        and(
+          eq(schema.bankTransactions.bankAccountId, accountId),
+          inArray(schema.bankTransactions.dedupHash, block),
+          lt(schema.bankTransactions.createdAt, source.createdAt),
+          sql`not exists (select 1 from import_movements m where m.transaction_id = ${schema.bankTransactions.id})`,
+        ),
       ),
-    );
+  );
   return new Map(rows.map((r) => [r.hash, r.id]));
 }
 
@@ -39,13 +41,13 @@ export type Linked = { movement: ImportMovement; hash?: string; transactionId?: 
 /** Bereits per Referenz erkannte Zahlungen verbrauchen kein Vorkommen für eine zweite, gleichartige Zahlung. */
 async function planFallbackRows(tx: Tx, accountId: string, rows: Row[], stableIds: string[], taken: Set<string>) {
   if (rows.length === 0) return { rows: [], observed: [] };
-  if (stableIds.length > 0) {
-    const stable = await tx
+  const stable = await inBloecken([...new Set(stableIds)], (block) =>
+    tx
       .select({ hash: schema.bankTransactions.dedupHash })
       .from(schema.bankTransactions)
-      .where(and(eq(schema.bankTransactions.bankAccountId, accountId), inArray(schema.bankTransactions.id, [...new Set(stableIds)])));
-    for (const { hash } of stable) taken.add(hash);
-  }
+      .where(and(eq(schema.bankTransactions.bankAccountId, accountId), inArray(schema.bankTransactions.id, block))),
+  );
+  for (const { hash } of stable) taken.add(hash);
   const next = new Map<string, number>();
   const candidates = rows.map((row) => {
     const family = transactionHash(row, 0);

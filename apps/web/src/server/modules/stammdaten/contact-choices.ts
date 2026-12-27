@@ -1,3 +1,4 @@
+import type { VatTerritory } from "@haben/core";
 import { eq, isNotNull, sql } from "drizzle-orm";
 import { db, schema } from "../../db/index.ts";
 import { type Contact, type ContactRole, listContacts } from "./contacts.ts";
@@ -10,6 +11,10 @@ export interface ContactChoice {
   nummer: string | null;
   ustId: string;
   language?: "de" | "en" | undefined;
+  /** Land samt Sondergebiet, etwa aus listCustomerChoicesWithCountry */
+  land?: string | undefined;
+  plz?: string | undefined;
+  vatTerritory?: VatTerritory | null | undefined;
   isCustomer: boolean;
   isSupplier: boolean;
   /** Zuletzt in der Rolle verwendet (ISO-Zeitpunkt), für „Zuletzt verwendet“ in der Auswahl; null = nie */
@@ -83,6 +88,11 @@ export async function eInvoiceSupplier(contactId: string | null) {
  */
 export async function listCustomerChoicesWithDelivery() {
   return choices("kunde", (c) => ({ land: c.land, lieferanschriften: c.lieferanschriften }));
+}
+
+/** Kunden zur Auswahl beim Übernehmen einer Fremdrechnung, dazu Land und Sondergebiet für die Frage nach Privatkunden im EU-Ausland (#3656) */
+export async function listCustomerChoicesWithCountry(): Promise<ContactChoice[]> {
+  return choices("kunde", (c) => ({ land: c.land, plz: c.plz, vatTerritory: c.vatTerritory }));
 }
 
 async function choices<T extends object>(role: ContactRole, extra: (contact: Contact) => T): Promise<(ContactChoice & T)[]> {

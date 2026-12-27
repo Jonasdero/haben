@@ -2,7 +2,7 @@
 
 import { ganzOffen, gebuehrReferenzen, zahlungsReferenz } from "@haben/core";
 import { and, asc, gte, inArray, isNull, lte, or, type SQL, sql } from "drizzle-orm";
-import { db, schema, type Tx } from "../../db/index.ts";
+import { type Db, db, schema, type Tx } from "../../db/index.ts";
 import {
   bankDuplicateConfirmedSql,
   bankDuplicatePendingSql,
@@ -161,9 +161,9 @@ export async function listTransactions(
  * Alle offenen Umsätze der nicht ausgeschlossenen Konten mit einem dieser offenen Beträge, ohne Grenze und ohne die, für
  * die es keine Vorschläge gibt (Dublettenverdacht, als privat gekennzeichnet): Sie teilen sich die Posten über diesen Betrag (#3739)
  */
-export async function offeneMitBetrag(betraege: readonly number[]) {
+export async function offeneMitBetrag(betraege: readonly number[], q: Db | Tx = db) {
   if (betraege.length === 0) return [];
-  return db
+  return q
     .select(spalten())
     .from(schema.bankTransactions)
     .where(

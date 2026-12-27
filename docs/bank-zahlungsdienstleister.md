@@ -185,7 +185,7 @@ Jeder Monatsumsatz kommt genau einmal ins Konto. Jeder Bericht kommt genau einma
 
 **Auszahlung:** Keiner der Berichte nennt die Zahlung auf dein Bankkonto. Kommt sie an (Gegenpartei etwa „Google Payment Ireland“ bzw. „Apple Distribution Intl Ltd“, bei Apple auch ein Verwendungszweck mit „DEVELOPER PROCEEDS,APPLE“), zeigt Haben beim Eingang auf der Bank **Auszahlung von Google Play** bzw. **App Store** mit den offenen Monatsumsätzen; vorgewählt sind die ältesten, die zum Betrag passen. **Als Auszahlung buchen** legt im Konto des Stores die Auszahlung an und bucht sie dort als Geldtransit, auf dem Geschäftskonto ebenfalls als Geldtransit, auf einem [Privatkonto](bank.md#privates-konto-geschäftsvorfälle-gegen-entnahme-und-einlage) als Privatentnahme. In der GbR wählst du dort den **Gesellschafter**, dem die Entnahme zugerechnet wird.
 
-- **Google** zahlt in Euro genau die Monatsbeträge; ergeben die gewählten Monate nicht den Eingang, bucht Haben nichts.
+- **Google:** Enthält eine Auszahlung älteres Guthaben, trage es als [Anfangsbestand](#saldo-und-anfangsbestand) im Google-Play-Konto ein. Bei einem Eingang nach dem Stichtag darf die Summe der gewählten Monatsbeträge den Eingang um höchstens den noch verfügbaren Anfangsbestand unterschreiten.
 - **Apple** zahlt alle Währungen gesammelt zu eigenen Kursen. Die Abweichung legt Haben als Umsatz „Kursdifferenz“ an und bucht sie als Kursertrag (SKR03 2660, SKR04 4840) bzw. Kursaufwand (SKR03 2150, SKR04 6880). Eine Abweichung über 10 % nimmt Haben nicht an; dann fehlt meist ein Monat in der Auswahl, oder es ist einer zu viel. Fehlt für einen gewählten Monat noch ein Umrechnungskurs, trage ihn unter **Einstellungen › Fremdwährung** ein und rufe die Berichte erneut ab.
 
 Jeder Monat lässt sich nur einer Auszahlung zuordnen. Hebst du den Geldtransit auf, bleibt die Auszahlung im Konto des Stores stehen und lässt sich wieder mit dem Eingang verbinden.
@@ -230,11 +230,20 @@ Liefert ein Anbieter eine übernommene Bewegung mit anderem Betrag, Tag oder and
 Welches Konto in Haben eine Verbindung füllt:
 
 - Mehrere Verbindungen beim selben Anbieter gehen, etwa zwei Stripe-Konten; jede schreibt in ihr eigenes Konto.
-- Steht unter **Konto in Haben** „Automatisch“, nimmt Haben das älteste freie, nicht [stillgelegte](bank.md#konto-stilllegen) Konto des Anbieters oder legt eines mit dem Namen der Verbindung an. Ein [privat genutztes Konto](#privat-genutztes-konto) wählst du selbst aus.
+- Steht unter **Konto in Haben** „Automatisch“, nimmt Haben das älteste freie, nicht [stillgelegte](bank.md#konto-stilllegen) Konto des Anbieters oder legt eines mit dem Namen der Verbindung an. Ein [privat genutztes Konto](#privat-genutztes-konto) wählst du selbst aus. [Testdaten von Stripe](#stripe-testschlüssel) nehmen nie ein freies Konto.
 - Nach dem ersten Abruf schreibt dasselbe Konto beim Anbieter immer in dasselbe Konto in Haben, auch nach Entfernen und neu Verbinden.
 - Haben sieht neun Verrechnungskonten für Zahlungsdienstleister vor, über alle Anbieter zusammen; sind alle vergeben, lehnt Haben eine Verbindung ab, die ein neues Konto braucht. Ein ausgeschlossenes Konto behält seines, ein privates braucht keines.
 
 Die Abrechnungen von Amazon holt Haben getrennt davon ([Amazon-Abrechnungen über die SP-API](#amazon-abrechnungen-über-die-sp-api)).
+
+### Zugang nicht mehr lesbar
+
+Läuft Haben mit einem neuen `HABEN_ENCRYPTION_KEY`, etwa nach einer Wiederherstellung ohne den alten, kann es die gespeicherten Zugänge nicht mehr lesen. Der Abruf schlägt dann fehl, und unter **Einstellungen › Bank** steht an der Verbindung, dass du den Zugang vollständig neu eintragen musst. Konto, Einstellungen und Umsätze bleiben, und der Abruf macht dort weiter, wo er aufgehört hat.
+
+- **PayPal, Stripe:** **Zugang ändern** an der Zeile.
+- **eBay:** ebenfalls **Zugang ändern**, dort die Angaben der App eintragen, dann weiter wie beim [Einrichten](#ebay-umsätze-über-die-api) ab **Mit eBay verbinden**.
+- **Google Play, App Store, Amazon:** im Abschnitt unter **Stores und Marktplätze**.
+- **Etsy:** in der Karte **Etsy Payments** das gemeinsame Geheimnis eintragen, **Speichern**, dann **Verbinden**. Lass dabei App-Schlüssel und **Abruf ab Monat** unverändert, sonst beginnt der Abruf wieder ab diesem Monat.
 
 ## eBay-Umsätze über die API
 
@@ -300,7 +309,7 @@ Zwischen zwei Abrufen meldet die Kachel des Kontos [auf der Bankseite](bank.md#k
 **Was im Konto ankommt:**
 
 - Jeder Verkauf und jede Erstattung einzeln, mit der Bestellnummer im Zweck. Die Steuer, die Etsy für den Käufer abführt (etwa US Sales Tax), verrechnet Haben wie bei der Monatsabrechnung mit dem Verkauf derselben Bestellung am selben Tag; sein Zweck nennt sie („Sales Tax 2,21 € von Etsy abgeführt“). Kommt die Steuer mit einem späteren Abruf, bleibt sie als eigener Umsatz stehen, und der Verkauf passt nicht auf den Cent zur Rechnung.
-- Mit **Gebühren bündeln** je Monat und Art eine Zeile am Monatsletzten, mit denselben Arten wie die Positionen der Gebührenrechnung von Etsy („USt.-Abrechnung“). Zusammen ergeben sie die Summe der Rechnung und lassen sich ihr mit einem Klick zuordnen. Hast du bei Etsy keine USt-IdNr. hinterlegt, berechnet Etsy [Umsatzsteuer auf die Gebühren](https://help.etsy.com/hc/en-us/articles/360040584433-How-VAT-Is-Collected-on-Seller-Fees); Haben bündelt sie als eigene Zeile „Umsatzsteuer auf Gebühren (VAT)“.
+- Mit **Gebühren bündeln** je Monat und Art eine Zeile am Monatsletzten, mit denselben Arten wie die Positionen der Gebührenrechnung von Etsy („USt.-Abrechnung“). Zusammen ergeben sie die Summe der Rechnung und lassen sich ihr mit einem Klick zuordnen. Bei Etsy Plus sind das auch das Abo („Etsy-Abo“) und die Gutschriften dazu („Aktionsrabatt“, auf der Rechnung „Promotional discount“). Hast du bei Etsy keine USt-IdNr. hinterlegt, berechnet Etsy [Umsatzsteuer auf die Gebühren](https://help.etsy.com/hc/en-us/articles/360040584433-How-VAT-Is-Collected-on-Seller-Fees); Haben bündelt sie als eigene Zeile „Umsatzsteuer auf Gebühren (VAT)“.
 - Auszahlungen als Geldtransit, Karteneinzug (Etsy zieht Geld von deiner Karte ein) und Ausgleich (Etsy gleicht ein Minus im Guthaben nach einer Erstattung aus) einzeln.
 - Damit der Bankabgleich einen Verkauf seiner Rechnung vorschlägt, muss die Etsy-Bestellnummer an der Rechnung stehen, als [Bestellnummer oder eigene Auftragsnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein) oder über die REST-API als [externe Referenz](api.md#externe-referenz-eine-rechnung-je-bestellung) (`externalSource` `etsy`, `externalId` die Bestellnummer). Der Betrag muss genau stimmen; bei Käufern in den USA ist das der Betrag ohne die Sales Tax, die Etsy abführt.
 
@@ -308,7 +317,7 @@ Zwischen zwei Abrufen meldet die Kachel des Kontos [auf der Bankseite](bank.md#k
 
 **Grenzen:**
 
-- Eine unbekannte Art kommt einzeln mit Hinweis.
+- Eine unbekannte Art kommt einzeln mit Hinweis. Kennt eine spätere Version die Art, bleiben diese Umsätze, wie sie sind: Sie fehlen in den Sammelzeilen, und **Alle offenen Gebühren … zuordnen** nimmt sie nicht mit. Ordne solche Gebühren zuerst einzeln dem Beleg zu und erst dann die übrigen mit dem Knopf. Ist eine solche Zeile eine Gutschrift, lässt sie sich der Gebührenrechnung nicht zuordnen, und auch die anderen Gutschriften bleiben offen: Buche alle offenen Gutschriften und die Gebühren, die nach dem Erledigen des Belegs übrig sind, als **Kontoführung und Bankgebühren**, dort heben sie sich auf.
 - Die Umsatzsteuer auf Gebühren ist noch nicht an einem echten Verlauf geprüft.
 - Rechnungen an Kunden legt der Abruf nicht an.
 - Ob Etsy die Rechte für deine App freigibt, entscheidet Etsy.
@@ -322,7 +331,7 @@ Statt des CSV-Exports „Balance history“ kann Haben die Umsätze von Stripe s
 - Ein geheimer Schlüssel (`sk_…`) geht auch, gibt Haben aber mehr Rechte, als es braucht.
 - Mit zusätzlichem Lesezugriff auf Zahlungen und Erstattungen kommen Name des Kunden, Bezug von Erstattungen und Streitfällen und Metadaten dazu, aber nur bei neuen Umsätzen.
 
-**In Haben:** Eine [Verbindung](#verbindungen-über-die-api) mit Anbieter **Stripe** anlegen: den Schlüssel eintragen und prüfen, später **Abruf ab** wählen. Haben nimmt nur Schlüssel des Livemodus an, damit Testdaten nicht in den Bankabgleich kommen.
+**In Haben:** Eine [Verbindung](#verbindungen-über-die-api) mit Anbieter **Stripe** anlegen: den Schlüssel eintragen und prüfen, später **Abruf ab** wählen. Haben nimmt nur Schlüssel des Livemodus an, damit Testdaten nicht in den Bankabgleich kommen; für Entwicklungsumgebungen siehe [Testschlüssel](#stripe-testschlüssel).
 
 **Was im Konto ankommt:** Dieselben Umsätze wie beim Export: Zahlungen brutto und ihre Gebühr als eigene Zeile, Erstattungen, Streitfälle mit Streitgebühr, Stripe-Rechnungen und Auszahlungen als Geldtransit, auch noch nicht verfügbares Guthaben. Der Name des Kunden steht bei Zahlungen, Erstattungen und Streitfällen, soweit Stripe ihn kennt, sonst seine E-Mail-Adresse.
 
@@ -339,6 +348,17 @@ Statt des CSV-Exports „Balance history“ kann Haben die Umsätze von Stripe s
 - Nur Euro; andere Währungen meldet Haben und übernimmt sie nicht.
 - Einen Saldo liefert Stripe nicht, deshalb gibt es keine Saldenprüfung.
 - Der Abruf ist noch nicht an einem Konto im Livemodus geprüft.
+
+### Stripe-Testschlüssel
+
+Nur für Entwicklung und Vorführung: Mit [`STRIPE_ALLOW_TEST_KEYS`](installation-konfiguration.md)`=true` auf dem Server nimmt Haben auch `rk_test_…` und `sk_test_…` an, auch aus einer Sandbox.
+
+> **Setze die Variable nie in einer Instanz mit echten Büchern.** Haben behandelt die Testumsätze wie echte: Sie erscheinen im Bankabgleich und in Auswertungen, und löschen lassen sie sich nicht mehr.
+
+- Konto und Verbindung tragen das Merkmal **Testdaten**. Hat das Konto Umsätze, behält es das Merkmal auch ohne Verbindung.
+- Testdaten kommen immer in ein eigenes Konto; Haben legt es beim ersten Verbinden an. Dateien nimmt es nicht an.
+- Eine Verbindung wechselt nicht zwischen Testmodus und Livemodus. Lege für den anderen Schlüssel eine eigene an.
+- Ohne die Variable ruft Haben mit einem gespeicherten Testschlüssel nichts mehr ab.
 
 ## Amazon-Abrechnungen über die SP-API
 

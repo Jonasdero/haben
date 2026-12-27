@@ -1,5 +1,6 @@
 import { transactionHash, type ParsedTransaction } from "@haben/import";
 import { and, eq, inArray, sql } from "drizzle-orm";
+import { inBloecken } from "../../db/in-bloecken.ts";
 import { schema, type Tx } from "../../db/index.ts";
 
 /** Referenzen liefern Verdachtspaare; der Nutzer entscheidet auch bei gleichem Betrag und Tag. */
@@ -11,23 +12,24 @@ export async function paypalDateiabgleich(
 ): Promise<Map<ParsedTransaction, string[]>> {
   const referenceOf = (reference: string) => reference.replace(/\/T[0-9]{4}(?=-gebuehr$|$)/, "");
   const references = [...new Set(rows.flatMap((row) => (row.bankReference ? [referenceOf(row.bankReference)] : [])))];
-  if (references.length === 0) return new Map();
   const t = schema.bankTransactions;
   const i = schema.bankImports;
-  const candidates = await tx
-    .select({ id: t.id, reference: t.bankReference, amount: t.amount, currency: t.currency })
-    .from(t)
-    .innerJoin(i, eq(i.id, t.importId))
-    .where(
-      and(
-        eq(t.bankAccountId, accountId),
-        inArray(sql<string>`regexp_replace(${t.bankReference}, '/T[0-9]{4}(?=-gebuehr$|$)', '')`, references),
-        richtung === "abruf"
-          ? and(eq(i.format, "paypal-csv"), sql`not exists (select 1 from import_movements m where m.transaction_id = ${t.id})`)
-          : sql`(${i.format} = 'paypal-api' or exists (select 1 from import_movements m join import_sources s on s.id = m.source_id
-          where m.transaction_id = ${t.id} and s.provider = 'paypal'))`,
+  const candidates = await inBloecken(references, (block) =>
+    tx
+      .select({ id: t.id, reference: t.bankReference, amount: t.amount, currency: t.currency })
+      .from(t)
+      .innerJoin(i, eq(i.id, t.importId))
+      .where(
+        and(
+          eq(t.bankAccountId, accountId),
+          inArray(sql<string>`regexp_replace(${t.bankReference}, '/T[0-9]{4}(?=-gebuehr$|$)', '')`, block),
+          richtung === "abruf"
+            ? and(eq(i.format, "paypal-csv"), sql`not exists (select 1 from import_movements m where m.transaction_id = ${t.id})`)
+            : sql`(${i.format} = 'paypal-api' or exists (select 1 from import_movements m join import_sources s on s.id = m.source_id
+            where m.transaction_id = ${t.id} and s.provider = 'paypal'))`,
+        ),
       ),
-    );
+  );
   const result = new Map<ParsedTransaction, string[]>();
   for (const row of rows) {
     if (!row.bankReference) continue;

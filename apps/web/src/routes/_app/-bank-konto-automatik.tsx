@@ -1,10 +1,42 @@
+import { istBankkonto } from "@haben/core";
+import { useState } from "react";
+import type { Data } from "./-bank-daten.ts";
+
 // Haken am Konto für das, was Haben ohne Klick bucht („Name und Zweck“)
+
+type Konto = Data["accounts"][number];
+
+/** Die Haken, die der gewählte Zweck hat, als Felder und als Angaben zum Speichern; die übrigen schaltet der Server aus */
+export function useKontoAutomatik(account: Konto, purpose: Konto["purpose"]) {
+  const [zuordnung, setZuordnung] = useState(account.autoAllocationEnabled);
+  const [umbuchungen, setUmbuchungen] = useState(account.autoTransferEnabled);
+  const [gebuehren, setGebuehren] = useState(account.autoFeeBookingEnabled);
+  const dienstleister = purpose === "zahlungsdienstleister";
+  // Privatkonto und Kreditkarte buchen keine Rechnungen
+  const mitZuordnung = purpose !== "privat" && purpose !== "kreditkarte";
+  const mitUmbuchungen = istBankkonto(purpose);
+  const mitGebuehren = dienstleister && account.provider === "paypal";
+  return {
+    angaben: {
+      autoAllocationEnabled: mitZuordnung ? zuordnung : undefined,
+      autoTransferEnabled: mitUmbuchungen ? umbuchungen : undefined,
+      autoFeeBookingEnabled: mitGebuehren ? gebuehren : undefined,
+    },
+    felder: (
+      <>
+        {mitZuordnung && <AutomatikFeld dienstleister={dienstleister} checked={zuordnung} onChange={setZuordnung} />}
+        {mitUmbuchungen && <UmbuchungenFeld checked={umbuchungen} onChange={setUmbuchungen} />}
+        {mitGebuehren && <GebuehrenFeld checked={gebuehren} onChange={setGebuehren} />}
+      </>
+    ),
+  };
+}
 
 /**
  * Haken der Zuordnung ohne Klick (auto-zuordnung.ts) mit dem Hinweis, wann sie bucht. Am Zahlungsdienstleister gelten eigene
  * Regeln: Es zählen nur Zahlungen von Kunden, die Bestellnummer reicht, und die Gebühr bucht er nicht mit (#3714).
  */
-export function AutomatikFeld({ dienstleister, checked, onChange }: { dienstleister: boolean; checked: boolean; onChange: (ein: boolean) => void }) {
+function AutomatikFeld({ dienstleister, checked, onChange }: { dienstleister: boolean; checked: boolean; onChange: (ein: boolean) => void }) {
   return (
     <div className="checkbox-hinted">
       <label className="checkbox">
@@ -31,8 +63,8 @@ export function AutomatikFeld({ dienstleister, checked, onChange }: { dienstleis
               Gibt die Bank eine Lastschrift aus Haben eindeutig zurück und ist deren Gutschrift schon zugeordnet, bucht Haben auch das ohne Klick: Die Rechnung
               ist danach wieder offen, das Entgelt der Bank ist mitgebucht. Bei mehr als 20 € Entgelt bleibt es ein Vorschlag.
             </span>
-            Alles andere bleibt ein Vorschlag, ebenso Umsätze aus einer externen Quelle der REST-API und alles nach dem Stilllegen des Kontos. Die IBAN des
-            Zahlers hinterlegt Haben dabei nicht am Kontakt.
+            Andere Eingänge und Rücklastschriften bleiben ein Vorschlag, ebenso Umsätze aus einer externen Quelle der REST-API und alles nach dem Stilllegen des
+            Kontos. Die IBAN des Zahlers hinterlegt Haben dabei nicht am Kontakt.
           </>
         )}{" "}
         Jede Zuordnung steht im Änderungsprotokoll und lässt sich aufheben.
@@ -41,8 +73,26 @@ export function AutomatikFeld({ dienstleister, checked, onChange }: { dienstleis
   );
 }
 
+/** Haken der Umbuchungen ohne Klick an Geschäfts-, Steuer- und Rücklagenkonto (auto-geldtransit.ts) */
+function UmbuchungenFeld({ checked, onChange }: { checked: boolean; onChange: (ein: boolean) => void }) {
+  return (
+    <div className="checkbox-hinted">
+      <label className="checkbox">
+        <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-describedby="auto-umbuchungen-hinweis" />
+        <span>Umbuchungen zwischen eigenen Konten automatisch zuordnen</span>
+      </label>
+      <span id="auto-umbuchungen-hinweis" className="field-hint">
+        Haben bucht Überweisungen zwischen deinen Konten ohne Klick, auf beiden Seiten als Geldtransit. Auch das andere Konto braucht diesen Haken. Der Betrag
+        in Euro ist gleich, die Tage liegen höchstens fünf auseinander, und jede Seite nennt die IBAN des anderen Kontos. Kommt eine zweite Umbuchung, eine
+        offene Rechnung oder ein offener Beleg in Frage oder ist ein Zeitraum schon gemeldet, bleibt es ein Vorschlag, ebenso Umsätze aus einer externen Quelle
+        der REST-API und alles nach dem Stilllegen eines der Konten. Jede Zuordnung steht im Änderungsprotokoll; jede Seite lässt sich einzeln aufheben.
+      </span>
+    </div>
+  );
+}
+
 /** Haken der Gebührenautomatik am PayPal-Konto (auto-gebuehren.ts) */
-export function GebuehrenFeld({ checked, onChange }: { checked: boolean; onChange: (ein: boolean) => void }) {
+function GebuehrenFeld({ checked, onChange }: { checked: boolean; onChange: (ein: boolean) => void }) {
   return (
     <div className="checkbox-hinted">
       <label className="checkbox">

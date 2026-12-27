@@ -90,6 +90,8 @@ const kontext = {
     kunde("lang", { paymentTermDays: 60, skonto: [stufe(14, 300), stufe(45, 100)] }),
     kunde("kurz", { paymentTermDays: 7 }),
     kunde("skonto", { skonto: [stufe(20, 200)] }),
+    kunde("wien", { land: "AT", plz: "1010" }),
+    kunde("lyon", { land: "FR", plz: "69002" }),
   ],
   company: {},
   sellerIssues: [],
@@ -189,6 +191,62 @@ describe("Rechnungseditor: Kundenwechsel im neuen Entwurf (#2512)", () => {
     expect(
       nachKundenwahl("bau", (e) => e.chooseTaxDetails({ exemption: null, ancillary: null, foreignPlace: null, assetDisposal: false } as never)).taxTreatment,
     ).toBe("regulaer");
+  });
+});
+
+describe("Rechnungseditor: Privatkunde im EU-Ausland (#3656)", () => {
+  const digital = {
+    exemption: null,
+    ancillary: null,
+    foreignPlace: null,
+    assetDisposal: false,
+    euConsumer: { isPrivateCustomer: true, supplyKind: "electronic_or_distance" },
+  };
+  /** Neuer Entwurf; jeder Schritt rendert neu und wendet alle Updates an */
+  function entwurf(mehr: Parameters<typeof render>[0] = {}) {
+    laufzeit.slots.length = 0;
+    return (tun: (editor: ReturnType<typeof render>) => void = () => {}) => {
+      tun(render(mehr));
+      laufzeit.anwenden();
+      return render(mehr);
+    };
+  }
+
+  it("fragt nach der Wahl eines Kunden in Österreich und klappt die Steuer dafür auf", () => {
+    const schritt = entwurf();
+    expect(schritt().euKunde).toBeNull();
+    expect(schritt().abschnitt("steuer").offen).toBe(false);
+    const editor = schritt((e) => e.chooseContact("wien"));
+    expect(editor.euKunde).toEqual({ land: "AT", offen: true, ohneSchwelle: false });
+    expect(editor.abschnitt("steuer").offen).toBe(true);
+  });
+
+  it("öffnet die Steuer eines gespeicherten Entwurfs nur, solange die Antwort fehlt", () => {
+    expect(entwurf({ id: "r1", initial: { contactId: "wien" } })().abschnitt("steuer").offen).toBe(true);
+    expect(entwurf({ id: "r1", initial: { contactId: "wien", taxDetails: digital } })().abschnitt("steuer").offen).toBe(false);
+  });
+
+  it("verwirft die Antwort beim Kundenwechsel und behält eine selbst gewählte Umsatzsteuer", () => {
+    const schritt = entwurf();
+    schritt((e) => e.chooseContact("wien"));
+    schritt((e) => e.chooseTreatment("steuerfrei"));
+    expect(schritt((e) => e.chooseTaxDetails(digital as never)).euKunde?.offen).toBe(false);
+    const editor = schritt((e) => e.chooseContact("lyon"));
+    expect(editor.euKunde).toEqual({ land: "FR", offen: true, ohneSchwelle: false });
+    expect(editor.taxDetails).not.toHaveProperty("euConsumer");
+    expect(editor.taxTreatment).toBe("steuerfrei");
+  });
+
+  it("hält mit der Antwort allein die Umsatzsteuer nicht fest", () => {
+    const schritt = entwurf();
+    schritt((e) => e.chooseContact("wien"));
+    schritt((e) => e.chooseTaxDetails(digital as never));
+    expect(schritt((e) => e.chooseContact("bau")).taxTreatment).toBe("bauleistung_13b");
+  });
+
+  it("fragt im Angebot und bei Kleinunternehmern nicht", () => {
+    expect(entwurf({ kind: "angebot", initial: { contactId: "wien" } })().euKunde).toBeNull();
+    expect(entwurf({ kleinunternehmer: true, initial: { contactId: "wien", taxTreatment: "kleinunternehmer" } })().euKunde).toBeNull();
   });
 });
 

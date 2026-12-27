@@ -77,6 +77,8 @@ test("Einladung als „Angebote und Rechnungen“: Verkauf ja, Buchhaltung nein"
   await expect(page.getByRole("link", { name: /Entwurf/ }).first()).toBeVisible();
   // Offen, Überfällig und Erledigt blieben für „vertrieb“ immer leer
   await expect(page.getByRole("navigation", { name: "Filter" })).toHaveCount(0);
+  // Entwürfe gehören nicht in die ZIP der Liste (#4059)
+  await expect(page.getByRole("link", { name: /Als ZIP herunterladen/ })).toHaveCount(0);
 
   // Die Buchhaltung bleibt zu
   for (const path of ["/belege", "/bank", "/einstellungen", "/kontakte", "/"]) {

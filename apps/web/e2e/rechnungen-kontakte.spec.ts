@@ -555,6 +555,13 @@ test("DATEV-Personenkonten: die Steuerberatung liest auf ihrer Startseite, warum
 test("Kundennummer automatisch vergeben", async () => {
   await go("/einstellungen?bereich=rechnungen");
   const karte = page.getByRole("form", { name: "Kundennummern" });
+  // Die Nummern der Belege können die Kundennummer enthalten, deshalb steht sie davor, auch mit der Tabulatortaste (#4169)
+  const inhalt = page.locator(".settings-content");
+  await expect(inhalt.getByRole("heading", { level: 2 }).first()).toHaveText("Kundennummern");
+  await expect(inhalt.getByRole("heading", { level: 2 }).nth(1)).toHaveText(/^Rechnungsnummern/);
+  await karte.getByRole("button", { name: "Kundennummern speichern" }).focus();
+  await page.keyboard.press("Tab");
+  await expect(page.getByRole("form", { name: /^Rechnungsnummern/ }).getByLabel("Nächste laufende Nummer")).toBeFocused();
   await karte.getByLabel("Format").fill("K {NNNN}");
   await expect(karte.getByText(/Buchstaben, Ziffern/)).toBeVisible();
   await karte.getByLabel("Format").fill("K-{NNNN}");
@@ -2189,6 +2196,62 @@ test("CSV-Import: Bei gleichem Namen wählt die Vorschau zuordnen, neu anlegen o
   await expect(page.getByRole("region", { name: "Kontaktliste" }).getByText("Weinhaus Ahr GmbH")).toHaveCount(2);
 });
 
+test("CSV-Import: Ein Kontakt mit nur gleicher E-Mail-Adresse lässt sich trotzdem anlegen, einzeln oder alle (#4167)", async ({ browser }) => {
+  const zeilen = [
+    "Kundennummer;Debitorennummer;Firmenname;E-Mail",
+    "K-951;10951;Lindner Immobilien GmbH;post@lindner.example",
+    "K-952;10952;Lindner Verwaltung GmbH;post@lindner.example",
+    "K-953;10953;Lindner Hosting GmbH;post@lindner.example",
+    "K-954;;Lindner Immobilien GmbH;post@lindner.example",
+  ];
+  const datei = [{ name: "gleiche-adresse.csv", mimeType: "text/csv", buffer: Buffer.from(zeilen.join("\r\n")) }];
+  await go("/csv-import?art=kontakte");
+  await page.getByLabel("CSV-Datei").setInputFiles(datei);
+  await page.getByRole("button", { name: "Vorschau" }).click();
+  const preview = page.getByRole("region", { name: "Vorschau" });
+  await expect(preview).toContainText("1 neu, 3 Dubletten, 0 mit Fehlern");
+  await expect(preview.getByRole("button", { name: "1 Kontakt übernehmen" })).toBeEnabled();
+  // Zeile 5 teilt auch den Namen, deshalb gibt es dort keine Wahl
+  const wahl = (name: string) => preview.getByRole("row", { name }).getByRole("checkbox", { name: "Trotzdem anlegen" });
+  await expect(preview.getByRole("row", { name: "Wie Zeile 2 (Name lindner immobilien gmbh)" })).toBeVisible();
+  await expect(preview.getByRole("checkbox", { name: "Trotzdem anlegen", exact: true })).toHaveCount(2);
+
+  // Mit der Tastatur: erst alle, dann eine wieder ab
+  const alle = preview.getByRole("checkbox", { name: "Alle 2 Kontakte mit gleicher E-Mail-Adresse trotzdem anlegen" });
+  await alle.focus();
+  await page.keyboard.press("Space");
+  await expect(wahl("Lindner Verwaltung GmbH")).toBeChecked();
+  await expect(wahl("Lindner Hosting GmbH")).toBeChecked();
+  await expect(preview.getByRole("button", { name: "3 Kontakte übernehmen" })).toBeEnabled();
+  await page.keyboard.press("Tab");
+  await expect(wahl("Lindner Verwaltung GmbH")).toBeFocused();
+  await page.keyboard.press("Tab");
+  await page.keyboard.press("Space");
+  await expect(wahl("Lindner Hosting GmbH")).not.toBeChecked();
+  await expect(alle).toBeChecked({ indeterminate: true });
+
+  // Barrierefreiheit mit den Kontrollkästchen in der Tabelle, in eigenem Kontext wie in den Tests davor
+  const context = await browser.newContext({ storageState: await page.context().storageState() });
+  const axePage = await context.newPage();
+  await axePage.goto(new URL("/csv-import?art=kontakte", page.url()).toString());
+  await warteAufHydrierung(axePage);
+  await axePage.getByLabel("CSV-Datei").setInputFiles(datei);
+  await axePage.getByRole("button", { name: "Vorschau" }).click();
+  await expect(axePage.getByRole("checkbox", { name: "Trotzdem anlegen", exact: true }).first()).toBeVisible();
+  expect(await axeVerstoesse(axePage)).toEqual([]);
+  await context.close();
+
+  await preview.getByRole("button", { name: "2 Kontakte übernehmen" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "übernommen" })).toHaveText("2 Kontakte übernommen, 2 Dubletten übersprungen.");
+  // Ein zweiter Import derselben Datei bietet nur noch den übersprungenen an
+  await page.getByRole("button", { name: "Vorschau" }).click();
+  await expect(preview).toContainText("0 neu, 4 Dubletten, 0 mit Fehlern");
+  await expect(preview.getByRole("checkbox")).toHaveCount(1);
+  await expect(wahl("Lindner Hosting GmbH")).not.toBeChecked();
+  await go("/kontakte");
+  await expect(page.getByRole("region", { name: "Kontaktliste" })).toContainText("K-952");
+});
+
 test("Lieferanschriften am Kontakt: anlegen mit Vorgabe, im Entwurf wählen, als Kopie gespeichert, am Handy ändern und löschen (#913)", async () => {
   await go("/kontakte");
   const kontakt = (await page.getByRole("link", { name: "Rheinpixel GmbH" }).first().getAttribute("href"))!;
@@ -2491,4 +2554,127 @@ test("Rechnungsliste findet eine Rechnung in Fremdwährung über beide Beträge 
   }
   await suche.fill("5.712,01");
   await expect(zeilen).toHaveCount(0);
+});
+
+/** Abrufe der Rechnungsliste: die einzige Server-Funktion der Seite, die den Stand der Adresse mitschickt */
+const listenAbruf = (url: URL) => url.pathname.startsWith("/_serverFn/") && Boolean(url.searchParams.get("payload")?.includes('"status"'));
+
+test("Rechnungsliste unter 500 Rechnungen: Filter wechseln und suchen fragt den Server nicht nach der Liste (#4128)", async () => {
+  await go("/rechnungen");
+  const filter = page.getByRole("search", { name: "Rechnungen filtern" });
+  const zeilen = page.getByRole("region", { name: "Rechnungsliste" }).locator("a.table-row");
+  const alle = await zeilen.count();
+  const abrufe: string[] = [];
+  await page.route(listenAbruf, (route) => {
+    abrufe.push(route.request().url());
+    return route.abort();
+  });
+  await filter.getByRole("link", { name: "Entwürfe", exact: true }).click();
+  await expect(page).toHaveURL(/status=entwurf/);
+  await expect(zeilen.filter({ hasNotText: "Entwurf" })).toHaveCount(0);
+  await filter.getByRole("searchbox").fill("gibt es nicht");
+  await expect(page).toHaveURL(/suche=/);
+  await expect(zeilen).toHaveCount(0);
+  await page.getByRole("link", { name: "Filter zurücksetzen" }).click();
+  await expect(zeilen).toHaveCount(alle);
+  await page.unroute(listenAbruf);
+  expect(abrufe).toEqual([]);
+});
+
+test("Rechnungsliste: höchstens 500 Zeilen, Filter, Suche und Zähler gelten für alle (#4128)", async () => {
+  const sql = testClient(databaseUrlFuer(DURCHLAUF));
+  // Ältere Entwürfe als alle bisherigen Rechnungen, also unten in der Liste; der älteste mit eigenem Kunden
+  await alsE2e(
+    sql,
+    (tx) => tx`insert into invoices (issue_date, due_date, net, tax, gross, buyer, intro)
+      select date '2020-01-01' - g, date '2020-01-15' - g, 1000, 0, 1000,
+        jsonb_build_object('name', case when g = 510 then 'Grenzwerk Uralt' else 'Grenzkunde' end), 'grenze-4128'
+      from generate_series(1, 510) g`,
+  );
+  try {
+    const [{ alle, entwuerfe } = { alle: 0, entwuerfe: 0 }] = await sql<{ alle: number; entwuerfe: number }[]>`
+      select count(*)::int as alle, (count(*) filter (where status = 'draft'))::int as entwuerfe from invoices`;
+    const liste = page.getByRole("region", { name: "Rechnungsliste" });
+    const zeilen = liste.locator("a.table-row");
+    const filter = page.getByRole("search", { name: "Rechnungen filtern" });
+    const zaehler = filter.getByRole("status");
+    await go("/rechnungen");
+    await expect(zeilen).toHaveCount(500);
+    await expect(liste).toContainText(`Angezeigt sind die ersten 500 von ${alle} Rechnungen.`);
+    await expect(zaehler).toHaveText(`${alle} Rechnungen`);
+    // Die Symbole der Zeilen verweisen auf den einen Vorrat der Liste und sind zu sehen
+    const verweis = await zeilen.first().locator("xpath=..").locator("svg[data-icon='more'] use").first().getAttribute("href");
+    await expect(page.locator(`symbol[id="${verweis!.slice(1)}"] circle`)).toHaveCount(3);
+
+    await filter.getByRole("link", { name: "Entwürfe", exact: true }).click();
+    await expect(zaehler).toHaveText(`${entwuerfe} von ${alle} Rechnungen`);
+    await expect(liste).toContainText(`Angezeigt sind die ersten 500 von ${entwuerfe} Rechnungen.`);
+
+    // Bis die Antwort da ist, stehen die alten Zeilen und ihre Zahl blass da, ohne den Satz darunter
+    await page.route(listenAbruf, async (route) => {
+      await new Promise((weiter) => setTimeout(weiter, 1500));
+      await route.continue().catch(() => {});
+    });
+    await filter.getByRole("searchbox").fill("grenzwerk");
+    await expect(liste.locator(".table")).toHaveAttribute("aria-busy", "true");
+    await expect(zaehler).toHaveText(`${entwuerfe} von ${alle} Rechnungen`);
+    await expect(filter.locator(".filter-ende")).toHaveClass(/veraltet/);
+    await expect(liste).not.toContainText("Angezeigt sind");
+    await expect(zeilen).toHaveCount(1);
+    await page.unroute(listenAbruf);
+    await expect(zeilen.first()).toContainText("Grenzwerk Uralt");
+    await expect(zaehler).toHaveText(`1 von ${alle} Rechnungen`);
+    await expect(liste.locator(".table")).not.toHaveAttribute("aria-busy", "true");
+
+    // Zurück von der Rechnung und neu geladen: dieselbe Auswahl
+    await zeilen.first().click();
+    await expect(page).toHaveURL(/\/rechnungen\/[0-9a-f-]{36}$/);
+    await page.goBack();
+    await expect(filter.getByRole("searchbox")).toHaveValue("grenzwerk");
+    await expect(zeilen).toHaveCount(1);
+    await page.reload();
+    await warteAufHydrierung(page);
+    await expect(zeilen).toHaveCount(1);
+    await expect(filter.getByRole("link", { name: "Entwürfe", exact: true })).toHaveAttribute("aria-current", "page");
+
+    // Ohne Treffer nennt die Liste die Suche des Servers, „Filter zurücksetzen“ zeigt wieder alle
+    await filter.getByRole("searchbox").fill("gibt es nicht");
+    await expect(liste).toContainText("Keine Rechnung passt zu „gibt es nicht“ unter „Entwürfe“.");
+    await liste.getByRole("link", { name: "Filter zurücksetzen" }).click();
+    await expect(zeilen).toHaveCount(500);
+    await expect(page).toHaveURL(/\/rechnungen$/);
+
+    // Die ZIP gehört zur Auswahl des Servers; solange er neu auswählt, ist sie nicht zu haben
+    const zip = filter.getByRole("link", { name: /^Als ZIP herunterladen/ });
+    const [{ nummer } = { nummer: "" }] = await sql<{ nummer: string }[]>`select min(number) as nummer from invoices where status = 'final'`;
+    await expect(zip).toHaveAttribute("href", "/api/rechnungen-zip");
+
+    // Wechselt die Auswahl, während die Seite lädt, gilt am Ende die letzte
+    await page.route(listenAbruf, async (route) => {
+      await new Promise((weiter) => setTimeout(weiter, 800));
+      await route.continue().catch(() => {});
+    });
+    const tabelle = liste.locator(".table");
+    await filter.getByRole("link", { name: "Erledigt", exact: true }).click();
+    await expect(tabelle).toHaveAttribute("aria-busy", "true");
+    await expect(zip).toHaveCount(0);
+    await filter.getByRole("link", { name: "Offen", exact: true }).click();
+    await expect(page).toHaveURL(/status=offen/);
+    await filter.getByRole("link", { name: "Entwürfe", exact: true }).click();
+    await expect(zaehler).toHaveText(`${entwuerfe} von ${alle} Rechnungen`);
+    await expect(tabelle).not.toHaveAttribute("aria-busy", "true");
+    await page.unroute(listenAbruf);
+    await filter.getByRole("link", { name: "Alle", exact: true }).click();
+    await filter.getByRole("searchbox").fill(nummer);
+    await expect(zip).toHaveAttribute("href", `/api/rechnungen-zip?suche=${encodeURIComponent(nummer)}`);
+
+    // Eine Adresse mit Zeitraum jenseits der ersten 500
+    await go("/rechnungen?bis=2018-08-31");
+    await expect(zaehler).toHaveText(new RegExp(`^\\d+ von ${alle} Rechnungen$`));
+    await expect(zeilen.last()).toContainText("Grenzwerk Uralt");
+  } finally {
+    await page.unroute(listenAbruf);
+    await alsE2e(sql, (tx) => tx`delete from invoices where intro = 'grenze-4128' and status = 'draft'`);
+    await sql.end();
+  }
 });

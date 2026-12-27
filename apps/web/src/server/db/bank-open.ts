@@ -5,9 +5,17 @@ import * as schema from "./schema.ts";
  * Für Abfragen auf `bank_transactions`: Der Umsatz steckt in einer gültigen Verrechnung mit einem gegenläufigen Umsatz
  * (#457, Funktion haben_bank_neutralized in drizzle/). Er gilt dann als erledigt, ohne Zuordnung und ohne Buchung.
  */
-// Tabelle ausdrücklich nennen: in der Spaltenliste schreibt drizzle nur "id", das träfe in Unterabfragen a.id
-export const bankNeutralizedSql = sql<boolean>`haben_bank_neutralized(${schema.bankTransactions}.id)`;
-export const bankDuplicateConfirmedSql = sql<boolean>`haben_bank_duplicate(${schema.bankTransactions}.id)`;
+// Tabelle ausdrücklich nennen: in der Spaltenliste schreibt drizzle nur "id", das träfe in Unterabfragen a.id.
+// Beide Funktionen verlangen einen Eintrag zum Umsatz. Ob es einen gibt, steht hier davor (#4129), sonst ruft PostgreSQL sie für
+// jede Zeile auf. `case` legt die Reihenfolge fest, mit `and` dürfte PostgreSQL die Funktion vorziehen (Handbuch, 4.2.14).
+// Zwei `exists` statt eines `or` darin: Nur eine einfache Gleichheit prüft PostgreSQL über eine Hashtabelle.
+export const bankNeutralizedSql = sql<boolean>`(case
+  when exists (select 1 from bank_neutralizations vn where vn.transaction_id = ${schema.bankTransactions}.id)
+    or exists (select 1 from bank_neutralizations vn where vn.counter_transaction_id = ${schema.bankTransactions}.id)
+  then haben_bank_neutralized(${schema.bankTransactions}.id) else false end)`;
+export const bankDuplicateConfirmedSql = sql<boolean>`(case
+  when exists (select 1 from bank_duplicate_reviews vd where vd.transaction_id = ${schema.bankTransactions}.id)
+  then haben_bank_duplicate(${schema.bankTransactions}.id) else false end)`;
 
 /**
  * Noch nicht erledigter Teil eines Umsatzes: Betrag minus Zuordnungen, null bei einem verrechneten Umsatz. Bankabgleich,

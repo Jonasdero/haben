@@ -15,6 +15,8 @@ Die Anleitung für Agenten gibt es als Skill, der ohne das Repository von Haben 
 
 Für lange Wörter in Positionszellen setzt du den Umbruch in der eigenen Vorlage. In einem heruntergeladenen eingebauten Layout kannst du etwa `zellentext(l.description)` für die Bezeichnung verwenden. Der Helfer misst die verfügbare Zellbreite.
 
+Die Anschrift in `recipient` hat höchstens sechs Zeilen, mit einem c/o sieben, und lange Namen brechen zusätzlich um. Die eingebauten Layouts rücken sie dann im Anschriftfeld nach oben. Ein eigenes Layout muss das selbst tun, sonst kann das Land aus dem Fenster des Umschlags rutschen.
+
 ## Hochladen und zuordnen
 
 > **Keine Gewähr.** Für eigene Layouts übernimmt Haben keine Gewähr. Die Prüfung beim Hochladen findet nur Offensichtliches. Wer ein Layout hochlädt, ist selbst dafür verantwortlich, dass es alle Angaben richtig zeigt und die Belege den gesetzlichen Anforderungen genügen.

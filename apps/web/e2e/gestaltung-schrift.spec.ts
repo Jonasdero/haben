@@ -1,8 +1,10 @@
 import AxeBuilder from "@axe-core/playwright";
+import { testschrift } from "@haben/dokumente/testschrift";
 import { expect, test } from "@playwright/test";
 import { optionList, pickOption } from "./pick-option.ts";
 import { HANDY } from "./kopfzeile.ts";
-import { abgearbeitet, warteAufHydrierung } from "./warten.ts";
+import { karte, serverAnhalten } from "./layouts.ts";
+import { abgearbeitet, fokusAuf, warteAufHydrierung } from "./warten.ts";
 import { bezeichnungFeld } from "./positionen.ts";
 import {
   WCAG,
@@ -18,11 +20,12 @@ import {
   pickFont,
   gestaltungOeffnen,
   slowRenderer,
+  aufrufScheitert,
   gestaltungEinrichten,
 } from "./gestaltung.ts";
 
 /**
- * Gestaltung der Belege (#113), Schrift: Probe, Wahl und Speichern. Eigener Durchlauf mit eigener Firma (e2e/gestaltung.ts).
+ * Gestaltung der Belege (#113), Schrift: Probe, Wahl und Speichern, dazu die Liste der eigenen Schriften (#4246). Eigener Durchlauf mit eigener Firma (e2e/gestaltung.ts).
  */
 
 gestaltungEinrichten();
@@ -190,5 +193,79 @@ test("Vorschau: Die Steuerzeile bricht auch in einer breiten Schrift nicht um", 
   await pickFont(page, "Inter");
   // Dass die Zeile nicht umbricht, prüft das PDF (gestaltung.test.ts); hier nur, dass sie im gesetzten Blatt ankommt
   await expect(blatt(page).locator('[data-teil="summen"]')).toContainText("19 %");
+  await page.context().close();
+});
+
+test("Eigene Schriften: Jeder Knopf nennt seine Schrift, der Fokus bleibt, die Meldung auch nach der letzten (#4246)", async ({ browser }) => {
+  const page = await einstellungen(browser);
+  const schriften = karte(page).getByRole("region", { name: "Eigene Schriften" });
+  const knopf = schriften.getByRole("button", { name: "Schriften hochladen" });
+  const schrift = (schnitt: string) => ({ name: `Testschrift-${schnitt}.ttf`, mimeType: "font/ttf", buffer: Buffer.from(testschrift({ schnitt })) });
+  const laden = async (...dateien: ReturnType<typeof schrift>[]) => {
+    await schriften.getByLabel("Schriftdateien").setInputFiles(dateien);
+    await schriften.getByRole("checkbox").check();
+    await knopf.press("Enter");
+  };
+  const loeschen = async (name: string, bestaetigen: string) => {
+    await schriften.getByRole("button", { name, exact: true }).press("Enter");
+    await page.getByRole("dialog").getByRole("button", { name: bestaetigen }).press("Enter");
+  };
+  const geloescht = (text: string) => schriften.getByRole("status").filter({ hasText: text });
+
+  await laden({ ...schrift("Regular"), buffer: Buffer.from("keine Schrift") });
+  await expect(schriften.locator(".banner")).toContainText("Nicht hochgeladen: Testschrift-Regular.ttf");
+  await fokusAuf(page, knopf);
+  // Am Handy schiebt die neue Liste Knopf und Meldung nach unten; beide bleiben im Bild
+  await page.setViewportSize({ width: 375, height: 812 });
+  await laden(schrift("Regular"), schrift("Italic"), schrift("SemiBold"));
+  await expect(schriften.getByRole("button", { name: "Alle 3 Schriften löschen" })).toBeVisible();
+  await expect(schriften.locator(".banner")).toContainText("Hochgeladen: Testschrift A Regular");
+  await fokusAuf(page, knopf);
+  await expect(schriften.locator(".banner")).toBeInViewport({ ratio: 1 });
+  await page.setViewportSize({ width: 1400, height: 1000 });
+  // Der Knopf klebt weder am Häkchen darüber noch an der Meldung darunter. In einem Schritt gemessen: Die Seite kann noch rollen
+  const abstand = await schriften.evaluate((bereich) => {
+    const lage = (was: string) => bereich.querySelector(was)!.getBoundingClientRect();
+    const senden = lage("button[type=submit]");
+    return { oben: senden.top - lage(".checkbox-hinted").bottom, unten: lage(".banner").top - senden.bottom };
+  });
+  expect(abstand.oben).toBeGreaterThanOrEqual(12);
+  expect(abstand.unten).toBeGreaterThanOrEqual(12);
+
+  // Klappt das Löschen nicht, bleibt der Knopf und mit ihm der Fokus
+  const italic = schriften.getByRole("button", { name: "Testschrift A Italic löschen", exact: true });
+  const nachfrage = page.getByRole("dialog");
+  await italic.press("Enter");
+  await expect(nachfrage).toContainText("Kein eigenes Layout braucht nur diese Datei.");
+  await aufrufScheitert(page);
+  await nachfrage.getByRole("button", { name: "Schrift löschen" }).press("Enter");
+  await expect(schriften.getByRole("alert")).toBeVisible();
+  await fokusAuf(page, italic);
+  // Eine Aktion zur Zeit: Solange eine gelöscht wird, lassen sich weder andere löschen noch neue hochladen, und umgekehrt
+  await italic.press("Enter");
+  await expect(nachfrage).toContainText("Kein eigenes Layout braucht nur diese Datei.");
+  const weiter = await serverAnhalten(page);
+  await nachfrage.getByRole("button", { name: "Schrift löschen" }).press("Enter");
+  for (const name of ["Testschrift A Regular löschen", "Alle 3 Schriften löschen", "Schriften hochladen"])
+    await expect(schriften.getByRole("button", { name, exact: true })).toBeDisabled();
+  weiter();
+  await fokusAuf(page, geloescht("Schrift „Testschrift A Italic“ gelöscht."));
+  const hochladenWeiter = await serverAnhalten(page);
+  await laden(schrift("Italic"));
+  for (const name of ["Testschrift A Regular löschen", "Alle 2 Schriften löschen"])
+    await expect(schriften.getByRole("button", { name, exact: true })).toBeDisabled();
+  hochladenWeiter();
+  await fokusAuf(page, knopf);
+  await loeschen("Alle 3 Schriften löschen", "Alle Schriften löschen");
+  await expect(schriften.getByText("Noch keine eigenen Schriften.")).toBeVisible();
+  await fokusAuf(page, geloescht("Alle eigenen Schriften gelöscht."));
+  // „Hochgeladen: …“ gilt nicht mehr, und nach dem Hochladen gilt „gelöscht“ nicht mehr
+  await expect(schriften.locator(".banner")).toHaveCount(1);
+
+  await laden(schrift("Regular"));
+  await expect(schriften.locator(".banner")).toHaveText(/^Hochgeladen: Testschrift A Regular/);
+  await loeschen("Testschrift A Regular löschen", "Schrift löschen");
+  await expect(schriften.getByText("Noch keine eigenen Schriften.")).toBeVisible();
+  await fokusAuf(page, geloescht("Schrift „Testschrift A Regular“ gelöscht."));
   await page.context().close();
 });

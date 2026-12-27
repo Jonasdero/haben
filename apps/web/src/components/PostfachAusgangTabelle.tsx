@@ -16,7 +16,7 @@ type Props = {
 };
 
 /**
- * Eine Zeile je wartende Ausgangsrechnung: Nummer, Quelle (Absender der Mail oder REST-API mit dem Namen des Tokens), Eingang,
+ * Eine Zeile je wartende Ausgangsrechnung: Nummer, Quelle (Absender der Mail, REST-API mit dem Namen des Tokens, Beleg oder Upload), Eingang,
  * Übernehmen und das Menü „⋯“. Am Desktop eine Tabelle mit festen Spalten; am Handy stehen Quelle und Eingang unter der Nummer (Regeln `.postfach-*` in styles.css).
  */
 export function PostfachAusgangTabelle({ liste, gewaehlt, busy, onAlle, onUmschalten, onUebernehmen, onAnsehen, onVerwerfen }: Props) {

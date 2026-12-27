@@ -36,7 +36,7 @@ import {
  * Datensätze als Dubletten zählen. Übernommen werden nur neue Zeilen, alle in einer Transaktion: Scheitert eine, bleibt
  * nichts angelegt. Eine DATEV-Datei „Debitoren/Kreditoren“ (EXTF Kategorie 16) erkennt der Import am Kopf und liest sie
  * nach dem DATEV-Format statt mit Spaltenzuordnung; ihre Vorschläge an vorhandene Kontakte gelten nur, wenn `confirm`
- * ihre Zeile nennt.
+ * ihre Zeile nennt. Die Vorschau rechnet immer ohne die gewählten Zeilen und sagt je Zeile, ob es eine Wahl gibt.
  */
 
 export class CsvImportError extends UserError {}
@@ -51,7 +51,10 @@ export const csvImportOptionsSchema = z.object({
   stichtag: z.iso.date().nullable().default(null),
   /** DATEV-Stammdaten: erste Zeile je bestätigtem Vorschlag, einem vorhandenen Kontakt die Nummer zu geben */
   confirm: z.array(z.int().min(1)).max(5000).default([]),
-  /** DATEV-Stammdaten: erste Zeile je Vorschlag über den Namen, der statt zugeordnet als neuer Kontakt angelegt wird */
+  /**
+   * Zeilen, die statt übersprungen als neuer Kontakt angelegt werden: Dubletten, bei denen nur die E-Mail-Adresse übereinstimmt
+   * (#4167), und bei DATEV-Stammdaten die erste Zeile je Vorschlag über den Namen
+   */
   createNew: z.array(z.int().min(1)).max(5000).default([]),
   /** Nur Artikel: vorhandene Nummern wie bisher überspringen oder ihre Importfelder aktualisieren */
   existingArticles: z.enum(["ueberspringen", "aktualisieren"]).default("ueberspringen"),
@@ -76,6 +79,14 @@ function mappingFor(table: CsvTable, options: CsvImportOptions): ColumnMapping {
 
 /** Was neu angelegt wird */
 const fresh = <T>(rows: readonly PlannedRow<T>[]): T[] => rows.flatMap((r) => (r.status === "neu" ? [r.value] : []));
+
+/** Gewählte Dubletten mit gleicher E-Mail-Adresse werden neue Zeilen; ist inzwischen mehr gleich, bleiben sie Dubletten */
+const withChosen = <T>(rows: readonly PlannedRow<T>[], lines: ReadonlySet<number>): PlannedRow<T>[] =>
+  rows.map((row) =>
+    row.status === "dublette" && row.createAnyway !== undefined && lines.has(row.line)
+      ? { line: row.line, title: row.title, status: "neu", value: row.createAnyway, message: null }
+      : row,
+  );
 
 type PreviewStatus = "neu" | "geaendert" | "unveraendert" | "zuordnen" | "dublette" | "fehler";
 type PreviewCounts = { neu: number; dublette: number; fehler: number; zuordnen?: number; geaendert?: number; unveraendert?: number };
@@ -109,12 +120,12 @@ async function plan(
   mapping: ColumnMapping,
   options: CsvImportOptions,
 ): Promise<{
-  rows: readonly { status: PreviewStatus; line: number; title: string; message: string | null }[];
+  rows: readonly { status: PreviewStatus; line: number; title: string; message: string | null; createAnyway?: unknown }[];
   problem: string | null;
   apply: (tx: Tx) => Promise<{ created: number; updated?: number }>;
 }> {
   if (options.kind === "kontakte") {
-    const rows = await planContactImport(q, table, mapping);
+    const rows = withChosen(await planContactImport(q, table, mapping), new Set(options.createNew));
     return { rows, problem: null, apply: async (tx) => ({ created: await insertImportedContacts(tx, fresh(rows)) }) };
   }
   if (options.kind === "artikel") {
@@ -163,7 +174,7 @@ export async function previewCsvImport(bytes: Uint8Array, options: CsvImportOpti
   }
   const table = readTable(bytes, options);
   const mapping = mappingFor(table, options);
-  const { rows, problem } = await plan(db, table, mapping, options);
+  const { rows, problem } = await plan(db, table, mapping, { ...options, createNew: [] });
   return {
     kind: options.kind,
     source: "csv" as "csv" | "datev",
@@ -174,7 +185,14 @@ export async function previewCsvImport(bytes: Uint8Array, options: CsvImportOpti
     mapping,
     problem,
     counts: (options.kind === "artikel" && options.existingArticles === "aktualisieren" ? articleCounts(rows) : importCounts(rows)) as PreviewCounts,
-    rows: rows.map(({ line, title, status, message }) => ({ line, lines: [line], title, status: status as PreviewStatus, message, canCreate: false })),
+    rows: rows.map(({ line, title, status, message, createAnyway }) => ({
+      line,
+      lines: [line],
+      title,
+      status: status as PreviewStatus,
+      message,
+      canCreate: createAnyway !== undefined,
+    })),
   };
 }
 

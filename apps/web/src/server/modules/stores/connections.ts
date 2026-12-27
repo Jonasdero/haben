@@ -15,7 +15,7 @@ import { land } from "../../../lib/land.ts";
 import { eq } from "drizzle-orm";
 import { vatTerritory } from "@haben/core";
 import { z } from "zod";
-import { decrypt, encrypt } from "../../crypto.ts";
+import { encrypt, gespeicherterZugang, ZUGANG_UNLESBAR } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import type { Store, StoreConfig } from "../../db/schema.ts";
@@ -92,7 +92,9 @@ async function loadRow(store: Store) {
 export async function loadConnection(store: Store) {
   const row = await loadRow(store);
   if (!row) return null;
-  return { ...row, secret: decrypt(row.ciphertext).toString("utf8") };
+  const secret = gespeicherterZugang(row.ciphertext);
+  if (secret === null) throw new StoreError(ZUGANG_UNLESBAR);
+  return { ...row, secret };
 }
 
 function message(error: unknown): string {
@@ -102,9 +104,9 @@ function message(error: unknown): string {
 /** Prüft die Angaben (auch mit einem Probeabruf) und speichert sie; das Geheimnis verschlüsselt */
 export async function saveStoreConnection(actor: string, input: z.input<typeof storeSettingsSchema>): Promise<void> {
   const data = storeSettingsSchema.parse(input);
-  const existing = await loadConnection(data.store);
+  const existing = await loadRow(data.store);
   const newSecret = data.store === "googleplay" ? data.serviceAccountJson?.trim() : data.privateKey?.trim();
-  const secret = newSecret ? (data.store === "appstore" ? `${newSecret}\n` : newSecret) : existing?.secret;
+  const secret = newSecret ? (data.store === "appstore" ? `${newSecret}\n` : newSecret) : existing && gespeicherterZugang(existing.ciphertext);
   if (!secret) throw new StoreError(data.store === "googleplay" ? "Die Schlüsseldatei des Servicekontos (JSON) fehlt." : "Der Schlüssel (.p8) fehlt.");
   if (data.fetchFrom > today().slice(0, 7)) throw new StoreError("Der erste Berichtsmonat liegt in der Zukunft.");
 
@@ -203,15 +205,20 @@ export async function storeConnectionsSummary() {
       lastSyncAt: schema.storeConnections.lastSyncAt,
       lastError: schema.storeConnections.lastError,
       updatedAt: schema.storeConnections.updatedAt,
+      ciphertext: schema.storeConnections.ciphertext,
     })
     .from(schema.storeConnections);
   const reports = await db
     .select({ store: schema.storeReports.store, period: schema.storeReports.period, fetchedAt: schema.storeReports.fetchedAt })
     .from(schema.storeReports);
-  return rows.map((row) => {
+  return rows.map(({ ciphertext, ...row }) => {
+    // Nicht mehr lesbar (#4189): Das steht statt des letzten Fehlers an der Verbindung
+    const unlesbar = gespeicherterZugang(ciphertext) === null;
     const own = reports.filter((r) => r.store === row.store);
     return {
       ...row,
+      unlesbar,
+      lastError: unlesbar ? ZUGANG_UNLESBAR : row.lastError,
       fetchFrom: row.fetchFrom.slice(0, 7),
       label: STORE_LABELS[row.store],
       reports: own.length,

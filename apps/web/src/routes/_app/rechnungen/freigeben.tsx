@@ -178,7 +178,7 @@ function Auswahl({ freigabe: f, lauf, mailBereit }: { freigabe: ReturnType<typeo
         onConfirm={() => void f.onFreigeben()}
         onClose={() => setFrage(false)}
       >
-        <FestschreibenHinweise open={frage} earlierThanLast={lauf.spaeter} numberDate={lauf.datum} ustId={null} />
+        <FestschreibenHinweise open={frage} earlierThanLast={lauf.spaeter} numberDate={lauf.datum} ustId={null} euKunde={null} />
         <p>Für jede Rechnung: {FINALIZE_DIALOG_TEXT} Gebucht wird wie beim einzelnen Festschreiben.</p>
         {f.senden && <p>Danach geht jede Rechnung mit der Vorlage an die E-Mail-Adresse ihres Kunden.</p>}
         <p>Festgeschriebene Rechnungen sind nicht mehr änderbar; Korrekturen laufen über Storno oder Rechnungskorrektur.</p>

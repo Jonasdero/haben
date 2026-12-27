@@ -1,5 +1,5 @@
 // Ohne Klick zuordnen, je Konto einschaltbar: eindeutige Zahlungseingänge zu Ausgangsrechnungen, Rücklastschriften (auto-ruecklastschrift.ts),
-// PayPal-Gebühren (auto-gebuehren.ts)
+// Umbuchungen zwischen eigenen Konten (auto-geldtransit.ts), PayPal-Gebühren (auto-gebuehren.ts)
 
 import { AMAZON_FREMDWAEHRUNGEN, eindeutigeRechnungszahlung, type OpenItem, suggestMatches } from "@haben/core";
 import { and, eq, isNull } from "drizzle-orm";
@@ -7,6 +7,7 @@ import { db, schema } from "../../db/index.ts";
 import { periodReported } from "../buchhaltung/index.ts";
 import { ownAccounts } from "./accounts.ts";
 import { gebuehrenBuchen } from "./auto-gebuehren.ts";
+import { umbuchungenBuchen } from "./auto-geldtransit.ts";
 import { type AutoLauf, type Meldung, zeitraumGemeldet } from "./auto-meldungen.ts";
 import { ruecklastschriftenBuchen } from "./auto-ruecklastschrift.ts";
 import { unter, zugeordnet } from "./auto-umsaetze.ts";
@@ -178,7 +179,7 @@ async function rechnungenZuordnen(kontoIds: readonly string[]): Promise<AutoLauf
       gebucht.push(await bestaetigeVorschlaege(AUTO_ZUORDNUNG_ACTOR, [id], { nur: auswahl.nur, buchung: { ibanAmKontakt: false } }));
     } catch (error) {
       // Hat ein anderer Lauf oder eine Person den Umsatz inzwischen zugeordnet, ist nichts schiefgegangen
-      if (await zugeordnet(id)) continue;
+      if (await zugeordnet([id])) continue;
       liegengeblieben.add(item.id);
       meldungen.push({ umsatzId: id, text: `Automatische Zuordnung: ${error instanceof Error ? error.message : "Unbekannter Fehler"}` });
     }
@@ -198,9 +199,11 @@ export async function automatischZuordnen({ einmalMelden = false }: { einmalMeld
   const kontoIds = await kontenMitAutomatik();
   const ruecklastschriften = await ruecklastschriftenBuchen(kontoIds);
   const rechnungen = await rechnungenZuordnen(kontoIds);
+  const umbuchungen = await umbuchungenBuchen();
   const gebuehren = await gebuehrenBuchen();
-  const gebucht = ruecklastschriften.gebucht + rechnungen.gebucht + gebuehren.gebucht;
-  const meldungen = [...ruecklastschriften.meldungen, ...rechnungen.meldungen, ...gebuehren.meldungen];
+  const laeufe = [ruecklastschriften, rechnungen, umbuchungen, gebuehren];
+  const gebucht = laeufe.reduce((summe, lauf) => summe + lauf.gebucht, 0);
+  const meldungen = laeufe.flatMap((lauf) => lauf.meldungen);
   if (!einmalMelden) return { gebucht, fehler: meldungen.map((m) => m.text) };
   const neu = meldungen.filter((m) => gemeldet.get(m.umsatzId) !== m.text);
   gemeldet.clear();

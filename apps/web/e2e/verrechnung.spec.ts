@@ -6,7 +6,7 @@ import { currentDay, day } from "./daten.ts";
 import { databaseUrlFuer } from "./durchlaeufe.ts";
 import { axeVerstoesse, bestaetigen, durchlaufSeite, einrichten, ohneAxeVerstoesse } from "./einrichtung.ts";
 import { nettoEintragen } from "./beleg-positionen.ts";
-import { gehe, warteAufSeite } from "./warten.ts";
+import { fokusAuf, gehe, warteAufSeite } from "./warten.ts";
 
 /**
  * Verrechnung zweier Eingangsbelege ohne Zahlung (#274), eigener Durchlauf mit leerer Datenbank (e2e/durchlaeufe.ts,
@@ -230,6 +230,31 @@ test("Rechnung mit einer Aufladung verrechnen und wieder aufheben (#1908)", asyn
   await expect(karte().getByLabel("Tag der Aufrechnung")).toHaveValue(deutsch(currentDay()));
 });
 
+test("Restguthaben am Kontakt: übrig bleibt, was die Rechnung nicht verbraucht hat (#4124)", async () => {
+  // Setzt den Test darüber fort: Die Aufladung ist wieder frei, die Auswahl am Beleg offen und auf die Aufladung gestellt
+  await karte().getByLabel("Betrag").fill("20,00");
+  await karte().getByRole("button", { name: "Verrechnen", exact: true }).click();
+  await expect(karte().getByRole("status")).toContainText("Verrechnet: 20,00 €");
+
+  // Der Beleg nennt den Lieferanten ohne Kontakt; die Aufladung findet ihren über den Namen von der Bank
+  const sql = testClient(databaseUrlFuer("verrechnung"), { max: 1, onnotice: () => {} });
+  let kontakt: string;
+  try {
+    const [zeile] = await sql<{ id: string }[]>`insert into contacts (name, is_customer, is_supplier) values ('Telekom Prepaid', false, true) returning id`;
+    kontakt = zeile!.id;
+  } finally {
+    await sql.end();
+  }
+  await gehe(page, `/kontakte/${kontakt}`);
+  const guthaben = page.getByRole("region", { name: "Restguthaben", exact: true });
+  await expect(guthaben).toContainText(/30,00\s€ übrig: 50,00\s€ aufgeladen, 20,00\s€ mit Rechnungen verrechnet\./);
+  await expect(guthaben.getByRole("link", { name: /Aufladung · Telekom Prepaid/ })).toContainText(/50,00\s€.*30,00\s€/);
+  await ohneAxeVerstoesse(page, [`/kontakte/${kontakt}`]);
+  await guthaben.getByRole("link", { name: `Rechnung ${RECHNUNG_GUTHABEN.nummer}` }).click();
+  await expect(page).toHaveURL(/\/belege\/[0-9a-f-]{36}$/);
+  await expect(karte().getByRole("listitem").last()).toContainText("Telekom Prepaid");
+});
+
 /** Tag wie auf der Seite: 15.11.2026 */
 const deutsch = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 
@@ -291,6 +316,7 @@ test("Konflikt im Abruf klären: als weiteren Umsatz übernehmen, mit Hinweis an
   await dialog.getByRole("button", { name: "Klären" }).click();
   await expect(dialog).toBeHidden();
   await expect(abruf).toHaveCount(0);
+  await fokusAuf(page, page.getByRole("status").filter({ hasText: "Geschäftskonto: Konflikt geklärt." }));
 
   // Am bisherigen Umsatz der Verweis auf den neuen, dort zurück auf den bisherigen
   await gehe(page, `/bank?umsatz=${bisher!}`);
@@ -378,6 +404,34 @@ test("Externe Quelle am Konto freigeben, danach Konflikt dieser Quelle klären (
   await klaeren.getByRole("button", { name: "Klären" }).click();
   await expect(klaeren).toBeHidden();
   await expect(page.locator(".konto-hinweis")).toHaveCount(0);
+  // Kein Wort von einem Abruf: Der Dienst liefert über REST, Haben ruft hier nichts ab
+  await fokusAuf(page, page.getByRole("status").filter({ hasText: /^eBay: Konflikt geklärt\.$/ }));
+});
+
+test("Verbindungen: „Trennen“ nimmt die Meldung zum geklärten Konflikt weg (#4267)", async () => {
+  const sql = testClient(databaseUrlFuer("verrechnung"), { max: 1, onnotice: () => {} });
+  try {
+    const geliefert = { bookingDate: day(-3), amount: -9900, currency: "EUR", counterpartyName: "Hosting Nord GmbH", purpose: "Kundennummer 4711", index: 0 };
+    await sql`insert into import_conflicts (movement_id, kind, booking_date, amount, currency, details, transaction, bank_import_id)
+      select id, 'payment', booking_date, -9900, 'EUR', 'd3', ${sql.json(geliefert)}, (select id from bank_imports where sha256 = ${"b".repeat(64)})
+      from import_movements where source_event_id = 'ER-1003' and component = 'main'`;
+  } finally {
+    await sql.end();
+  }
+  await gehe(page, "/einstellungen?bereich=bank");
+  const zeile = page.getByRole("row").filter({ hasText: "Geschäftskonto" });
+  await zeile.getByRole("button", { name: "Klären" }).click();
+  const klaeren = page.getByRole("dialog", { name: "Konflikt klären" });
+  await klaeren.getByRole("button", { name: "Klären" }).click();
+  const meldung = page.getByRole("status").filter({ hasText: "Geschäftskonto: Konflikt geklärt." });
+  await fokusAuf(page, meldung);
+
+  await zeile.getByRole("button", { name: "Weitere Aktionen für Geschäftskonto" }).click();
+  await page.getByRole("menuitem", { name: "Trennen" }).click();
+  const trennen = page.getByRole("alertdialog").or(page.getByRole("dialog")).filter({ hasText: "trennen" });
+  await expect(trennen).toBeVisible();
+  await expect(meldung).toHaveCount(0);
+  await trennen.getByRole("button", { name: "Abbrechen" }).click();
 });
 
 test("Keine Fehler im Browser", () => {

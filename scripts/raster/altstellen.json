@@ -59,6 +59,9 @@
   "apps/web/src/components/StoreReportsCard.tsx": {
     "gap: 2": 1
   },
+  "apps/web/src/components/UebersichtVoranmeldungen.tsx": {
+    "gap: 2": 1
+  },
   "apps/web/src/components/Verrechnung.tsx": {
     "gap: 10": 1,
     "gap: 2": 1
@@ -72,9 +75,6 @@
   },
   "apps/web/src/routes/_app/-einstellungen-elster.tsx": {
     "gap: 2": 2
-  },
-  "apps/web/src/routes/_app/index.tsx": {
-    "gap: 2": 1
   },
   "apps/web/src/routes/_app/konten/$konto.tsx": {
     "gap: \"2px 12px\"": 1

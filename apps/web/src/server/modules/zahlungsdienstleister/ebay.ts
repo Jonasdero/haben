@@ -12,6 +12,15 @@ let clientFactory = ebayClient;
 export function setEbayClientFactory(factory: (options: EbayOptionen) => ReturnType<typeof ebayClient>) {
   clientFactory = factory;
 }
+const APP_FELDER = { clientId: "Client-ID", clientSecret: "Client Secret", ruName: "RuName" };
+const aufzaehlung = new Intl.ListFormat("de", { type: "conjunction" });
+
+/** Nennt die Angaben der eBay-App, die fehlen, in der Reihenfolge des Formulars */
+function appFehler(error: z.ZodError): EbayError {
+  const felder = (Object.keys(APP_FELDER) as (keyof typeof APP_FELDER)[]).filter((feld) => error.issues.some((issue) => issue.path[0] === feld));
+  return new EbayError(`${aufzaehlung.format(felder.map((feld) => APP_FELDER[feld]))} der eBay-App ${felder.length > 1 ? "fehlen" : "fehlt"}.`, { felder });
+}
+
 const client = (config: Config) => clientFactory({ ...config, apiUrl: env().EBAY_API_URL, tokenUrl: env().EBAY_TOKEN_URL });
 export class EbayError extends UserError {}
 export const EBAY_SCOPES = ["https://api.ebay.com/oauth/api_scope/sell.finances", "https://api.ebay.com/oauth/api_scope/commerce.identity.readonly"].join(" ");
@@ -51,7 +60,7 @@ export const ebayAdapter: PspAdapter<EbayZugang, Config> = {
   oauth: {
     adresse(eingabe, config, state) {
       const app = appSchema.safeParse(eingabe);
-      if (!app.success) throw new EbayError("Client-ID, Client Secret und RuName der eBay-App fehlen.", { felder: ["clientId", "clientSecret", "ruName"] });
+      if (!app.success) throw appFehler(app.error);
       const url = new URL(
         env().EBAY_AUTH_URL ?? (config.sandbox ? "https://auth.sandbox.ebay.com/oauth2/authorize" : "https://auth.ebay.com/oauth2/authorize"),
       );

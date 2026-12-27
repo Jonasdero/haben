@@ -112,14 +112,17 @@ function readMappedRow(row: CsvRow, mapping: BankCsvMapping): MappedRow {
       amount = -amount;
     }
   } else {
-    // Soll ist ein Ausgang, Haben ein Eingang, egal ob die Bank ein Minus davorschreibt
+    // Soll ist immer ein Ausgang, manche Banken schreiben dort ein Minus. Unter Haben kann es ein Storno meinen: nie geraten (#4116)
     const debit = amountOf("debit", "Soll");
     const credit = amountOf("credit", "Haben");
     const hasDebit = debit !== null && debit !== 0;
     const hasCredit = credit !== null && credit !== 0;
     if (hasDebit && hasCredit) errors.push("Soll und Haben sind beide gefüllt.");
+    else if (hasCredit && credit < 0) {
+      errors.push(`Unter „Haben“ steht „${raw("credit")}“ mit Minus; ob das ein Storno ist, sagt die Datei nicht (Doku: Richtung und Vorzeichen).`);
+    }
     if (raw("debit") === "" && raw("credit") === "") errors.push("Soll und Haben sind beide leer.");
-    amount = hasCredit ? Math.abs(credit) : hasDebit ? -Math.abs(debit) : 0;
+    amount = hasCredit ? credit : hasDebit ? -Math.abs(debit) : 0;
   }
 
   if (amount === 0 && errors.length === 0) errors.push("Der Betrag ist 0,00 €.");

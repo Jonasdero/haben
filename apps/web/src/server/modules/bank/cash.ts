@@ -279,6 +279,13 @@ async function cashLinesWieHeute(tx: Tx, original: CashEntry, kontenrahmen: Kont
 async function reverseBookedCashEntry(tx: Tx, original: CashEntry, date: string): Promise<CashEntry> {
   if (original.invoiceId) await lockInvoice(tx, original.invoiceId);
   if (!original.journalEntryId) throw new CashError("Zur Bareinnahme gibt es keine Buchung.");
+  // Vor der Zahlung, wie beim Aufheben im Bankabgleich (reverseAllocationIn)
+  const linked = await tx
+    .select()
+    .from(schema.writeOffs)
+    .where(and(eq(schema.writeOffs.cashEntryId, original.id), isNull(schema.writeOffs.reversesId)))
+    .for("update");
+  for (const writeOff of linked) await reverseWriteOffRow(tx, writeOff, date);
   const reversalId = crypto.randomUUID();
   const storno = `Storno Nr. ${original.number}:`;
   const text = `${storno} ${original.text}`;
@@ -325,12 +332,6 @@ async function reverseBookedCashEntry(tx: Tx, original: CashEntry, date: string)
     reversesId: original.id,
     journalEntryId,
   });
-  const linked = await tx
-    .select()
-    .from(schema.writeOffs)
-    .where(and(eq(schema.writeOffs.cashEntryId, original.id), isNull(schema.writeOffs.reversesId)))
-    .for("update");
-  for (const writeOff of linked) await reverseWriteOffRow(tx, writeOff, date);
   return row!;
 }
 

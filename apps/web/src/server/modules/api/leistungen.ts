@@ -13,7 +13,7 @@ import type { ApiRoute } from "./routes.ts";
 /* Leistungseinträge über die REST-API (#417): auflisten, lesen, anlegen (mit Quelle und Kennung idempotent), löschen. */
 
 /** Die Uhrzeiten heißen in der API startTime und endTime und stehen als HH:MM */
-const toApi = ({ startMinute, endMinute, ...entry }: ServiceEntry) => ({
+const toApi = ({ startMinute, endMinute, articleName: _name, discount: _discount, ...entry }: ServiceEntry) => ({
   ...entry,
   startTime: minuteToClock(startMinute),
   endTime: minuteToClock(endMinute),
@@ -72,13 +72,16 @@ export const SERVICE_ENTRY_ROUTES: ApiRoute[] = [
     summary: "Leistungseintrag anlegen",
     description:
       "Legt einen Zeiteintrag für einen Kunden an. Der Stundensatz kommt vom Kunden, wenn der Aufruf keinen mitbringt, und bleibt als Kopie am Eintrag. " +
+      "Mit articleId (Artikel in Stunden, siehe GET /artikel) kommt der Satz aus dem Artikel; beim Abrechnen entsteht je Artikel eine Position. " +
       "Mit source und externalId (z. B. kimai und die Nummer der Zeile) idempotent: Gibt es die Kennung schon, wird der Eintrag aktualisiert und mit 200 zurückgegeben, statt zu verdoppeln.",
     requestBody: "ServiceEntryCreate",
     responses: {
       201: { schema: "ServiceEntry", description: "Angelegt; Location zeigt auf den Eintrag" },
       200: { schema: "ServiceEntry", description: "Diese Kennung gab es schon; der Eintrag ist aktualisiert" },
     },
-    errors: { 422: "Den Kontakt gibt es nicht, er ist kein Kunde oder er ist archiviert" },
+    errors: {
+      422: "Kontakt fehlt, ist kein Kunde oder archiviert; Artikel fehlt, ist archiviert, rechnet nicht in Stunden oder articleId kommt zusammen mit hourlyRateCents",
+    },
     handler: createServiceEntryHandler,
   },
   {

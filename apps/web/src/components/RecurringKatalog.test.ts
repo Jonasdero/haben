@@ -32,6 +32,7 @@ vi.mock("./LinesCard.tsx", async (original) => {
 vi.mock("./use-vorlage-steuer.ts", async (original) => {
   const echt = await original<typeof import("./use-vorlage-steuer.ts")>();
   return {
+    ...echt,
     useVorlageSteuer: (props: Parameters<typeof echt.useVorlageSteuer>[0]) => {
       katalog.kundenwechsel = props.articles;
       return echt.useVorlageSteuer(props);

@@ -1,6 +1,6 @@
 import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
-import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
+import { altbestandSchreiben, leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { today } from "../../today.ts";
 import { mitKontierung } from "../belege/test-kontierung.ts";
 
@@ -1092,7 +1092,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
       const gemeldet = `insert into vat_returns (year, month, status, source, sent_at, locked_at) values (2026, 9, 'sent', 'manuell', now(), now())`;
       const gmbh = "update company set rechtsform = 'gmbh'";
       const klein = "update company set kleinunternehmer = true";
-      type Fall = [string, Record<string, unknown>, [string, RegExp][], { firma?: string; danach?: string }?];
+      type Fall = [string, Record<string, unknown>, [string, RegExp][], { firma?: string; danach?: string; altbestand?: string }?];
       it.each<Fall>([
         ["Anlage ohne Angaben", { category: "anlage", ...netto(150_000) }, [["asset", /^Angaben zur Anlage fehlen$/]]],
         [
@@ -1208,7 +1208,7 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
             ["lines", /^Ein Privatanteil mit Aufteilung/],
             ["lines", /^Fremdwährung mit Aufteilung/],
           ],
-          { danach: "update documents set private_share = 20" },
+          { altbestand: "update documents set private_share = 20" },
         ],
         [
           "Aufteilung mit Plus und Minus im selben Satz",
@@ -1240,6 +1240,8 @@ describe.skipIf(!testDatabaseUrl)("REST-API: Belege ändern und buchen (#439, Po
         if (umstand.firma) await sql.unsafe(umstand.firma);
         const id = await beleg(felder as Partial<Eingabe>);
         if (umstand.danach) await sql.unsafe(umstand.danach);
+        const { altbestand } = umstand;
+        if (altbestand) await altbestandSchreiben(sql, (tx) => tx.unsafe(altbestand));
         const t = await token(["belege:buchen"]);
         const antwort = await send(t, "POST", `/belege/${id}/buchen`, { version: await version(t, id) });
         expect(antwort.status).toBe(422);

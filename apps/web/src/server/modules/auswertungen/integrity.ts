@@ -2,7 +2,7 @@ import { ownAccountHinzurechnungKonflikt, ownAccountNumberReserved, type Expense
 import { count, eq, sql } from "drizzle-orm";
 import { abgleichAll, abweichungen, ohneUebernommeneZeilen, type AbgleichZeile } from "./abgleich.ts";
 import { lastFileCheck, type FileCheck } from "./file-integrity.ts";
-import { db, schema } from "../../db/index.ts";
+import { db, schema, type Tx } from "../../db/index.ts";
 import { loadCompany } from "../stammdaten/index.ts";
 import { today } from "../../today.ts";
 import { checkTriggerIntegrity, checkTriggerInventory, type InventoryChecksum } from "../../db/trigger-inventory.ts";
@@ -38,13 +38,23 @@ export interface IntegrityProblem {
   zeile: string | null;
   seq: number | null;
   befund: string;
+  /** Hash über den Stand des Datensatzes (haben_befund_stand); fehlt er, lässt sich der Befund nicht erklären (#2267) */
+  stand?: string | null;
+}
+
+/** Vom Inhaber erklärter Befund: Der Datensatz ist seit dem Vermerk derselbe */
+export interface ExplainedProblem extends IntegrityProblem {
+  /** nr: Eintrag des Vermerks im Audit-Log, am: dessen Zeitpunkt */
+  erklaerung: { begruendung: string; von: string; am: Date; nr: number };
 }
 
 export interface IntegrityReport {
   head: ChainHead | null;
   entries: number;
   seals: number;
+  /** Neue Befunde; erklärte stehen getrennt */
   problems: IntegrityProblem[];
+  erklaert: ExplainedProblem[];
   /** true, wenn eine Art von Befund mehr als die angezeigten hat */
   truncated: boolean;
   /**
@@ -78,28 +88,69 @@ export async function chainHead(reader: Reader = db): Promise<ChainHead | null> 
 
 const MAX_ROWS = 100;
 
-type IntegrityRow = { art: IntegrityProblem["art"]; tabelle: string; zeile: string | null; seq: string | null; befund: string };
+/** Zeile aus der Datenbank, mit dem Vermerk dazu, wenn es einen gibt */
+type IntegrityRow = Omit<IntegrityProblem, "seq"> & {
+  seq: string | null;
+  vermerk?: string | null;
+  begruendung?: string | null;
+  von?: string | null;
+  am?: string | null;
+  nr?: string | null;
+};
 
 /**
  * Befunde von haben_integrity_problems. Bricht die Funktion ab, etwa weil sich der Standardwert einer Spalte, die ein
  * älteres Siegel nicht abdeckt, nicht auswerten lässt, oder weil sie fehlt, wird das ein Befund (#1604): Ein Savepoint
  * hält die Transaktion für die übrigen Prüfungen offen, und „Kette prüfen“ und die Prüfwert-Mail melden den Abbruch,
  * statt mit einem Fehler zu enden. Über Kette und Siegel sagt der Bericht dann nichts aus.
+ * `limit` wächst mit den Vermerken, damit erklärte Befunde keinen neuen aus der Liste drängen (#2267).
+ * Ein Vermerk zählt nur, wenn sein Eintrag im Audit-Log denselben Inhalt hat und von derselben Person stammt. Dessen
+ * Nummer sagt haben_befund_stand, welche Siegelformate es damals gab; so bleibt der Stand nach einem Update vergleichbar.
  */
-async function integrityRows(tx: Parameters<Parameters<typeof db.transaction>[0]>[0]): Promise<IntegrityRow[]> {
+async function integrityRows(tx: Tx): Promise<{ rows: IntegrityRow[]; limit: number }> {
   try {
-    return await tx.transaction((sp) => sp.execute<IntegrityRow>(sql`select art, tabelle, zeile, seq, befund from haben_integrity_problems(${MAX_ROWS})`));
+    return await tx.transaction(async (sp) => {
+      const [vermerke] = await sp.select({ n: count() }).from(schema.integrityExplanations);
+      const limit = MAX_ROWS + vermerke!.n;
+      const rows = await sp.execute<IntegrityRow>(sql`
+        select p.art, p.tabelle, p.zeile, p.seq, p.befund,
+               coalesce(e.state_hash, haben_befund_stand(p.art, p.tabelle, p.zeile, p.seq, p.befund)) as stand,
+               e.id as vermerk, e.reason as begruendung, coalesce(u.name, e.created_by) as von, e.at as am, e.nr
+          from haben_integrity_problems(${limit}) p
+          left join lateral (
+            select x.id, x.reason, x.created_by, x.state_hash, a.at, a.seq as nr
+              from integrity_explanations x
+              join audit_log a on a.table_name = 'integrity_explanations' and a.row_id = x.id::text and a.action = 'INSERT'
+               and a.actor = x.created_by and x is not distinct from haben_audit_zeile(null::integrity_explanations, a.new_value)
+             where x.kind = p.art and x.table_name = p.tabelle and x.row_id = p.zeile
+               and x.audit_seq is not distinct from p.seq and x.finding = p.befund
+               and x.state_hash = haben_befund_stand(p.art, p.tabelle, p.zeile, p.seq, p.befund, a.seq)
+             order by a.seq limit 1
+          ) e on true
+          left join "user" u on u.id = e.created_by`);
+      return { rows: [...rows], limit };
+    });
   } catch (error) {
-    return [
-      {
-        art: "sperre",
-        tabelle: "haben_integrity_problems",
-        zeile: null,
-        seq: null,
-        befund: `${PRUEFUNG_ABGEBROCHEN}: ${fehlerGrund(error)}`,
-      },
-    ];
+    const befund = `${PRUEFUNG_ABGEBROCHEN}: ${fehlerGrund(error)}`;
+    return { rows: [{ art: "sperre", tabelle: "haben_integrity_problems", zeile: null, seq: null, befund }], limit: MAX_ROWS };
   }
+}
+
+/** Trennt erklärte Befunde von neuen */
+function trenneErklaerte(rows: IntegrityRow[]): { problems: IntegrityProblem[]; erklaert: ExplainedProblem[] } {
+  const problems: IntegrityProblem[] = [];
+  const erklaert: ExplainedProblem[] = [];
+  for (const { vermerk, begruendung, von, am, nr, seq, ...rest } of rows) {
+    const problem = { ...rest, seq: seq === null ? null : Number(seq) };
+    if (vermerk) erklaert.push({ ...problem, erklaerung: { begruendung: begruendung!, von: von!, am: new Date(am!), nr: Number(nr) } });
+    else problems.push(problem);
+  }
+  return { problems, erklaert };
+}
+
+/** Neue und erklärte Befunde zu Kette und Siegeln in einer laufenden Transaktion */
+export async function chainProblems(tx: Tx) {
+  return trenneErklaerte((await integrityRows(tx)).rows);
 }
 
 /** Meldung eines Fehlers für Befunde; bei einer gescheiterten Abfrage die der Datenbank statt „Failed query: …“ */
@@ -119,7 +170,7 @@ function readSnapshot(now: string) {
       // Vor haben_integrity_problems: Den Suchpfad liest die Prüfung so, wie die Prüffunktionen ihn vorfinden. Eine fremde
       // Funktion, die sie aufrufen, könnte ihn bis zum Ende der Transaktion ändern.
       const triggers = await checkTriggerInventory(tx);
-      const rows = await integrityRows(tx);
+      const { rows, limit } = await integrityRows(tx);
       const head = await chainHead(tx);
       const [entries] = await tx.select({ n: count() }).from(schema.auditLog);
       const [seals] = await tx.select({ n: count() }).from(schema.seals);
@@ -146,6 +197,7 @@ function readSnapshot(now: string) {
         }));
       return {
         rows: [...rows, ...triggers.problems],
+        limit,
         triggerHints: triggers.hints,
         inventoryChecksum: triggers.checksum,
         head,
@@ -168,18 +220,17 @@ export async function checkIntegrity(now = today(), zusatz: () => Promise<Abglei
   // und geht in der Transaktion mit festem Stand nicht. Ohne Buchungen bleibt die Prüfung ohne jeden Schreibzugriff.
   const [booking] = await db.select({ id: schema.journalEntries.id }).from(schema.journalEntries).limit(1);
   if (booking) await loadCompany();
-  const { rows, triggerHints, inventoryChecksum, head, entries, seals, abgleich, accountCollisions } = await readSnapshot(now);
+  const { rows, limit, triggerHints, inventoryChecksum, head, entries, seals, abgleich, accountCollisions } = await readSnapshot(now);
   const weitere = await ohneUebernommeneZeilen(await zusatz());
   const files = await lastFileCheck();
-  const problems = [...rows].map((r) => ({ ...r, seq: r.seq === null ? null : Number(r.seq) }));
   const perKind = new Map<string, number>();
-  for (const p of problems) perKind.set(`${p.art}:${p.tabelle}`, (perKind.get(`${p.art}:${p.tabelle}`) ?? 0) + 1);
+  for (const p of rows) perKind.set(`${p.art}:${p.tabelle}`, (perKind.get(`${p.art}:${p.tabelle}`) ?? 0) + 1);
   return {
     head,
     entries,
     seals,
-    problems,
-    truncated: [...perKind.values()].some((n) => n >= MAX_ROWS),
+    ...trenneErklaerte(rows),
+    truncated: [...perKind.values()].some((n) => n >= limit),
     abgleich: { abweichungen: abweichungen([...abgleich.zeilen, ...weitere.zeilen]), hinweise: abgleich.hinweise },
     accountCollisions,
     triggerHints,

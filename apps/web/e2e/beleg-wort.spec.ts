@@ -59,7 +59,7 @@ test("Wort aus der Vorschau in den Lieferanten übernehmen; gebuchte Belege habe
   await expect(page.getByLabel("Lieferant", { exact: true })).toHaveValue("Kontor");
   await expect(page.locator(".beleg-wort-wahl [role=status]")).toHaveText("„Kontor“ steht in Rechnungssteller.");
 
-  // Der Grundbestand bucht den Dauerbeleg mit PDF-Vertrag vor mit-daten-3.
+  // Der Grundbestand bucht den Dauerbeleg mit PDF-Vertrag vor den Gruppen von „mit-daten“.
   await gehe(page, "/belege?status=alle");
   await page.getByRole("link", { name: /Hafen Immobilien GmbH MV-2026-17/ }).click();
   await page.waitForURL(/belege\/[0-9a-f-]{36}$/);

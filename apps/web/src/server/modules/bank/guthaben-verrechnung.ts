@@ -42,12 +42,16 @@ export const topUpSettlementSchema = z.object({
 
 export interface TopUp {
   id: string;
+  /** Umsatz auf dem Konto, mit dem das Guthaben aufgeladen wurde */
+  transactionId: string;
   date: string;
   /** Letzter Tag, an dem eine Verrechnung mit ihr aufgehoben wurde */
   reversed: string | null;
   counterparty: string;
   purpose: string;
   category: DirektKategorie;
+  /** Aufgeladener Betrag und was davon noch keine Rechnung verbraucht hat */
+  amount: number;
   rest: number;
 }
 
@@ -55,25 +59,17 @@ export interface TopUp {
 const letzteAufhebung = (seite: SQL) => sql`(select max(s.date) from document_settlements s where ${seite} and s.reverses_id is not null)`;
 
 /** Aufladungen, die nicht aufgehoben sind, mit dem Betrag, den noch keine Rechnung verbraucht hat; älteste zuerst */
-async function loadTopUps(q: Db | Tx, id?: string): Promise<TopUp[]> {
-  const rows = await q.execute<{
-    id: string;
-    date: string;
-    reversed: string | null;
-    counterparty: string;
-    purpose: string;
-    category: DirektKategorie;
-    rest: string;
-  }>(sql`
-    select a.id, greatest(a.date, t.booking_date)::text as date, t.counterparty_name as counterparty, t.purpose, a.category,
-           ${letzteAufhebung(sql`s.counter_allocation_id = a.id`)}::text as reversed,
+export async function loadTopUps(q: Db | Tx, id?: string): Promise<TopUp[]> {
+  const rows = await q.execute<Omit<TopUp, "amount" | "rest"> & { amount: string; rest: string }>(sql`
+    select a.id, a.transaction_id as "transactionId", greatest(a.date, t.booking_date)::text as date, t.counterparty_name as counterparty, t.purpose, a.category,
+           ${letzteAufhebung(sql`s.counter_allocation_id = a.id`)}::text as reversed, -a.amount as amount,
            -a.amount + coalesce((select sum(s.amount) from document_settlements s where s.counter_allocation_id = a.id), 0) as rest
       from allocations a join bank_transactions t on t.id = a.transaction_id
      where a.kind = ${AUFLADUNG.kind} and a.amount < 0 and a.reverses_id is null
        and not exists (select 1 from allocations r where r.reverses_id = a.id)
        ${id ? sql`and a.id = ${id}` : sql``}
-     order by 2, a.created_at`);
-  return [...rows].map((r) => ({ ...r, rest: Number(r.rest) }));
+     order by greatest(a.date, t.booking_date), a.created_at`);
+  return [...rows].map((r) => ({ ...r, amount: Number(r.amount), rest: Number(r.rest) }));
 }
 
 /** Ob der Beleg Anlagegüter kauft, auch geringwertige; die Kategorie steht an seinen Positionen, beim Altbestand am Beleg */

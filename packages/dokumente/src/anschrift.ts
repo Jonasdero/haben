@@ -42,11 +42,23 @@ export function senderData(seller: Seller) {
 }
 
 /**
- * Empfängerblock aller Belege, eine Zeile je Eintrag: Name des Käufers, bei einem Ansprechpartner „z. Hd. …“ (#424),
- * dann die Anschrift. Die Zeile kommt als Eintrag im Feld `recipient` bei jeder Vorlage an, auch bei eigenen.
+ * Empfängerblock aller Belege, eine Zeile je Eintrag: Name des Käufers, bei einem Ansprechpartner dessen Abteilung
+ * (#3958) und Name (#424), englisch mit „FAO“, dann die Anschrift. Jede Zeile kommt als Eintrag im Feld `recipient` bei
+ * jeder Vorlage an, auch bei eigenen. Die Anschriftzone hat nach DIN 5008 sechs Zeilen: Wären es sieben, steht der
+ * Adresszusatz hinter der Straße, getrennt mit „//“. Ein c/o bleibt vor der Straße, es nennt einen weiteren Empfänger.
  */
 export function recipientLines(buyer: Buyer, inland: string, t: Texts = TEXTS.de): string[] {
-  return [buyer.name, ...(buyer.ansprechpartner ? [t.attention(buyer.ansprechpartner.name)] : []), ...addressLines(buyer, inland, t)];
+  const person = buyer.ansprechpartner;
+  const zeilen = (anschrift: Address) => [
+    buyer.name,
+    ...(person?.abteilung ? [person.abteilung] : []),
+    ...(person ? [t.attention(person.name)] : []),
+    ...addressLines(anschrift, inland, t),
+  ];
+  const alle = zeilen(buyer);
+  const zusatz = buyer.adresszusatz?.trim();
+  if (alle.length <= 6 || !zusatz || !buyer.strasse.trim() || /\bc\/o\b/i.test(zusatz)) return alle;
+  return zeilen({ ...buyer, strasse: `${buyer.strasse} // ${zusatz}`, adresszusatz: undefined });
 }
 
 /**

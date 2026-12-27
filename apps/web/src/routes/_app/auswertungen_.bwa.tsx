@@ -238,7 +238,7 @@ function ZeitraumImKopf({
           onWahl={(j) => neu({ jahr: j, zeile: undefined })}
         />
       </Zeitraumwahl>
-      <Field label="Vergleich" hideLabel className="bwa-vergleich">
+      <Field label="Vergleich" hideLabel className="kopf-auswahl">
         {(control) => (
           <select {...control} value={vergleich} onChange={(e) => neu({ vergleich: e.target.value as Vergleich })}>
             {VERGLEICHE.map(([value, label]) => (

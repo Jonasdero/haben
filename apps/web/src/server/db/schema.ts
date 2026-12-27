@@ -1101,6 +1101,10 @@ export const mailSettings = pgTable(
     templates: jsonb("templates").$type<MailTemplates>().notNull().default({}),
     /** Weitere Vorlagen mit eigenem Namen je Art und Sprache, zur Wahl beim Versand (#2501, mailTemplateChoices in @haben/core) */
     namedTemplates: jsonb("named_templates").$type<MailNamedTemplate[]>().notNull().default([]),
+    /** Signatur unter Mails an Kunden (#4021), reiner Text; leer: keine. Ein Markenprofil kann eine eigene haben (letterhead_profiles) */
+    signature: text("signature").notNull().default(""),
+    /** Logo des Markenprofils über der Signatur, als eingebettetes Bild (modules/mail/signatur.ts) */
+    signatureLogo: boolean("signature_logo").notNull().default(false),
     /** Kopf der Kette im Audit-Log wöchentlich an reminder_to, damit er außerhalb des Servers liegt */
     pruefwertMail: boolean("pruefwert_mail").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -1222,8 +1226,11 @@ export const inboxOutgoing = pgTable("inbox_outgoing", {
   /** Die daraus übernommene Rechnung */
   invoiceId: uuid("invoice_id").references(() => invoices.id),
   createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
-  /** Woher die Datei kam (#297, #2584): Abruf des Postfachs, REST-API oder ein Beleg; bei der API steht in sender der Name des Tokens */
-  herkunft: text("herkunft", { enum: ["email", "api", "beleg"] })
+  /**
+   * Woher die Datei kam (#297, #2584, #4170): Abruf des Postfachs, REST-API, ein Beleg oder selbst hochgeladen; bei der API
+   * steht in sender der Name des Tokens
+   */
+  herkunft: text("herkunft", { enum: ["email", "api", "beleg", "upload"] })
     .notNull()
     .default("email"),
   /** Angaben, die das Fremdsystem über die API mitgeschickt hat; sie füllen das Formular vor, gebucht wird erst nach der Prüfung */
@@ -1428,6 +1435,36 @@ export const auditHashSince = pgTable(
     seq: bigint("seq", { mode: "number" }).notNull(),
   },
   (t) => [check("audit_hash_since_single_row", sql`${t.id} = 1`)],
+);
+
+/**
+ * Vom Inhaber erklärter Befund der Kettenprüfung (#2267), nur anhängen. Wiedererkannt wird er an Art, Tabelle, Zeile,
+ * Eintrag und Text und am Hash über den Stand des Datensatzes beim Vermerk (haben_befund_stand).
+ */
+export const integrityExplanations = pgTable(
+  "integrity_explanations",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Art wie in haben_integrity_problems; Kopf der Kette und Sperren lassen sich nicht erklären */
+    kind: text("kind", { enum: ["kette", "siegel", "abgleich"] }).notNull(),
+    tableName: text("table_name").notNull(),
+    rowId: text("row_id").notNull(),
+    /** Nummer im Audit-Log, wenn der Befund eine nennt */
+    auditSeq: bigint("audit_seq", { mode: "number" }),
+    finding: text("finding").notNull(),
+    /** SHA-256 aus haben_befund_stand */
+    stateHash: text("state_hash").notNull(),
+    reason: text("reason").notNull(),
+    /** Benutzer-ID wie im Audit-Log */
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("integrity_explanations_row").on(t.tableName, t.rowId),
+    check("integrity_explanations_kind", sql`${t.kind} in ('kette', 'siegel', 'abgleich')`),
+    check("integrity_explanations_state_hash", sql`${t.stateHash} ~ '^[0-9a-f]{64}$'`),
+    check("integrity_explanations_reason", sql`char_length(btrim(${t.reason})) between 1 and 500`),
+  ],
 );
 
 /**
@@ -1740,6 +1777,12 @@ export const serviceEntries = pgTable(
     minutes: integer("minutes").notNull(),
     description: text("description").notNull().default(""),
     hourlyRateCents: bigint("hourly_rate_cents", { mode: "number" }).$type<Cents>(),
+    /** Artikel mit Stunden-Einheit (#2920); dann gilt sein Preis statt eines eigenen Satzes */
+    articleId: uuid("article_id").references(() => articles.id),
+    /** Nettopreis des Artikels beim Abrechnen; gilt, solange der Eintrag auf seiner Rechnung steht */
+    billedRateCents: bigint("billed_rate_cents", { mode: "number" }).$type<Cents>(),
+    /** Bezeichnung der Position beim Abrechnen; unterscheidet im Stundennachweis Artikel mit gleichem Preis */
+    billedDescription: text("billed_description"),
     /** Erfasst, kommt aber nie in einen Rechnungsentwurf (z. B. interne Zeit) */
     nonBillable: boolean("non_billable").notNull().default(false),
     /** Abrechenbare Dauer in Minuten, wenn sie von der erfassten abweicht; null = die erfasste */
@@ -1761,6 +1804,7 @@ export const serviceEntries = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [
+    check("service_entries_article_rate", sql`${t.articleId} is null or ${t.hourlyRateCents} is null`),
     check("service_entries_minutes", sql`${t.minutes} between 1 and 1440`),
     check("service_entries_billable_minutes", sql`${t.billableMinutes} is null or ${t.billableMinutes} between 1 and 1440`),
     check("service_entries_times_pair", sql`(${t.startMinute} is null) = (${t.endMinute} is null)`),
@@ -1793,7 +1837,7 @@ export const contactVersions = pgTable(
 );
 
 /**
- * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon und Funktion. Änderbar (ein Tippfehler); löschbar, solange
+ * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon, Funktion und Abteilung. Änderbar (ein Tippfehler); löschbar, solange
  * kein Angebot, keine Rechnung und keine Vorlage auf die Person zeigt (#3832, #3465), sonst wird sie deaktiviert. Im Entwurf von Rechnung und Angebot wählbar; beim Festschreiben steht der
  * Stand als `ansprechpartner` im Käufer des Belegs, spätere Änderungen an der Person berühren ihn nicht.
  */
@@ -1807,8 +1851,10 @@ export const contactPersons = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull().default(""),
     telefon: text("telefon").notNull().default(""),
-    /** Funktion oder Abteilung, nur in Haben; EN 16931 kennt dafür keinen Term */
+    /** Funktion der Person, nur in Haben; EN 16931 kennt dafür keinen Term. Ältere Einträge nennen hier auch die Abteilung */
     funktion: text("funktion").notNull().default(""),
+    /** Abteilung (#3958), im Empfängerblock des PDF zwischen Firma und Name; leer = keine Zeile */
+    abteilung: text("abteilung").notNull().default(""),
     /** Persönliche Anrede für {anrede} in den Texten des Belegs (#3129), frei, etwa „Sehr geehrte Frau Muster“; leer = „Guten Tag“ */
     anrede: text("anrede").notNull().default(""),
     /** Standard-Ansprechpartner (#3880): neue Rechnungen und Angebote wählen ihn vor. Höchstens einer je Kontakt, und nur eine aktive Person */
@@ -2909,6 +2955,8 @@ export const letterheadProfiles = pgTable(
     mailReplyTo: text("mail_reply_to").notNull().default(""),
     /** Vorlagen der E-Mails wie mail_settings.templates; was fehlt, kommt von dort */
     mailTemplates: jsonb("mail_templates").$type<MailTemplates>().notNull().default({}),
+    /** Signatur der E-Mails wie mail_settings.signature (#4021); leer = die von dort */
+    mailSignature: text("mail_signature").notNull().default(""),
     /** Belegtexte wie company.belegtexte (#3630); was fehlt, kommt aus den Firmendaten */
     belegtexte: jsonb("belegtexte").$type<Record<string, Partial<Record<"de" | "en", string>>>>().notNull().default({}),
     /** KOST1 und KOST2 für neue Rechnungspositionen der Marke, für den Umsatz je Marke; null = keine Vorgabe */
@@ -3474,6 +3522,17 @@ export const recurringDocuments = pgTable(
 );
 
 /**
+ * „Nicht mehr vorschlagen“ an einer regelmäßigen Abbuchung (#4063): Für diese Gegenpartei bietet Haben keinen Dauerbeleg
+ * mehr an, auch nicht nach dem nächsten Abruf oder zu einem anderen Betrag. Ohne Wirkung auf Buchung und Dauerbelege.
+ */
+export const recurringDocumentDismissals = pgTable("recurring_document_dismissals", {
+  id: uuid("id").primaryKey().defaultRandom(),
+  /** IBAN, sonst Name der Gegenpartei, wie `gegenparteiSchluessel` (core) ihn bildet */
+  counterparty: text("counterparty").notNull().unique(),
+  dismissedAt: timestamp("dismissed_at", { withTimezone: true }).notNull().defaultNow(),
+});
+
+/**
  * wartend: in Fremdwährung gebucht, bevor der USt-Umrechnungskurs des Monats veröffentlicht ist; Haben bucht den Beleg,
  * sobald der Kurs da ist (applyPublishedRates). Bis dahin ungesperrt wie „neu“
  */
@@ -3545,8 +3604,12 @@ export const documents = pgTable(
     /** Leistungszeitraum aus dem Beleg (#693); „ausgeführt am“ ist der letzte Tag, siehe leistungsdatum() in @haben/core */
     serviceFrom: date("service_from", { mode: "string" }),
     serviceTo: date("service_to", { mode: "string" }),
+    /**
+     * Abgelöst durch `document_splits.category` (#1975), nicht mehr füllen: Die Kategorie steht je Position. Werte tragen nur
+     * Belege aus der Zeit davor, festgeschriebene ohne Positionen und offene, die schon aufgeteilt waren (belege/positionen.ts).
+     */
     category: text("category"),
-    /** Eigenes Sachkonto (#270) der Kategorie; `category` bleibt die Elternkategorie, auf die Steuer und EÜR rechnen */
+    /** Eigenes Sachkonto (#270). Abgelöst durch `document_splits.own_account_id` (#1975), nicht mehr füllen; Altbestand wie bei `category` */
     ownAccountId: uuid("own_account_id").references(() => ownAccounts.id),
     payment: text("payment", { enum: ["bank", "privat", "kasse"] })
       .notNull()
@@ -3603,7 +3666,10 @@ export const documents = pgTable(
      * hält fest, ob irgendein Satz Abzug erlaubt; ältere Belege tragen allein diesen Boolean.
      */
     vorsteuerAnteil: smallint("vorsteuer_anteil").$type<BasisPoints>(),
-    /** Privatanteil in Prozent (Handy, Internet): nur der Rest ist Aufwand und Vorsteuer */
+    /**
+     * Abgelöst durch Positionen `privatentnahme` in `document_splits` (#1975), nicht mehr füllen: Neue Belege tragen 0.
+     * Altbestand wie bei `category`: Privatanteil in Prozent, nur der Rest ist Aufwand und Vorsteuer.
+     */
     privateShare: smallint("private_share").$type<Prozent>().notNull().default(0),
     /**
      * Gutschrift erstattet bereits Bezahltes (#786), etwa ein Guthaben aus der Jahresabrechnung oder ein Bonus auf eine
@@ -3831,9 +3897,9 @@ export const documentSplits = pgTable(
 );
 
 /**
- * Ausgelesener Text von Dateien für die Suche (#2160, docs/adr/suche-pdf-text.md). Abgeleitet und neu erzeugbar, deshalb
- * außerhalb jedes Siegels. Je Quelle eine Spalte mit Fremdschlüssel, genau eine gesetzt: Mit der Datei geht auch ihr
- * Text, gefunden wird nichts Verwaistes.
+ * Text von Dateien für die Suche (#2160, docs/adr/suche-pdf-text.md). Abgeleitet und bis auf den OCR-Text aus der API
+ * (#1685) neu erzeugbar, deshalb außerhalb jedes Siegels. Je Quelle eine Spalte mit Fremdschlüssel, genau eine gesetzt:
+ * Mit der Datei geht auch ihr Text, gefunden wird nichts Verwaistes.
  */
 export const fileTexts = pgTable(
   "file_texts",
@@ -3855,8 +3921,8 @@ export const fileTexts = pgTable(
       .unique()
       .references(() => legacyOrderFiles.id, { onDelete: "cascade" }),
     /**
-     * Herkunft des Texts, eine offene Liste (`HERKUNFT_TEXTEBENE`, später etwa die KI-Auslesung): Eine neue Herkunft
-     * braucht keine Migration bestehender Einträge
+     * Herkunft des Texts, eine offene Liste (`HERKUNFT_TEXTEBENE`, `HERKUNFT_API_OCR`): Eine neue Herkunft braucht keine
+     * Migration bestehender Einträge
      */
     source: text("source").notNull(),
     /** Leer bei einem Scan ohne Textebene; eine andere Herkunft darf ihn später füllen, Text aus der Textebene geht vor */
@@ -3924,6 +3990,11 @@ export const bankAccounts = pgTable(
      * Zahlungsdienstleister (#3714), nie ein Privatkonto (Check unten)
      */
     autoAllocationEnabled: boolean("auto_allocation_enabled").notNull().default(false),
+    /**
+     * Umbuchungen zwischen eigenen Konten ohne Klick als Geldtransit buchen (auto-geldtransit.ts, #4057), wenn beide Konten es
+     * eingeschaltet haben; nur am Bankkonto mit IBAN, nie am Privatkonto (Check unten)
+     */
+    autoTransferEnabled: boolean("auto_transfer_enabled").notNull().default(false),
     /** Gebühren ohne Klick auf die Nebenkosten des Geldverkehrs buchen (auto-gebuehren.ts); nur am PayPal-Konto (Check unten) */
     autoFeeBookingEnabled: boolean("auto_fee_booking_enabled").notNull().default(false),
     /**
@@ -3935,6 +4006,7 @@ export const bankAccounts = pgTable(
   },
   (t) => [
     check("bank_accounts_auto_allocation", sql`not ${t.autoAllocationEnabled} or ${t.purpose} not in ('privat', 'kreditkarte')`),
+    check("bank_accounts_auto_transfer", sql`not ${t.autoTransferEnabled} or ${t.purpose} in ('geschaeft', 'steuer', 'ruecklage')`),
     check(
       "bank_accounts_auto_fee_booking",
       sql`not ${t.autoFeeBookingEnabled} or (${t.purpose} = 'zahlungsdienstleister' and ${t.provider} is not distinct from 'paypal')`,
@@ -4118,6 +4190,8 @@ export type BankConnectionAccount = {
   syncedTo: string | null;
   /** Erster Abruf eines Kontos ohne Umsätze in Haben ab diesem Tag statt ab Jahresbeginn (Umzug unter dem Jahr) */
   fetchFrom?: string;
+  /** fetchFrom ist nicht der Tag aus dem Formular, sondern folgt aus vorhandenen Umsätzen oder einem früheren Abruf (FinTS, #4211) */
+  fetchFromDerived?: true;
 };
 
 /**
@@ -4631,6 +4705,47 @@ export const documentIbanDecisions = pgTable(
     check("document_iban_decisions_abweichend", sql`${t.kontaktIban} is null or ${t.kontaktIban} <> ${t.rechnungsIban}`),
     // Ohne IBAN im Kontakt gibt es nur die Bestätigung der IBAN aus der E-Rechnung
     check("document_iban_decisions_bestaetigt", sql`${t.kontaktIban} is not null or ${t.wahl} = 'e-rechnung'`),
+  ],
+);
+
+/**
+ * Angaben zur Bewirtung eines Belegs (#4055, § 4 Abs. 5 Satz 1 Nr. 2 EStG): Anlass, Teilnehmer, Ort und Tag, dazu Höhe und
+ * Trinkgeld, wie sie beim Eintragen galten. Außerhalb des versiegelten Belegs, damit sie sich auch nach dem Buchen ergänzen
+ * lassen. Nur anhängen: Die jüngste Zeile gilt, `confirmed` macht sie zur Bestätigung durch `created_by`.
+ */
+export const documentHospitality = pgTable(
+  "document_hospitality",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    /** Reihenfolge der Fassungen: zwei Zeilen einer Transaktion hätten denselben Zeitstempel */
+    seq: bigint("seq", { mode: "number" }).generatedAlwaysAsIdentity(),
+    /**
+     * Beleg, ohne Fremdschlüssel: Ein Entwurf lässt sich löschen, seine Fassungen bleiben wie jede nur anhängbare Zeile
+     * stehen, sonst meldete die Manipulationserkennung sie als entfernt
+     */
+    documentId: uuid("document_id").notNull(),
+    occasion: text("occasion").notNull(),
+    /** Alle Teilnehmer, auch wer bewirtet hat */
+    participants: text("participants").array().notNull(),
+    place: text("place").notNull(),
+    day: date("day", { mode: "string" }),
+    /** Höhe der Bewirtung mit Trinkgeld in Cent, in der Währung des Belegs */
+    gross: bigint("gross", { mode: "number" }).$type<Cents>().notNull(),
+    /** Darin das Trinkgeld in Cent */
+    tip: bigint("tip", { mode: "number" }).$type<Cents>().notNull(),
+    currency: text("currency").notNull(),
+    confirmed: boolean("confirmed").notNull(),
+    /** Wer die Fassung geschrieben oder bestätigt hat (Benutzer-ID wie im Audit-Log) */
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index("document_hospitality_document").on(t.documentId, t.seq),
+    check("document_hospitality_laenge", sql`char_length(${t.occasion}) <= 500 and char_length(${t.place}) <= 200 and cardinality(${t.participants}) <= 100`),
+    check(
+      "document_hospitality_bestaetigt",
+      sql`not ${t.confirmed} or (${t.occasion} <> '' and ${t.place} <> '' and ${t.day} is not null and cardinality(${t.participants}) >= 2)`,
+    ),
   ],
 );
 
@@ -7415,6 +7530,9 @@ export const pspConnections = pgTable(
     zugangGueltigBis: timestamp("zugang_gueltig_bis", { withTimezone: true }),
     /** Erster Tag, den der nächste Abruf holt (Stand des Abrufs, rückt mit jedem Lauf vor) */
     fetchFrom: date("fetch_from").notNull(),
+    /** Lückenlos abgerufener Zeitraum, beide Tage eingeschlossen, auch durch Abrufe ohne neue Umsätze; null: noch kein Abruf seit der Spalte (#4137) */
+    coveredFrom: date("covered_from"),
+    coveredTo: date("covered_to"),
     /** Der in den Einstellungen gewählte erste Tag */
     abrufStart: date("abruf_start").notNull(),
     /** Wie oft der Zeitplan abruft: stuendlich, taeglich oder woechentlich */
