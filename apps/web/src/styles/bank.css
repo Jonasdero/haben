@@ -259,6 +259,8 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
   .verbindungen-tabelle .spalte-abruf { grid-area: abruf; padding-left: 44px; }
   .verbindungen-tabelle .spalte-status { grid-area: status; padding-left: 44px; }
   .verbindungen-tabelle .spalte-status:empty { display: none; }
+  /* Lange Namen wie HABEN_ENCRYPTION_KEY schieben die Meldung sonst unter den Knopf */
+  .verbindungen-tabelle .spalte-status .status-detail { overflow-wrap: anywhere; }
   .verbindungen-tabelle .spalte-offen { display: none; }
   .verbindungen-tabelle .spalte-aktionen, .verbindung-aktionen { display: contents; }
   .verbindung-symbole { grid-area: symbole; align-self: center; justify-self: end; margin: -8px -8px -8px 0; }

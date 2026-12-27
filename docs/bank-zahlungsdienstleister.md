@@ -236,6 +236,15 @@ Welches Konto in Haben eine Verbindung füllt:
 
 Die Abrechnungen von Amazon holt Haben getrennt davon ([Amazon-Abrechnungen über die SP-API](#amazon-abrechnungen-über-die-sp-api)).
 
+### Zugang nicht mehr lesbar
+
+Läuft Haben mit einem neuen `HABEN_ENCRYPTION_KEY`, etwa nach einer Wiederherstellung ohne den alten, kann es die gespeicherten Zugänge nicht mehr lesen. Der Abruf schlägt dann fehl, und unter **Einstellungen › Bank** steht an der Verbindung, dass du den Zugang vollständig neu eintragen musst. Konto, Einstellungen und Umsätze bleiben, und der Abruf macht dort weiter, wo er aufgehört hat.
+
+- **PayPal, Stripe:** **Zugang ändern** an der Zeile.
+- **eBay:** ebenfalls **Zugang ändern**, dort die Angaben der App eintragen, dann weiter wie beim [Einrichten](#ebay-umsätze-über-die-api) ab **Mit eBay verbinden**.
+- **Google Play, App Store, Amazon:** im Abschnitt unter **Stores und Marktplätze**.
+- **Etsy:** in der Karte **Etsy Payments** das gemeinsame Geheimnis eintragen, **Speichern**, dann **Verbinden**. Lass dabei App-Schlüssel und **Abruf ab Monat** unverändert, sonst beginnt der Abruf wieder ab diesem Monat.
+
 ## eBay-Umsätze über die API
 
 Unter **Verbindungen › Konten hinzufügen › Zahlungsdienstleister hinzufügen › eBay › Über die API** verbindest du dein Verkäuferkonto.
@@ -300,7 +309,7 @@ Zwischen zwei Abrufen meldet die Kachel des Kontos [auf der Bankseite](bank.md#k
 **Was im Konto ankommt:**
 
 - Jeder Verkauf und jede Erstattung einzeln, mit der Bestellnummer im Zweck. Die Steuer, die Etsy für den Käufer abführt (etwa US Sales Tax), verrechnet Haben wie bei der Monatsabrechnung mit dem Verkauf derselben Bestellung am selben Tag; sein Zweck nennt sie („Sales Tax 2,21 € von Etsy abgeführt“). Kommt die Steuer mit einem späteren Abruf, bleibt sie als eigener Umsatz stehen, und der Verkauf passt nicht auf den Cent zur Rechnung.
-- Mit **Gebühren bündeln** je Monat und Art eine Zeile am Monatsletzten, mit denselben Arten wie die Positionen der Gebührenrechnung von Etsy („USt.-Abrechnung“). Zusammen ergeben sie die Summe der Rechnung und lassen sich ihr mit einem Klick zuordnen. Hast du bei Etsy keine USt-IdNr. hinterlegt, berechnet Etsy [Umsatzsteuer auf die Gebühren](https://help.etsy.com/hc/en-us/articles/360040584433-How-VAT-Is-Collected-on-Seller-Fees); Haben bündelt sie als eigene Zeile „Umsatzsteuer auf Gebühren (VAT)“.
+- Mit **Gebühren bündeln** je Monat und Art eine Zeile am Monatsletzten, mit denselben Arten wie die Positionen der Gebührenrechnung von Etsy („USt.-Abrechnung“). Zusammen ergeben sie die Summe der Rechnung und lassen sich ihr mit einem Klick zuordnen. Bei Etsy Plus sind das auch das Abo („Etsy-Abo“) und die Gutschriften dazu („Aktionsrabatt“, auf der Rechnung „Promotional discount“). Hast du bei Etsy keine USt-IdNr. hinterlegt, berechnet Etsy [Umsatzsteuer auf die Gebühren](https://help.etsy.com/hc/en-us/articles/360040584433-How-VAT-Is-Collected-on-Seller-Fees); Haben bündelt sie als eigene Zeile „Umsatzsteuer auf Gebühren (VAT)“.
 - Auszahlungen als Geldtransit, Karteneinzug (Etsy zieht Geld von deiner Karte ein) und Ausgleich (Etsy gleicht ein Minus im Guthaben nach einer Erstattung aus) einzeln.
 - Damit der Bankabgleich einen Verkauf seiner Rechnung vorschlägt, muss die Etsy-Bestellnummer an der Rechnung stehen, als [Bestellnummer oder eigene Auftragsnummer](rechnungen.md#bestellnummer-auftrag-und-lieferschein) oder über die REST-API als [externe Referenz](api.md#externe-referenz-eine-rechnung-je-bestellung) (`externalSource` `etsy`, `externalId` die Bestellnummer). Der Betrag muss genau stimmen; bei Käufern in den USA ist das der Betrag ohne die Sales Tax, die Etsy abführt.
 
@@ -308,7 +317,7 @@ Zwischen zwei Abrufen meldet die Kachel des Kontos [auf der Bankseite](bank.md#k
 
 **Grenzen:**
 
-- Eine unbekannte Art kommt einzeln mit Hinweis.
+- Eine unbekannte Art kommt einzeln mit Hinweis. Kennt eine spätere Version die Art, bleiben diese Umsätze, wie sie sind: Sie fehlen in den Sammelzeilen, und **Alle offenen Gebühren … zuordnen** nimmt sie nicht mit. Ordne solche Gebühren zuerst einzeln dem Beleg zu und erst dann die übrigen mit dem Knopf. Ist eine solche Zeile eine Gutschrift, lässt sie sich der Gebührenrechnung nicht zuordnen, und auch die anderen Gutschriften bleiben offen: Buche alle offenen Gutschriften und die Gebühren, die nach dem Erledigen des Belegs übrig sind, als **Kontoführung und Bankgebühren**, dort heben sie sich auf.
 - Die Umsatzsteuer auf Gebühren ist noch nicht an einem echten Verlauf geprüft.
 - Rechnungen an Kunden legt der Abruf nicht an.
 - Ob Etsy die Rechte für deine App freigibt, entscheidet Etsy.

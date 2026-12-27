@@ -49,10 +49,10 @@ export const UEBER_ALLES = [
   { rate: 700, base: 8_900, tax: 623 },
 ];
 
-/** Speichert `anteile` an jeder Zahlung, als wäre sie früher so aufgeteilt worden */
-export const speichereAnteile = ({ sql }: Umgebung, anteile: typeof UEBER_ALLES) =>
+/** Speichert `anteile` an jeder Zahlung oder nur an denen zu `beleg`, als wären sie früher so aufgeteilt worden */
+export const speichereAnteile = ({ sql }: Umgebung, anteile: typeof UEBER_ALLES, beleg?: string) =>
   sql.begin(async (tx) => {
     await tx`alter table allocations disable trigger user`;
-    await tx`update allocations set tax_shares = ${JSON.stringify(anteile)}::text::jsonb`;
+    await tx`update allocations set tax_shares = ${JSON.stringify(anteile)}::text::jsonb ${beleg ? tx`where invoice_id = ${beleg}` : tx``}`;
     await tx`alter table allocations enable trigger user`;
   });

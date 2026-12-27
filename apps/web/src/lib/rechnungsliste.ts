@@ -17,7 +17,8 @@ export const rechnungenAuswahl = z.object({
   suche: z.optional(
     z.pipe(
       textInAdresse(z.string()),
-      z.transform((suche) => suche.slice(0, RECHNUNG_SUCHE_HOECHSTENS)),
+      // NUL nimmt Postgres in Text nicht an, die Liste scheiterte sonst
+      z.transform((suche) => suche.replaceAll("\u0000", "").slice(0, RECHNUNG_SUCHE_HOECHSTENS)),
     ),
   ),
   status: z.optional(z.enum(RECHNUNGSFILTER)),

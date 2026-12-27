@@ -319,9 +319,17 @@ test("Zu übernehmen: „Alle eindeutigen übernehmen“ übernimmt nach der Rü
 
     await gehe(page, "/rechnungen");
     const karte = page.getByRole("region", { name: "Zu übernehmen" });
-    await karte.getByRole("button", { name: "Alle eindeutigen übernehmen" }).click();
-    // Wie beim Festschreiben: Anzahl, Summe und je Rechnung Nummer, Kunde und Betrag; gebucht ist noch nichts
+    const alleEindeutigen = karte.getByRole("button", { name: "Alle eindeutigen übernehmen" });
     const dialog = page.getByRole("dialog", { name: "2 Ausgangsrechnungen übernehmen?" });
+    // Per Tastatur abgebrochen steht der Fokus wieder auf dem Knopf, nicht am Seitenanfang
+    await alleEindeutigen.press("Enter");
+    await expect(dialog.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(dialog).toHaveCount(0);
+    await expect(alleEindeutigen).toBeFocused();
+
+    await alleEindeutigen.click();
+    // Wie beim Festschreiben: Anzahl, Summe und je Rechnung Nummer, Kunde und Betrag; gebucht ist noch nichts
     await expect(dialog).toContainText("59,80 €");
     await expect(dialog).toContainText(`EI-1 · ${kunde.name} · 19 % USt · 29,90 €`);
     await expect(dialog).toContainText("Eine weitere braucht das Formular");

@@ -182,6 +182,22 @@ describe.skipIf(!testDatabaseUrl)("CSV-Import (Postgres)", () => {
     expect((await sql`select distinct actor from audit_log where table_name in ('tags', 'contact_tags')`).map((r) => r.actor)).toEqual([actor]);
   });
 
+  it("Kontakte: Telefonnummern mit Plus lassen sich aus dem Export von Haben wieder importieren (#4166)", async () => {
+    const { masterDataFiles } = await import("../archiv/export-master-data.ts");
+    const nummern = ["+49 (0)171/234-5678", "+49 221 123456", "+49-171-2345678", "0221 123456"];
+    const datei = ["Firmenname;Telefon", ...nummern.map((nummer, i) => `Firma ${i};${nummer}`)].join("\r\n");
+    expect(await csv.runCsvImport(actor, bytes(datei), options("kontakte"))).toEqual({ created: 4, duplicates: 0, failed: 0 });
+
+    const { value: kontakte } = await masterDataFiles(2026, undefined, []).next();
+    if (kontakte?.path !== "stammdaten/kontakte.csv" || !(kontakte.content instanceof Uint8Array)) throw new Error("Export ohne Kontakte");
+    // Der Export schützt weiter vor dem Rechnen in Excel
+    expect(new TextDecoder().decode(kontakte.content)).toContain(";'+49-171-2345678;");
+
+    await company("SKR03");
+    expect(await csv.runCsvImport(actor, kontakte.content, options("kontakte"))).toEqual({ created: 4, duplicates: 0, failed: 0 });
+    expect((await sql`select telefon from contacts order by name`).map((r) => r.telefon)).toEqual(nummern);
+  });
+
   it("legt alle Zeilen in einer Transaktion an: scheitert eine in der Datenbank, bleibt keine", async () => {
     await sql`alter table articles add constraint test_kein_kaputt check (description <> 'Kaputt')`;
     try {

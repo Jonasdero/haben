@@ -47,7 +47,7 @@ export async function vorschauKaeufer(
   const contact = contactId ? (await getContact(contactId))?.contact : undefined;
   // „vertrieb“ (#607) sieht von den Kontakten nur Kunden
   if (!contact || (nurKunden && !contact.isCustomer)) return { name: "[Kunde wählen]", strasse: "", plz: "", ort: "", land: land.inland };
-  // „z. Hd.“ wie im späteren PDF: nur eine Person dieses Kunden, sonst keine Zeile
+  // Ansprechpartner wie im späteren PDF: nur eine Person dieses Kunden, sonst keine Zeile
   const person = (await contactPersonProblem(db, contact.id, contactPersonId, contactPersonId)) === null ? contactPersonId : null;
   return belegKaeufer(db, company, { original: draftId ? await originalZumEntwurf(draftId) : null, contact, contactPersonId: person });
 }

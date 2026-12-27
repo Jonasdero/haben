@@ -10,7 +10,7 @@ import { useSubmitCheck } from "../../lib/use-submit-check.ts";
 import { updateBankAccount } from "../../server/functions/bank.ts";
 import { FormDialog } from "../../components/FormDialog.tsx";
 import { Field } from "../../components/Field.tsx";
-import { AutomatikFeld, GebuehrenFeld } from "./-bank-konto-automatik.tsx";
+import { useKontoAutomatik } from "./-bank-konto-automatik.tsx";
 import { AnfangsbestandFelder, useAnfangsbestand } from "./-bank-anfangsbestand.tsx";
 import { KartenFelder, kartenziffernProblem, SachkontoFeld, type SachkontoDaten } from "./-bank-sachkonto.tsx";
 import type { Data } from "./-bank-daten.ts";
@@ -40,7 +40,6 @@ export function NameUndZweckDialog({
   const [marketplace, setMarketplace] = useState(account.marketplace ?? "");
   const [bankLedgerIndex, setBankLedgerIndex] = useState(account.bankLedgerIndex);
   const [kostenwahl, setKostenwahl] = useState<BankKostenwahl>({});
-  const [autoAllocationEnabled, setAutoAllocationEnabled] = useState(account.autoAllocationEnabled);
   const [abrechnung, setAbrechnung] = useState(account.cardClearingAccount);
   const [ziffern, setZiffern] = useState(account.cardLast4 ?? "");
   // Ein Konto bei einem Anbieter ist betrieblich oder ein Privatkonto (#2864); Verrechnungskonto und Saldo hat nur das betriebliche
@@ -53,10 +52,7 @@ export function NameUndZweckDialog({
   const anfangsbestand = useAnfangsbestand(account);
   // Ein Privatkonto zeigt keinen Stand; der Server lehnt ihn dort ab
   const mitAnfangsbestand = account.anfangsbestandMoeglich && purpose !== "privat";
-  // Privatkonto und Kreditkarte buchen keine Rechnungen
-  const mitAutomatik = purpose !== "privat" && !karte;
-  const [autoFeeBookingEnabled, setAutoFeeBookingEnabled] = useState(account.autoFeeBookingEnabled);
-  const mitGebuehrenautomatik = dienstleister && account.provider === "paypal";
+  const automatik = useKontoAutomatik(account, purpose);
   const { busy, notice, run } = useAction();
   const { form, error, check } = useSubmitCheck({
     name: name.trim() === "" ? "Trag einen Namen ein." : null,
@@ -83,9 +79,7 @@ export function NameUndZweckDialog({
           anfangsbestand: mitAnfangsbestand ? anfangsbestand.wert : undefined,
           defaultKost1Id: kostenwahl.kost1Id,
           defaultKost2Id: kostenwahl.kost2Id,
-          // Der Server schaltet sie am Privatkonto und an der Kreditkarte aus
-          autoAllocationEnabled: mitAutomatik ? autoAllocationEnabled : undefined,
-          autoFeeBookingEnabled: mitGebuehrenautomatik ? autoFeeBookingEnabled : undefined,
+          ...automatik.angaben,
         },
       });
       await router.invalidate();
@@ -138,8 +132,7 @@ export function NameUndZweckDialog({
           onChange={setKostenwahl}
         />
         {mitAnfangsbestand && <AnfangsbestandFelder a={anfangsbestand} dienstleister={dienstleister} karte={karte} error={error} />}
-        {mitAutomatik && <AutomatikFeld dienstleister={dienstleister} checked={autoAllocationEnabled} onChange={setAutoAllocationEnabled} />}
-        {mitGebuehrenautomatik && <GebuehrenFeld checked={autoFeeBookingEnabled} onChange={setAutoFeeBookingEnabled} />}
+        {automatik.felder}
         {!beimAnbieter && <ZweckHinweis />}
         <NoticeBanner notice={notice} />
         <div className="actions">

@@ -84,4 +84,16 @@ describe("Gründe gegen die Übernahme", () => {
     expect(blockerFor(beleg, stand("bilanz"))).toBeNull();
     expect(blockerFor(beleg, stand("bilanz", "unsplit"))).toBeNull();
   });
+
+  it("nennt Einkommensteuer auch neben einer Kategorie ohne Betrag, wie bei der Kontoart (#4232)", () => {
+    const kategorie = (name: string, net: number) => ({ categoryId: name, name, rate: 0, net, tax: 0 });
+    const beleg = {
+      ...(voucher(0) as object),
+      source: "lexoffice",
+      categories: [kategorie("Einkommensteuer", 100), kategorie("Privatentnahme", 0)],
+    } as never;
+    expect(blockerFor(beleg, input(["privat"]))).toBe(
+      "Einkommensteuer – privat, kein offener Posten; die Zahlung im Bankabgleich als „Steuerzahlung“ zuordnen",
+    );
+  });
 });

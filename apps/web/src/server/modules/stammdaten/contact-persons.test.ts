@@ -183,6 +183,17 @@ describe.skipIf(!testDatabaseUrl)("Ansprechpartner am Kontakt (Postgres, #424)",
     expect(await persons.ansprechpartnerSnapshot(db, null)).toBeUndefined();
   });
 
+  it("Abteilung (#3958): getrimmt, höchstens 100 Zeichen, ohne Angabe leer; die Funktion bleibt daneben, wie sie ist", async () => {
+    const db = (await import("../../db/index.ts")).db;
+    const mara = await persons.createContactPerson(actor, contactId, person());
+    expect((await persons.listContactPersons(contactId)).map((p) => [p.funktion, p.abteilung])).toEqual([["Einkauf", ""]]);
+    expect(await persons.ansprechpartnerSnapshot(db, mara)).not.toHaveProperty("abteilung");
+
+    await persons.updateContactPerson(actor, mara, person({ funktion: "Leitung", abteilung: " Einkauf " }));
+    expect(await persons.ansprechpartnerSnapshot(db, mara)).toMatchObject({ funktion: "Leitung", abteilung: "Einkauf" });
+    await expect(persons.updateContactPerson(actor, mara, person({ abteilung: "x".repeat(101) }))).rejects.toThrow();
+  });
+
   // Persönliche Anrede (#3129): Freitext je Person, leer ohne Angabe, nur im Snapshot, wenn gesetzt
   it("Anrede: speichern, ändern und leeren; getrimmt, höchstens 100 Zeichen, ohne Angabe leer", async () => {
     const db = (await import("../../db/index.ts")).db;

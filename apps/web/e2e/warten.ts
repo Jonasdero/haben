@@ -30,6 +30,23 @@ export async function bilder(page: Page, anzahl = 2): Promise<void> {
 }
 
 /**
+ * Arbeitet in `feld` weiter, während eine Aktion läuft. Die neue Rollposition kennt der Router erst nach dem nächsten Bild;
+ * antwortet der Server vorher, stellt er nach dem Laden die alte her
+ */
+export async function weiterIn(page: Page, feld: Locator): Promise<void> {
+  await feld.focus();
+  await bilder(page);
+}
+
+/** Der Fokus liegt auf `element` und das Element im Fenster, erst nach zwei Bildern geprüft: Einem Knopf, der gesperrt wird oder verschwindet, nimmt Chromium den Fokus erst beim nächsten Zeichnen */
+export async function fokusAuf(page: Page, element: Locator): Promise<void> {
+  await expect(element).toBeVisible();
+  await bilder(page);
+  await expect(element).toBeFocused();
+  await expect(element).toBeInViewport({ ratio: 1 });
+}
+
+/**
  * Rollt ganz nach unten und wartet, bis die Seite nach einigen Bildern noch dort steht. Nach einem Wechsel der Breite baut
  * sie sich in mehreren Schritten um: Der Editor nimmt die angeheftete Vorschau erst weg, wenn sein ResizeObserver die neue
  * Breite meldet, und wird am Handy danach über 1.000 px höher. Wer davor rollt, steht nicht mehr am Ende (#4072)

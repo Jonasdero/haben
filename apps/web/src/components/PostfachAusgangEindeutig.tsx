@@ -1,3 +1,4 @@
+import type { RefObject } from "react";
 import { formatEuro } from "@haben/core";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import type { Geprueft, Uebernahme } from "./use-eindeutige-uebernahme.ts";
@@ -6,7 +7,18 @@ import type { Geprueft, Uebernahme } from "./use-eindeutige-uebernahme.ts";
  * Rückfrage von „Alle eindeutigen übernehmen“ (#2628): wie beim Festschreiben mit dem, was gebucht wird (Anzahl, Summe und je
  * Rechnung Nummer, Kunde, Steuerbehandlung und Betrag), und den Einträgen, die danach im Formular öffnen, mit ihrem Grund.
  */
-export function EindeutigeRueckfrage({ geprueft, onConfirm, onClose }: { geprueft: readonly Geprueft[] | null; onConfirm: () => void; onClose: () => void }) {
+export function EindeutigeRueckfrage({
+  geprueft,
+  fokusDanach,
+  onConfirm,
+  onClose,
+}: {
+  geprueft: readonly Geprueft[] | null;
+  /** „Alle eindeutigen übernehmen“, siehe ConfirmDialog */
+  fokusDanach: RefObject<HTMLElement | null>;
+  onConfirm: () => void;
+  onClose: () => void;
+}) {
   const eindeutig = (geprueft ?? []).flatMap((g) => (g.eindeutig ? [g] : []));
   const uebrige = (geprueft ?? []).length - eindeutig.length;
   const summe = eindeutig.reduce((n, g) => n + g.brutto, 0);
@@ -19,6 +31,7 @@ export function EindeutigeRueckfrage({ geprueft, onConfirm, onClose }: { gepruef
         { label: "Rechnungen", value: String(eindeutig.length) },
         { label: "Zusammen", value: formatEuro(summe), strong: true },
       ]}
+      fokusDanach={fokusDanach}
       onConfirm={onConfirm}
       onClose={onClose}
     >

@@ -293,15 +293,19 @@ export async function bookPart(
   if (bank.purpose === "privat") lines = privatKontoPosting(lines, part.amount, company.kontenrahmen, company.rechtsform);
 
   const kind = part.kind === "ustva" ? "ustVorauszahlung" : part.kind === "ruecklastschrift" ? "invoice" : part.kind;
-  const [allocation] = await insertAllocation(tx, {
-    transactionId: bank.id,
-    kind,
-    amount: part.amount,
-    splitId,
-    date: source?.date,
-    reassignsId: source?.id,
-    ...target,
-  });
+  const [allocation] = await insertAllocation(
+    tx,
+    {
+      transactionId: bank.id,
+      kind,
+      amount: part.amount,
+      splitId,
+      date: source?.date,
+      reassignsId: source?.id,
+      ...target,
+    },
+    optionen.ausfall,
+  );
   await post(tx, company, {
     date,
     description,

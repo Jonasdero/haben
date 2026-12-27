@@ -37,7 +37,7 @@ Mit nur einem Profil gibt es keine Auswahl.
 2. Am Markenprofil wählen. Neue Rechnungen und die Rechnungen aus Vorlagen bekommen sie für ihre Positionen; je Position kannst du sie bis zum Festschreiben ändern. Wechselst du im Entwurf das Profil, wechselt sie mit, außer wo du eine andere gewählt hast. **Ohne Kostenstelle** bleibt nur stehen, wenn für neue Positionen vorher eine galt.
 3. Unter **Auswertungen › Kostenstellen** den Filter **KOST1** oder **KOST2** auf die Marke setzen. In der Zeile **Gesamt** steht ihr Ertrag.
 
-Bestehende Entwürfe und festgeschriebene Rechnungen bleiben, wie sie sind. Eine Abschlagsrechnung vor der Leistung trägt keine Kostenstelle. Bei Bilanzierung steht der ganze Erlös mit der Schlussrechnung unter der Marke, bei EÜR nur ihr Rest; der angezahlte Teil bleibt unter **Ohne Kostenstelle**. Eine Rechnung aus einem Angebot nimmt die Kostenstellen des Angebotsprofils. Storno, Korrektur, Kopie und Ersatzrechnung behalten die Kostenstellen ihrer Rechnung. Eine archivierte Kostenstelle gibt das Profil nicht mehr vor.
+Bestehende Entwürfe und festgeschriebene Rechnungen bleiben, wie sie sind. Eine Abschlagsrechnung vor der Leistung trägt keine Kostenstelle. Bei Bilanzierung steht der ganze Erlös mit der Schlussrechnung unter der Marke, bei EÜR nur ihr Rest; der angezahlte Teil bleibt unter **Ohne Kostenstelle**. Eine Teilleistung steht ganz unter ihrer Marke, die Schlussrechnung zieht sie dort ab, soweit sie dort etwas berechnet. Wie sich eine Korrektur der Schlussrechnung verteilt, steht unter [Kostenstellen](buchhaltung.md#kostenstellen). Eine Rechnung aus einem Angebot nimmt die Kostenstellen des Angebotsprofils. Storno, Korrektur, Kopie und Ersatzrechnung behalten die Kostenstellen ihrer Rechnung. Eine archivierte Kostenstelle gibt das Profil nicht mehr vor.
 
 ## Logo
 
@@ -95,7 +95,7 @@ Hat dein Briefbogen rechts oder links einen bedruckten Streifen, etwa mit den Fi
 
 - Gemessen wird von der Blattkante, in ganzen Millimetern. Ist dein Streifen rechts 50 mm breit, bleibt mit 55 mm Rand etwas Abstand.
 - Je Rand sind es mindestens 10 mm, für den Inhalt müssen 125 mm bleiben. Unter dem Feld steht, was geht; anderes speichert Haben nicht, und die Vorschau zeigt so lange die üblichen Ränder.
-- Das Anschriftfeld bleibt an seiner Stelle, damit es ins Fenster des Umschlags passt: 20 bis 105 mm von links, 45 bis 90 mm von oben. Ein Streifen links, der breiter als 20 mm ist, muss dort unterbrochen sein.
+- Das Anschriftfeld bleibt an seiner Stelle, damit es ins Fenster des Umschlags passt: 20 bis 105 mm von links, 45 bis 90 mm von oben. Hat die Anschrift mehr als sechs Zeilen, etwa weil ein langer Name umbricht, rückt sie im Feld nach oben. Ein Streifen links, der breiter als 20 mm ist, muss dort unterbrochen sein.
 - Ab 36 mm Rand rechts stehen Rechnungsnummer, Datum und die übrigen Angaben zum Beleg unter der Anschrift statt daneben. Bleiben für den Inhalt weniger als 145 mm, steht die Artikelnummer über der Bezeichnung statt in einer eigenen Spalte.
 - Die Ränder gelten auf allen Seiten, auch wenn das Briefpapier nur auf der ersten liegt, für alle Belegarten und die Steuerbescheinigung (dort nur mit Briefpapier als PDF, ein Bild druckt Haben auf ihr nicht).
 - Elegant und Atelier mit Fuß in der Randspalte füllen das Blatt bis zum rechten Rand, dort wirken die Ränder nicht; wähle beim Fuß **Unten**. Ein [eigenes Layout](belegvorlagen.md#einstellungen-der-gestaltung) richtet sich nur danach, wenn es `look.marginLeft` und `look.marginRight` liest.

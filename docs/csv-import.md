@@ -39,7 +39,7 @@ Rechnungen, Belege und Buchungen gehen nicht per CSV, sondern über den [Umzug n
 
 ### Formeln (CSV-Injection)
 
-Ein Text, der mit `=` oder `@` beginnt, oder mit `+` oder `-` und danach nicht nur Ziffern, sähe in Excel oder LibreOffice wie eine Formel aus. Öffnet jemand später einen Export aus Haben, könnte die Tabellenkalkulation sie ausführen. Haben übernimmt solche Zeilen nicht und nennt das Feld; entferne das Zeichen am Anfang in der Datei. Telefonnummern wie `+49 221 …` und negative Zahlen sind kein Problem. Die Exporte von Haben setzen vor solche Texte zusätzlich ein `'`.
+Ein Text, der mit `=` oder `@` beginnt, oder mit `+` oder `-` und danach nicht nur Ziffern, sähe in Excel oder LibreOffice wie eine Formel aus. Öffnet jemand später einen Export aus Haben, könnte die Tabellenkalkulation sie ausführen. Haben übernimmt solche Zeilen nicht und nennt das Feld; entferne das Zeichen am Anfang in der Datei. Negative Zahlen sind kein Problem, Telefonnummern wie `+49-171-…` auch nicht: Beim Telefon gelten nur die [erlaubten Zeichen](#kontakte). Die Exporte von Haben setzen vor Texte mit so einem Zeichen am Anfang zusätzlich ein `'`.
 
 ## Dubletten und Fehler
 
@@ -75,7 +75,7 @@ Bei Kontakten zählt auch der Name, wie beim [Abruf im Umzug](umzug.md#schritt-2
 | Vorname, Nachname | Vorname, Nachname | |
 | Adresszusatz, Straße, PLZ, Ort, Land | Adresszusatz, Zusatz, Straße, PLZ, Ort, Land, auch „Straße (Rechnungsadresse)“ … und „Straße 1“ … wie bei Lexware Office | In Deutschland, also auch bei leerem Land, hat die PLZ fünf Ziffern, wie im Formular; sonst ist die Zeile fehlerhaft. Land siehe [Werte](#werte). Die Lieferadresse („… (Lieferadresse)“, „Straße 2“ …) übernimmt Haben nicht |
 | E-Mail | E-Mail, Email, E-Mail-Adresse, Geschäftlich (E-Mail), E-Mail 1 | Mehrere Adressen mit Komma oder Semikolon, höchstens fünf; die Adressen bekommen den Zweck **Allgemein** (wie das Feld `email` der API) |
-| Telefon | Telefon, Telefonnummer, Rufnummer, Geschäftlich (Rufnummer), Telefon 1 | Ziffern, Leerzeichen und `+ ( ) / - .`, wie im Formular |
+| Telefon | Telefon, Telefonnummer, Rufnummer, Geschäftlich (Rufnummer), Telefon 1 | Ziffern, Leerzeichen und `+ ( ) / - .`, wie im Formular; ein `'` am Anfang, mit dem die Exporte von Haben und sevDesk Telefonnummern als Text kennzeichnen, fällt weg |
 | USt-IdNr. | USt-IdNr., USt-ID, Umsatzsteuer-ID, Umsatzsteuer ID, Umsatzsteuernummer | Form wie `DE123456789`; die deutsche auch mit Prüfziffer (ISO 7064) und ohne 0 nach `DE`. Ob sie erteilt ist, bestätigt das BZSt auf der [Detailseite des Kontakts](kontakte.md#ust-idnr-beim-bzst-bestätigen); der Import fragt nicht an |
 | IBAN | IBAN | Prüfziffer nach ISO 13616; Leerzeichen fallen weg |
 | Leitweg-ID | Leitweg-ID | |
@@ -97,7 +97,7 @@ Eine Datei „Debitoren/Kreditoren“ aus einem DATEV-Export (EXTF, Formatkatego
 | EU-Mitgliedstaat und EU-UStId. | USt-IdNr., zusammengesetzt (`DE` und `136695976` ergibt `DE136695976`) und geprüft wie in [Kontakte](#kontakte); trägt die Nummer das Kennzeichen schon, kommt keines davor (`GR` und `EL` gelten als gleich, nordirische `XI`-Nummern gehören zu `GB`). Steht in „EU-Mitgliedstaat“ etwas anderes als zwei Buchstaben, etwa die Zahl, die BuchhaltungsButler bei manchen Partnern schreibt, bleibt die Nummer nur, wenn sie mit eigenem Länderkennzeichen eine USt-IdNr. ist (eine deutsche mit richtiger Prüfziffer); sonst bleibt die USt-IdNr. ohne Hinweis leer |
 | Adresszusatz, Straße, Postleitzahl, Ort, E-Mail, IBAN-Nr. 1 | wie in [Kontakte](#kontakte), die PLZ aber ohne Prüfung |
 | Land | wie in [Kontakte](#kontakte); `UN`, das sevDesk bei Kontakten ohne Anschrift schreibt („UNKNOWN“), gilt wie leer. Ist das Land leer, nimmt Haben DE an und nennt das in der Vorschau, damit du es vor dem Import prüfen kannst. Passt das Land nicht zur USt-IdNr. (etwa leer, also DE, bei `ATU…`; Monaco mit `FR…` passt, es gilt als Gebiet Frankreichs nach [§ 1 Abs. 2a UStG](https://www.gesetze-im-internet.de/ustg_1980/__1.html)), übernimmt Haben es und nennt das in der Vorschau |
-| Telefon | wie in [Kontakte](#kontakte); ein `'` am Anfang, mit dem sevDesk Telefonnummern als Text kennzeichnet, lässt Haben weg |
+| Telefon | wie in [Kontakte](#kontakte) |
 | Kundennummer | Kundennummer, nur beim Debitor; was die Spalte beim Kreditor meint, ist nicht belegt (im Export von sevDesk ist sie leer) |
 | Steuernummer | nur zum Zusammenführen, Haben speichert sie nicht |
 

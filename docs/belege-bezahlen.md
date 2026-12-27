@@ -195,7 +195,7 @@ Hast du beim Anbieter [Guthaben aufgeladen](bank.md#aufladung-eines-guthabens), 
 - **Tag der Aufrechnung:** vorbelegt ist der spätere Tag von Beleg und Aufladung. Früher geht nicht, in der Zukunft auch nicht; nach einer Aufhebung beginnt es mit deren Tag. Ist die EÜR für dieses Jahr schon abgegeben, wähle einen Tag im laufenden Jahr.
 - **Grund:** hier optional.
 
-Der Aufwand zählt damit einmal, im Jahr der Aufladung, auch wenn die Rechnung erst im nächsten Jahr kommt. Trägt der Beleg einen [Privatanteil](belege.md#privatanteil), steht im Jahr der Aufladung trotzdem der volle Betrag; gekürzt wird erst mit der Verrechnung. Die Vorsteuer kommt aus der Rechnung, ebenso die Kostenstelle; bis dahin steht die Aufladung unter **Ohne Kostenstelle**. **Aufheben** geht wie oben; die Aufladung aufheben oder den Beleg stornieren kannst du erst danach.
+Der Aufwand zählt damit einmal, im Jahr der Aufladung, auch wenn die Rechnung erst im nächsten Jahr kommt. Trägt der Beleg einen [Privatanteil](belege.md#privatanteil), steht im Jahr der Aufladung trotzdem der volle Betrag; gekürzt wird erst mit der Verrechnung. Die Vorsteuer kommt aus der Rechnung, ebenso die Kostenstelle; bis dahin steht die Aufladung unter **Ohne Kostenstelle**. **Aufheben** geht wie oben; die Aufladung aufheben oder den Beleg stornieren kannst du erst danach. Wie viel Guthaben bleibt, zeigt der [Kontakt des Anbieters](kontakte.md#restguthaben-beim-anbieter).
 
 Nicht möglich ist das für Belege mit einem Anlagegut, auch mit Hardware bis 800 € (GWG), weil ihre Kosten nicht mit der Zahlung zählen, und wenn du bilanzierst (GmbH, UG, [Einzelunternehmen mit Bilanz](einzelunternehmen-bilanz.md)).
 

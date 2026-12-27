@@ -170,4 +170,12 @@ describe.skipIf(!testDatabaseUrl)("Enable Banking nach einem neuen HABEN_ENCRYPT
     await verbindungen.removeConnection(ACTOR, connectionId);
     expect(api.state.beendet).toEqual([alte, `sess-${api.state.sessions}`]);
   });
+
+  it("ohne neuen Schlüssel eine verständliche Meldung, wenn der gespeicherte nicht mehr lesbar ist (Nachprüfung #4192)", async () => {
+    const { BankError } = await import("./bank-error.ts");
+    neuerSchluessel();
+    const speichern = zugang.saveEnableBankingSettings(ACTOR, { applicationId: "app-1" });
+    await expect(speichern).rejects.toBeInstanceOf(BankError);
+    await expect(zugang.saveEnableBankingSettings(ACTOR, { applicationId: "app-1" })).rejects.toThrow(/nicht lesbar/);
+  });
 });

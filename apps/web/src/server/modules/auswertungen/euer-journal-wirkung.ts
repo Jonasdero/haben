@@ -15,11 +15,11 @@ import {
   type Kontenrahmen,
 } from "@haben/core";
 import type { Db, Tx } from "../../db/index.ts";
-import type { KorrekturUndAusbuchung, Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
+import type { KorrigierteRechnung, Verrechnung as RechnungsVerrechnung } from "./euer-journal-ausgleiche.ts";
 import { type Buchung, imKontenrahmen, offenerPosten, ohneVorgetrageneUst, type Zeile, zwischenkontoAlsVorsteuer } from "./euer-journal-buchungen.ts";
 import { belegTeilzahlung, nachbauHinweis, uebernommeneZeilen, type BelegNebenbuch } from "./euer-journal-nebenbuch.ts";
-import { mitNeuenSaetzen, offenerSaldo as offen, rechnungsAnteile, type Rechnungskosten, unbezahlterTeil } from "./euer-journal-anteile.ts";
-import { zeilenDerKorrektur } from "./euer-journal-stand.ts";
+import { mitNeuenSaetzen, rechnungsAnteile, type Rechnungskosten, unbezahlterTeil } from "./euer-journal-anteile.ts";
+import { offenerSaldo as offen, zeilenDerKorrektur } from "./euer-journal-stand.ts";
 import type { ImportAnteil } from "./euer-import.ts";
 import { belegKostenwirkungen } from "./euer-beleg-kosten.ts";
 import type { BelegZahlungsEreignis } from "./euer-belegzahlungen.ts";
@@ -94,7 +94,7 @@ export interface EuerLauf {
   verrechnungenVon: Map<string, RechnungsVerrechnung[]>;
   /** Je Gegenrechnung die Rechnungen, mit denen sie verrechnet ist oder war */
   verrechnetMit: Map<string, string[]>;
-  korrekturVon: Map<string, KorrekturUndAusbuchung>;
+  korrekturVon: Map<string, KorrigierteRechnung>;
   /** Je Storno, dessen Rechnung verrechnet war oder eine Korrektur und eine Ausbuchung hatte, diese Rechnung (stornosWieGezahlt) */
   stornierteVon: Map<string, string>;
   /** Mit Kostenstellen: Korrekturen und deren Stornos (zeilenDerKorrektur) */
@@ -354,9 +354,9 @@ async function wirkungDerBuchung(l: EuerLauf, b: Buchung): Promise<EuerAusJourna
     (b.sourceType === "invoice" || b.sourceType === "document" || b.sourceType === "asset" || (b.sourceType === "import" && !importAnteil))
   )
     return summe;
-  // Skonto und Forderungsausfall wirken nicht, eine Verrechnung ist kein Zufluss. Hat die Rechnung eine Korrektur und eine
-  // Ausbuchung, berichtigen sie aber deren Einnahmen auf Entgelt und Umsatzsteuer. Auch ohne Ausbuchung verschiebt eine
-  // Verrechnung Einnahmen zwischen Kostenstellen, wenn die Korrektur Umsatz umhängt (rechnungsAnteile, #3907)
+  // Skonto und Forderungsausfall wirken nicht, eine Verrechnung ist kein Zufluss. Nach einer Korrektur berichtigen sie aber die
+  // Einnahmen der Rechnung auf Entgelt und Umsatzsteuer (KorrigierteRechnung). Auch bei Ist verschiebt eine Verrechnung
+  // Einnahmen zwischen Kostenstellen, wenn die Korrektur Umsatz umhängt (rechnungsAnteile, #3907)
   const verrechnet = b.sourceType === "verrechnung" && Boolean(ziel?.invoiceId);
   if (istAusbuchung(kr, b.zeilen) || verrechnet) {
     const berichtigt = ziel?.invoiceId && (l.korrekturVon.has(ziel.invoiceId) || (verrechnet && l.mitKostenstellen));

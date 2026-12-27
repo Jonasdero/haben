@@ -1,8 +1,10 @@
 import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { type BackgroundPages, type LetterheadDesign, OHNE_BRIEFPAPIER } from "@haben/core";
+import { meldungMitFokus } from "../lib/fokus-woanders.ts";
 import { useAction } from "../lib/use-action.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { deleteBackground, getBackground, inspectBackground, saveLetterheadDesign, uploadBackground } from "../server/functions/logo.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { DesignOptionFields, useDesignDraft } from "./DesignPanel.tsx";
@@ -15,21 +17,35 @@ import { NoticeBanner } from "./NoticeBanner.tsx";
 import { FieldGroup } from "./FieldGroup.tsx";
 import { RandFelder, useRaenderPruefung } from "./RandFelder.tsx";
 
+/**
+ * Speichert den Entwurf einer Karte. „Speichern“ (`knopf`) ist danach gesperrt, weil nichts mehr zu speichern ist: Der Fokus
+ * geht auf die Meldung, nach einem Fehler zurück auf den Knopf
+ */
+function useDesignSpeichern(draft: ReturnType<typeof useDesignDraft>) {
+  const router = useRouter();
+  const save = useServerFn(saveLetterheadDesign);
+  const profil = useMarkenprofil();
+  const { busy, notice, setNotice, run } = useAction();
+  const knopf = useRef<HTMLButtonElement>(null);
+  useFokusNachSperre(busy);
+  const speichern = async () => {
+    const ok = await run(async () => {
+      const sent = draft.changes;
+      await save({ data: { ...sent, profil } });
+      draft.commit(sent);
+      // sync: Beim ersten Speichern erscheint oben die Liste der Markenprofile und schöbe eine frühere Meldung aus dem Bild
+      await router.invalidate({ sync: true });
+    });
+    if (ok) setNotice(meldungMitFokus("Gespeichert. Gilt für alles, was ab jetzt erzeugt wird.", knopf.current));
+  };
+  return { busy, notice, setNotice, knopf, speichern };
+}
+
 /** Größe und Stelle des Logos und die Schalter, auch ohne einen Beleg geöffnet zu haben */
 export function LetterheadOptionsCard({ design, logo, hints }: { design: LetterheadDesign; logo: string | null; hints?: LayoutHints | undefined }) {
   const draft = useDesignDraft(design);
   const router = useRouter();
-  const save = useServerFn(saveLetterheadDesign);
-  const profil = useMarkenprofil();
-  const { busy, notice, run } = useAction();
-
-  const onSave = () =>
-    run(async () => {
-      const sent = draft.changes;
-      await save({ data: { ...sent, profil } });
-      draft.commit(sent);
-      await router.invalidate();
-    }, "Gespeichert. Gilt für alles, was ab jetzt erzeugt wird.");
+  const { busy, notice, knopf, speichern } = useDesignSpeichern(draft);
 
   return (
     <section className="card design-card" aria-labelledby="blatt-heading">
@@ -44,14 +60,14 @@ export function LetterheadOptionsCard({ design, logo, hints }: { design: Letterh
         logoUpload={
           <LogoUpload
             sha256={logo}
-            onChanged={() => router.invalidate()}
+            onChanged={() => router.invalidate({ sync: true })}
             disabled={layoutHint(hints, "logo")?.aus}
             describedBy={layoutHintId("logo", layoutHint(hints, "logo"))}
           />
         }
       />
       <div className="actions">
-        <button type="button" className="btn" disabled={busy || !draft.dirty} onClick={() => void onSave()}>
+        <button ref={knopf} type="button" className="btn" disabled={busy || !draft.dirty} onClick={() => void speichern()}>
           Speichern
         </button>
       </div>
@@ -94,23 +110,17 @@ export function LetterheadBackgroundCard({
   const draft = useDesignDraft(design);
   const [confirming, setConfirming] = useState(false);
   const router = useRouter();
-  const save = useServerFn(saveLetterheadDesign);
   const upload = useServerFn(uploadBackground);
   const inspect = useServerFn(inspectBackground);
   const remove = useServerFn(deleteBackground);
   const load = useServerFn(getBackground);
   const profil = useMarkenprofil();
-  const { busy, notice, setNotice, run } = useAction();
+  const { busy, notice, setNotice, knopf, speichern } = useDesignSpeichern(draft);
   const raender = useRaenderPruefung(draft.design, background);
 
   const onSave = () => {
     if (!raender.check()) return setNotice(null);
-    void run(async () => {
-      const sent = draft.changes;
-      await save({ data: { ...sent, profil } });
-      draft.commit(sent);
-      await router.invalidate();
-    }, "Gespeichert. Gilt für alles, was ab jetzt erzeugt wird.");
+    void speichern();
   };
 
   return (
@@ -135,7 +145,7 @@ export function LetterheadBackgroundCard({
         describedBy={layoutHintId("background", backgroundHint)}
         onChanged={async (sha256) => {
           if (sha256 === null) draft.set(OHNE_BRIEFPAPIER);
-          await router.invalidate();
+          await router.invalidate({ sync: true });
         }}
       />
       <LayoutHintText option="background" hint={backgroundHint} />
@@ -161,7 +171,7 @@ export function LetterheadBackgroundCard({
         Fußzeile steht auf dem Briefpapier
       </label>
       <div className="actions">
-        <button type="button" className="btn" disabled={busy || !draft.dirty} onClick={onSave}>
+        <button ref={knopf} type="button" className="btn" disabled={busy || !draft.dirty} onClick={onSave}>
           Speichern
         </button>
       </div>

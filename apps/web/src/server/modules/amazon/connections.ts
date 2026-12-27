@@ -1,7 +1,7 @@
 import { AmazonSpApiError, AmazonSpClient, type AmazonSpClientOptions } from "@haben/import";
 import { and, eq, isNull } from "drizzle-orm";
 import { z } from "zod";
-import { decrypt, encrypt } from "../../crypto.ts";
+import { encrypt, gespeicherterZugang, ZUGANG_UNLESBAR } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { env } from "../../env.ts";
@@ -44,10 +44,18 @@ async function loadRow() {
   return row ?? null;
 }
 
+/** null, wenn sich der gespeicherte Zugang nicht mehr lesen lässt (#4189) */
+function readCredentials(row: { ciphertext: Buffer }): AmazonSpCredentials | null {
+  const text = gespeicherterZugang(row.ciphertext);
+  return text === null ? null : (JSON.parse(text) as AmazonSpCredentials);
+}
+
 export async function loadAmazonSpConnection(): Promise<{ credentials: AmazonSpCredentials } | null> {
   const row = await loadRow();
   if (!row) return null;
-  return { credentials: JSON.parse(decrypt(row.ciphertext).toString("utf8")) as AmazonSpCredentials };
+  const credentials = readCredentials(row);
+  if (!credentials) throw new AmazonSpError(ZUGANG_UNLESBAR);
+  return { credentials };
 }
 
 export const amazonSpSettingsSchema = z.object({
@@ -67,11 +75,12 @@ export function amazonFehlertext(error: unknown): string {
 /** Speichert den Zugang nach einer Prüfung bei Amazon; leere Felder behalten den gespeicherten Wert */
 export async function saveAmazonSpConnection(actor: string, input: z.input<typeof amazonSpSettingsSchema>): Promise<void> {
   const data = amazonSpSettingsSchema.parse(input);
-  const existing = await loadAmazonSpConnection();
+  const existing = await loadRow();
+  const bisher = existing && readCredentials(existing);
   const credentials: AmazonSpCredentials = {
-    clientId: data.clientId || existing?.credentials.clientId || "",
-    clientSecret: data.clientSecret || existing?.credentials.clientSecret || "",
-    refreshToken: data.refreshToken || existing?.credentials.refreshToken || "",
+    clientId: data.clientId || bisher?.clientId || "",
+    clientSecret: data.clientSecret || bisher?.clientSecret || "",
+    refreshToken: data.refreshToken || bisher?.refreshToken || "",
   };
   const fehlt = (Object.keys(NAMEN) as (keyof AmazonSpCredentials)[]).filter((k) => !credentials[k]).map((k) => NAMEN[k]);
   if (fehlt.length > 0) throw new AmazonSpError(`${fehlt.join(", ")} fehlt.`);
@@ -84,6 +93,8 @@ export async function saveAmazonSpConnection(actor: string, input: z.input<typeo
     keyHint: credentials.clientId.slice(-4),
     ciphertext: encrypt(new TextEncoder().encode(JSON.stringify(credentials))),
     updatedAt: new Date(),
+    // Am nicht mehr lesbaren Zugang (#4189) ist auch der Zeitplan gescheitert: Der Fehler ist behoben, und der Anlauf zählt nicht als Abruf
+    ...(existing?.lastError && !bisher ? { lastError: null, lastCheckAt: null } : {}),
   };
   await withActor(actor, (tx) =>
     tx
@@ -121,7 +132,7 @@ export async function loadAmazonZeitplan(): Promise<AmazonZeitplan | null> {
     stunde: row.pruefStunde,
     aktiv: row.aktiv,
     lastCheckAt: row.lastCheckAt,
-    lastError: row.lastError,
+    lastError: readCredentials(row) ? row.lastError : ZUGANG_UNLESBAR,
     unvollstaendig: row.unvollstaendig,
   };
 }
@@ -154,6 +165,7 @@ export async function updateAmazonZeitplan(actor: string, values: { lastCheckAt:
 /** Für die Seite Verbindungen: Stand ohne Geheimnisse, Zeitplan und die Zahl der Amazon-Konten, in die der Abruf schreiben kann */
 export async function amazonSpSummary() {
   const [row, konten] = await Promise.all([loadRow(), db.select({ id: schema.bankAccounts.id }).from(schema.bankAccounts).where(amazonKontoBedingung)]);
+  const unlesbar = row !== null && !readCredentials(row);
   const jetzt = new Date();
   const intervall = (row?.pruefIntervall ?? "taeglich") as AmazonIntervall;
   const stunde = row?.pruefStunde ?? AMAZON_PRUEF_STUNDE;
@@ -164,6 +176,8 @@ export async function amazonSpSummary() {
   };
   return {
     configured: row !== null,
+    /** Der gespeicherte Zugang lässt sich nicht mehr lesen und muss neu eingetragen werden (#4189) */
+    unlesbar,
     keyHint: row?.keyHint ?? "",
     zeitplanUpdatedAt: row?.zeitplanUpdatedAt ?? null,
     konten: konten.length,
@@ -171,7 +185,7 @@ export async function amazonSpSummary() {
     pruefStunde: stunde,
     aktiv: row?.aktiv ?? false,
     lastCheckAt: row?.lastCheckAt ?? null,
-    lastError: row?.lastError ?? null,
+    lastError: unlesbar ? ZUGANG_UNLESBAR : (row?.lastError ?? null),
     unvollstaendig: row?.unvollstaendig ?? false,
     naechstePruefung: row ? naechstePruefung(intervall, letzte, today(jetzt), berlinHour(jetzt), stunde, row.aktiv) : null,
   };

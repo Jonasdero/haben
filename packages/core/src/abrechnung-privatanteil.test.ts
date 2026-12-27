@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { bruttoAnteile, bruttoAnteileGruppe } from "./beleg-anteile.ts";
 import { taxOf } from "./money.ts";
-import { abrechnungPrivatteil, prozentAusNetto, type Abrechnungsposition } from "./abrechnung-privatanteil.ts";
+import { abrechnungPrivatteil, entnahmePasstZuProzent, prozentAusNetto, type Abrechnungsposition } from "./abrechnung-privatanteil.ts";
 
 /*
  * Privatanteil einer Abrechnung über einen Zeitraum (#3005, docs/adr/privatanteil-rundung.md): Die Entnahme gilt für die
@@ -75,6 +75,18 @@ describe("Privatanteil einer Abrechnung", () => {
     paare.flatMap(({ betrieb, entnahme }, i) => [betrieb, { ...entnahme, parentId: 2 * i + 1 }]);
   const differenz = [{ taxRate: 1900 as const, net: 10_000, tax: 1_900 }];
   const zwanzigProzent = { verschieden: false, privatteil: [{ rate: 1900, base: 2_000, tax: 380 }] };
+
+  it("hält an, wenn eine Entnahme das andere Vorzeichen als ihre Position hat, auch beim selben Verhältnis (Nachprüfung #4240)", () => {
+    // 20 % von 1.000,00 € und eine Gutschrift über 500,00 €, deren „Entnahme“ +100,00 € statt −100,00 € ist
+    const positionen = aufstellung([mitEntnahme([80_000, 15_200], [20_000, 3_800]), mitEntnahme([-60_000, -11_400], [10_000, 1_900])]);
+    expect(abrechnungPrivatteil(differenz, positionen)).toEqual({ verschieden: true });
+  });
+
+  it("eine Entnahme mit anderem Vorzeichen als ihre Position passt zu keinem Satz (Nachprüfung #4240)", () => {
+    expect(entnahmePasstZuProzent({ net: 10_000, tax: 1_900 }, { net: 2_000, tax: 380 }, 20)).toBe(true);
+    expect(entnahmePasstZuProzent({ net: -10_000, tax: -1_900 }, { net: -2_000, tax: -380 }, 20)).toBe(true);
+    expect(entnahmePasstZuProzent({ net: 10_000, tax: 1_900 }, { net: -2_000, tax: -380 }, 20)).toBe(false);
+  });
 
   describe("derselbe Prozentsatz trotz verteilter Rundungscents", () => {
     it("erkennt 20 % an zwei Positionen, wie die Auslesung sie verteilt", () => {

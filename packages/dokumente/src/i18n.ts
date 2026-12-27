@@ -68,8 +68,8 @@ export const TEXTS = {
     confirmationRef: "Zu Auftragsbestätigung",
     /** Korrektur eines Lieferscheins (#2711); der Wert nennt Nummer und Datum des ersetzten */
     correctionRef: "Korrektur zu",
-    /** Zeile im Empfängerblock: der Ansprechpartner des Kunden (#424) */
-    attention: (name: string) => `z. Hd. ${name}`,
+    /** Zeile im Empfängerblock: der Ansprechpartner des Kunden (#424); ohne „z. Hd.“, der Zusatz gilt heute als entbehrlich (#3958) */
+    attention: (name: string) => name,
     date_: "Datum",
     quoteRef: "Zu Angebot",
     invoiceRef: "Zu Rechnung",

@@ -1,14 +1,14 @@
 import { vorschauBilderMerken, vorschauSvg } from "./vorschau-svg.ts";
 import { mkdirSync, readFileSync, existsSync, writeFileSync } from "node:fs";
 import { deflateSync } from "node:zlib";
-import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, type Request, type Route, test } from "@playwright/test";
 import { optionList } from "./pick-option.ts";
 import { einrichten } from "./einrichtung.ts";
-import { gehe } from "./warten.ts";
+import { bilder, gehe } from "./warten.ts";
 
 /**
  * Gemeinsames der Durchläufe gestaltung-* (Gestaltung der Belege, #113): Zahnrad in der Vorschau, Spalte neben dem Blatt,
- * Speichern für alle künftigen Belege. Jeder Durchlauf hat eine eigene Firma, damit die vier Dateien nebeneinander laufen;
+ * Speichern für alle künftigen Belege. Jeder Durchlauf hat eine eigene Firma, damit die Dateien nebeneinander laufen;
  * die Tests darin setzen die Gestaltung am Ende zurück.
  */
 
@@ -159,6 +159,68 @@ export async function gestaltungOeffnen(p: Page): Promise<void> {
   await dialog(p).evaluate((leiste) => Promise.all(leiste.getAnimations().map((animation) => animation.finished)));
   await dialog(p).getByRole("button", { name: "Gestaltung" }).click();
   await expect(panel(p)).toBeVisible();
+}
+
+const SERVERFUNKTIONEN = "**/_serverFn/**";
+/** Eine Aktion unter „Beleggestaltung“. Die Muster der Layouts setzt Haben nebenher, auch nach jeder Änderung; ihre Aufrufe nennen `optionen` */
+const istAktion = (route: Route) => route.request().method() === "POST" && !route.request().postData()?.includes('"optionen"');
+
+/** Lässt die nächste Aktion unter „Beleggestaltung“ scheitern, und zwar erst, wenn der gesperrte Knopf den Fokus verloren hat */
+export async function aufrufScheitert(page: Page): Promise<void> {
+  const scheitern = async (route: Route) => {
+    if (!istAktion(route)) return route.fallback();
+    await bilder(page, 4);
+    await route.abort();
+    await page.unroute(SERVERFUNKTIONEN, scheitern);
+  };
+  await page.route(SERVERFUNKTIONEN, scheitern);
+}
+
+/** Hält jede Aktion an und gibt sie einzeln heraus: So laufen zwei zugleich und antworten in der gewünschten Reihenfolge */
+export async function aktionenEinzeln(page: Page): Promise<() => Promise<Route>> {
+  const angehalten: Route[] = [];
+  await page.route(SERVERFUNKTIONEN, (route) => (istAktion(route) ? void angehalten.push(route) : route.fallback()));
+  return async () => {
+    await expect.poll(() => angehalten.length).toBeGreaterThan(0);
+    return angehalten.shift()!;
+  };
+}
+
+/** Die Seite bekommt ihre neuen Daten später: Eilt eine Meldung ihnen voraus, steht daneben noch der alte Stand */
+export async function neueDatenSpaeter(page: Page): Promise<void> {
+  await page.route(SERVERFUNKTIONEN, async (route) => {
+    if (route.request().method() === "GET") await new Promise((weiter) => setTimeout(weiter, 500));
+    await route.fallback();
+  });
+}
+
+/**
+ * Führt die Aktion aus und wartet auf ihre Meldung: Sie kommt erst mit den neuen Daten der Seite. Käme sie früher, schöbe
+ * sie aus dem Bild, was mit den Daten darüber erscheint, etwa beim ersten Speichern die Liste der Markenprofile. Davor
+ * `neueDatenSpaeter`, sonst sind die Daten oft zufällig schon da
+ */
+export async function meldungMitNeuenDaten(page: Page, meldung: Locator, aktion: () => Promise<unknown>): Promise<void> {
+  const offen = new Set<Request>();
+  const rein = (anfrage: Request) => {
+    if (anfrage.method() === "GET" && new URL(anfrage.url()).pathname.startsWith("/_serverFn/")) offen.add(anfrage);
+  };
+  const raus = (anfrage: Request) => offen.delete(anfrage);
+  page.on("request", rein);
+  page.on("requestfinished", raus);
+  page.on("requestfailed", raus);
+  await aktion();
+  await expect(meldung).toBeVisible();
+  expect(offen.size, "Abfragen, die beim Erscheinen der Meldung noch laufen").toBe(0);
+  await expect(meldung).toBeInViewport({ ratio: 1 });
+  page.off("request", rein);
+  page.off("requestfinished", raus);
+  page.off("requestfailed", raus);
+}
+
+/** Drückt den Knopf am unteren Rand des Fensters: Was darunter erscheint, ist nur zu sehen, wenn die Seite dorthin rollt */
+export async function amUnterenRandDruecken(knopf: Locator): Promise<void> {
+  await knopf.evaluate((element) => element.scrollIntoView({ block: "end" }));
+  await knopf.press("Enter");
 }
 
 export const einstellungenNav = (p: Page) => p.getByRole("navigation", { name: "Bereiche der Einstellungen" });

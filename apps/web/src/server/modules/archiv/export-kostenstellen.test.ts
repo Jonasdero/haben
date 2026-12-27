@@ -124,8 +124,18 @@ describe.skipIf(!testDatabaseUrl).each([
   it("Journal einer GbR: KOST1 und KOST2 nach der Beteiligtennummer, deren Position bleibt", async () => {
     const { bookingFiles } = await import("./export-bookings.ts");
     for await (const file of bookingFiles(2026, true))
-      if (file.path === "buchungen/journal.csv")
-        expect(tabelle(file.content as Uint8Array).kopf.slice(-4)).toEqual(["Erfasst", "Beteiligtennummer", "KOST1", "KOST2"]);
+      if (file.path === "buchungen/journal.csv") {
+        const { kopf, zeilen } = tabelle(file.content as Uint8Array);
+        expect(kopf.slice(-4)).toEqual(["Erfasst", "Beteiligtennummer", "KOST1", "KOST2"]);
+        // Auch die Werte stehen unter ihrer Spalte (#4034)
+        const rechnung = zeilen.filter((z) => z.Quelle === "Rechnung").map((z) => [z.Konto, z.Haben, z.KOST1, z.KOST2]);
+        expect(rechnung).toEqual(
+          expect.arrayContaining([
+            [erloes, "600,00", "01", "PROJEKT"],
+            [steuer, "114,00", "01", ""],
+          ]),
+        );
+      }
   });
 
   it("Pauschalen: KOST1 der Aufwandszeile, auch an der Gegenzeile eines Stornos und nach dem Archivieren der Kostenstelle", () => {

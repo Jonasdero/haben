@@ -1,19 +1,17 @@
 import {
   isValidIban,
   joinEmails,
-  normalizeTelefon,
   normalizeUstId,
   PERSONENKONTO_BEREICH,
   type PersonenkontoRolle,
   splitEmails,
-  telefonProblem,
   isValidGermanUstId,
   ustIdAufbauProblem,
   ustIdProblem,
 } from "@haben/core";
 import { ustIdImportProblem } from "./csv-import/contacts.ts";
 import { type CsvEncoding, type CsvEncodingChoice, decodeCsvBytes, MAX_IMPORT_BYTES, MAX_IMPORT_ROWS } from "./csv-import/read.ts";
-import { formulaProblem, parseImportCountry } from "./csv-import/values.ts";
+import { formulaProblem, parseImportCountry, parseImportTelefon } from "./csv-import/values.ts";
 import { isDatevFile, normalizeName, splitLines } from "./datev.ts";
 
 /*
@@ -143,10 +141,8 @@ function readRow(line: number, get: (name: string) => string): DatevGpRow {
   if (!land.ok) errors.push(land.error);
   const rawIban = get("IBAN-Nr. 1");
   if (rawIban && !isValidIban(rawIban)) errors.push(`IBAN: „${rawIban}“ ist ungültig (Prüfziffer oder Länge)`);
-  // sevDesk schreibt Telefonnummern mit vorangestelltem Apostroph, damit Excel sie als Text liest (echter GP-Stamm, #472)
-  const telefon = text("Telefon").replace(/^'/, "");
-  const telefonFehler = telefonProblem(telefon);
-  if (telefonFehler) errors.push(telefonFehler);
+  const telefon = parseImportTelefon(get("Telefon"));
+  if (!telefon.ok) errors.push(telefon.error);
   return {
     line,
     konto,
@@ -160,7 +156,7 @@ function readRow(line: number, get: (name: string) => string): DatevGpRow {
     land: land.ok ? land.value : "",
     landAngenommen: rawLand.trim() === "" || rawLand.trim().toUpperCase() === "UN",
     email: joinEmails(splitEmails(text("E-Mail"))),
-    telefon: normalizeTelefon(telefon),
+    telefon: telefon.ok ? telefon.value : "",
     ustId: normalizeUstId(rawUst),
     iban: rawIban.replace(/\s+/g, "").toUpperCase(),
     kundennummer: text("Kundennummer"),

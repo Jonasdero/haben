@@ -230,6 +230,31 @@ test("Rechnung mit einer Aufladung verrechnen und wieder aufheben (#1908)", asyn
   await expect(karte().getByLabel("Tag der Aufrechnung")).toHaveValue(deutsch(currentDay()));
 });
 
+test("Restguthaben am Kontakt: übrig bleibt, was die Rechnung nicht verbraucht hat (#4124)", async () => {
+  // Setzt den Test darüber fort: Die Aufladung ist wieder frei, die Auswahl am Beleg offen und auf die Aufladung gestellt
+  await karte().getByLabel("Betrag").fill("20,00");
+  await karte().getByRole("button", { name: "Verrechnen", exact: true }).click();
+  await expect(karte().getByRole("status")).toContainText("Verrechnet: 20,00 €");
+
+  // Der Beleg nennt den Lieferanten ohne Kontakt; die Aufladung findet ihren über den Namen von der Bank
+  const sql = testClient(databaseUrlFuer("verrechnung"), { max: 1, onnotice: () => {} });
+  let kontakt: string;
+  try {
+    const [zeile] = await sql<{ id: string }[]>`insert into contacts (name, is_customer, is_supplier) values ('Telekom Prepaid', false, true) returning id`;
+    kontakt = zeile!.id;
+  } finally {
+    await sql.end();
+  }
+  await gehe(page, `/kontakte/${kontakt}`);
+  const guthaben = page.getByRole("region", { name: "Restguthaben", exact: true });
+  await expect(guthaben).toContainText(/30,00\s€ übrig: 50,00\s€ aufgeladen, 20,00\s€ mit Rechnungen verrechnet\./);
+  await expect(guthaben.getByRole("link", { name: /Aufladung · Telekom Prepaid/ })).toContainText(/50,00\s€.*30,00\s€/);
+  await ohneAxeVerstoesse(page, [`/kontakte/${kontakt}`]);
+  await guthaben.getByRole("link", { name: `Rechnung ${RECHNUNG_GUTHABEN.nummer}` }).click();
+  await expect(page).toHaveURL(/\/belege\/[0-9a-f-]{36}$/);
+  await expect(karte().getByRole("listitem").last()).toContainText("Telekom Prepaid");
+});
+
 /** Tag wie auf der Seite: 15.11.2026 */
 const deutsch = (iso: string) => `${iso.slice(8, 10)}.${iso.slice(5, 7)}.${iso.slice(0, 4)}`;
 

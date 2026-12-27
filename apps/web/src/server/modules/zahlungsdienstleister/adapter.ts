@@ -56,7 +56,7 @@ export interface Lieferung {
   hinweise: string[];
   /** Meldungen zur Lieferung (Warnungen des Auszugs, nicht Unterstütztes); nur, wenn sie gespeichert wird */
   meldungen: string[];
-  /** Gibt es nichts zu speichern (auch nichts Abgelehntes), legt die Anbindung keine Lieferung an */
+  /** Gibt es nichts zu speichern (auch nichts Abgelehntes), legt die Anbindung keine Lieferung an; das Fenster gilt als vollständig abgerufen */
   leer: boolean;
   /** Adapter-eigener Stand für den nächsten Start, etwa der Tag einer ausstehenden Zahlung */
   offenSeit?: string | null;

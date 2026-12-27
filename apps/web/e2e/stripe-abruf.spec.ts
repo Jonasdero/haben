@@ -377,6 +377,27 @@ test("Abrufprotokoll: jeder Lauf steht aufklappbar unter der Tabelle (#2874)", a
   expect(await axeVerstoesse(page), "Abrufprotokoll geöffnet").toEqual([]);
 });
 
+test("Schlüssel nicht mehr lesbar: Die Verbindung sagt es, und der Dialog verlangt ihn neu (#4189)", async () => {
+  // Wie nach einem neuen HABEN_ENCRYPTION_KEY: Das Gespeicherte lässt sich nicht mehr entschlüsseln
+  await mitDatenbank((sql) => sql`update psp_connections set ciphertext = set_byte(ciphertext, 20, get_byte(ciphertext, 20) # 255)`);
+  await gehe(page, "/einstellungen?bereich=bank");
+  await expect(zeile().getByText("Fehlgeschlagen", { exact: true })).toBeVisible();
+  await zeile().getByRole("button", { name: "Zugang ändern" }).click();
+  const dialog = page.getByRole("dialog", { name: "Shop DE bearbeiten" });
+  await expect(dialog.getByRole("note")).toContainText("Trag ihn vollständig neu ein.");
+  expect(await axeVerstoesse(page), "Dialog mit nicht lesbarem Schlüssel").toEqual([]);
+  const feld = dialog.getByLabel("API-Schlüssel", { exact: true });
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog.getByText("Der API-Schlüssel von Stripe fehlt.")).toBeVisible();
+  await feld.fill(SCHLUESSEL);
+  await dialog.getByRole("button", { name: "Speichern" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(zeile().getByText("Aktiv", { exact: true })).toBeVisible();
+  await zeile().getByRole("button", { name: "Shop DE jetzt abrufen" }).click();
+  await expect(abrufBereich().getByText("Shop DE: Abruf durchgelaufen.")).toBeVisible();
+  expect(await mitDatenbank((sql) => sql`select count(*)::int as n from bank_transactions`)).toEqual([{ n: 3 }]);
+});
+
 test("Verbindung entfernen löscht den Schlüssel, die Umsätze bleiben", async () => {
   await zeile().getByRole("button", { name: "Weitere Aktionen für Shop DE" }).click();
   await page.getByRole("menuitem", { name: "Verbindung entfernen" }).click();

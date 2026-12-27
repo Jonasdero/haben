@@ -1,5 +1,5 @@
 import { vorschauBilderMerken, vorschauSvg } from "./vorschau-svg.ts";
-import { readFile } from "node:fs/promises";
+import { readFile, rm } from "node:fs/promises";
 import { createServer, type Server } from "node:http";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { unzipSync } from "fflate";
@@ -7,7 +7,22 @@ import { TESTSCHRIFT_FAMILIE, testschrift } from "@haben/dokumente/testschrift";
 import { paketArchiv } from "../src/server/modules/stammdaten/test-paket.ts";
 import { SESSION } from "./daten.ts";
 import { LAYOUT_PAKETE_PORT } from "./durchlaeufe.ts";
-import { gehe, warteAufHydrierung } from "./warten.ts";
+import {
+  datei,
+  dateiWaehlen,
+  eigene,
+  erledigt,
+  gespeichert,
+  hochladen,
+  kachel,
+  karte,
+  layoutFuer,
+  meldung,
+  OHNE_PFLICHTANGABEN,
+  serverAnhalten,
+  startvorlage,
+} from "./layouts.ts";
+import { fokusAuf, gehe, warteAufHydrierung } from "./warten.ts";
 
 /*
  * Eigene Belegvorlagen (#113): hochladen mit Prüfung, Rückfrage bei Paketen, zuordnen, in der Vorschau sehen, löschen.
@@ -39,30 +54,6 @@ async function einstellungen(browser: Browser): Promise<Page> {
   return page;
 }
 
-const karte = (p: Page) => p.getByRole("region", { name: "Layouts", exact: true });
-/** Auswahl einer Belegart; die Tabelle steht eingeklappt, solange alle dasselbe Layout haben */
-async function layoutFuer(p: Page, art: string) {
-  const jeBeleg = karte(p).locator("details.layouts-je-beleg");
-  if (!(await jeBeleg.evaluate((element: HTMLDetailsElement) => element.open))) await jeBeleg.locator("summary").click();
-  return karte(p).getByLabel(`Layout für ${art}`);
-}
-const hochladen = (p: Page) => karte(p).getByRole("form", { name: "Layout hochladen" });
-/** Meldung nach dem Hochladen; der Hinweis „Keine Gewähr“ steht immer darüber */
-const meldung = (p: Page) => hochladen(p).locator(".banner:not(.banner-warn)");
-/** Meldung nach dem Speichern; die Muster, die noch gesetzt werden, sind auch Statusbereiche */
-const gespeichert = (p: Page) => karte(p).getByRole("status").filter({ hasText: "Gespeichert" }).first();
-/** Die Kachel eines Layouts im Muster, am Namen erkannt */
-const kachel = (p: Page, name: string) => karte(p).locator(".layout-kachel").filter({ hasText: name });
-
-async function datei(page: Page, name: string, inhalt: string) {
-  await hochladen(page).getByLabel("Name").fill(name);
-  await hochladen(page)
-    .getByLabel("Typst-Datei")
-    .setInputFiles({ name: `${name}.typ`, mimeType: "text/plain", buffer: Buffer.from(inhalt) });
-  await hochladen(page).getByRole("button", { name: "Prüfen und speichern" }).click();
-}
-
-const startvorlage = async (page: Page) => (await page.request.get("/api/belegvorlagen?datei=start&art=beleg")).text();
 const ROT = `#place(top + left, dx: 5mm, dy: 5mm, text(14pt, fill: rgb("#d40000"))[EIGENES LAYOUT])`;
 
 // Hier statt in gestaltung-*.spec.ts: Die Tests dieser Datei ändern die Zuordnung und liefen dort parallel daneben
@@ -96,7 +87,7 @@ test("Jedes Layout zeigt sein Muster; ein Klick vergrößert es, Escape schließ
 test("Ein Layout ohne Pflichtangaben wird abgelehnt und nicht gespeichert", async ({ browser }) => {
   const page = await einstellungen(browser);
   await expect(hochladen(page).locator(".banner-warn")).toContainText("keine Gewähr");
-  await datei(page, "Nur Titel", "#let d = json(bytes(sys.inputs.data))\n= #d.title");
+  await datei(page, "Nur Titel", OHNE_PFLICHTANGABEN);
   // Ohne die Pflichtfelder lehnt Haben schon vor dem Setzen ab
   await expect(meldung(page)).toContainText("verwendet diese Pflichtfelder nicht");
   await expect(karte(page).getByText("Nur Titel", { exact: true })).toHaveCount(0);
@@ -110,19 +101,118 @@ test("Bei Paketen fragt Haben erst nach, mit Abhängigkeiten; Abbrechen speicher
   const frage = page.getByRole("dialog", { name: "Pakete aus dem Netz laden?" });
   await expect(frage).toContainText("@preview/marke:0.1.0");
   await expect(frage).toContainText("@preview/hilfe:1.0.0");
-  await frage.getByRole("button", { name: "Abbrechen" }).click();
+  const abbrechen = async () => {
+    await expect(frage.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(frage).toHaveCount(0);
+  };
+  await abbrechen();
+  // Der Fokus steht wieder dort, wo abgeschickt wurde, nicht am Seitenanfang: auf dem Knopf, nach Enter im Feld
+  const pruefen = hochladen(page).getByRole("button", { name: "Prüfen und speichern" });
+  await expect(pruefen).toBeFocused();
   await expect(karte(page).getByText("Mit Paket", { exact: true })).toHaveCount(0);
+  // Es gibt nichts mehr zu bestätigen, also bleibt auch keine Aufforderung dazu stehen (#4225)
+  await expect(meldung(page)).toHaveCount(0);
+  await hochladen(page).getByLabel("Name").press("Enter");
+  await abbrechen();
+  await expect(hochladen(page).getByLabel("Name")).toBeFocused();
+  // Safari gibt den Fokus beim Klick auf einen Knopf nicht ihm, sondern <main>
+  await page.locator("main").focus();
+  await pruefen.dispatchEvent("click");
+  await abbrechen();
+  await expect(pruefen).toBeFocused();
 
   await datei(page, "Mit Paket", quelltext);
   await frage.getByRole("button", { name: "Pakete laden und prüfen" }).click();
   await expect(meldung(page)).toContainText("Geprüft und gespeichert");
+  await expect(pruefen).toBeFocused();
   const zeile = karte(page).getByRole("listitem").filter({ hasText: "Mit Paket" });
+
+  // Ersetzen fragt bei geänderter Vorlage erneut; nach dem Abbruch steht der Fokus auf dem Knopf der Zeile
+  const ersetzen = zeile.getByRole("button", { name: "Mit Paket ersetzen" });
+  await dateiWaehlen(page, ersetzen, `${quelltext}\n// geändert\n`);
+  await abbrechen();
+  await expect(ersetzen).toBeFocused();
+  await expect(eigene(page).getByRole("alert")).toHaveCount(0);
+
+  // Fehlen die Pakete nach einer Wiederherstellung, verschwindet der Knopf mit dem Hinweis, sobald sie wieder da sind (#4225)
+  const id = new URL((await zeile.getByRole("link").getAttribute("href"))!, page.url()).searchParams.get("id")!;
+  await rm(`${process.env.E2E_DOCUMENTS_DIR ?? "test-results/e2e-belege"}/vorlagen/${id}/pakete`, { recursive: true });
+  await gehe(page, "/einstellungen?bereich=gestaltung");
+  const ladenWeiter = await serverAnhalten(page);
+  await zeile.getByRole("button", { name: "Pakete neu laden für Mit Paket" }).press("Enter");
+  await expect(eigene(page).getByText("Haben setzt das Layout")).toBeVisible();
+  ladenWeiter();
+  await fokusAuf(page, erledigt(page, "Pakete geladen und geprüft."));
   await zeile.getByRole("button", { name: "Löschen" }).click();
   await page
     .getByRole("dialog", { name: /Layout „Mit Paket“ löschen\?/ })
     .getByRole("button", { name: "Layout löschen" })
     .click();
   await expect(karte(page).getByText("Mit Paket", { exact: true })).toHaveCount(0);
+  await page.context().close();
+});
+
+test("Kommt die Rückfrage zu Paketen erst, wenn man schon woanders ist, geht der Fokus nach „Abbrechen“ dorthin zurück", async ({ browser }) => {
+  const page = await einstellungen(browser);
+  const vorlage = await startvorlage(page);
+  await datei(page, "Schlicht", vorlage);
+  await expect(meldung(page)).toContainText("Geprüft und gespeichert");
+  const zeile = karte(page).getByRole("listitem").filter({ hasText: "Schlicht" });
+  const frage = page.getByRole("dialog", { name: "Pakete aus dem Netz laden?" });
+  const nachfragen = async (weiter: () => void) => {
+    weiter();
+    await expect(frage.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+    await page.keyboard.press("Enter");
+    await expect(frage).toHaveCount(0);
+  };
+
+  // In eine andere Rückfrage, die schon offen steht: Alles dahinter nimmt den Fokus nicht an
+  let weiter = await serverAnhalten(page);
+  await datei(page, "Mit Paket", `#import "@preview/marke:0.1.0": marke\n${vorlage}\n#marke()\n`);
+  await zeile.getByRole("button", { name: "Löschen" }).click();
+  const loeschen = page.getByRole("dialog", { name: "Layout „Schlicht“ löschen?" });
+  await nachfragen(weiter);
+  await expect(loeschen.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  await page.keyboard.press("Enter");
+
+  // In ein Feld, in dem man inzwischen schreibt
+  weiter = await serverAnhalten(page);
+  await hochladen(page).getByRole("button", { name: "Prüfen und speichern" }).click();
+  await zeile.getByRole("button", { name: "Umbenennen" }).click();
+  const neuerName = karte(page).getByLabel("Neuer Name für Schlicht");
+  await neuerName.fill("Schli");
+  await nachfragen(weiter);
+  await expect(neuerName).toBeFocused();
+
+  await karte(page).locator(".own-layout-rename").getByRole("button", { name: "Abbrechen" }).click();
+  await zeile.getByRole("button", { name: "Löschen" }).click();
+  await loeschen.getByRole("button", { name: "Layout löschen" }).click();
+  await expect(zeile).toHaveCount(0);
+  await page.context().close();
+});
+
+test("Schließt die Rückfrage zu Paketen das Flyout mit dem Fokus, geht er nach „Abbrechen“ auf „Prüfen und speichern“", async ({ browser }) => {
+  const page = await einstellungen(browser);
+  const nav = page.getByRole("navigation", { name: "Hauptnavigation" });
+  await nav.getByRole("button", { name: "Seitenleiste einklappen" }).click();
+  const vorlage = await startvorlage(page);
+  const weiter = await serverAnhalten(page);
+  await datei(page, "Mit Paket", `#import "@preview/marke:0.1.0": marke\n${vorlage}\n#marke()\n`);
+
+  // Per Tastatur in die eingeklappte Navigation: Der Fokus steht auf dem ersten Link des Flyouts
+  await nav.locator(".nav-rail-trigger").first().press("Enter");
+  const flyout = nav.locator(".nav-flyout:not([hidden])");
+  await expect(flyout.locator("a").first()).toBeFocused();
+
+  weiter();
+  const frage = page.getByRole("dialog", { name: "Pakete aus dem Netz laden?" });
+  await expect(frage.getByRole("button", { name: "Abbrechen" })).toBeFocused();
+  // Der Fokus liegt jetzt außerhalb des Flyouts, es schließt sich, der Link nimmt ihn nicht mehr an
+  await expect(flyout).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(frage).toHaveCount(0);
+  await expect(hochladen(page).getByRole("button", { name: "Prüfen und speichern" })).toBeFocused();
   await page.context().close();
 });
 

@@ -53,7 +53,7 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
       values (${MARKE}, 'Zweite Marke', false, '{}', 'Muster Studio', 'hallo@studio.example', ${Buffer.from(PNG)}, 'png', 'm')`;
     await sql`insert into contacts(id, kundennummer, name, ort, email, debitor_nr, lexoffice_id, letterhead_profile_id, anrede)
       values (${KUNDE}, 'K-0041', 'Nordwerk GmbH', 'Hamburg', 'buchhaltung@nordwerk.example', 10041, 'lx-41', ${MARKE}, 'Hallo Nordwerk-Team')`;
-    await sql`insert into contact_persons(contact_id, name, funktion, anrede, is_default, created_by) values (${KUNDE}, 'Jana Peters', 'Einkauf', 'Sehr geehrte Frau Peters', true, 'test-user')`;
+    await sql`insert into contact_persons(contact_id, name, funktion, abteilung, anrede, is_default, created_by) values (${KUNDE}, 'Jana Peters', 'Einkaufsleitung', 'Einkauf', 'Sehr geehrte Frau Peters', true, 'test-user')`;
     await sql`insert into text_blocks(name, kind, text, contact_id) values ('Rahmenvertrag', 'kopf', 'Gemäß Rahmenvertrag RV-17 berechnen wir:', ${KUNDE})`;
     await sql`insert into bankverbindungen(bezeichnung, iban) values ('Objekt Nord', 'DE02120300000000202051')`;
     await sql`insert into units(label, code) values ('Lizenz', 'C62')`;
@@ -81,7 +81,7 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
     await testinstanz();
     const export_ = await datei();
 
-    expect(export_).toMatchObject({ format: "haben-einstellungen", version: 51, exportedAt: "2026-12-20T10:00:00.000Z" });
+    expect(export_).toMatchObject({ format: "haben-einstellungen", version: 52, exportedAt: "2026-12-20T10:00:00.000Z" });
     expect(export_.company).toMatchObject({
       invoiceCounterMonthly: false,
       quoteCounterMonthly: false,
@@ -134,7 +134,8 @@ describe.skipIf(!testDatabaseUrl)("Export der Einstellungen (Postgres)", () => {
       expect.objectContaining({
         contactId: KUNDE,
         name: "Jana Peters",
-        funktion: "Einkauf",
+        funktion: "Einkaufsleitung",
+        abteilung: "Einkauf",
         anrede: "Sehr geehrte Frau Peters",
         isDefault: true,
         deactivatedAt: null,

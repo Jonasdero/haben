@@ -165,6 +165,9 @@ describe("Anlagegut", () => {
     ["Produktionsmaschinen", 300_000, true],
     ["Technische Anlagen", 300_000, true],
     ["Pkw – Anschaffungskosten", 2_000_000, true],
+    // Nebenkosten der Anschaffung gehören zu den Anschaffungskosten (§ 255 Abs. 1 Satz 2 HGB)
+    ["Pkw – Anschaffungsnebenkosten", 2_000_000, true],
+    ["Anschaffungsnebenkosten", 300_000, true],
     // Gutschrift: Die Grenze gilt für die Anschaffung, deren Betrag der Beleg nicht nennt
     ["Maschinen", -10_000, true],
     ["Reparatur Maschinen", -10_000, false],

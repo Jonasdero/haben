@@ -25,6 +25,7 @@ Der Vertrag steht in `adapter.ts` mit Kommentar je Feld. Worauf es ankommt:
 - `oauth`: `adresse` baut die Anbieteradresse mit dem vorgegebenen State; `abschliessen` tauscht den Code gegen den Zugang. Der gemeinsame Ablauf bindet State und Ticket an den Inhaber, hält sie befristet und verschlüsselt in `psp_oauth` und gibt keine Token an den Browser. Vorbild: `ebay.ts` und `oauth.ts`.
 - `zugangErneuern`: erneuert den Zugang vor dem Abruf und gibt ihn mit `gueltigBis` zurück. Die gemeinsame Anbindung speichert ihn unter Zeilensperre verschlüsselt, auch wenn der anschließende Abruf fehlschlägt. `gueltigBis` nennt das Ende der Anbieterfreigabe, nicht die kurze Laufzeit eines Access-Tokens.
 - `fenster`, `naechsterStart`, `standNachFehler`: Überlappung, damit spät gebuchte Bewegungen nicht fehlen; die Regeln ohne Datenbank in `<anbieter>-regeln.ts` mit eigenem Test (`stripe-regeln.ts`).
+- `leer`: nur, wenn im Fenster auch nichts Ausstehendes, Abgelehntes oder in fremder Währung liegt; ein leerer Abruf rückt `covered_to` vor (`abrufstand.ts`).
 - `einstellungFehler`: Grenzen des Anbieters, etwa wie weit der Abruf zurückreicht.
 - Client über `set<Anbieter>ClientFactory` austauschbar für Tests, Basis-URL aus `env()` (`<ANBIETER>_API_URL`, nur zum Testen).
 

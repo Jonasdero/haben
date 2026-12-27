@@ -66,6 +66,7 @@ function bank(s: InstanzStand): string[] {
     s.bankabruf.length || s.fintsabruf.length || s.vividabruf.length ? "" : "Ein Kontoabruf über Enable Banking, FinTS oder Vivid ist nicht eingerichtet.",
     automatischeZuordnung(s),
     automatischeRuecklastschriften(s),
+    automatischeUmbuchungen(s),
     automatischeGebuehren(s),
   ];
 }
@@ -73,12 +74,19 @@ function bank(s: InstanzStand): string[] {
 /** „Auf dem Konto …“ der Konten, an denen diese Automatik eingeschaltet ist; ein stillgelegtes bucht nichts mehr ohne Klick */
 function kontenMitAutomatik(
   s: InstanzStand,
-  einstellung: "autoAllocationEnabled" | "autoFeeBookingEnabled",
+  einstellung: "autoAllocationEnabled" | "autoTransferEnabled" | "autoFeeBookingEnabled",
   gilt: (konto: InstanzStand["bankkonten"][number]) => boolean = () => true,
 ): string | null {
   const konten = s.bankkonten.filter((k) => k[einstellung] && !k.closedOn && gilt(k)).map((k) => `„${k.name}“`);
   if (konten.length === 0) return null;
   return konten.length === 1 ? `Auf dem Konto ${konten[0]}` : `Auf den Konten ${konten.join(", ")}`;
+}
+
+/** Buchen der Umbuchungen ohne Klick (auto-geldtransit.ts); ein einzelnes Konto mit dem Haken bucht nichts */
+function automatischeUmbuchungen(s: InstanzStand): string {
+  if (s.bankkonten.filter((k) => k.autoTransferEnabled && !k.closedOn).length < 2) return "";
+  const wo = kontenMitAutomatik(s, "autoTransferEnabled")!;
+  return `${wo} bucht Haben Umbuchungen untereinander ohne Klick als Geldtransit: nur wenn ein Abgang und ein Zugang in Euro über denselben Betrag höchstens fünf Tage auseinander liegen, jede Seite die IBAN des anderen Kontos nennt, beide ganz offen sind und noch nie zugeordnet waren und weder ein weiterer Umsatz als Gegenbuchung noch eine offene Rechnung oder ein offener Beleg in Frage kommt. Das prüft Haben unmittelbar vor der Buchung noch einmal. Gebucht werden beide Seiten wie beim Bestätigen von Hand. Ein offener Dublettenverdacht, ein ungeklärter Konflikt aus dem Bankabruf, ein Umsatz einer externen Quelle über die REST-API und ein schon gemeldeter Zeitraum einer der beiden Seiten (gesendete oder vermerkte Voranmeldung, gesendete oder vermerkte Jahreserklärung) verhindern die Buchung; einen gemeldeten Zeitraum meldet die Überwachung. Liegt eine Seite in einem abgeschlossenen Jahr oder vor der Eröffnung, bleibt das Paar ohne Meldung offen, denn dorthin lässt sich auch von Hand nichts buchen. Im Änderungsprotokoll stehen beide Zuordnungen unter dem Akteur „${AUTO_ZUORDNUNG_ACTOR}“, in der Liste der Umsätze als „automatisch zugeordnet“, und sie lassen sich einzeln aufheben; danach bucht Haben denselben Umsatz nicht erneut.`;
 }
 
 /** Buchen der PayPal-Gebühren ohne Klick (auto-gebuehren.ts) */

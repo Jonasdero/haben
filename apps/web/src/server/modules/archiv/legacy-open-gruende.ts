@@ -13,7 +13,7 @@ import type { LegacyFileState } from "../../db/schema.ts";
 import type { schema } from "../../db/index.ts";
 import { takeoverFileIssue } from "./dateistand.ts";
 import { categoryTexts } from "./legacy-kategorie.ts";
-import { isIncomeTaxName } from "./legacy-open-arten.ts";
+import { countedPositions, isIncomeTaxName } from "./legacy-open-arten.ts";
 import { VAT_REASON, vatPaymentBlocker } from "./legacy-open-ust.ts";
 import type { PositionsProblem } from "./legacy-open-positionen.ts";
 import type { NonDeductible } from "./sevdesk-kategorie.ts";
@@ -63,7 +63,8 @@ const INCOME_TAX_REASON = "Einkommensteuer – privat, kein offener Posten; die 
 
 function ownerTaxBlocker(voucher: LegacyVoucher, accountKinds: AccountKinds, rechtsform: Rechtsform): string | null {
   if (isKapitalgesellschaft(rechtsform) || !accountKinds?.length) return null;
-  const names = voucher.categories.flatMap((c) => categoryTexts(voucher, c));
+  // Dieselben Kategorien wie für die Kontoart (namedAccountKinds): eine ohne Betrag ändert den Grund nicht
+  const names = countedPositions(voucher.categories).flatMap((c) => categoryTexts(voucher, c));
   // sevDesk nennt das Konto; dessen Kontoart „privat“ sagt schon genug
   if (voucher.source !== "sevdesk" && accountKinds.every((k) => k === "privat") && names.length > 0 && names.every(isIncomeTaxName)) return INCOME_TAX_REASON;
   const trade = accountKinds.filter((k) => k === "ertragsteuern").length;

@@ -11,6 +11,7 @@ import {
   formatEuro,
   exchangeDifferencePosting,
   invoiceWriteOffPosting,
+  nichtFaelligOhneKost1,
   WRITE_OFF_KINDS,
   invoiceOpen,
   type PostingLine,
@@ -30,6 +31,7 @@ import {
   invoicePostingMode,
   lockInvoice,
   paymentsReportVat,
+  abgrenzendesOriginal,
   ausbuchungKost1,
   unbilledAdvanceRequest,
   zeilenZurRechnung,
@@ -214,11 +216,12 @@ async function rechnungAusbuchen(
     );
   }
   const kost1 = await ausbuchungKost1(tx, invoice.id, berechnet?.recorded ?? [], taxShares, gleichtAus);
-  const lines = await zeilenZurRechnung(
+  const zeilen = await zeilenZurRechnung(
     tx,
     invoice,
     invoiceWriteOffPosting(input.kind, totals, amount, company.kontenrahmen, versteuerung, invoice.taxTreatment, taxShares, kost1),
   );
+  const lines = (await abgrenzendesOriginal(tx, invoice.id)) ? nichtFaelligOhneKost1(zeilen, company.kontenrahmen) : zeilen;
   const meldetag = igMinderungVorLieferung(invoice, input.date);
   return {
     amount,

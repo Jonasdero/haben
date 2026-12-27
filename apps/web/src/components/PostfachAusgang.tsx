@@ -18,6 +18,7 @@ import { useErsterPlatz } from "../lib/use-erster-platz.ts";
 export function PostfachAusgang({ eingehend, stand }: { eingehend?: string /** Zählt hoch, wenn Dateien dazugekommen sind */; stand?: number } = {}) {
   const p = usePostfachAusgang(stand);
   const geoeffnet = useRef<string | null>(null);
+  const eindeutigeKnopf = useRef<HTMLButtonElement>(null);
   // Die Vorschau bleibt beim nächsten Eintrag der Reihe angeheftet, auch neben einer zweiten offenen Karte (#3753)
   const platz = useErsterPlatz(p.offen !== null);
   // Aus einem Beleg eingelieferte Gutschrift (#2584): den Eintrag aus der Adresse einmal öffnen
@@ -34,7 +35,6 @@ export function PostfachAusgang({ eingehend, stand }: { eingehend?: string /** Z
 
   const alle = p.liste.length > 0 && p.gewaehlt.size === p.liste.length;
   const ziele = p.gewaehlt.size > 0 ? p.liste.filter((e) => p.gewaehlt.has(e.id)).map((e) => e.id) : p.liste.map((e) => e.id);
-  const loeschen = p.verwerfen;
   return (
     <section className="card postfach-ausgang" aria-labelledby="postfach-ausgang-heading" style={{ marginBottom: 16 }}>
       <div className="actions" style={{ alignItems: "center", marginBottom: 8 }}>
@@ -51,7 +51,13 @@ export function PostfachAusgang({ eingehend, stand }: { eingehend?: string /** Z
         <button type="button" className="btn" disabled={p.busy || ziele.length === 0} onClick={() => void p.oeffnen(ziele)}>
           {p.gewaehlt.size > 0 ? `${p.gewaehlt.size} übernehmen` : "Alle übernehmen"}
         </button>
-        <button type="button" className="btn btn-primary" disabled={p.busy || ziele.length === 0} onClick={() => void p.eindeutigePruefen(ziele)}>
+        <button
+          ref={eindeutigeKnopf}
+          type="button"
+          className="btn btn-primary"
+          disabled={p.busy || ziele.length === 0}
+          onClick={() => void p.eindeutigePruefen(ziele)}
+        >
           {p.gewaehlt.size > 0 ? `${p.gewaehlt.size} eindeutige übernehmen` : "Alle eindeutigen übernehmen"}
         </button>
       </div>
@@ -67,23 +73,39 @@ export function PostfachAusgang({ eingehend, stand }: { eingehend?: string /** Z
         onAnsehen={(id) => void p.ansehen(id)}
         onVerwerfen={(id) => p.setVerwerfen([id])}
       />
-      <EindeutigeRueckfrage geprueft={p.eindeutige} onConfirm={() => void p.eindeutigeBestaetigt()} onClose={() => p.setEindeutige(null)} />
-      <ConfirmDialog
-        open={loeschen !== null}
-        title={loeschen && loeschen.length > 1 ? `${loeschen.length} Ausgangsrechnungen verwerfen?` : "Ausgangsrechnung verwerfen?"}
-        confirmLabel="Verwerfen"
-        danger
-        onConfirm={() => {
+      <EindeutigeRueckfrage
+        geprueft={p.eindeutige}
+        fokusDanach={eindeutigeKnopf}
+        onConfirm={() => void p.eindeutigeBestaetigt()}
+        onClose={() => p.setEindeutige(null)}
+      />
+      <VerwerfenRueckfrage
+        ids={p.verwerfen}
+        onConfirm={(ids) => {
           p.setVerwerfen(null);
-          void p.verwerfenBestaetigt(loeschen ?? []);
+          void p.verwerfenBestaetigt(ids);
         }}
         onClose={() => p.setVerwerfen(null)}
-      >
-        <p>
-          Die Datei wird nicht übernommen und nicht wieder angeboten, weder vom Abruf des Postfachs noch über die REST-API. Am Postfach ändert das Verwerfen
-          nichts; eine dort schon gelöschte Mail kommt nicht zurück.
-        </p>
-      </ConfirmDialog>
+      />
     </section>
+  );
+}
+
+/** Rückfrage vor dem Verwerfen eines Eintrags oder der Auswahl; `ids` null = keine */
+function VerwerfenRueckfrage({ ids, onConfirm, onClose }: { ids: string[] | null; onConfirm: (ids: string[]) => void; onClose: () => void }) {
+  return (
+    <ConfirmDialog
+      open={ids !== null}
+      title={ids && ids.length > 1 ? `${ids.length} Ausgangsrechnungen verwerfen?` : "Ausgangsrechnung verwerfen?"}
+      confirmLabel="Verwerfen"
+      danger
+      onConfirm={() => onConfirm(ids ?? [])}
+      onClose={onClose}
+    >
+      <p>
+        Die Datei wird nicht übernommen und nicht wieder angeboten, weder vom Abruf des Postfachs noch über die REST-API. Am Postfach ändert das Verwerfen
+        nichts; eine dort schon gelöschte Mail kommt nicht zurück.
+      </p>
+    </ConfirmDialog>
   );
 }

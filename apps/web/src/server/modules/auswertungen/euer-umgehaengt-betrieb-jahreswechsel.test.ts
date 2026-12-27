@@ -20,15 +20,15 @@ describe.skipIf(!testDatabaseUrl)("EÜR je Betrieb nach einer Umhängung über d
   }
 
   // Der Umsatz zieht am Tag der Verrechnung um, auch ins neue Jahr. Die Zahlung davor verteilt sich noch auf die ganze Rechnung:
-  // von 1.362,50 € zu 19 % 1.058,44 €, zu 7 % 96,22 €
+  // von 1.362,50 € zu 19 % 1.058,44 €, zu 7 % 96,22 €. Bei Soll berichtigt die Verrechnung das auf 1.150,00 € (#3907)
   it.each(FAELLE)("$kontenrahmen/$versteuerung $leistung: 2025 bezahlt, 2026 verrechnet", async ({ kontenrahmen, versteuerung, mitLeistung }) => {
     await firma(u, { kontenrahmen, versteuerung });
     const { id, korrektur } = await umgehaengt(mitLeistung, { jahr: 2025 });
     await zahle(id, 136_250, "2025-12-12");
     await verrechne(id, korrektur, 5_350, "2026-01-10");
     expect(await entgelt(2025)).toEqual({ PV: 115_466, LEHRE: 0 });
-    expect(await entgelt(2026)).toEqual({ PV: -10_000, LEHRE: 10_000 });
-    expect(await einnahmen()).toEqual({});
+    expect(await entgelt(2026)).toEqual({ PV: versteuerung === "soll" ? -10_466 : -10_000, LEHRE: 10_000 });
+    expect(await einnahmen()).toEqual(versteuerung === "soll" ? { einnahmenSteuerpflichtig: -466, vereinnahmteUst: 466 } : {});
   });
 
   // Ohne Zufluss keine Einnahme (§ 11 Abs. 1 Satz 1 EStG), auch wenn eine Buchung vor eine frühere datiert ist
@@ -53,7 +53,7 @@ describe.skipIf(!testDatabaseUrl)("EÜR je Betrieb nach einer Umhängung über d
       await zahle(id, 136_250, "2026-01-05");
       await verrechne(id, korrektur, 5_350, "2025-12-20");
       expect(await entgelt(2025)).toEqual({ PV: 0, LEHRE: 0 });
-      expect(await entgelt(2026)).toEqual({ PV: 105_466, LEHRE: 10_000 });
+      expect(await entgelt(2026)).toEqual({ PV: versteuerung === "soll" ? 105_000 : 105_466, LEHRE: 10_000 });
     },
   );
 
@@ -182,7 +182,8 @@ describe.skipIf(!testDatabaseUrl)("EÜR je Betrieb nach einer Umhängung über d
       await hebeZahlungAuf(umsatz, "2026-01-10");
       await verrechne(id, korrektur, 5_350, "2025-12-20");
       expect(await entgelt(2025)).toEqual({ PV: 100_466, LEHRE: 10_000 });
-      expect(await entgelt(2026)).toEqual({ PV: 5_000, LEHRE: 0 });
+      // Bei Soll über beide Jahre 1.050,00 € und 100,00 €, wie gemeldet: Erst 2026 ist die Rechnung nach Datum erledigt
+      expect(await entgelt(2026)).toEqual({ PV: versteuerung === "soll" ? 4_534 : 5_000, LEHRE: 0 });
     },
   );
 

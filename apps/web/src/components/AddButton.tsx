@@ -1,3 +1,4 @@
+import type { Ref } from "react";
 import { Icon } from "./Icon.tsx";
 
 /**
@@ -6,7 +7,7 @@ import { Icon } from "./Icon.tsx";
  * der Knopfzeile neben „Speichern“.
  * `flush` rückt ihn so ein, dass sein Plus in der Flucht des Felds darüber steht; `name` ersetzt den sichtbaren Text als
  * Namen, wenn der allein nicht reicht („Position mit Überschrift hinzufügen“ statt „Überschrift“). `fokus` nennt, was danach
- * den Fokus nimmt, etwa das neue Feld. `disabled` nur, solange eine Aktion läuft (DESIGN.md, Gesperrte Knöpfe)
+ * den Fokus nimmt, etwa das neue Feld; `knopfRef` zeigt auf den Knopf, der ihn nach dem Schließen zurückbekommt. `disabled` nur, solange eine Aktion läuft (DESIGN.md, Gesperrte Knöpfe)
  */
 export function AddButton(props: {
   onClick: () => void;
@@ -14,12 +15,14 @@ export function AddButton(props: {
   flush?: boolean;
   name?: string;
   fokus?: () => HTMLElement | null | undefined;
+  knopfRef?: Ref<HTMLButtonElement>;
   disabled?: boolean;
 }) {
-  const { onClick, children, flush = false, name, fokus, disabled } = props;
+  const { onClick, children, flush = false, name, fokus, knopfRef, disabled } = props;
   return (
     <div className={flush ? "line-add line-add-flush" : "line-add"}>
       <button
+        ref={knopfRef}
         type="button"
         className="btn btn-ghost btn-sm"
         aria-label={name}

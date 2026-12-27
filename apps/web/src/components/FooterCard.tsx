@@ -29,6 +29,7 @@ import {
 } from "@haben/core";
 import { placeholderGroups } from "../lib/placeholders.ts";
 import { useAction } from "../lib/use-action.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { saveLetterheadDesign } from "../server/functions/logo.ts";
 import { useMarkenprofil } from "./markenprofil-kontext.ts";
 import { Segmented } from "./Segmented.tsx";
@@ -86,6 +87,7 @@ export function FooterCard({
   const profil = useMarkenprofil();
   const router = useRouter();
   const { busy, notice, run } = useAction();
+  useFokusNachSperre(busy);
   const { own, setOwn, shown, edit, setCount, position, setPosition, align, setAlign, alignValues, setAlignValues } = useFooterDraft(design);
   const kapitalgesellschaft = isKapitalgesellschaft(seller.rechtsform);
   // Registerangaben hat heute jede Rechtsform außer dem Einzelunternehmen (legalInfo); nur dann gibt es ihre Einstellung

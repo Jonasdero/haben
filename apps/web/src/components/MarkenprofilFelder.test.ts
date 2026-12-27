@@ -10,7 +10,7 @@ import { describe, expect, it } from "vitest";
 
 describe("Formular eines Markenprofils", () => {
   it("nennt in den Hinweisen nur Platzhalter, die die Fußzeile kennt", () => {
-    const quelle = readFileSync(new URL("./MarkenprofileCard.tsx", import.meta.url), "utf8");
+    const quelle = readFileSync(new URL("./MarkenprofilFelder.tsx", import.meta.url), "utf8");
     const genannt = [...quelle.matchAll(/hint="Für die Fußzeile \((\{[^}]*\})\)/g)].map(([, platzhalter]) => platzhalter!);
 
     expect(genannt).toHaveLength(2);

@@ -267,6 +267,50 @@ test("Konflikt klären an der Karte: Etsy liefert den Verkauf anders, nach „Bi
   expect(await umsaetze()).toEqual(ERWARTET);
 });
 
+/** Der gespeicherte Zugang nach einem neuen HABEN_ENCRYPTION_KEY: Er lässt sich nicht mehr entschlüsseln */
+const zugangUnlesbar = () =>
+  mitDatenbank((sql) => sql`update etsy_connections set ciphertext = set_byte(ciphertext, 20, get_byte(ciphertext, 20) # 255) returning fetch_from::text`);
+
+async function geheimnisEintragenUndVerbinden() {
+  await karte().getByLabel("Gemeinsames Geheimnis").fill("e2e-geheimnis");
+  await karte().getByRole("button", { name: "Speichern" }).click();
+  await expect(karte().getByText("Zugang gespeichert. Jetzt verbinden, damit Etsy die Freigabe zeigt.")).toBeVisible();
+  await karte().getByRole("button", { name: "Verbinden" }).click();
+  await expect(karte().getByText(`Verbunden mit Werkstatt Nord (${SHOP}).`)).toBeVisible();
+}
+
+test("Zugang nicht mehr lesbar: Die Seite lädt und sagt es, neu eingetragen läuft der Abruf weiter, Trennen geht (#4189)", async () => {
+  const [vorher] = await zugangUnlesbar();
+  await gehe(page, "/einstellungen?bereich=bank");
+  await aufklappen();
+  await expect(page.getByRole("heading", { name: "Etsy Payments" }).locator("..")).toContainText("Zugang nicht lesbar");
+  await expect(karte().getByText(`Zugang zu Werkstatt Nord (${SHOP}) nicht lesbar.`)).toBeVisible();
+  await expect(karte().getByText(/Trag ihn vollständig neu ein\./)).toBeVisible();
+  expect(await axeVerstoesse(page), "Etsy-Karte mit nicht lesbarem Zugang").toEqual([]);
+
+  await expect(karte().getByLabel("Gemeinsames Geheimnis (leer lassen zum Behalten)")).toHaveCount(0);
+  await karte().getByRole("button", { name: "Speichern" }).click();
+  // Der Fehler steht am Feld, das den Fokus bekommt
+  await expect(karte().getByText("Gemeinsames Geheimnis fehlt.")).toBeVisible();
+  await expect(karte().getByLabel("Gemeinsames Geheimnis")).toBeFocused();
+  await geheimnisEintragenUndVerbinden();
+  expect(await mitDatenbank((sql) => sql`select fetch_from::text from etsy_connections`)).toEqual([vorher]);
+  await karte().getByRole("button", { name: "Jetzt abrufen" }).click();
+  await expect(karte().getByText("Abruf durchgelaufen.")).toBeVisible();
+  expect(await umsaetze()).toEqual(ERWARTET);
+
+  await zugangUnlesbar();
+  await gehe(page, "/einstellungen?bereich=bank");
+  await aufklappen();
+  await karte().getByRole("button", { name: "Trennen" }).click();
+  await expect(karte().getByText("Verbindung getrennt.", { exact: true })).toBeVisible();
+  await expect(karte().getByText("Nicht verbunden. Das gemeinsame Geheimnis fehlt.")).toBeVisible();
+  await geheimnisEintragenUndVerbinden();
+  // Die Rückleitung endet am Anker; ohne ihn weiter wie oben
+  await gehe(page, "/einstellungen?bereich=bank");
+  await aufklappen();
+});
+
 test("Trennen behält den Schlüssel, Zugang entfernen löscht ihn", async () => {
   // Ein neuer Konflikt, wieder geklärt: Die Bestätigung darf das Trennen nicht überleben
   verkauf = 2695;

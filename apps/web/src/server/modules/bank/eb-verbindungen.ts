@@ -4,9 +4,9 @@ import { abgelaufen } from "./eb-abrufstand.ts";
 import { DAY } from "./abruf-beginn.ts";
 import { client, enableBankingConfigured } from "./eb-zugang.ts";
 import { verwaisteVormerkungenLoeschen } from "./vormerkungen.ts";
-import { decrypt } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
+import { gespeicherterZugang } from "../../crypto.ts";
 
 /* Verbindungen über Enable Banking: Liste für die Bankseite, Trennen und Beenden abgelöster Zustimmungen. */
 
@@ -54,11 +54,8 @@ export async function listConnections() {
 
 /** Sitzung einer Zustimmung; keine, wenn sie mit einem früheren HABEN_ENCRYPTION_KEY verschlüsselt ist: Dann läuft sie einfach aus */
 export function sitzungVon({ ciphertext }: { ciphertext: Buffer | null }): string[] {
-  try {
-    return ciphertext ? [decrypt(ciphertext).toString("utf8")] : [];
-  } catch {
-    return [];
-  }
+  const sitzung = ciphertext && gespeicherterZugang(ciphertext);
+  return sitzung ? [sitzung] : [];
 }
 
 /** Beendet abgelöste Zustimmungen auch bei Enable Banking; schlägt das fehl, laufen sie einfach aus */

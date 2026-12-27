@@ -15,7 +15,7 @@ describe("Ansprechpartner im Entwurf", () => {
       createElement(ContactPersonField, { persons: [person], contactId: "k1", value: "p1", disabled: false, onChange: () => {} }),
     );
     expect(html).toContain("Erika Muster (deaktiviert)");
-    expect(html).toContain("Steht im PDF als");
+    expect(html).toContain("Steht im PDF unter dem Firmennamen");
   });
 
   it("trägt den Feldnamen der Serverprüfung, damit der Fokus nach einem Fehler dorthin springt (#3465)", () => {
@@ -45,7 +45,7 @@ describe("Ansprechpartner in der Vorlage einer wiederkehrenden Rechnung (#3465)"
     expect(vorlagedaten([{ ...person, contactId: "k2", deactivated: false }], "")).not.toContain("Ansprechpartner");
     const html = vorlagedaten([{ ...person, deactivated: false }], "p1");
     expect(html).toContain("Erika Muster");
-    expect(html).toContain("Steht im PDF als");
+    expect(html).toContain("Steht im PDF unter dem Firmennamen");
   });
 
   it("sagt bei einer deaktivierten Person, dass neue Rechnungen ohne sie entstehen", () => {

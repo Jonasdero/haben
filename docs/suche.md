@@ -23,7 +23,7 @@ Seiten erscheinen sofort, Daten ab zwei Zeichen. Je Bereich stehen bis zu fünf 
 
 | Gruppe | Gesucht wird in |
 | --- | --- |
-| Seiten | Name der Seite und ihrer Gruppe, auch die Bereiche der Einstellungen (mit Untertext und Fachwörtern wie ERiC, DATEV, MCP oder Handelsregister), die Seiten unter Auswertungen (BWA, Kunden, Liquidität, Verträge, Vorprüfung, auch über „Mindestbestand“ oder „Fixkosten“) und [eigene Seiten](eigene-seiten.md), ohne [ausgeblendete Menüpunkte](einrichtung.md#bereiche-ausblenden) |
+| Seiten | Name der Seite und ihrer Gruppe, auch die Bereiche der Einstellungen (mit Untertext und Fachwörtern wie ERiC, DATEV, MCP oder Handelsregister), die Seiten unter Auswertungen (BWA, Kunden, Liquidität, Planung, Verträge, Vorprüfung, auch über „Mindestbestand“ oder „Fixkosten“) und [eigene Seiten](eigene-seiten.md), ohne [ausgeblendete Menüpunkte](einrichtung.md#bereiche-ausblenden) |
 | Kontakte, ohne archivierte | Name, Kunden- und Lieferantennummer, E-Mail, Ort, USt-IdNr. und Name und E-Mail der Ansprechpartner (in der Vergleichsform, siehe unten), DATEV-Debitor und -Kreditor, Ende der IBAN ab vier Ziffern; Text der [Notizen](kontakte.md#notizen) |
 | Rechnungen | Nummer, Kunde, Bestellnummer, eigene Auftragsnummer, Betrag, Datum; Positionen (Bezeichnung, Beschreibung, Artikelnummer), Einleitung, Hinweis, Lieferscheinnummer, Text im Original-PDF bei [Fremdrechnungen](rechnungen.md#rechnungen-aus-einem-fremdsystem) und [Rechnungen aus dem Umzug](umzug.md#schritt-3-offene-posten-übernehmen) |
 | Angebote | Nummer, Kunde, Betrag, Datum; Positionen, Einleitung, Hinweis |

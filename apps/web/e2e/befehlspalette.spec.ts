@@ -2,7 +2,8 @@ import AxeBuilder from "@axe-core/playwright";
 import { expect, type Page, test } from "@playwright/test";
 import { SETTINGS_AREAS } from "../src/lib/settings-areas.ts";
 import { SESSION } from "./daten.ts";
-import { gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
+import { aktionenEinzeln } from "./gestaltung.ts";
+import { fokusAuf, gehe, warteAufHydrierung, warteAufSeite } from "./warten.ts";
 
 /**
  * Befehlspalette (#617): Strg+K und Knopf in der Navigation öffnen sie auf jeder Seite,
@@ -130,6 +131,28 @@ test("öffnet nicht über einem anderen bereits offenen Dialog", async ({ page }
   await page.keyboard.press("Control+k");
   await expect(page.getByRole("dialog", { name: "Befehlspalette" })).toBeHidden();
   await expect(kontaktDialog).toBeVisible();
+});
+
+test("Während eines Speicherns geöffnet und geschlossen: Scheitert es, kommt der Fokus ins Feld zurück (#4246)", async ({ page }) => {
+  await gehe(page, "/artikel");
+  await page.locator(".page-head").getByRole("button", { name: "Neuer Artikel" }).click();
+  const formular = page.getByRole("form", { name: /Artikel/ });
+  const bezeichnung = formular.getByRole("textbox", { name: "Bezeichnung" });
+  await bezeichnung.fill("Beratung");
+  await formular.getByLabel(/preis/i).first().fill("10,00");
+  const naechste = await aktionenEinzeln(page);
+  await bezeichnung.press("Enter");
+  const speichern = await naechste();
+  await expect(bezeichnung).toBeDisabled();
+  await page.keyboard.press("Control+k");
+  const dialog = page.getByRole("dialog", { name: "Befehlspalette" });
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("Escape");
+  // Das Suchfeld bleibt im Dokument, hat den Fokus aber abgegeben
+  await expect(dialog).toBeHidden();
+  await speichern.abort();
+  await expect(page.getByRole("alert")).toBeVisible();
+  await fokusAuf(page, bezeichnung);
 });
 
 test("Schnellsuche ist am Handy neben dem geschlossenen Menü erreichbar", async ({ page }) => {

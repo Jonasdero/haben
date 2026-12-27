@@ -36,10 +36,10 @@ export function LogoUpload({
   const profil = useMarkenprofil();
   const router = useRouter();
   // Das Logo kann das Zeichen der Navigation sein (#504): /_app neu laden, damit getAuthState die neue Adresse
-  // liefert; die Seite selbst (etwa der Editor mit seinem Formular) bleibt
+  // liefert; die Seite selbst (etwa der Editor mit seinem Formular) bleibt. sync: Die Meldung kommt erst mit den neuen Daten
   const changed = async (sha256: string | null) => {
     await onChanged?.(sha256);
-    await router.invalidate({ filter: (match) => match.routeId === "/_app" });
+    await router.invalidate({ sync: true, filter: (match) => match.routeId === "/_app" });
   };
   return (
     <ImageUpload

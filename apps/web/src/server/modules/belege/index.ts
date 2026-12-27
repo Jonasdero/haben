@@ -103,7 +103,7 @@ export {
   wiederOeffnen,
   type OutgoingRow,
 } from "./inbox-ausgang.ts";
-export { hochladenAusgang, type Hochgeladen, type UploadStand } from "./inbox-ausgang-hochladen.ts";
+export { ausgangsDateien, hochladenAusgang, type Hochgeladen, type UploadStand } from "./inbox-ausgang-hochladen.ts";
 export { rechnungUebernommen } from "./rechnung-uebernommen.ts";
 export { angabenFuerAusBeleg, einliefernGutschrift, type GutschriftEinlieferung } from "./gutschrift-uebernehmen.ts";
 export { eindeutigePruefen, eindeutigeUebernehmen, type EindeutigGeprueft, type EindeutigUebernommen } from "./inbox-ausgang-eindeutig.ts";

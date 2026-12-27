@@ -162,7 +162,7 @@ export async function ruecklastschriftenBuchen(kontoIds: readonly string[]): Pro
       gebucht.push(umsatz.id);
     } catch (error) {
       // Hat ein anderer Lauf oder eine Person den Umsatz inzwischen zugeordnet, ist nichts schiefgegangen
-      if (await zugeordnet(umsatz.id)) continue;
+      if (await zugeordnet([umsatz.id])) continue;
       meldungen.push({
         umsatzId: umsatz.id,
         text: `Automatische Zuordnung (Rücklastschrift): ${error instanceof Error ? error.message : "Unbekannter Fehler"}`,

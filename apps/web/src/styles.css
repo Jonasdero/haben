@@ -2400,7 +2400,7 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 /* Ein langer Titel bricht in seiner Zeile um, statt den Pfeil allein in einer Zeile stehen zu lassen (am Handy „Zeilenwerte aus dem Übermittlungsprotokoll“) */
 .accordion-in-karte > .form-section-zu > details > summary > :is(h2, h3, h4) { max-width: 100%; }
 /* Am Handy braucht eine Tabelle darin die ganze Breite; Formulare behalten den Einzug unter dem Titel */
-@media (max-width: 640px) { .accordion.accordion-in-karte .form-section-inhalt:has(> .table-scroll, > table) { padding-left: 0; } }
+@media (max-width: 640px) { .accordion.accordion-in-karte .form-section-inhalt:has(> .table-scroll, > .table, > table) { padding-left: 0; } }
 .editor-rabatt { display: inline-flex; align-items: center; gap: 4px; }
 .editor-rabatt > .zeilen-feld { width: 144px; padding-inline: 8px; }
 .editor-summe td[colspan].small { padding-top: 0; padding-bottom: 8px; }
@@ -2422,8 +2422,17 @@ button.position-knopf > [data-icon] { flex: none; color: var(--muted); }
 .beleg-umsatzsteuer > details { margin-top: 8px; }
 .beleg-umsatzsteuer > details > summary { display: flex; align-items: center; min-height: 24px; cursor: pointer; }
 fieldset.beleg-weitere-felder { border: 0; padding: 0; margin: 0; min-width: 0; }
-.beleg-leistung-felder { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: center; gap: 8px; }
+/* Nebeneinander, wo zwei Daten samt × und Kalender ganz hineinpassen, sonst untereinander (#4123). Der Umbruch richtet sich nach
+   der Karte, nicht nach dem Fenster; „bis“ (19 px) und sein Abstand zählen beim zweiten Feld mit, so bleiben beide gleich breit */
+.beleg-leistung-felder { --datum-ganz: 152px; display: flex; flex-wrap: wrap; align-items: flex-start; gap: 8px; }
+.beleg-leistung-anfang { flex: 1 1 var(--datum-ganz); }
+.beleg-leistung-ende { flex: 1 1 calc(var(--datum-ganz) + 27px); }
+/* Die Meldung eines Felds bekommt eine eigene Zeile, statt ihm daneben die Breite zu nehmen */
+:is(.beleg-leistung-anfang, .beleg-leistung-ende) { min-width: 0; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+:is(.beleg-leistung-anfang, .beleg-leistung-ende) > .datumfeld { flex: 1 1 0; }
+:is(.beleg-leistung-anfang, .beleg-leistung-ende) > .field-error { flex: 1 0 100%; }
 .beleg-leistung-bis { font-size: 14px; color: var(--muted); }
+@media (pointer: coarse) { .beleg-leistung-felder { --datum-ganz: 192px; } }
 .positionen-basis { display: inline-flex; align-items: center; gap: 8px; }
 @media (pointer: fine) {
   .positionen-basis .segmented .btn { min-height: 32px; padding-inline: 12px; font-size: 13px; }
@@ -2951,7 +2960,7 @@ summary { cursor: pointer; min-height: 24px; }
 /* Eine Meldung ist kein Formular: Kopf ohne Linie wie bei Rückfragen */
 .form-dialog:has(> .form-dialog-message) > h2 { border-bottom: 0; }
 .form-dialog > h2 { flex: none; padding: 20px 24px 16px; font-size: 24px; border-bottom: 1px solid var(--line); }
-.form-dialog > form { flex: 1 1 auto; min-height: 0; max-width: none; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 16px; padding: 0 var(--dialog-pad); border: 0; border-radius: 0; background: none; box-shadow: none; scroll-padding-top: 16px; scroll-padding-bottom: calc(var(--dialog-footer) + 16px); }
+.form-dialog > form { flex: 1 1 auto; min-height: 0; max-width: none; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column; gap: 16px; padding: 0 var(--dialog-pad); border: 0; border-radius: 0; background: none; box-shadow: none; scroll-padding-top: 16px; scroll-padding-bottom: calc(var(--dialog-footer-hoehe, var(--dialog-footer)) + 16px); }
 .form-dialog > form.form-card { gap: 0; }
 /* Ein Fieldset, das die Felder beim Speichern sperrt (.fieldset-plain, DESIGN.md, Gesperrte Knöpfe), zählt nicht als Ebene */
 .form-dialog > form > :first-child:not(.form-section, .fieldset-plain),
@@ -2959,8 +2968,9 @@ summary { cursor: pointer; min-height: 24px; }
 .form-dialog > form > .form-section,
 .form-dialog > form > .fieldset-plain > .form-section { margin-inline: calc(-1 * var(--dialog-pad)); padding-inline: var(--dialog-pad); }
 .form-dialog > form > .banner { margin-inline: 0; }
-/* flex: none: Bricht die Zeile am Handy um, wächst sie, statt ihre letzte Reihe mit der Hauptaktion abzuschneiden */
-.form-dialog > form > .actions:last-child { flex: none; position: sticky; bottom: 0; min-height: var(--dialog-footer); margin: auto calc(-1 * var(--dialog-pad)) 0; padding: 16px var(--dialog-pad); border-top: 1px solid var(--line); align-items: center; background: var(--surface); }
+/* flex: none: Bricht die Zeile am Handy um, wächst sie, statt ihre letzte Reihe mit der Hauptaktion abzuschneiden.
+   Der Schatten schließt die Reihe Bildpunkte, die bei 175 % Skalierung sonst zwischen Zeile und Rand frei bleibt (#4123) */
+.form-dialog > form > .actions:last-child { flex: none; position: sticky; bottom: 0; min-height: var(--dialog-footer); margin: auto calc(-1 * var(--dialog-pad)) 0; padding: 16px var(--dialog-pad); border-top: 1px solid var(--line); align-items: center; background: var(--surface); box-shadow: 0 1px var(--surface); }
 @media (max-width: 640px) {
   .form-dialog { --dialog-pad: 16px; width: calc(100vw - 16px); max-height: calc(100dvh - 16px); }
   .form-dialog > h2 { padding: 16px; }
@@ -3027,10 +3037,21 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .segmented .btn[aria-current="page"],
 .segmented .btn[aria-pressed="true"] { position: relative; z-index: 1; border-color: var(--accent); background: var(--accent-soft); color: var(--accent-ink); }
 /* Die anderen Ansichten einer Seite (`.ansichten`, Auswertungen: BWA, Kostenstellen, Liquidität) stehen verbunden wie der
-   Stand-Schalter, aber als eigene Gruppe (DESIGN.md › Seitenkopf). Am Handy löst sich die Gruppe auf, die Knöpfe füllen die Zeile */
+   Stand-Schalter, aber als eigene Gruppe (DESIGN.md › Seitenkopf). Sie bricht um, wenn der Platz neben der Seitenleiste
+   nicht reicht: So schmal löst sie sich auf, sonst endete eine Reihe mit eckigen Kanten. Am Handy füllen die Knöpfe die Zeile */
+.page-head .actions > .ansichten { flex-wrap: wrap; row-gap: 8px; }
+@media (max-width: 960px) {
+  .page-head .actions > .ansichten { gap: 8px; justify-content: flex-end; }
+  .page-head .actions > .ansichten .btn { margin-left: 0; border-radius: var(--control-radius); }
+}
+/* Mit „Sphären“ oder „Betriebe“ sind es acht */
+@media (max-width: 1060px) {
+  .page-head .actions > .ansichten:has(> :nth-child(8)) { gap: 8px; justify-content: flex-end; }
+  .page-head .actions > .ansichten:has(> :nth-child(8)) .btn { margin-left: 0; border-radius: var(--control-radius); }
+}
 @media (max-width: 720px) {
-  .page-head .actions > .ansichten { display: flex; flex: 1 1 auto; flex-wrap: wrap; gap: 8px; }
-  .page-head .actions > .ansichten .btn { flex: 1 1 auto; margin-left: 0; border-radius: var(--control-radius); justify-content: center; }
+  .page-head .actions > .ansichten { display: flex; flex: 1 1 auto; }
+  .page-head .actions > .ansichten .btn { flex: 1 1 auto; justify-content: center; }
 }
 .color-swatches { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
 .color-swatch { width: 100%; height: 44px; padding: 0; display: flex; align-items: center; justify-content: center; border: 0; border-radius: var(--control-radius); background: none; cursor: pointer; }
@@ -3064,7 +3085,7 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .layout-kachel-seite img { position: absolute; left: 0; top: 0; width: 100%; max-width: none; }
 .layout-kachel-wartet { position: relative; display: flex; align-items: center; justify-content: center; flex-direction: column; gap: 8px; padding: 12px; color: #5b6b63; text-align: center; cursor: default; }
 .layout-kachel-fuss { flex: 1 1 auto; display: flex; flex-direction: column; gap: 4px; align-items: flex-start; }
-.layout-kachel-fuss > strong { font-size: 14px; }
+.layout-kachel-fuss > strong { font-size: 14px; overflow-wrap: anywhere; }
 /* Der Knopf sitzt unten, auch wenn die Marke „Aktuell“ eine Zeile mehr hat: die Knöpfe einer Reihe stehen auf einer Linie */
 .layout-kachel-fuss > .btn { align-self: stretch; justify-content: center; margin-top: auto; }
 .layout-kachel-aktuell { color: var(--accent-ink); font-weight: 500; }
@@ -3182,9 +3203,11 @@ fieldset.optionsfelder > legend { margin-bottom: 4px; }
 .footer-preview[data-stelle="rand"] .footer-columns { max-width: 224px; gap: 12px; }
 /* Eigene Layouts in den Einstellungen; ab sieben Einträgen scrollt die Liste */
 .own-layouts { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; border-top: 1px solid var(--line-soft); }
-.own-layouts[data-scrolls] { max-height: 420px; overflow-y: auto; }
+/* Die Zeilen stehen 8px über die Karte hinaus, sonst schnitte der Rand der rollenden Liste den Fokusring ab */
+.own-layouts[data-scrolls] { max-height: 420px; margin-inline: -8px; overflow-y: auto; scroll-padding-block: 8px; }
+.own-layouts[data-scrolls] > li { padding-inline: 8px; }
 .own-layouts > li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 16px; padding: 12px 0; border-bottom: 1px solid var(--line-soft); }
-.own-layout-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.own-layout-name { display: flex; flex-direction: column; gap: 4px; min-width: 0; overflow-wrap: anywhere; }
 .own-layout-rename { display: flex; flex-wrap: wrap; gap: 8px; }
 .own-layouts .actions { flex-wrap: wrap; }
 

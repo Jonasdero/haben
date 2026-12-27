@@ -203,6 +203,6 @@ function lieferung(
     eintraege: transactions.length,
     hinweise,
     meldungen,
-    leer: statement.transactions.length === 0,
+    leer: batch.movements.length === 0 && batch.unsupported.length === 0,
   };
 }

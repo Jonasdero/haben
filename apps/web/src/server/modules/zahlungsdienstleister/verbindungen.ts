@@ -1,7 +1,7 @@
 import { and, asc, eq, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { PaymentProvider } from "@haben/core";
 import { z } from "zod";
-import { decrypt, encrypt } from "../../crypto.ts";
+import { encrypt, gespeicherterZugang, ZUGANG_UNLESBAR } from "../../crypto.ts";
 import { withActor } from "../../db/actor.ts";
 import { db, schema } from "../../db/index.ts";
 import { today } from "../../today.ts";
@@ -43,14 +43,19 @@ function configLesen(adapter: PspAdapter, roh: unknown): unknown {
   throw new ZahlungsdienstleisterError(issue.message, { felder: issue.path.map(String) });
 }
 
-function verbindungAus(row: Row): Verbindung {
+/** Auch mit einem nicht mehr lesbaren Zugang (#4189): dann ist `zugang` null */
+async function ladeGespeicherte(id: string): Promise<(Omit<Verbindung, "zugang"> & { zugang: unknown | null }) | null> {
+  const [row] = await db.select().from(schema.pspConnections).where(eq(schema.pspConnections.id, id));
+  if (!row) return null;
   const adapter = adapterOderFehler(row.provider);
-  return { row, adapter, zugang: adapter.zugangLesen(decrypt(row.ciphertext).toString("utf8")), config: configLesen(adapter, row.config) };
+  const text = gespeicherterZugang(row.ciphertext);
+  return { row, adapter, zugang: text === null ? null : adapter.zugangLesen(text), config: configLesen(adapter, row.config) };
 }
 
 export async function ladeVerbindung(id: string): Promise<Verbindung | null> {
-  const [row] = await db.select().from(schema.pspConnections).where(eq(schema.pspConnections.id, id));
-  return row ? verbindungAus(row) : null;
+  const verbindung = await ladeGespeicherte(id);
+  if (verbindung?.zugang === null) throw new ZahlungsdienstleisterError(ZUGANG_UNLESBAR);
+  return verbindung;
 }
 
 export async function alleVerbindungen(): Promise<Row[]> {
@@ -104,6 +109,7 @@ async function kontoBeimAnbieterFrei(adapter: PspAdapter, accountId: string, id:
  * anderen Konto, beginnt der Abruf wieder am gewählten Tag, weil der Stand des alten Kontos nichts über das neue sagt.
  * Geänderte Einstellungen ohne neuen Zugang prüft der Anbieter mit dem gespeicherten, damit „Bearbeiten“ dieselben
  * Hinweise bekommt wie die Einrichtung (etwa fehlende Rechte für neue Metadaten, #1915).
+ * Ist der gespeicherte Zugang nicht mehr lesbar (#4189), braucht es wie beim ersten Eintragen alle Felder.
  * Gibt die Kennung der Verbindung und die Hinweise der Prüfung zurück.
  */
 export async function speichereVerbindung(actor: string, input: z.input<typeof verbindungSchema>): Promise<{ id: string; hinweise: string[] }> {
@@ -113,13 +119,17 @@ export async function speichereVerbindung(actor: string, input: z.input<typeof v
   const config = configLesen(adapter, data.config);
   const fehler = adapter.einstellungFehler?.({ fetchFrom: data.fetchFrom, config }, today());
   if (fehler) throw new ZahlungsdienstleisterError(fehler, { felder: ["fetchFrom"] });
-  const existing = data.id ? await ladeVerbindung(data.id) : null;
+  const existing = data.id ? await ladeGespeicherte(data.id) : null;
   if (data.id && !existing) throw new ZahlungsdienstleisterError("Die Verbindung gibt es nicht mehr.");
   if (existing && existing.row.provider !== adapter.provider) throw new ZahlungsdienstleisterError("Der Anbieter einer Verbindung lässt sich nicht ändern.");
   const id = existing?.row.id ?? null;
   const gewaehlt = data.bankAccountId ? await gewaehltesKonto(data.bankAccountId, adapter.provider, id, existing?.row.bankAccountId ?? null) : null;
   const eingabe = await oauthEingabe(actor, data.provider, data.eingabe, config);
-  const neuerZugang = adapter.zugangAusEingabe(eingabe, config, existing ? { zugang: existing.zugang, config: existing.config } : null);
+  const neuerZugang = adapter.zugangAusEingabe(
+    eingabe,
+    config,
+    existing && existing.zugang !== null ? { zugang: existing.zugang, config: existing.config } : null,
+  );
   const zugang = neuerZugang ?? existing!.zugang;
   const pruefung = neuerZugang ? await adapter.pruefen(neuerZugang, config) : null;
   // Geänderte Einstellungen ohne neuen Zugang: Hinweise mit dem gespeicherten
@@ -161,6 +171,7 @@ export async function speichereVerbindung(actor: string, input: z.input<typeof v
     rhythmus: data.rhythmus,
     // Ein anderer Start oder ein anderes Konto beginnt wieder am gewählten Tag
     fetchFrom: anderesKonto || startGeaendert || !existing ? data.fetchFrom : existing.row.fetchFrom,
+    ...(anderesKonto ? { coveredFrom: null, coveredTo: null } : {}),
     ...(anderesKonto || neuerZugang ? { lastError: null } : {}),
     // Ohne Fehler gilt last_sync_at als erfolgreicher Abruf (BWA, kontoAbdeckung); der fehlgeschlagene Anlauf oder der Abruf
     // eines anderen Kontos ist keiner. Der Zeitplan ruft dann gleich ab.
@@ -253,6 +264,12 @@ function configHinweis(row: Row): string | null {
   return adapter && parsed?.success ? (adapter.configHinweis?.(parsed.data) ?? null) : null;
 }
 
+/** Ob der Zugang lesbar ist; ist er es nicht (#4189), steht das statt des letzten Fehlers an der Verbindung */
+function zugangStand(row: Row) {
+  const unlesbar = gespeicherterZugang(row.ciphertext) === null;
+  return { unlesbar, lastError: unlesbar ? ZUGANG_UNLESBAR : row.lastError };
+}
+
 /** Für Bankseite und Einrichtung: alle Verbindungen ohne Zugang, die Anbieter mit ihren Feldern und die Konten zur Auswahl */
 export async function verbindungenUebersicht() {
   const [rows, konten, konflikte, abgerufen, sachkonten] = await Promise.all([
@@ -284,6 +301,7 @@ export async function verbindungenUebersicht() {
     /** Auswahl „Sachkonto“ eines neuen Kontos: Bank-Sachkonto statt Verrechnungskonto (#1852 in #1853) */
     sachkonten,
     verbindungen: rows.map((row) => ({
+      ...zugangStand(row),
       id: row.id,
       provider: row.provider,
       name: row.name,
@@ -298,7 +316,6 @@ export async function verbindungenUebersicht() {
       naechsterAbrufAb: row.fetchFrom,
       rhythmus: row.rhythmus as Rhythmus,
       lastSyncAt: row.lastSyncAt,
-      lastError: row.lastError,
       zugangGueltigBis: row.zugangGueltigBis,
       updatedAt: row.updatedAt,
       /** Offene Konflikte des Abrufs (#306): Bis sie geklärt sind, übernimmt Haben aus diesem Abruf nichts */

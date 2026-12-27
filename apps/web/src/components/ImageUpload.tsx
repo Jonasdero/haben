@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
+import { meldungMitFokus } from "../lib/fokus-woanders.ts";
 import { useAction } from "../lib/use-action.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { useLoadedState } from "../lib/use-loaded-state.ts";
 import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { NoticeBanner } from "./NoticeBanner.tsx";
@@ -35,6 +37,13 @@ export interface ImageUploadCheck {
   fallbackImage?: string;
 }
 
+/** Lädt das Bild, bevor es erscheint: Erst dann hat es seine Höhe, sonst schöbe es Knopf und Meldung darunter aus dem Fenster */
+async function vorladen(adresse: string): Promise<void> {
+  const bild = new Image();
+  bild.src = adresse;
+  await bild.decode().catch(() => undefined);
+}
+
 /** Bild hochladen oder entfernen; wird sofort gespeichert. Der Loader bleibt außen, damit das Feld auch im Belegeditor passt */
 export function ImageUpload({
   sha256,
@@ -68,15 +77,30 @@ export function ImageUpload({
   const { busy, notice, run, setNotice } = useAction();
   const [confirmRemove, setConfirmRemove] = useState(false);
   const [pendingFallback, setPendingFallback] = useState<{ base64: string; reasons: string[] } | null>(null);
+  const karte = useRef<HTMLDivElement>(null);
+  const hochladen = useRef<HTMLButtonElement>(null);
+  useFokusNachSperre(busy);
+
+  const adresse = (sha256: string) => `${url}${url.includes("?") ? "&" : "?"}v=${sha256.slice(0, 12)}`;
 
   // Erst melden, dann zeigen: So ist der Loader frisch, sobald das Bild dasteht
-  const change = (work: () => Promise<unknown>, text: string) =>
+  async function zeigen() {
+    const neu = (await load())?.sha256 ?? null;
+    if (neu) await vorladen(adresse(neu));
+    await onChanged?.(neu);
+    setCurrent(neu);
+  }
+
+  const change = (work: () => Promise<unknown>, text?: string) =>
     run(async () => {
       await work();
-      const info = await load();
-      await onChanged?.(info?.sha256 ?? null);
-      setCurrent(info?.sha256 ?? null);
+      await zeigen();
     }, text);
+
+  async function entfernen() {
+    // „Entfernen“ ist danach weg, der Fokus geht auf die Meldung
+    if (await change(remove)) setNotice(meldungMitFokus(texts.removed, karte.current));
+  }
 
   async function onFile(file: File) {
     if (file.size > maxBytes) {
@@ -91,22 +115,21 @@ export function ImageUpload({
         return;
       }
       await upload({ data: { base64 } });
-      const info = await load();
-      await onChanged?.(info?.sha256 ?? null);
-      setCurrent(info?.sha256 ?? null);
+      await zeigen();
       setNotice({ tone: "ok", text: texts.saved });
     });
   }
 
   return (
-    <div className="logo-upload">
-      {current ? <img src={`${url}${url.includes("?") ? "&" : "?"}v=${current.slice(0, 12)}`} alt={texts.alt} /> : <p className="small">{texts.empty}</p>}
+    <div ref={karte} className="logo-upload">
+      {current ? <img src={adresse(current)} alt={texts.alt} /> : <p className="small">{texts.empty}</p>}
       <div className="actions">
         <UploadButton
           accept={accept}
           disabled={busy || disabled}
           aria-describedby={describedBy}
           inputLabel={texts.fileLabel}
+          knopfRef={hochladen}
           onFiles={([file]) => file && onFile(file)}
         >
           {current ? texts.replace : texts.upload}
@@ -122,7 +145,7 @@ export function ImageUpload({
         title={`${texts.name} entfernen?`}
         confirmLabel="Entfernen"
         danger
-        onConfirm={() => void change(remove, texts.removed)}
+        onConfirm={() => void entfernen()}
         onClose={() => setConfirmRemove(false)}
       >
         <p>{texts.removeConsequence}</p>
@@ -131,6 +154,7 @@ export function ImageUpload({
         open={pendingFallback !== null}
         title="PDF nur als Bild verwenden?"
         confirmLabel="Als Bild speichern"
+        fokusDanach={hochladen}
         onConfirm={() => {
           if (!pendingFallback) return;
           const base64 = pendingFallback.base64;

@@ -2,20 +2,21 @@ import { and, eq } from "drizzle-orm";
 import { bankPrivateMarkedSql } from "../../db/bank-open.ts";
 import { schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
-import { withAdvanceVatChange } from "../rechnungen/index.ts";
+import { type Ausfall, withAdvanceVatChange } from "../rechnungen/index.ts";
 
 /**
  * Einzige Schreiber der Zahlungsnebenbücher. Auch Gegenzeilen laufen hierdurch: Die Pflicht-Steuerumbuchung
  * gehört zur Persistenz und lässt sich in einem neuen Zahlungsweg nicht vergessen (settlement-store.test.ts).
- * Rechnungsschreiber laden zuvor mit lockInvoice, damit die Sperre vor der ersten Audit-Änderung gehalten wird.
+ * Rechnungsschreiber laden zuvor mit lockInvoice, damit die Sperre vor der ersten Audit-Änderung gehalten wird. `ausfall`: der
+ * Rest, den derselbe Schritt nach der Zahlung ausbucht (ausfallNachErstattung).
  */
-export async function insertAllocation(tx: Tx, values: typeof schema.allocations.$inferInsert) {
+export async function insertAllocation(tx: Tx, values: typeof schema.allocations.$inferInsert, ausfall?: Ausfall) {
   if (!values.reversesId) await nichtPrivatGekennzeichnet(tx, values.transactionId);
-  return withAdvanceVatChange(tx, values.invoiceId ?? null, () => tx.insert(schema.allocations).values(values).returning());
+  return withAdvanceVatChange(tx, values.invoiceId ?? null, () => tx.insert(schema.allocations).values(values).returning(), { ausfall });
 }
 
-export function insertCashEntry(tx: Tx, values: typeof schema.cashEntries.$inferInsert) {
-  return withAdvanceVatChange(tx, values.invoiceId ?? null, () => tx.insert(schema.cashEntries).values(values).returning());
+export function insertCashEntry(tx: Tx, values: typeof schema.cashEntries.$inferInsert, ausfall?: Ausfall) {
+  return withAdvanceVatChange(tx, values.invoiceId ?? null, () => tx.insert(schema.cashEntries).values(values).returning(), { ausfall });
 }
 
 export async function insertWriteOff(tx: Tx, values: typeof schema.writeOffs.$inferInsert) {

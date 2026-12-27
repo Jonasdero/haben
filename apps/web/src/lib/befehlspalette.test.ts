@@ -125,7 +125,9 @@ describe("Befehlspalette-Ergebnisse (#617)", () => {
       for (const suche of ["Verträge", "Vertrag", "Fixkosten", "feste Einnahmen"]) expect(ziele(suche), suche).toEqual(["/auswertungen/vertraege"]);
       // Die Seite des Menüs bleibt vorn
       const auswertungen = ["/auswertungen", "/auswertungen/bwa", "/auswertungen/kunden", "/auswertungen/liquiditaet", "/auswertungen/vertraege"];
+      // Mehr als fünf Seiten zeigt die Gruppe nicht, die Planung steht unter ihrem Namen
       expect(ziele("Auswertungen")).toEqual(auswertungen);
+      for (const suche of ["Planung", "Budget"]) expect(ziele(suche), suche).toEqual(["/auswertungen/planung"]);
     }
     expect(buildPageSection(sichtbareNavSeiten({ ...rolle, inhaber: true, ausgeblendet: ["/auswertungen"] }), "Liquidität")).toBeNull();
   });

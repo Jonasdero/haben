@@ -47,8 +47,6 @@ export const bringtNichts = ({ zahlung }: Ereignis) => zahlung !== undefined && 
 /** Eine Rechnung nach den Ereignissen bis zu einem Tag */
 export interface Zwischenstand {
   erfasst: Stand;
-  /** Davon bezahlt, ohne Skonto und Forderungsausfall */
-  bezahlt: number;
   aktiv: Verrechnung[];
   /** Je Gegenrechnung, was ihr erstattet ist */
   erstattet: ReadonlyMap<string, number>;
@@ -72,7 +70,6 @@ function standNach(stand: Zwischenstand, e: Ereignis, eigen: Stand): Zwischensta
   const gilt = e.zahlung || e.verrechnung ? [e] : [];
   return {
     erfasst: verrechneStand(stand.erfasst, eigen, 1),
-    bezahlt: stand.bezahlt + (bringtNichts(e) ? 0 : eigen.betrag),
     aktiv,
     erstattet,
     verrechnet: jeGegenrechnung(aktiv, erstattet),
@@ -91,7 +88,7 @@ export function berichtigungen(
   noetigNach: (e: Ereignis, stand: Zwischenstand) => Stand,
 ) {
   const result = new Map<string, Stand>();
-  const anfang: Zwischenstand = { erfasst: leer, bezahlt: 0, aktiv: [], erstattet: new Map(), verrechnet: [], gelten: [] };
+  const anfang: Zwischenstand = { erfasst: leer, aktiv: [], erstattet: new Map(), verrechnet: [], gelten: [] };
   // let: der Stand nach jedem Ereignis, und die Berichtigung, die seitdem gilt; das nächste zählt nur den Unterschied dazu.
   let [stand, gilt] = [anfang, leer];
   for (const e of [...ereignisse].sort((a, b) => a.date.localeCompare(b.date))) {

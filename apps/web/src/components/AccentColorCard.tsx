@@ -2,7 +2,9 @@ import { useRouter } from "@tanstack/react-router";
 import { useServerFn } from "@tanstack/react-start";
 import { useState, type FormEvent } from "react";
 import { ACCENT_PATTERN, contrastOnWhite, DEFAULT_ACCENT, MIN_TEXT_CONTRAST } from "@haben/core";
+import { meldungMitFokus } from "../lib/fokus-woanders.ts";
 import { useAction } from "../lib/use-action.ts";
+import { useFokusNachSperre } from "../lib/use-fokus-nach-sperre.ts";
 import { NoticeBanner } from "./NoticeBanner.tsx";
 import { saveAccent, saveLetterheadDesign } from "../server/functions/logo.ts";
 import { useMarkenprofil } from "./markenprofil-kontext.ts";
@@ -16,7 +18,8 @@ export function AccentColorCard({ color, fromLayout, hint }: { color: string; fr
   const save = useServerFn(saveAccent);
   const saveDesign = useServerFn(saveLetterheadDesign);
   const profil = useMarkenprofil();
-  const { busy, notice, run } = useAction();
+  const { busy, notice, setNotice, run } = useAction();
+  useFokusNachSperre(busy);
   const [value, setValue] = useState(color);
   const valid = ACCENT_PATTERN.test(value);
   const weak = valid && contrastOnWhite(value) < MIN_TEXT_CONTRAST;
@@ -24,18 +27,23 @@ export function AccentColorCard({ color, fromLayout, hint }: { color: string; fr
   const off = busy || hint?.aus === true;
   const hintId = layoutHintId("accent", hint);
 
-  const store = (next: string) =>
-    run(async () => {
+  /** `weg` ist der Knopf, der mit der Standardfarbe verschwindet */
+  const store = async (next: string, weg?: Element) => {
+    const ok = await run(async () => {
       await save({ data: { color: next, profil } });
       setValue(next.toUpperCase());
       await router.invalidate();
-    }, "Akzentfarbe gespeichert. Sie gilt für alle Rechnungen, Angebote und Mahnungen, die ab jetzt festgeschrieben werden.");
+    });
+    const text = "Akzentfarbe gespeichert. Sie gilt für alle Rechnungen, Angebote und Mahnungen, die ab jetzt festgeschrieben werden.";
+    if (ok) setNotice(weg ? meldungMitFokus(text, weg) : { tone: "ok", text });
+  };
 
   const storeFromLayout = (next: boolean) =>
     run(
       async () => {
         await saveDesign({ data: { accentFromLayout: next, profil } });
-        await router.invalidate();
+        // sync: Das Kästchen zeigt die gespeicherte Wahl, bei der Meldung also schon die neue
+        await router.invalidate({ sync: true });
       },
       next ? "Gespeichert. Jedes Layout setzt jetzt seine eigene Farbe." : "Gespeichert. Alle Layouts setzen jetzt diese Farbe.",
     );
@@ -116,7 +124,7 @@ export function AccentColorCard({ color, fromLayout, hint }: { color: string; fr
           Übernehmen
         </button>
         {color !== DEFAULT_ACCENT && (
-          <button type="button" className="btn" disabled={off} onClick={() => void store(DEFAULT_ACCENT)}>
+          <button type="button" className="btn" disabled={off} onClick={(event) => void store(DEFAULT_ACCENT, event.currentTarget)}>
             Auf Standard zurücksetzen
           </button>
         )}

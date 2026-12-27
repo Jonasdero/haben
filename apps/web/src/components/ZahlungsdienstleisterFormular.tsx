@@ -171,7 +171,7 @@ export function VerbindungFormular({
         heute={daten.heute}
         fehler={pruefung.error}
       />
-      {anbieter && <ZugangFelder anbieter={anbieter} gespeichert config={config} setConfig={setConfig} fehler={zugangFehler.fehler} />}
+      {anbieter && <ZugangFelder anbieter={anbieter} gespeichert={!verbindung.unlesbar} config={config} setConfig={setConfig} fehler={zugangFehler.fehler} />}
       {anbieter?.oauth && <ZahlungsdienstleisterOAuth anbieter={anbieter} config={config} form={zugangFehler.form} verbindungId={verbindung.id} nebenaktion />}
       {/* Vor der Knopfzeile: Sie bleibt als letztes Element im Dialog unten stehen */}
       <NoticeBanner notice={notice} />
@@ -240,6 +240,7 @@ export function ZugangFelder({
   fehler = null,
 }: {
   anbieter: PspAnbieter;
+  /** Geheime Felder behalten leer den gespeicherten Wert; nicht bei neuen Verbindungen und nicht mehr lesbaren Zugängen (#4189) */
   gespeichert: boolean;
   config: Config;
   setConfig: (config: Config) => void;

@@ -265,10 +265,14 @@ export const FELDER = {
     ],
     { version: "Zählt die Fassungen für festgeschriebene Belege dieser Instanz, beginnt neu", createdAt: ANGELEGT, updatedAt: GEAENDERT },
   ),
-  contactPersons: felder(schema.contactPersons, ["id", "contactId", "name", "email", "telefon", "funktion", "anrede", "isDefault", "deactivatedAt"], {
-    createdBy: ANGELEGT_VON,
-    createdAt: ANGELEGT,
-  }),
+  contactPersons: felder(
+    schema.contactPersons,
+    ["id", "contactId", "name", "email", "telefon", "funktion", "abteilung", "anrede", "isDefault", "deactivatedAt"],
+    {
+      createdBy: ANGELEGT_VON,
+      createdAt: ANGELEGT,
+    },
+  ),
   contactNotes: felder(schema.contactNotes, ["contactId", "text", "source", "externalId", "createdAt", "updatedAt"], {
     id: "Vergibt die neue Instanz",
     createdBy: ANGELEGT_VON,

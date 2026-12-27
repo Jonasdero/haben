@@ -5,6 +5,10 @@ import { loadFile, sniff } from "../../storage.ts";
 
 export { MAX_DOCUMENT_SIZE };
 
+/** Dateiname, wie Haben ihn speichert: ohne Steuerzeichen (Postgres-Text nimmt kein NUL an, sonst scheitert der Upload), höchstens 200 Zeichen */
+// biome-ignore lint/suspicious/noControlCharactersInRegex: Steuerzeichen sind hier gesucht
+export const dateiname = (name: string) => name.replace(/[\u0000-\u001f\u007f]/g, "").slice(0, 200);
+
 /** Was gegen die Datei als Beleg spricht, oder null; dieselben Regeln für Upload, E-Mail und REST-API */
 export function documentFileProblem(file: { bytes: Uint8Array; filename: string }): FileProblem | null {
   if (file.bytes.byteLength === 0) return { kind: "leer", message: `${file.filename}: Die Datei ist leer.` };

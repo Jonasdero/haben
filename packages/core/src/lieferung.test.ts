@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { deliveredPeriod, deliveryOutsideServiceMonths, deliveryRemainder, overDeliveries } from "./lieferung.ts";
+import { deliveredPeriod, deliveryOutsideServiceMonths, deliveryRemainder, deliveryStatus, overDeliveries } from "./lieferung.ts";
 
 describe("Lieferung aus dem Auftrag (#2479)", () => {
   it("Restmenge ist bestellt minus geliefert, nie unter null", () => {
@@ -18,6 +18,22 @@ describe("Lieferung aus dem Auftrag (#2479)", () => {
       { position: 2, remainder: 4_000, quantity: 5_000 },
       { position: 3, remainder: 0, quantity: 1_000 },
     ]);
+  });
+});
+
+describe("Lieferstand einer Auftragsbestätigung (#2712)", () => {
+  const position = (ordered: number, delivered: number) => ({ ordered, delivered });
+
+  it("nichts, ein Teil oder alles geliefert", () => {
+    expect(deliveryStatus([position(10_000, 0), position(4_000, 0)])).toBe("none");
+    expect(deliveryStatus([position(10_000, 4_000), position(4_000, 0)])).toBe("partial");
+    expect(deliveryStatus([position(10_000, 10_000), position(4_000, 0)])).toBe("partial");
+    expect(deliveryStatus([position(10_000, 10_000), position(4_000, 4_000)])).toBe("complete");
+  });
+
+  it("Übermenge an einer Position gleicht keine offene an einer anderen aus", () => {
+    expect(deliveryStatus([position(10_000, 14_000), position(4_000, 0)])).toBe("partial");
+    expect(deliveryStatus([position(10_000, 12_000)])).toBe("complete");
   });
 });
 

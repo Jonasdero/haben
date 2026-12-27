@@ -1,0 +1,27 @@
+/* Planungsseite (#1611): zwölf Monatsspalten nur, wo sie Platz haben. Reicht der nicht, bleibt die Position beim Rollen stehen und
+   wirft den Schatten, den sie am Rahmen verdeckt (.table-scroll in styles.css); --plan-rand trägt dessen Stärke in die Tabelle */
+.table-scroll:has(> .plan-tabelle) { --plan-rand: var(--rand-start, 0); }
+.plan-tabelle :is(th, td):first-child { position: sticky; left: 0; min-width: 168px; background: var(--surface); }
+.plan-tabelle :is(th, td):first-child::after {
+  content: ""; position: absolute; inset: 0 -20px 0 100%; pointer-events: none;
+  box-shadow: inset 20px 0 20px -20px color-mix(in srgb, var(--rand-schatten) calc(var(--plan-rand) * 100%), transparent);
+}
+/* Geöffnete Position (DESIGN.md › Grundsätze): Tönung und eine Kontur um die Zeile, je Zelle gezeichnet, weil die erste Spalte steht */
+.plan-tabelle tr[aria-current] > * {
+  background: var(--accent-soft);
+  box-shadow: inset 0 1px var(--accent), inset 0 -1px var(--accent), inset var(--seite, 0) 0 var(--accent);
+}
+.plan-tabelle tr[aria-current] > :first-child { --seite: 1px; }
+.plan-tabelle tr[aria-current] > :last-child { --seite: -1px; }
+@media (forced-colors: active) { .plan-tabelle tr[aria-current] > :first-child { outline: 2px solid Highlight; outline-offset: -2px; } }
+.plan-je-monat { max-width: 420px; margin-top: 20px; }
+.plan-je-monat caption { text-align: left; font-weight: 600; padding: 0 8px 8px; }
+@media (max-width: 720px) {
+  .plan-monat { display: none; }
+  .plan-tabelle tr[aria-current] > :nth-child(2) { --seite: -1px; }
+  .plan-je-monat { max-width: none; }
+}
+@media (pointer: coarse) {
+  .plan-tabelle tbody th a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+.form-row.plan-vorgaben { grid-template-columns: repeat(auto-fit, minmax(min(240px, 100%), 320px)); align-items: start; }

@@ -5,7 +5,7 @@ import { db, schema, type Tx } from "../../db/index.ts";
 import { UserError } from "../../errors.ts";
 import { loadFile, sha256Of, sniff, storeFile } from "../../storage.ts";
 import { DocumentError } from "./document-error.ts";
-import { documentFileProblem } from "./belegdatei.ts";
+import { dateiname, documentFileProblem } from "./belegdatei.ts";
 
 /**
  * Ausgangsrechnungen, die auf das Übernehmen warten: aus dem Ordner für Ausgangsrechnungen des Postfachs (#660), über die
@@ -43,7 +43,7 @@ async function ablegen(actor: string, file: { bytes: Uint8Array; filename: strin
       .insert(schema.inboxOutgoing)
       .values({
         sha256,
-        filename: file.filename.slice(0, 200),
+        filename: dateiname(file.filename),
         mimeType: type.mimeType,
         size: file.bytes.byteLength,
         ...quelle,

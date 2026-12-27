@@ -19,8 +19,11 @@ import { type PspDaten, type PspVerbindung, VerbindungFormular } from "./Zahlung
 /** Stand einer Verbindung in einem Satz, oben im Dialog „Bearbeiten“ */
 export function verbindungStand(daten: PspDaten, v: PspVerbindung): string {
   const anbieter = daten.anbieter.find((a) => a.provider === v.provider);
+  const name = anbieter?.name ?? v.provider;
   return [
-    `${anbieter?.name ?? v.provider}: verbunden mit ${v.accountId} (${anbieter?.zugangName ?? "Zugang"} …${v.keyHint}).`,
+    v.unlesbar
+      ? `${name}: Zugang zu ${v.accountId} nicht lesbar.`
+      : `${name}: verbunden mit ${v.accountId} (${anbieter?.zugangName ?? "Zugang"} …${v.keyHint}).`,
     v.kontoName ? ` Konto in Haben: ${v.kontoName}.` : " Noch kein Konto in Haben.",
     v.lastSyncAt ? ` Letzter Abruf: ${formatDateTime(v.lastSyncAt)}. Der nächste Abruf holt ab dem ${formatDate(v.naechsterAbrufAb)}.` : " Noch kein Abruf.",
     v.zugangGueltigBis ? zugangGueltigBisText(v.zugangGueltigBis) : "",
@@ -65,6 +68,11 @@ export function usePspAbruf(daten: PspDaten) {
                 <p className="small" style={{ marginBottom: 0 }}>
                   {verbindungStand(daten, bearbeiten)}
                 </p>
+                {bearbeiten.unlesbar && (
+                  <div className="banner banner-danger" role="note">
+                    {bearbeiten.lastError}
+                  </div>
+                )}
                 {bearbeiten.hinweis && (
                   <div className="banner banner-warn" role="note">
                     {bearbeiten.hinweis}

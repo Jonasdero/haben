@@ -65,9 +65,9 @@ function corporateKinds(name: string, rechtsform: Rechtsform): (LegacyAccountKin
 }
 
 /** Positionen mit Betrag; nennt die Quelle zu keiner einen, alle */
-function countedPositions(voucher: KindVoucher): readonly LegacyCategoryRow[] {
-  const withAmount = voucher.positions.filter((p) => p.net !== 0 || p.tax !== 0);
-  return withAmount.length > 0 ? withAmount : voucher.positions;
+export function countedPositions(positions: readonly LegacyCategoryRow[]): readonly LegacyCategoryRow[] {
+  const withAmount = positions.filter((p) => p.net !== 0 || p.tax !== 0);
+  return withAmount.length > 0 ? withAmount : positions;
 }
 
 /** Der Schlüssel nennt eine Ausgabenkategorie von Haben und geht dem Namen vor (categoryFor); „Sonstiges“ sagt nichts */
@@ -82,7 +82,7 @@ function hasExpenseKey(position: LegacyCategoryRow, source: LegacySource): boole
  */
 export function namedAccountKinds(voucher: KindVoucher, rechtsform: Rechtsform): (LegacyAccountKind | null)[] | null {
   if (voucher.source === "sevdesk") return null;
-  return countedPositions(voucher).flatMap((position) => {
+  return countedPositions(voucher.positions).flatMap((position) => {
     if (position.tax !== 0) return [null];
     if (ownKeyOf(position.categoryId, voucher.source) === PRIVATENTNAHME) return ["privat" as const];
     return categoryTexts(voucher, position).flatMap((name) => {
@@ -110,13 +110,13 @@ const FIXED_ASSETS =
   /anlagevermögen|anlagevermoegen|anlagegut|anlagegüter|sachanlage|(?<!\p{L})(grundstücke?|grund und boden|\p{L}*gebäude|immobilien?|beteiligung(en)?|finanzanlagen?|wertpapiere?|(firmen|geschäfts|praxis)wert|immaterielle\p{L}*)(?!\p{L})/iu;
 /** Namen wie die DATEV-Anlagekonten (ASSET_ACCOUNT_NAMES), dazu „Anschaffungen“ aus Lexware Office (Hilfe-Artikel 548146) */
 const ASSET_NAMES =
-  /(?<!\p{L})((?!suchmaschine)\p{L}*maschinen?|technische anlagen|pkw|lkw|\p{L}*fahrzeuge?|(kraft|personenkraft|lastkraft|firmen|dienst|geschäfts)?wagen|fahrzeugkauf|büromöbel|fuhrpark|transportmittel|(büro|laden|betriebs|geschäfts)?(einrichtung|ausstattung)|anschaffung(en|skosten)?)(?!\p{L})/iu;
+  /(?<!\p{L})((?!suchmaschine)\p{L}*maschinen?|technische anlagen|pkw|lkw|\p{L}*fahrzeuge?|(kraft|personenkraft|lastkraft|firmen|dienst|geschäfts)?wagen|fahrzeugkauf|büromöbel|fuhrpark|transportmittel|(büro|laden|betriebs|geschäfts)?(einrichtung|ausstattung)|anschaffung(en|s(neben)?kosten)?)(?!\p{L})/iu;
 const RUNNING_COSTS =
   /kosten|aufwand|aufwend|reparatur|wartung|instandhaltung|(?<!ver)miet|vermietung|(?<!an)leih|leasing|versicherung|steuer|zins|gebühr|abschreibung|nutzung|reinigung|treibstoff|kraftstoff|benzin|diesel|tanken|maut|tüv|ersatzteil|betriebsstoff|hilfsstoff|pacht|hausmeister|heizung|müll|abgabe|renovierung/i;
 
 /** `credit`: Gutschrift. Die GWG-Grenze gilt für die Anschaffung, deren Betrag eine Gutschrift nicht nennt */
 function isNamedAsset(name: string, net: number, credit: boolean): boolean {
-  if (RUNNING_COSTS.test(name.replace(/anschaffungskosten/gi, "Anschaffung"))) return false;
+  if (RUNNING_COSTS.test(name.replace(/anschaffungs(neben)?kosten/gi, "Anschaffung"))) return false;
   // Über fünf Jahre verteilt, schon ab 250,01 € (§ 6 Abs. 2a EStG)
   if (/sammelposten/i.test(name)) return true;
   if (/gwg|geringwertig/i.test(name)) return false;
@@ -132,7 +132,7 @@ export function hasAsset(voucher: KindVoucher, known: SevdeskAccountCategories):
     return categories.some((category, i) => category?.art === "anlage" && (voucher.positions[i]!.net !== 0 || voucher.positions[i]!.tax !== 0));
   }
   const credit = voucher.positions.reduce((sum, p) => sum + p.net, 0) < 0;
-  return countedPositions(voucher).some(
+  return countedPositions(voucher.positions).some(
     (position) =>
       ownKeyOf(position.categoryId, voucher.source) === "anlage" ||
       (!hasExpenseKey(position, voucher.source) && categoryTexts(voucher, position).some((name) => isNamedAsset(name, position.net, credit))),

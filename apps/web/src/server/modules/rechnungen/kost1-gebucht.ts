@@ -17,12 +17,13 @@ import { UMBUCHUNGSTEXTE } from "./advance-vat-gebucht.ts";
 /** Satz zum Steuerschlüssel einer Erlöszeile; was keinen Satz hat, zählt als 0 % */
 export const satzZumErloesSchluessel = (taxCode: string): BasisPoints => (taxCode === "USt19" ? 1900 : taxCode === "USt7" ? 700 : 0);
 
-type Buchungszeile = JournalZeile & { kontenrahmen: Kontenrahmen };
+type Buchungszeile = JournalZeile & { kontenrahmen: Kontenrahmen; gebucht: string };
 
 /** Die Zeilen mit Steuerschlüssel der Buchungen, auf die `herkunft` zutrifft, je Buchung */
 async function buchungen(q: Db | Tx, herkunft: SQL): Promise<Buchungszeile[][]> {
   const rows = await q.execute<{
     entry_id: string;
+    gebucht: string;
     kontenrahmen: string;
     account: string;
     debit: string;
@@ -31,13 +32,14 @@ async function buchungen(q: Db | Tx, herkunft: SQL): Promise<Buchungszeile[][]> 
     basis: string | null;
     kost1: string | null;
   }>(sql`
-    select l.entry_id, e.kontenrahmen, l.account, l.debit, l.credit, l.tax_code, l.basis, l.kost1
+    select l.entry_id, e.created_at::text as gebucht, e.kontenrahmen, l.account, l.debit, l.credit, l.tax_code, l.basis, l.kost1
       from journal_entries e join journal_lines l on l.entry_id = e.id
      where l.tax_code is not null and (${herkunft})
      order by e.created_at, l.entry_id, l.id`);
   const jeBuchung = new Map<string, Buchungszeile[]>();
   for (const r of rows) {
     const zeile: Buchungszeile = {
+      gebucht: r.gebucht,
       kontenrahmen: r.kontenrahmen as Kontenrahmen,
       account: r.account,
       debit: Number(r.debit),
@@ -51,7 +53,7 @@ async function buchungen(q: Db | Tx, herkunft: SQL): Promise<Buchungszeile[][]> 
   return [...jeBuchung.values()];
 }
 
-const jeSatz = (zeile: Buchungszeile, teil: Omit<Kost1Teil, "kost1">): Kost1JeSatz =>
+const jeSatz = (zeile: Pick<Buchungszeile, "taxCode" | "kost1">, teil: Omit<Kost1Teil, "kost1">): Kost1JeSatz =>
   new Map([[satzZumErloesSchluessel(zeile.taxCode!), [{ kost1: zeile.kost1 ?? null, ...teil }]]]);
 
 /** Anteile einer Zahlung und einer Steuerumbuchung: Die Umsatzsteuerzeile, bei 0 % die Forderung, trägt die Bemessungsgrundlage */
@@ -70,18 +72,27 @@ export async function gebuchteZahlungen(q: Db | Tx, invoiceIds: readonly string[
 }
 
 /**
- * Was die Steuerumbuchungen von Rechnungen mit Anzahlungsplan gemeldet haben (steuerUmbuchungen). Von der eigenen Buchung der
- * Rechnung mit derselben Herkunft unterscheidet sie nur ihr Buchungstext.
+ * Was die Steuerumbuchungen von Rechnungen mit Anzahlungsplan gemeldet haben (steuerUmbuchungen), in ihrer Reihenfolge. Was eine
+ * Änderung zugleich bucht, etwa zum Tag der Zahlung und der Leistung, zählt zusammen: Es trägt den Zeitpunkt ihrer Transaktion.
+ * Von der eigenen Buchung der Rechnung mit derselben Herkunft unterscheidet sie nur ihr Buchungstext.
  */
-export async function gebuchteUmbuchungen(q: Db | Tx, invoiceIds: readonly string[]): Promise<Kost1JeSatz> {
+export async function einzelneUmbuchungen(q: Db | Tx, invoiceIds: readonly string[]): Promise<Kost1JeSatz[]> {
   const { advance, refund } = UMBUCHUNGSTEXTE.steuer;
   const alle = await buchungen(
     q,
     sql`e.source_type = 'invoice' and e.source_id in ${invoiceIds}
       and (starts_with(e.description, ${`${advance} `}) or starts_with(e.description, ${`${refund} `}))`,
   );
-  return kost1Summe(...alle.flatMap(meldezeilen));
+  const jeAenderung = new Map<string, Kost1JeSatz[]>();
+  for (const zeilen of alle) {
+    const { gebucht } = zeilen[0]!;
+    jeAenderung.set(gebucht, [...(jeAenderung.get(gebucht) ?? []), ...meldezeilen(zeilen)]);
+  }
+  return [...jeAenderung.values()].map((anteile) => kost1Summe(...anteile));
 }
+
+/** Die Steuerumbuchungen zusammen */
+export const gebuchteUmbuchungen = async (q: Db | Tx, invoiceIds: readonly string[]) => kost1Summe(...(await einzelneUmbuchungen(q, invoiceIds)));
 
 /** Die Umsatzsteuer, die Rechnung, Korrektur oder Storno mit der eigenen Buchung je KOST1 trägt; das Entgelt bleibt 0 */
 export async function gebuchteBelegsteuer(q: Db | Tx, invoiceId: string): Promise<Kost1JeSatz> {
@@ -106,7 +117,7 @@ export async function gebuchteAusbuchungen(q: Db | Tx, writeOffs: SQL): Promise<
       const { kontenrahmen } = zeilen[0]!;
       return bemessungNachSteuerteilen(kontenrahmen, zeilen).map((z) => {
         const betrag = z.debit - z.credit;
-        return jeSatz({ ...z, kontenrahmen }, istSteuerkonto(kontenrahmen, z.account) ? { base: 0, tax: betrag } : { base: betrag, tax: 0 });
+        return jeSatz(z, istSteuerkonto(kontenrahmen, z.account) ? { base: 0, tax: betrag } : { base: betrag, tax: 0 });
       });
     }),
   );

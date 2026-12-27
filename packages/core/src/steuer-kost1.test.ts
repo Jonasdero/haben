@@ -506,6 +506,22 @@ describe("mitErloesOhneKost1 (#3909)", () => {
     expect(kost1WieRest(anteile, rest, mitErloesOhneKost1(gewichte, [nurA, korrektur]))).toEqual(rest);
   });
 
+  it("behält zu einem Satz mit Erlös ohne KOST1 die vorhandenen Gewichte und ergänzt nur „ohne KOST1“ mit 0 (Nachprüfung #4229)", () => {
+    const zwei = new Map([...gewichte, [700, [{ kost1: "B", betrag: 3_000 }]]]);
+    expect(mitErloesOhneKost1(zwei, [nurA, korrektur])).toEqual(
+      new Map([
+        [
+          1900,
+          [
+            { kost1: "A", betrag: 10_000 },
+            { kost1: null, betrag: 0 },
+          ],
+        ],
+        [700, [{ kost1: "B", betrag: 3_000 }]],
+      ]),
+    );
+  });
+
   it("sonst ist er Altbestand, und die Gewichte bleiben gleich", () => {
     expect(mitErloesOhneKost1(gewichte, [nurA])).toEqual(gewichte);
     expect(kost1WieRest(anteile, rest, mitErloesOhneKost1(gewichte, [nurA])).size).toBe(0);

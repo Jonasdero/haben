@@ -1,4 +1,4 @@
-import { amountError, type Cents, parseEuro, UNITS, type UnitLabel } from "@haben/core";
+import { amountError, type Cents, normalizeTelefon, parseEuro, telefonProblem, UNITS, type UnitLabel } from "@haben/core";
 import { parseDate } from "../text.ts";
 
 /**
@@ -121,8 +121,20 @@ export function parseImportCountry(raw: string): Parsed<string> {
 }
 
 /**
+ * Telefonnummer. Ein „'“ am Anfang fällt weg: Haben und sevDesk (#472) schreiben es beim Export davor, damit Excel die
+ * Nummer als Text liest. Die Formelprüfung entfällt hier (#4166), telefonProblem ist strenger: ohne „=“, „@“ und
+ * Buchstaben wird aus „+49-171-…“ kein Befehl und kein Zellbezug.
+ */
+export function parseImportTelefon(raw: string): Parsed<string> {
+  const nummer = raw.replace(/^'/, "");
+  const problem = telefonProblem(nummer);
+  return problem ? fail(problem) : ok(normalizeTelefon(nummer));
+}
+
+/**
  * Sieht der Text wie eine Formel aus, die eine Tabellenkalkulation beim nächsten Export ausführen würde (CSV-Injection,
- * OWASP)? „=“ und „@“ am Anfang immer, „+“ und „-“ nur, wenn danach keine Zahl folgt (Telefonnummer, negativer Wert).
+ * OWASP)? „=“ und „@“ am Anfang immer, „+“ und „-“ nur, wenn danach keine Zahl folgt (negativer Wert). Das Telefon prüft
+ * parseImportTelefon.
  */
 export function formulaProblem(value: string, label: string): string | null {
   if (/^[=@]/.test(value) || /^[+-](?![\d\s.,/()]*$)/.test(value)) {

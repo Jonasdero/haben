@@ -19,14 +19,13 @@ export function dkbCsv(rows: readonly DkbZeile[]) {
 }
 
 /** Ein Übertrag vom Konto der Datei auf ein zweites, neues Konto: Ausgang dort, Eingang hier, jeweils mit dem anderen Konto als Gegenkonto */
-export async function uebertragAnlegen(actor: string) {
+export async function uebertragAnlegen(actor: string, { zweck = "Uebertrag Ruecklage", betrag = "600,00" } = {}) {
   const bank = await import("../src/server/modules/bank/index.ts");
   const csv = (kontoIban: string, zeile: string[]) => {
     const header = `"Girokonto";"${kontoIban}"\n""\n`;
     const columns = `"Buchungsdatum";"Wertstellung";"Status";"Zahlungspflichtige*r";"Zahlungsempfänger*in";"Verwendungszweck";"Umsatztyp";"IBAN";"Betrag (€)";"Gläubiger-ID";"Mandatsreferenz";"Kundenreferenz"\n`;
     return { bytes: new TextEncoder().encode(`﻿${header}${columns}${zeile.map((c) => `"${c}"`).join(";")}\n`), filename: "uebertrag.csv" };
   };
-  const zweck = "Uebertrag Ruecklage";
   await bank.importStatement(
     actor,
     csv("DE12 1203 0000 1234 5678 90", [
@@ -38,7 +37,7 @@ export async function uebertragAnlegen(actor: string) {
       zweck,
       "Ausgang",
       "DE02120300000000202051",
-      "-600,00",
+      `-${betrag}`,
       "",
       "",
       "",
@@ -56,13 +55,45 @@ export async function uebertragAnlegen(actor: string) {
       zweck,
       "Eingang",
       "DE12120300001234567890",
-      "600,00",
+      betrag,
       "",
       "",
       "",
     ]),
     null,
   );
+}
+
+/** Umbuchung ohne Klick (#4057): Erst wenn beide Konten den Haken haben, ordnet der nächste Import das Paar zu */
+export async function umbuchungOhneKlick(page: Page, actor: string) {
+  const bank = await import("../src/server/modules/bank/index.ts");
+  const konten = (await bank.listAccounts()).filter((k) => k.iban === "DE12120300001234567890" || k.iban === "DE02120300000000202051");
+  expect(konten).toHaveLength(2);
+  const seiten = (zweck: string) => page.locator(".tx-wrap").filter({ hasText: zweck });
+  for (const [i, konto] of konten.entries()) {
+    await gehe(page, `/bank?filter=alle&konto=${konto.id}`);
+    await page.getByRole("button", { name: `Aktionen für ${konto.name}` }).click();
+    await page.getByRole("menuitem", { name: "Name und Zweck …" }).click();
+    const dialog = page.getByRole("dialog", { name: "Name und Zweck" });
+    const haken = dialog.getByRole("checkbox", { name: "Umbuchungen zwischen eigenen Konten automatisch zuordnen" });
+    await expect(haken).not.toBeChecked();
+    await expect(haken).toHaveAccessibleDescription(/Auch das andere Konto braucht diesen Haken/);
+    await haken.check();
+    await dialog.getByRole("button", { name: "Speichern" }).click();
+    await expect(dialog).toBeHidden();
+    if (i > 0) continue;
+    // Ein Haken allein bucht nichts
+    await uebertragAnlegen(actor, { zweck: "Ruecklage einseitig", betrag: "210,00" });
+    await gehe(page, "/bank?konto=alle&filter=alle");
+    await expect(seiten("Ruecklage einseitig")).toHaveCount(2);
+    await expect(seiten("Ruecklage einseitig").first()).toContainText("Vorschlag: Geldtransit mit");
+  }
+  await uebertragAnlegen(actor, { zweck: "Ruecklage ohne Klick", betrag: "220,00" });
+  await gehe(page, "/bank?konto=alle&filter=alle");
+  for (const zweck of ["Ruecklage einseitig", "Ruecklage ohne Klick"]) {
+    await expect(seiten(zweck)).toHaveCount(2);
+    for (const seite of await seiten(zweck).all()) await expect(seite).toContainText(/Zugeordnet[\s\S]*automatisch zugeordnet/);
+  }
 }
 
 /**

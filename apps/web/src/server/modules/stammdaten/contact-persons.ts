@@ -23,8 +23,10 @@ export const contactPersonInputSchema = z.object({
     .refine((v) => v === "" || /^[^\s@,;]+@[^\s@,;]+\.[^\s@,;]+$/.test(v), "E-Mail-Adresse ungültig")
     .default(""),
   telefon: z.string().trim().max(50).default(""),
-  /** Funktion oder Abteilung; steht nur in Haben, nicht im PDF und nicht in der E-Rechnung */
+  /** Funktion der Person; steht nur in Haben, nicht im PDF und nicht in der E-Rechnung */
   funktion: z.string().trim().max(100).default(""),
+  /** Abteilung (#3958); im PDF eine eigene Zeile zwischen Firma und Name, nicht in der E-Rechnung */
+  abteilung: z.string().trim().max(100).default(""),
   /** Freitext für {anrede} in Rechnung und Angebot (#3129), etwa „Sehr geehrte Frau Muster“; nie aus dem Namen abgeleitet, leer = „Guten Tag“ */
   anrede: z.string().trim().max(100).default(""),
   /** Standard für neue Belege (#3880); löst den bisherigen des Kontakts ab */
@@ -40,6 +42,7 @@ export interface ContactPerson {
   email: string;
   telefon: string;
   funktion: string;
+  abteilung: string;
   anrede: string;
   isDefault: boolean;
   deactivatedAt: Date | null;
@@ -52,6 +55,7 @@ const columns = {
   email: schema.contactPersons.email,
   telefon: schema.contactPersons.telefon,
   funktion: schema.contactPersons.funktion,
+  abteilung: schema.contactPersons.abteilung,
   anrede: schema.contactPersons.anrede,
   isDefault: schema.contactPersons.isDefault,
   deactivatedAt: schema.contactPersons.deactivatedAt,
@@ -196,7 +200,7 @@ export async function contactPersonProblem(
 export async function ansprechpartnerSnapshot(
   executor: Pick<Tx, "select">,
   personId: string | null,
-): Promise<{ name: string; email?: string; telefon?: string; funktion?: string; anrede?: string } | undefined> {
+): Promise<{ name: string; email?: string; telefon?: string; funktion?: string; abteilung?: string; anrede?: string } | undefined> {
   if (personId === null) return undefined;
   const [person] = await executor.select(columns).from(schema.contactPersons).where(eq(schema.contactPersons.id, personId));
   if (!person) return undefined;
@@ -205,6 +209,7 @@ export async function ansprechpartnerSnapshot(
     ...(person.email ? { email: person.email } : {}),
     ...(person.telefon ? { telefon: person.telefon } : {}),
     ...(person.funktion ? { funktion: person.funktion } : {}),
+    ...(person.abteilung ? { abteilung: person.abteilung } : {}),
     ...(person.anrede ? { anrede: person.anrede } : {}),
   };
 }

@@ -180,10 +180,10 @@ export function kennzahlenDerZeile(kontenrahmen: Kontenrahmen, zeile: JournalZei
  * mit dem Vorzeichen ihrer Steuer), ein Steueranteil ohne KOST1 zählt als
  * Gruppe `null` mit. Das gilt nur, wenn keine Bemessungszeile desselben Schlüssels eine KOST1 trägt (Skonto, Ausfall und
  * deren Aufhebung). Soll, Haben und `basis` werden je Teil gerundet geteilt (nachKost1) und ergeben genau die Zeile.
- * Ohne Steuerzeile desselben Schlüssels (steuerfrei, 0 %) nimmt die Zeile `erloese`, die Erlöse der Rechnung der Buchung je
- * KOST1 (leer, wenn die Buchung zu keiner Rechnung gehört oder diese keine KOST1 trägt). Zeilen mit eigener KOST1 oder bei der
- * Gewichtssumme 0 bleiben, wie sie sind. Die Kennzahlen insgesamt ändert das nicht; es entscheidet nur, in welche Gruppe
- * die Bemessungsgrundlage fällt.
+ * Ohne Steuerzeile desselben Schlüssels (steuerfrei, 0 %) nimmt die Zeile `erloese`, die Erlöse der ausgebuchten Rechnung je
+ * KOST1 (leer, wenn die Rechnung keine KOST1 trägt). Nur eine Ausbuchung (istAusbuchung) bekommt sie: Rechnung und Zahlung
+ * tragen ihre KOST1 selbst. Zeilen mit eigener KOST1 oder bei der Gewichtssumme 0 bleiben, wie sie sind. Die Kennzahlen
+ * insgesamt ändert das nicht; es entscheidet nur, in welche Gruppe die Bemessungsgrundlage fällt.
  */
 export function bemessungNachSteuerteilen(kontenrahmen: Kontenrahmen, zeilen: readonly JournalZeile[], erloese: readonly Kost1Betrag[] = []): JournalZeile[] {
   return zeilen.flatMap((zeile) => {

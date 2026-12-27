@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { asc, eq, or } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { schema } from "../../db/index.ts";
@@ -16,7 +16,14 @@ export async function setDefaultAccount(actor: string, input: z.input<typeof def
   const { id, openByDefault } = defaultAccountSchema.parse(input);
   const t = schema.bankAccounts;
   await withActor(actor, async (tx) => {
-    const [account] = await tx.select().from(t).where(eq(t.id, id)).for("update");
+    // Altes und neues Standardkonto gleich zusammen und nach ID, wie die Automatik ihre Konten (auto-geldtransit.ts)
+    const konten = await tx
+      .select()
+      .from(t)
+      .where(or(eq(t.id, id), eq(t.openByDefault, true)))
+      .orderBy(asc(t.id))
+      .for("update");
+    const account = konten.find((konto) => konto.id === id);
     if (!account) throw new BankError("Konto nicht gefunden.");
     if (openByDefault) {
       if (account.excludedAt) throw new BankError(`${account.name} ist ausgeschlossen und lässt sich nicht beim Öffnen zeigen.`);

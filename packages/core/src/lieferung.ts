@@ -12,6 +12,15 @@ export function deliveryRemainder(ordered: Millis, delivered: Millis): Millis {
   return Math.max(0, ordered - delivered);
 }
 
+/** Lieferstand einer Auftragsbestätigung: nichts, ein Teil oder alles geliefert */
+export type DeliveryStatus = "none" | "partial" | "complete";
+
+/** Vollständig ist sie, wenn keine Position mehr offen ist; Übermenge an einer gleicht keine andere aus */
+export function deliveryStatus(lines: readonly { ordered: Millis; delivered: Millis }[]): DeliveryStatus {
+  if (!lines.some((line) => line.delivered > 0)) return "none";
+  return lines.every((line) => deliveryRemainder(line.ordered, line.delivered) === 0) ? "complete" : "partial";
+}
+
 /** Positionen, die mehr liefern als noch offen ist, mit ihrer Restmenge */
 export function overDeliveries(lines: { position: number; ordered: Millis; delivered: Millis; quantity: Millis }[]) {
   return lines

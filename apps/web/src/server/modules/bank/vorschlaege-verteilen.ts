@@ -1,4 +1,5 @@
 import { fuegeNachRangEin, suggestMatches, verteileVorschlaege, type MatchTransaction, type OpenItem, type OwnAccount, type Suggestion } from "@haben/core";
+import { type Db, db, type Tx } from "../../db/index.ts";
 import { referenzGegenbuchungen } from "./geldtransit-referenz.ts";
 import { offeneMitBetrag } from "./transaction-list.ts";
 
@@ -15,7 +16,7 @@ type Umsatz = Omit<MatchTransaction, "kontoIban"> & { id: string; bankAccountId:
  *
  * Für eine Anfrage: Der Filter „Mit Vorschlag“ fragt Seite für Seite, und was eine Seite berechnet hat, gilt für die nächste.
  */
-export function vorschlagsverteilung(items: OpenItem[], konten: readonly OwnAccount[]) {
+export function vorschlagsverteilung(items: OpenItem[], konten: readonly OwnAccount[], q: Db | Tx = db) {
   const ibans = new Map(konten.map((konto) => [konto.id, konto.iban]));
   const mitVorschlaegen = (umsatz: Umsatz, geldtransit: boolean) => {
     // Der offene Teil des Umsatzes; das Konto zählt für Rechnungen auf diese IBAN (#1887)
@@ -29,7 +30,7 @@ export function vorschlagsverteilung(items: OpenItem[], konten: readonly OwnAcco
   let stand = { anzahl: 0, verteilt: new Map<string, Suggestion[]>() };
   const ergaenze = async (umsaetze: readonly Umsatz[]) => {
     const neue = umsaetze.filter((umsatz) => !berechnet.has(umsatz.id));
-    const ueberReferenz = await referenzGegenbuchungen(neue, konten);
+    const ueberReferenz = await referenzGegenbuchungen(neue, konten, q);
     for (const umsatz of neue) berechnet.set(umsatz.id, mitVorschlaegen(umsatz, ueberReferenz.has(umsatz.id)));
   };
   return async (umsaetze: readonly Umsatz[]): Promise<Map<string, Suggestion[]>> => {
@@ -37,7 +38,7 @@ export function vorschlagsverteilung(items: OpenItem[], konten: readonly OwnAcco
     const gefragte = umsaetze.flatMap(({ id }) => berechnet.get(id)!.vorschlaege.map(({ item }) => item.open));
     const fehlende = [...new Set(gefragte)].filter((betrag) => !betraege.has(betrag));
     for (const betrag of fehlende) betraege.add(betrag);
-    await ergaenze(await offeneMitBetrag(fehlende));
+    await ergaenze(await offeneMitBetrag(fehlende, q));
     if (berechnet.size > stand.anzahl) stand = { anzahl: berechnet.size, verteilt: verteileVorschlaege([...berechnet.values()]) };
     return stand.verteilt;
   };

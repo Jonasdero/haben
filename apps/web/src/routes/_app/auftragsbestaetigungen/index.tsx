@@ -1,13 +1,11 @@
 import { tabTitel } from "../../../lib/tab-titel.ts";
-import { formatCurrency } from "@haben/core";
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { z } from "zod/mini";
 import { FilterLeiste, FilterSuche, useTextInAdresse, zaehlerText } from "../../../components/ListenFilter.tsx";
 import { textInAdresse } from "../../../lib/text-in-adresse.ts";
-import { ZeilenAktionen } from "../../../components/ZeilenAktionen.tsx";
-import { formatDate } from "../../../lib/format.ts";
 import { menueGruppe } from "../../../lib/menue-gruppe.ts";
 import { getOrderConfirmations } from "../../../server/functions/order-confirmations.ts";
+import { ConfirmationTable } from "./-bestaetigung-tabelle.tsx";
 import aktionenStyles from "../../../styles/zeilen-aktionen.css?url";
 
 export const Route = createFileRoute("/_app/auftragsbestaetigungen/")({
@@ -79,31 +77,7 @@ function OrderConfirmationsPage() {
             </Link>
           </p>
         ) : (
-          <div className="table">
-            <div className="table-row head invoice-cols">
-              <div>Nummer</div>
-              <div>Kunde</div>
-              <div>Datum</div>
-              <div className="num">Brutto</div>
-              <div>Externe Referenz</div>
-            </div>
-            {data.map((row) => (
-              <div key={row.id} className="doc-wrap">
-                <Link to="/auftragsbestaetigungen/$id" params={{ id: row.id }} className="table-row invoice-cols">
-                  <div className="mono small">{row.number}</div>
-                  <div>{row.customer}</div>
-                  <div className="muted small">{formatDate(row.issueDate)}</div>
-                  <div className="num">{formatCurrency(row.gross, row.currency)}</div>
-                  <div className="muted small">{row.externalSource && `${row.externalSource} · ${row.externalId}`}</div>
-                </Link>
-                <ZeilenAktionen
-                  name={`${row.number}, ${row.customer}`}
-                  pdfUrl={`/api/auftragsbestaetigung/${row.id}`}
-                  items={[{ key: "open", label: "Öffnen", icon: "order-confirmation", href: `/auftragsbestaetigungen/${row.id}` }]}
-                />
-              </div>
-            ))}
-          </div>
+          <ConfirmationTable rows={data} />
         )}
         {(offset > 0 || offset + limit < total) && (
           <nav className="actions" aria-label="Seiten der Auftragsbestätigungen">

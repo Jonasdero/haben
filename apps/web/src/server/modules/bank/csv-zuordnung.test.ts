@@ -53,7 +53,8 @@ describe.skipIf(!testDatabaseUrl)("Bank-CSV mit eigener Spaltenzuordnung (Postgr
     expect(imported).toMatchObject({ format: "csv-zuordnung", csv_mapping: vorschau.mapping });
     const [gespeichert] = await sql`select csv_mapping from bank_accounts where id = ${konto.id}`;
     expect(gespeichert!.csv_mapping).toEqual(vorschau.mapping);
-    const audit = await sql`select actor from audit_log where table_name = 'bank_accounts' and action = 'UPDATE' and new_value ? 'csv_mapping'`;
+    const audit =
+      await sql`select actor from audit_log where table_name = 'bank_accounts' and action = 'UPDATE' and row_id = ${konto.id} and new_value ? 'csv_mapping'`;
     expect(audit.map((a) => a.actor)).toEqual([actor]);
     expect((await sql`select amount from bank_transactions order by booking_date`).map((t) => t.amount)).toEqual([1085280, -119000, -3999, -990]);
 
@@ -64,7 +65,7 @@ describe.skipIf(!testDatabaseUrl)("Bank-CSV mit eigener Spaltenzuordnung (Postgr
       mitZuordnung: true,
     });
     // Unveränderte Zuordnung: kein weiterer Eintrag im Änderungsprotokoll
-    expect(await sql`select 1 from audit_log where table_name = 'bank_accounts' and action = 'UPDATE'`).toHaveLength(1);
+    expect(await sql`select 1 from audit_log where table_name = 'bank_accounts' and action = 'UPDATE' and row_id = ${konto.id}`).toHaveLength(1);
     const gespeicherteZuordnung = (await sql`select csv_mapping from bank_accounts where id = ${konto.id}`)[0]!.csv_mapping as BankCsvMapping;
     expect(vorschlag(gespeicherteZuordnung)).toMatchObject({ saved: true, mapping: vorschau.mapping });
 
@@ -75,7 +76,7 @@ describe.skipIf(!testDatabaseUrl)("Bank-CSV mit eigener Spaltenzuordnung (Postgr
       zuordnungGespeichert: true,
     });
     expect((await sql`select csv_mapping from bank_accounts where id = ${konto.id}`)[0]!.csv_mapping).toEqual(ohneReferenz);
-    expect(await sql`select 1 from audit_log where table_name = 'bank_accounts' and action = 'UPDATE'`).toHaveLength(2);
+    expect(await sql`select 1 from audit_log where table_name = 'bank_accounts' and action = 'UPDATE' and row_id = ${konto.id}`).toHaveLength(2);
   });
 
   it("nimmt die Zuordnung eines Kontos nicht für ein anderes und nicht für eine andere Kopfzeile", async () => {

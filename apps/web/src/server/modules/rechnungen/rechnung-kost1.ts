@@ -28,6 +28,7 @@ import { eq, sql } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { invoicePaymentGroup } from "./advance-payment-group.ts";
 import { family } from "./advance-vat-kette.ts";
+import { abgegrenzteErloese } from "./bilanz-kost1.ts";
 import { invoiceTotalsById } from "./invoice-taxes.ts";
 import { gebuchteAusbuchungen, gebuchteBelegsteuer, gebuchteUmbuchungen, gebuchteZahlungen, satzZumErloesSchluessel } from "./kost1-gebucht.ts";
 import { korrekturenVon } from "./offene-korrekturen.ts";
@@ -36,10 +37,21 @@ import { verrechnetJeGegenrechnung, verrechnungsZeilen } from "./verrechnung-ste
 type Gewichte = Map<BasisPoints, readonly Kost1Betrag[]>;
 
 /**
+ * Skonto oder Forderungsausfall auf die Rechnung, den derselbe Schritt gleich nach einer Zahlung bucht: Anteile je Satz und, falls
+ * die Erlöse eine KOST1 tragen, deren Teile (ausbuchungKost1)
+ */
+export interface Ausfall {
+  invoiceId: string;
+  shares: TaxShare[];
+  kost1?: Kost1JeSatz | undefined;
+}
+
+/**
  * Die Erlöse der Rechnung je Satz und KOST1, wie ihre eigene Buchung sie trägt: Zeilen auf Erlös- und Anlagenabgangskonten
  * mit Steuerschlüssel, mit dem Vorzeichen von Haben minus Soll. Eine Ersatzrechnung bucht nur die Gegenbuchung des
  * Papierstornos (restorePaperCancellation); deren Zeilen sind ihre Erlöse und zählen mit. Die Abgrenzung bei Bilanz und die
- * Zeilen der Anzahlung fallen weg: Sie tragen keinen Steuerschlüssel an den Erlösen.
+ * Zeilen der Anzahlung fallen weg: Sie tragen keinen Steuerschlüssel an den Erlösen. Bucht eine Rechnung nur die Abgrenzung,
+ * kommen ihre Erlöse von dort (abgegrenzteErloese).
  */
 async function buchungsErloese(q: Db | Tx, invoiceId: string): Promise<Map<BasisPoints, Kost1Betrag[]>> {
   const rows = await q.execute<{ kontenrahmen: string; account: string; tax_code: string; kost1: string | null; betrag: number }>(sql`
@@ -56,7 +68,7 @@ async function buchungsErloese(q: Db | Tx, invoiceId: string): Promise<Map<Basis
     const rate = satzZumErloesSchluessel(r.tax_code);
     gewichte.set(rate, [...(gewichte.get(rate) ?? []), { kost1: r.kost1, betrag }]);
   }
-  return gewichte;
+  return gewichte.size > 0 ? gewichte : abgegrenzteErloese(q, invoiceId);
 }
 
 /**

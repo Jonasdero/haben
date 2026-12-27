@@ -1,5 +1,5 @@
 {
-  "id": "69986806-de5e-41b1-aca6-435db06a8ffd",
+  "id": "cf5f3c46-7734-4265-bd5c-c8ffc0b360f6",
   "prevId": "156d243f-a176-4254-962b-1280d14ce90e",
   "version": "7",
   "dialect": "postgresql",
@@ -5739,75 +5739,6 @@
       },
       "isRLSEnabled": false
     },
-    "public.cash_counts": {
-      "name": "cash_counts",
-      "schema": "",
-      "columns": {
-        "id": {
-          "name": "id",
-          "type": "uuid",
-          "primaryKey": true,
-          "notNull": true,
-          "default": "gen_random_uuid()"
-        },
-        "counted_at": {
-          "name": "counted_at",
-          "type": "timestamp with time zone",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "clock_timestamp()"
-        },
-        "created_by": {
-          "name": "created_by",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "pieces": {
-          "name": "pieces",
-          "type": "jsonb",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "counted": {
-          "name": "counted",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "expected": {
-          "name": "expected",
-          "type": "bigint",
-          "primaryKey": false,
-          "notNull": true
-        },
-        "last_cash_number": {
-          "name": "last_cash_number",
-          "type": "integer",
-          "primaryKey": false,
-          "notNull": false
-        },
-        "note": {
-          "name": "note",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": true,
-          "default": "''"
-        }
-      },
-      "indexes": {},
-      "foreignKeys": {},
-      "compositePrimaryKeys": {},
-      "uniqueConstraints": {},
-      "policies": {},
-      "checkConstraints": {
-        "cash_counts_counted": {
-          "name": "cash_counts_counted",
-          "value": "\"cash_counts\".\"counted\" >= 0"
-        }
-      },
-      "isRLSEnabled": false
-    },
     "public.cash_entries": {
       "name": "cash_entries",
       "schema": "",
@@ -7083,6 +7014,13 @@
         },
         "funktion": {
           "name": "funktion",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "''"
+        },
+        "abteilung": {
+          "name": "abteilung",
           "type": "text",
           "primaryKey": false,
           "notNull": true,

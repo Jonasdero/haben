@@ -20,7 +20,7 @@ describe("Adresszusatz", () => {
     expect(recipientLines(mit, "DE")).toEqual([mit.name, "Abteilung Einkauf", mit.strasse, `${mit.plz} ${mit.ort}`]);
     expect(recipientLines({ ...mit, ansprechpartner: { name: "Mara Beispiel", email: "", telefon: "", funktion: "" } }, "DE")).toEqual([
       mit.name,
-      "z. Hd. Mara Beispiel",
+      "Mara Beispiel",
       "Abteilung Einkauf",
       mit.strasse,
       `${mit.plz} ${mit.ort}`,

@@ -1,7 +1,7 @@
 import { finish, indexed, type Tx } from "./common.ts";
 import { StatementParseError } from "./errors.ts";
 import { settlementKey, settleTax, unsettledTaxWarning } from "./etsy.ts";
-import { BUCKETS, KINDS, type Kind, purposeOf, typeOf } from "./etsy-ledger-arten.ts";
+import { BUCKETS, isKnownEtsyLedgerType, KINDS, type Kind, purposeOf, typeOf } from "./etsy-ledger-arten.ts";
 import { steuerAbgleich } from "./etsy-steuerabgleich.ts";
 import type { ParsedStatement } from "./types.ts";
 
@@ -23,9 +23,10 @@ import type { ParsedStatement } from "./types.ts";
  *   mehrere Abrufe (schon übernommene Partner, schon verrechnete Steuer) entscheidet `steuerAbgleich` in
  *   etsy-steuerabgleich.ts.
  * - Gebühren und Werbung je Monat und Art zu je einer Zeile gebündelt, am letzten Tag des Monats: dieselben Arten wie die
- *   Positionen der Gebührenrechnung (Listing, Renew Expired, Renew Sold, Transaction, Processing, Etsy Ads, Offsite Ads),
- *   Gutschriften jeweils in ihrer Art; dazu die Umsatzsteuer, die Etsy ohne USt-IdNr. auf die Gebühren berechnet. Jede
- *   Zeile beginnt mit „Gebühr“, damit der Bankabgleich sie der Sammelrechnung zuordnen kann.
+ *   Positionen der Gebührenrechnung (Listing, Renew Expired, Renew Sold, Transaction, Processing, Etsy Ads, Offsite Ads,
+ *   Subscription Plan, Promotional discount), Gutschriften einer Gebühr jeweils in ihrer Art; dazu die Umsatzsteuer, die
+ *   Etsy ohne USt-IdNr. auf die Gebühren berechnet. Jede Zeile beginnt mit „Gebühr“, damit der Bankabgleich sie der
+ *   Sammelrechnung zuordnen kann.
  * - Auszahlung (DISBURSE2) als eigener Umsatz: Geldtransit, kein Erlös.
  * - Karteneinzug (billing_payment) und Ausgleich (RECOUP) bleiben einzeln und werden nicht zu Gebühren gerechnet; „Ausgleich“
  *   wie in der Monatsabrechnung nach #1364, weil „Verrechnung“ in Haben den Ausgleich offener Posten meint.
@@ -98,6 +99,11 @@ export interface EtsyLedgerOptions {
    * schon in einem übernommenen Verkauf oder einer Erstattung steckt, kommt nicht noch einmal einzeln.
    */
   bekannt?: ReadonlyMap<string, { order?: string; verrechnet: number }>;
+  /**
+   * Zeilen (entry_id als Text), die ein früherer Abruf mit damals unbekanntem Typ einzeln übernommen hat. Ist der Typ
+   * inzwischen bekannt, kommen sie weder einzeln (mit neuem Zweck wäre es ein zweiter Umsatz) noch in eine Sammelzeile.
+   */
+  alsUnbekannt?: ReadonlySet<string>;
 }
 
 /** Buchungstag aus dem Zeitstempel, in UTC wie im Backoffice; Etsy liefert Epoch-Sekunden */
@@ -130,6 +136,7 @@ interface Zaehler {
   fremdwaehrung: number;
   spaeter: number;
   schonDa: number;
+  schonEinzeln: number;
 }
 
 /** Sales Tax über überlappende Abrufe: was schon im Konto steckt und was dieser Abruf verrechnen darf */
@@ -166,6 +173,11 @@ function einzelnImKonto(sortiert: Zeile[], bekannt: Bekannt): Set<string> {
     if (bucket && bekannt(entry)) einzeln.add(etsySammelKennung(bucket.reference, buchungstag.slice(0, 7)));
   }
   return einzeln;
+}
+
+/** Steht die Zeile aus der Zeit, als Haben ihren Typ noch nicht kannte, schon einzeln im Konto? */
+function stehtSchonEinzeln(entry: EtsyLedgerEntry, options: EtsyLedgerOptions): boolean {
+  return isKnownEtsyLedgerType(entry.ledger_type) && entry.entry_id !== undefined && (options.alsUnbekannt?.has(String(entry.entry_id)) ?? false);
 }
 
 /**
@@ -246,12 +258,17 @@ function sammelUmsatz(b: Sammelzeile): Tx {
 }
 
 function hinweise(zaehler: Zaehler, unsettled: number): string[] {
-  const { fremdwaehrung, spaeter, schonDa } = zaehler;
+  const { fremdwaehrung, spaeter, schonDa, schonEinzeln } = zaehler;
   const warnings = [...unbekanntWarning(zaehler.unbekannt), ...unsettledTaxWarning(unsettled)];
   if (fremdwaehrung > 0) warnings.push(`${fremdwaehrung} ${fremdwaehrung === 1 ? "Zeile" : "Zeilen"} nicht in Euro übersprungen.`);
   if (spaeter > 0) warnings.push(`${spaeter} Gebühren- und Werbezeile(n) aus einem noch laufenden Monat kommen mit dem nächsten Abruf als Sammelzeile.`);
   if (schonDa > 0) {
     warnings.push(`${schonDa} Gebühren- und Werbezeile(n) aus einem schon gebündelten Monat übersprungen; die Sammelzeile steht bereits im Konto.`);
+  }
+  if (schonEinzeln > 0) {
+    warnings.push(
+      `${schonEinzeln} ${schonEinzeln === 1 ? "Zeile steht" : "Zeilen stehen"} schon einzeln im Konto (früher unbekannter Typ) und ${schonEinzeln === 1 ? "kommt" : "kommen"} nicht noch einmal, auch nicht in eine Sammelzeile.`,
+    );
   }
   return warnings;
 }
@@ -262,7 +279,7 @@ export function parseEtsyLedger(entries: EtsyLedgerEntry[], options: EtsyLedgerO
   // Verkäufe, Erstattungen und Steuerzeilen merken sich Bestellung und Tag für settleTax
   const orders = new Map<Tx, string>();
   const gebuendelt = new Map<string, Sammelzeile>();
-  const zaehler: Zaehler = { unbekannt: [], fremdwaehrung: 0, spaeter: 0, schonDa: 0 };
+  const zaehler: Zaehler = { unbekannt: [], fremdwaehrung: 0, spaeter: 0, schonDa: 0, schonEinzeln: 0 };
   const bekannt: Bekannt = (entry) => (entry.entry_id === undefined ? undefined : options.bekannt?.get(String(entry.entry_id)));
 
   const sortiert = entries
@@ -275,6 +292,10 @@ export function parseEtsyLedger(entries: EtsyLedgerEntry[], options: EtsyLedgerO
     const { entry, tag: buchungstag } = zeile;
     if (entry.currency && entry.currency.toUpperCase() !== "EUR") {
       zaehler.fremdwaehrung++;
+      continue;
+    }
+    if (stehtSchonEinzeln(entry, options)) {
+      zaehler.schonEinzeln++;
       continue;
     }
     if (entry.amount === 0 || buendeln(zeile, options, einzeln, gebuendelt, zaehler) || drin.has(entry)) continue;

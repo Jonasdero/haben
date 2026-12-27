@@ -18,7 +18,7 @@ export function GestaltungBereich() {
   const profil = route.useSearch().profil ?? null;
   const { company, logo, background, design, layouts, layoutHints, fonts, footerPreview, markenprofile, bankverbindungen, costCenters } = route.useLoaderData();
   const waehlen = (neu: string | null) =>
-    void navigate({ to: "/einstellungen", search: { bereich: "gestaltung", ...(neu ? { profil: neu } : {}) }, replace: true });
+    void navigate({ to: "/einstellungen", search: { bereich: "gestaltung", ...(neu ? { profil: neu } : {}) }, replace: true, resetScroll: false });
   return (
     <MarkenprofilKontext.Provider value={profil}>
       <MarkenprofileCard profile={markenprofile} bankverbindungen={bankverbindungen} kostenstellen={costCenters} gewaehlt={profil} onWaehlen={waehlen} />

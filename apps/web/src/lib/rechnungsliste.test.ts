@@ -101,3 +101,7 @@ it("kürzt eine überlange Suche in der Adresse, statt die Seite scheitern zu la
   expect(rechnungenAuswahl.parse({ suche: 2026 })).toEqual({ suche: "2026" });
   expect(rechnungenAuswahl.parse({})).toEqual({});
 });
+
+it("nimmt ein NUL aus der Suche, das Postgres als Text ablehnt (Nachprüfung #4215)", () => {
+  expect(rechnungenAuswahl.parse({ suche: "Mül\u0000ler" })).toEqual({ suche: "Müller" });
+});

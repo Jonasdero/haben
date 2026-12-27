@@ -60,6 +60,8 @@ export interface StoreBatchInput {
   /** Prüfkennungen mehrdeutiger Enable-Banking-Zeilen; nie als Quellenidentität speichern. */
   fallbackEvents?: ReadonlySet<string>;
   source: { filename: string; sha256: string };
+  /** Bis hierhin ist die Quelle auch durch Abrufe ohne Lieferung vollständig abgerufen (#4137): Tage bis dahin sind keine Lücke */
+  coveredTo?: string;
   /** „Umsätze abrufen ab“ des Kontos; vor diesem Tag beginnt der Stichtag einer neuen Bindung nie */
   fetchFrom?: string;
 }
@@ -194,6 +196,7 @@ async function recordBatch(
   linked: Linked[],
   transactionIds: Map<string, string>,
   ambiguousReferences: string[],
+  coveredTo: string | undefined,
 ) {
   const { batch } = validation;
   const parts = await tx
@@ -213,7 +216,8 @@ async function recordBatch(
     blocking: 0,
     conflict: false,
   }));
-  const progress = advanceCheckpoint(latest?.checkpoint ?? undefined, [
+  const checkpoint = latest?.checkpoint ?? undefined;
+  const progress = advanceCheckpoint(coveredTo && (!checkpoint || coveredTo > checkpoint) ? coveredTo : checkpoint, [
     ...parts.map((p) => ({
       coverage: { from: p.coverageFrom, to: p.coverageTo },
       part: { fetchId: p.fetchId, index: p.partIndex, last: p.partLast },
@@ -369,7 +373,7 @@ export async function storeBatch(tx: Tx, input: StoreBatchInput, accountId: stri
   ];
   const logged = { ...statement, warnings: [...statement.warnings, ...hints] };
   const { importId, transactionIds } = await insertStatement(tx, account.id, logged, input.source, insert, rows.length - insert.length);
-  const progress = await recordBatch(tx, source.id, account.id, validation, importId, linked, transactionIds, ambiguity.observed);
+  const progress = await recordBatch(tx, source.id, account.id, validation, importId, linked, transactionIds, ambiguity.observed, input.coveredTo);
   for (const [hash, originals] of paypalMatches) {
     const id = transactionIds.get(hash);
     if (id) await paypalVerdachtSpeichern(tx, id, originals);

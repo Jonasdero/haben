@@ -363,3 +363,49 @@ describe("Etsy-Zahlungsverlauf als Kontoauszug", () => {
     expect(statement.warnings.join(" ")).not.toContain("unbekanntem Typ");
   });
 });
+
+describe("Etsy Plus und renew_sold (#4256)", () => {
+  const zeile = (entry_id: number, ledger_type: string, amount: number, tag: string): EtsyLedgerEntry => ({
+    entry_id,
+    amount,
+    currency: "EUR",
+    ledger_type,
+    created_timestamp: am(tag),
+  });
+  const monat = [
+    zeile(1, "renew_sold", -19, "2026-10-02"),
+    zeile(2, "renew_sold_auto", -18, "2026-10-03"),
+    zeile(3, "tier_2_subscription", -912, "2026-10-04"),
+    zeile(4, "etsy_plus_credit", 21, "2026-10-05"),
+    zeile(5, "etsy_plus_credit", 57, "2026-10-06"),
+  ];
+
+  it("bündelt Abo, Aktionsrabatt und Verlängerung nach Verkauf wie die Rechnungspositionen", () => {
+    const statement = parseEtsyLedger(monat);
+    expect(statement.transactions.map((t) => [t.purpose, t.amount, t.type, t.bankReference]).sort()).toEqual([
+      ["Gebühr · Aktionsrabatt (Promotional discount) 2026-10", 78, "Gebühr", "etsy-aktionsrabatt-2026-10"],
+      ["Gebühr · Etsy-Abo (Subscription Plan fees) 2026-10", -912, "Gebühr", "etsy-abo-2026-10"],
+      ["Gebühr · Verlängerungen nach Verkauf (Renew Sold Fees) 2026-10", -37, "Gebühr", "etsy-verkaufsverlaengerungen-2026-10"],
+    ]);
+    expect(statement.warnings).toEqual([]);
+  });
+
+  it("lässt Zeilen weg, die früher als unbekannter Typ einzeln ins Konto kamen, und bündelt den Rest", () => {
+    const statement = parseEtsyLedger(monat, { alsUnbekannt: new Set(["1", "3", "4"]) });
+    expect(statement.transactions.map((t) => [t.purpose, t.amount]).sort()).toEqual([
+      ["Gebühr · Aktionsrabatt (Promotional discount) 2026-10", 57],
+      ["Gebühr · Verlängerungen nach Verkauf (Renew Sold Fees) 2026-10", -18],
+    ]);
+    expect(statement.warnings.join(" ")).toContain("3 Zeilen stehen schon einzeln im Konto");
+  });
+
+  it("lässt sie auch ohne Bündelung weg, obwohl ihr Zweck jetzt anders lautet", () => {
+    const statement = parseEtsyLedger(monat, { sammelzeilen: false, alsUnbekannt: new Set(["1", "3", "4"]) });
+    expect(statement.transactions.map((t) => t.bankReference)).toEqual(["etsy-2", "etsy-5"]);
+  });
+
+  it("übernimmt eine Zeile, deren Typ weiter unbekannt ist, wie bisher", () => {
+    const statement = parseEtsyLedger([zeile(9, "etwas_neues", -100, "2026-10-02")], { alsUnbekannt: new Set(["9"]) });
+    expect(statement.transactions.map((t) => t.purpose)).toEqual(["Etsy etwas_neues · 2026-10-02"]);
+  });
+});

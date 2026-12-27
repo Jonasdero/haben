@@ -92,10 +92,10 @@ export function EtsyPaymentsCard({ data }: { data: Data }) {
           {(control) => <input {...control} name="keystring" value={keystring} onChange={(event) => setKeystring(event.target.value)} autoComplete="off" />}
         </Field>
         <Field
-          label={data.configured ? "Gemeinsames Geheimnis (leer lassen zum Behalten)" : "Gemeinsames Geheimnis"}
+          label={!data.zugangFehlt ? "Gemeinsames Geheimnis (leer lassen zum Behalten)" : "Gemeinsames Geheimnis"}
           hint="Der shared secret der Etsy-App; er liegt verschlüsselt in der Datenbank"
         >
-          {(control) => <input {...control} name="sharedSecret" type="password" autoComplete="off" />}
+          {(control) => <input {...control} name="sharedSecret" type="password" autoComplete="off" required={data.zugangFehlt} />}
         </Field>
         <Field label="Abruf ab Monat" hint="Erster Monat, den Haben holt (JJJJ-MM)">
           {(control) => <input {...control} name="fetchFrom" value={fetchFrom} onChange={(event) => setFetchFrom(event.target.value)} />}
@@ -148,11 +148,14 @@ export function EtsyPaymentsCard({ data }: { data: Data }) {
             className="btn"
             disabled={busy || !data.connected}
             onClick={() =>
-              void run(async () => {
-                await disconnect();
-                setGeklaert(false);
-                await router.invalidate();
-              }, "Verbindung getrennt. Der Schlüssel bleibt gespeichert.")
+              void run(
+                async () => {
+                  await disconnect();
+                  setGeklaert(false);
+                  await router.invalidate();
+                },
+                data.zugangFehlt ? "Verbindung getrennt." : "Verbindung getrennt. Der Schlüssel bleibt gespeichert.",
+              )
             }
           >
             Trennen
@@ -192,7 +195,11 @@ export function EtsyPaymentsCard({ data }: { data: Data }) {
 function EtsyStatus({ data }: { data: Data }) {
   return (
     <p className="small" style={{ margin: "0.5rem 0 0" }}>
-      {data.connected ? (
+      {data.configured && data.zugangFehlt ? (
+        <strong>
+          {data.connected ? `Zugang zu ${data.shopName || "dem Shop"} (${data.shopId}) nicht lesbar.` : "Nicht verbunden. Das gemeinsame Geheimnis fehlt."}
+        </strong>
+      ) : data.connected ? (
         <strong>
           Verbunden mit {data.shopName || "dem Shop"} ({data.shopId}).
         </strong>

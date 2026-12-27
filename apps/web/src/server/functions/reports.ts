@@ -18,6 +18,7 @@ import {
   kundenBericht,
   kundenRechnungen,
   openPositions,
+  planJahre,
   reportYears,
   sphaerenBericht,
   vertragsBericht,
@@ -40,12 +41,13 @@ export const getReports = createServerFn({ method: "GET" })
     const laufend = wirtschaftsjahrZu(now, wirtschaftsjahrEinstellung(company)).jahr;
     const abschluss = data.stichtag && data.year < laufend ? wirtschaftsjahrDerFirma(company, data.year).bis : null;
     const stand = abschluss ?? now;
-    const [euer, open, years, versteuerung, gesamtumsatz] = await Promise.all([
+    const [euer, open, years, versteuerung, gesamtumsatz, plaene] = await Promise.all([
       euerForYear(data.year),
       openPositions(stand, abschluss ? { bis: abschluss } : {}),
       reportYears(),
       versteuerungForYear(data.year),
       data.year >= 2025 ? gesamtumsatzForYear(data.year) : null,
+      planJahre(company),
     ]);
     return {
       euer,
@@ -59,6 +61,8 @@ export const getReports = createServerFn({ method: "GET" })
       sphaeren: sphaerenAktiv(company),
       betriebe: betriebeAktiv(company),
       gewinnermittlung: gewinnermittlungImJahr(company, data.year),
+      /** Ob die Planung dieses Jahr zeigen kann (#1611) */
+      planung: plaene.includes(data.year),
     };
   });
 

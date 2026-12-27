@@ -46,7 +46,7 @@ export function ContactPersonField({
       label="Ansprechpartner"
       hint={
         (deactivated && deactivatedHint) ||
-        "Steht im PDF als „z. Hd.“ unter dem Firmennamen und in der E-Rechnung als Ansprechpartner des Käufers. Die Personen pflegst du am Kontakt."
+        "Steht im PDF unter dem Firmennamen, samt Abteilung, und in der E-Rechnung als Ansprechpartner des Käufers. Die Personen pflegst du am Kontakt."
       }
       style={{ gridColumn: "1 / -1" }}
     >

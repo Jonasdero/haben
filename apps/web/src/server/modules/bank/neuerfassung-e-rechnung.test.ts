@@ -162,4 +162,12 @@ describe.skipIf(!testDatabaseUrl)("Neuerfassung einer E-Rechnung (Postgres, #412
       expect(await gelesen(neu)).toEqual({ extracted_by: quelle, extraction: null, extraction_status: "keine" });
     }
   }, 60_000);
+
+  it("E-Rechnung ohne gespeicherte Auslesung: die Neuerfassung gilt nicht als fertig gelesen (#4197)", async () => {
+    const id = await hochladen("zugferd");
+    await sql`update documents set extraction = null where id = ${id}`;
+    await buchen(id);
+    const neu = await neuErfassen(id);
+    expect(await gelesen(neu)).toEqual({ extracted_by: "zugferd", extraction: null, extraction_status: "keine" });
+  }, 60_000);
 });

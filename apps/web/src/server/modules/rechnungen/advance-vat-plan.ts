@@ -16,6 +16,7 @@ import {
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
 import { advancePayments } from "./advance-payments.ts";
+import { grenztErloeseAb } from "./bilanz-kost1.ts";
 import { kettenErloese, schlussAbschlagKostenstellen } from "./rechnungs-kostenstellen.ts";
 import { kette, type Kette, type NeuerBeleg } from "./advance-vat-kette.ts";
 import { invoiceTaxReader, korrekturVorStart } from "./invoice-tax.ts";
@@ -132,6 +133,8 @@ export interface ManagedAdvancePlan {
   /** Sonderumsätze: normale Ausbuchungsbasis abziehen, damit deren Neutralisierung nicht doppelt gemeldet wird. */
   postingChanges: AdvanceVatChange[];
   balanceChanges: AdvanceBalanceChange[];
+  /** Bilanzierung mit Leistungsdatum: Erlöse und „Umsatzsteuer nicht fällig“ stehen nur in der Abgrenzung (grenztErloeseAb) */
+  abgegrenzt?: boolean;
   /** Die Leistung zählt, auch vordatiert; ein Storno vor der Leistung hebt das auf (planPerformance) */
   mitLeistung?: boolean;
   /** Bei Alt-EÜR-Ketten nur Differenzen ab diesem Jahr buchen; frühere Werte stecken in der geprüften Eröffnung. */
@@ -281,9 +284,9 @@ export async function loadAdvanceVatPlan(
     original.advanceAccounting === null &&
     original.issueDate < transitionStart;
   const bilanz = original.advanceAccounting === "deferred" && gewinnermittlungAmTag(company!, original.issueDate) === "bilanz";
-  const normal = original.variant === null && original.advanceAccounting === "deferred";
+  const abgegrenzt = grenztErloeseAb(original, company!);
   const performance = await planPerformance(original, invoices, corrections, q, taxes, transition, bilanz);
-  const erloese = bilanz && normal ? await kettenErloese(q, original.id, invoices, totals, neu) : undefined;
+  const erloese = abgegrenzt ? await kettenErloese(q, original.id, invoices, totals, neu) : undefined;
   for (const { invoiceId, ...event } of correctionEvents(original, corrections, totals)) {
     events.push({ ...event, erloesPositionen: erloese?.get(invoiceId) });
   }
@@ -308,6 +311,7 @@ export async function loadAdvanceVatPlan(
   return {
     original,
     kind: "advance",
+    abgegrenzt,
     mitLeistung: performance.balance.length > 0,
     invoiceIds: new Set(invoices.map((i) => i.id)),
     kette: {

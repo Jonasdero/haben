@@ -281,6 +281,7 @@ export function invoiceTaxReader(q: Db | Tx = db) {
   return {
     /** Lädt viele Rechnungen mit einer Abfrage; vor einer Schleife, die sonst je Rechnung eine stellt */
     preload,
+    snapshotById,
     original,
     originalById,
     taxYear,

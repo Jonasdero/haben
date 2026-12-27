@@ -1823,7 +1823,7 @@ export const contactVersions = pgTable(
 );
 
 /**
- * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon und Funktion. Änderbar (ein Tippfehler); löschbar, solange
+ * Ansprechpartner eines Kontakts (#424): Name, E-Mail, Telefon, Funktion und Abteilung. Änderbar (ein Tippfehler); löschbar, solange
  * kein Angebot, keine Rechnung und keine Vorlage auf die Person zeigt (#3832, #3465), sonst wird sie deaktiviert. Im Entwurf von Rechnung und Angebot wählbar; beim Festschreiben steht der
  * Stand als `ansprechpartner` im Käufer des Belegs, spätere Änderungen an der Person berühren ihn nicht.
  */
@@ -1837,8 +1837,10 @@ export const contactPersons = pgTable(
     name: text("name").notNull(),
     email: text("email").notNull().default(""),
     telefon: text("telefon").notNull().default(""),
-    /** Funktion oder Abteilung, nur in Haben; EN 16931 kennt dafür keinen Term */
+    /** Funktion der Person, nur in Haben; EN 16931 kennt dafür keinen Term. Ältere Einträge nennen hier auch die Abteilung */
     funktion: text("funktion").notNull().default(""),
+    /** Abteilung (#3958), im Empfängerblock des PDF zwischen Firma und Name; leer = keine Zeile */
+    abteilung: text("abteilung").notNull().default(""),
     /** Persönliche Anrede für {anrede} in den Texten des Belegs (#3129), frei, etwa „Sehr geehrte Frau Muster“; leer = „Guten Tag“ */
     anrede: text("anrede").notNull().default(""),
     /** Standard-Ansprechpartner (#3880): neue Rechnungen und Angebote wählen ihn vor. Höchstens einer je Kontakt, und nur eine aktive Person */
@@ -3972,6 +3974,11 @@ export const bankAccounts = pgTable(
      * Zahlungsdienstleister (#3714), nie ein Privatkonto (Check unten)
      */
     autoAllocationEnabled: boolean("auto_allocation_enabled").notNull().default(false),
+    /**
+     * Umbuchungen zwischen eigenen Konten ohne Klick als Geldtransit buchen (auto-geldtransit.ts, #4057), wenn beide Konten es
+     * eingeschaltet haben; nur am Bankkonto mit IBAN, nie am Privatkonto (Check unten)
+     */
+    autoTransferEnabled: boolean("auto_transfer_enabled").notNull().default(false),
     /** Gebühren ohne Klick auf die Nebenkosten des Geldverkehrs buchen (auto-gebuehren.ts); nur am PayPal-Konto (Check unten) */
     autoFeeBookingEnabled: boolean("auto_fee_booking_enabled").notNull().default(false),
     /**
@@ -3983,6 +3990,7 @@ export const bankAccounts = pgTable(
   },
   (t) => [
     check("bank_accounts_auto_allocation", sql`not ${t.autoAllocationEnabled} or ${t.purpose} not in ('privat', 'kreditkarte')`),
+    check("bank_accounts_auto_transfer", sql`not ${t.autoTransferEnabled} or ${t.purpose} in ('geschaeft', 'steuer', 'ruecklage')`),
     check(
       "bank_accounts_auto_fee_booking",
       sql`not ${t.autoFeeBookingEnabled} or (${t.purpose} = 'zahlungsdienstleister' and ${t.provider} is not distinct from 'paypal')`,
@@ -7465,6 +7473,9 @@ export const pspConnections = pgTable(
     zugangGueltigBis: timestamp("zugang_gueltig_bis", { withTimezone: true }),
     /** Erster Tag, den der nächste Abruf holt (Stand des Abrufs, rückt mit jedem Lauf vor) */
     fetchFrom: date("fetch_from").notNull(),
+    /** Lückenlos abgerufener Zeitraum, beide Tage eingeschlossen, auch durch Abrufe ohne neue Umsätze; null: noch kein Abruf seit der Spalte (#4137) */
+    coveredFrom: date("covered_from"),
+    coveredTo: date("covered_to"),
     /** Der in den Einstellungen gewählte erste Tag */
     abrufStart: date("abruf_start").notNull(),
     /** Wie oft der Zeitplan abruft: stuendlich, taeglich oder woechentlich */

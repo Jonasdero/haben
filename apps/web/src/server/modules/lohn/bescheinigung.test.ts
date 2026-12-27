@@ -237,6 +237,29 @@ describe.skipIf(!testDatabaseUrl)("Lohnsteuerbescheinigung (Postgres)", () => {
     ]);
   }, 120_000);
 
+  it("Angaben zur Person aus der letzten nicht stornierten Abrechnung, auch im Lohnkonto (#4202, #4213)", async () => {
+    await firma("SKR04", "soll");
+    const id = await lohn.saveEmployee(actor, null, GGF);
+    for (const m of [1, 2]) await abrechnen(2026, m);
+    await lohn.saveEmployee(actor, id, { ...GGF, strasse: "Irrtumsweg 9" });
+    await abrechnen(2026, 3);
+    // Nachname und Austritt ändern, März stornieren und Entwurf löschen, Februar neu festschreiben (#4202)
+    await lohn.saveEmployee(actor, id, { ...GGF, nachname: "Neu", austritt: "2026-02-28" });
+    const [maerz] = await sql<{ id: string }[]>`select id from payslips where month = 3 and locked_at is not null`;
+    await lohn.stornieren(actor, { id: maerz!.id, grund: "nach Austritt abgerechnet" }, heute);
+    expect(await sql`select id from payslips where month = 3 and locked_at is null`).toHaveLength(0);
+    const [februar] = await sql<{ id: string }[]>`select id from payslips where month = 2 and locked_at is not null`;
+    await lohn.stornieren(actor, { id: februar!.id, grund: "Name korrigiert" }, heute);
+    const [entwurfFebruar] = await sql<{ id: string }[]>`select id from payslips where month = 2 and locked_at is null`;
+    await lohn.festschreiben(actor, { id: entwurfFebruar!.id }, heute);
+    expect((await stand("Erika Neu")).status).toBe("bereit");
+    await lohn.vermerkeLstb(actor, { employeeId: id, year: 2026, art: "neu", datum: heute, transferTicket: "et-4213" }, heute);
+    const [neu] = (await stand("Erika Neu")).verlauf;
+    expect(neu!.angaben.arbeitnehmer).toMatchObject({ nachname: "Neu", strasse: "Lindenweg 1" });
+    const konto = await lohn.lohnkontoDesJahres(id, 2026);
+    expect(konto!.konto.mitarbeiter).toMatchObject({ nachname: "Neu", austritt: "2026-02-28", anschrift: ["Lindenweg 1", "28195 Bremen"] });
+  }, 120_000);
+
   const abruf = async (id: string, jahr: string) => {
     const { Route } = await import("../../../routes/api/lohn/bescheinigung.$id.$jahr.ts");
     const { handlers } = Route.options.server as { handlers: { GET: (args: LeseAnfrage<"id" | "jahr">) => Promise<Response> } };

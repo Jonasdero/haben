@@ -3,6 +3,7 @@ import { notFound } from "@tanstack/react-router";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { contactHistory } from "../modules/archiv/index.ts";
+import { contactTopUps } from "../modules/bank/index.ts";
 import {
   contactCount,
   contactSchema,
@@ -59,11 +60,14 @@ export const getContactDetail = createServerFn({ method: "GET" })
     return { ...result, deletable: usage.length === 0, tags: tags.get(data) ?? [], allTags };
   });
 
-/** Rechnungen und Belege des Kontakts mit Summen je Jahr, aus Haben und dem Altbestand (#587); nur lesend */
+/** Rechnungen und Belege des Kontakts mit Summen je Jahr, aus Haben und dem Altbestand (#587), dazu sein Restguthaben (#4124); nur lesend */
 export const getContactHistory = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
   .validator((input: { id: string; year?: number }) => ({ id: detailId(input.id), year: yearSchema.optional().parse(input.year) }))
-  .handler(({ data }) => contactHistory(data.id, today(), data.year));
+  .handler(async ({ data }) => {
+    const [history, topUps] = await Promise.all([contactHistory(data.id, today(), data.year), contactTopUps(data.id)]);
+    return { ...history, topUps };
+  });
 
 export const saveContact = createServerFn({ method: "POST" })
   .middleware([authMiddleware])

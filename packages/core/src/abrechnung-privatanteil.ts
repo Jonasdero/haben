@@ -238,7 +238,9 @@ export function prozentAusNetto(entnahmen: readonly { taxRate: BasisPoints; gesa
 /** Der gemeinsame Anteil aller Positionen: genau gleich gelesen, sonst ein Prozentsatz, zu dem alle Beträge passen */
 function gemeinsamerAnteil(einheiten: readonly Anteileinheit[]): Pick<Anteileinheit, "prozent" | "privatBrutto" | "gesamtBrutto"> | null {
   const erste = einheiten[0]!;
-  if (einheiten.every((e) => e.zaehler === erste.zaehler && e.nenner === erste.nenner)) return erste;
+  // Der Bruch ist ohne Vorzeichen: Eine Entnahme gegen ihre Position prüft erst anteilSpanne
+  const gleichesVorzeichen = einheiten.every((e) => e.privatBrutto * e.gesamtBrutto >= 0);
+  if (gleichesVorzeichen && einheiten.every((e) => e.zaehler === erste.zaehler && e.nenner === erste.nenner)) return erste;
   const prozent = gemeinsamerProzentsatz(einheiten);
   return prozent === null ? null : { ...erste, prozent };
 }

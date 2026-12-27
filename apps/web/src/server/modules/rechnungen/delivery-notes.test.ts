@@ -18,7 +18,10 @@ vi.mock("@haben/dokumente", async (importOriginal) => {
 
 /** Lieferschein als eigener Beleg zur festgeschriebenen Auftragsbestätigung (#2479, Entscheidungen in #1572) */
 describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
-  let notes: typeof import("./delivery-notes.ts") & typeof import("./delivery-notes-read.ts") & typeof import("./delivery-note-error.ts");
+  let notes: typeof import("./delivery-notes.ts") &
+    typeof import("./delivery-notes-read.ts") &
+    typeof import("./delivery-note-error.ts") &
+    typeof import("./delivery-notes-list.ts");
   let changes: typeof import("./delivery-note-changes.ts");
   let quotes: typeof import("./quotes.ts");
   let quoteDrafts: typeof import("./quote-drafts.ts");
@@ -41,6 +44,7 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
       ...(await import("./delivery-notes.ts")),
       ...(await import("./delivery-notes-read.ts")),
       ...(await import("./delivery-note-error.ts")),
+      ...(await import("./delivery-notes-list.ts")),
     };
     changes = await import("./delivery-note-changes.ts");
     quotes = await import("./quotes.ts");
@@ -480,6 +484,32 @@ describe.skipIf(!testDatabaseUrl)("Lieferscheine (Postgres)", () => {
       ["LS-2026-002", "final", null, "LS-2026-001"],
       ["LS-2026-001", "final", "LS-2026-002", null],
     ]);
+  });
+
+  it("Stand der Bestätigungen: nicht, teilweise, vollständig; Entwürfe, Storno und Ersatz zählen nicht (#2712)", async () => {
+    const offen = await bestaetigung();
+    const voll = await bestaetigung();
+    const staende = async () => {
+      const map = await notes.deliveryStatusByConfirmation([offen.id, voll.id]);
+      return [map.get(offen.id), map.get(voll.id)];
+    };
+    expect(await staende()).toEqual(["none", "none"]);
+    const { id } = await notes.createDeliveryNoteDraft(actor, voll.id, "2026-10-05");
+    expect(await staende()).toEqual(["none", "none"]);
+    await notes.finalizeDeliveryNote(actor, id);
+    expect(await staende()).toEqual(["none", "complete"]);
+    const correction = await changes.correctDeliveryNote(actor, id, "2026-10-06");
+    await notes.updateDeliveryNoteDraft(actor, correction.id, {
+      issueDate: "2026-10-06",
+      deliveryDate: "2026-10-06",
+      note: "",
+      lines: [{ position: 1, quantity: 10_000 }],
+    });
+    await notes.finalizeDeliveryNote(actor, correction.id);
+    expect(await staende()).toEqual(["none", "partial"]);
+    await changes.cancelDeliveryNote(actor, correction.id, "2026-10-07");
+    expect(await staende()).toEqual(["none", "none"]);
+    expect(await notes.deliveryStatusByConfirmation([])).toEqual(new Map());
   });
 
   it("Lieferstand zählt einen Korrekturentwurf nicht zusätzlich als Entwurf", async () => {

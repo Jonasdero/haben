@@ -5,6 +5,7 @@ import {
   PLAN_KOSTENARTEN,
   planMonate,
   planWerte,
+  planZeileSchluessel,
   wirtschaftsjahr,
   wirtschaftsjahrZu,
   type PlanWertMitHerkunft,
@@ -126,8 +127,8 @@ export async function planAendern(actor: string, id: string, version: number, ei
     const kopf = await sperren(tx, id, version);
     pruefeZeilen(plan.zeilen, planMonate({ von: kopf.periodFrom, bis: kopf.periodTo }).length);
     const v = schema.businessPlanValues;
-    const bisher = new Map((await tx.select().from(v).where(eq(v.planId, id))).map((row) => [schluessel(alsZeile(row)), row]));
-    const neu = new Map(plan.zeilen.map((zeile) => [schluessel(zeile), zeile]));
+    const bisher = new Map((await tx.select().from(v).where(eq(v.planId, id))).map((row) => [planZeileSchluessel(alsZeile(row)), row]));
+    const neu = new Map(plan.zeilen.map((zeile) => [planZeileSchluessel(zeile), zeile]));
     const entfallen = [...bisher].flatMap(([key, row]) => (neu.has(key) ? [] : [row.id]));
     if (entfallen.length > 0) await tx.delete(v).where(inArray(v.id, entfallen));
     const dazu = [...neu].flatMap(([key, zeile]) => (bisher.has(key) ? [] : [alsRow(id, zeile)]));
@@ -163,10 +164,8 @@ function pruefeZeilen(zeilen: readonly PlanZeile[], monate: number): void {
   if (zeilen.some(({ basis, betraege }) => betraege.length !== monate || (basis && basis.length !== monate))) {
     throw new PlanError(`Jede Zeile braucht einen Betrag für jeden der ${monate} Monate des Wirtschaftsjahres.`);
   }
-  if (new Set(zeilen.map(schluessel)).size !== zeilen.length) throw new PlanError("Eine Kostenart steht mit derselben Herkunft doppelt im Plan.");
+  if (new Set(zeilen.map(planZeileSchluessel)).size !== zeilen.length) throw new PlanError("Eine Kostenart steht mit derselben Herkunft doppelt im Plan.");
 }
-
-const schluessel = ({ kostenart, herkunft, herkunftId }: PlanZeile) => `${kostenart}|${herkunft}|${herkunftId ?? ""}`;
 
 function gleich(a: PlanZeile, b: PlanZeile): boolean {
   const inhalt = ({ bezeichnung, basis, betraege, ausgenommen }: PlanZeile) => JSON.stringify([bezeichnung, basis, betraege, ausgenommen]);

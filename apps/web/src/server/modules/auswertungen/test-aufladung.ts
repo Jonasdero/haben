@@ -48,19 +48,19 @@ export async function firma(u: Umgebung, kontenrahmen: "SKR03" | "SKR04" = "SKR0
 }
 
 /** Umsatz auf dem Geschäftskonto; Ausgaben negativ */
-export async function umsatz(u: Umgebung, tag: string, betrag: number, zweck: string, name = "Funknetz Mobil") {
+export async function umsatz(u: Umgebung, tag: string, betrag: number, zweck: string, name = "Funknetz Mobil", iban: string | null = null) {
   const nr = `t-${laufend++}`;
   const [zeile] = await u.sql<{ id: string }[]>`
     with i as (insert into bank_imports (bank_account_id, filename, sha256, format, added, skipped)
       values ('00000000-0000-4000-8000-000000000001', ${nr}, ${nr}, 'dkb', 1, 0) returning id)
-    insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, purpose, dedup_hash)
-    select '00000000-0000-4000-8000-000000000001', id, ${tag}, ${betrag}, ${name}, ${zweck}, ${nr} from i returning id`;
+    insert into bank_transactions (bank_account_id, import_id, booking_date, amount, counterparty_name, counterparty_iban, purpose, dedup_hash)
+    select '00000000-0000-4000-8000-000000000001', id, ${tag}, ${betrag}, ${name}, ${iban}, ${zweck}, ${nr} from i returning id`;
   return zeile!.id;
 }
 
 /** Aufladung über das Bankkonto, gebucht am Tag der Zahlung; gibt die Zuordnung zurück */
-export async function aufladung(u: Umgebung, tag: string, betrag: number, kategorie = "telefon", name = "Funknetz Mobil") {
-  const transactionId = await umsatz(u, tag, -betrag, "Guthaben aufladen", name);
+export async function aufladung(u: Umgebung, tag: string, betrag: number, kategorie = "telefon", name = "Funknetz Mobil", iban: string | null = null) {
+  const transactionId = await umsatz(u, tag, -betrag, "Guthaben aufladen", name, iban);
   await u.bank.allocate(actor, { kind: "aufladung", transactionId, amount: -betrag, kategorie: { kategorie: kategorie as "telefon", steuersatz: 0 } });
   const [zuordnung] = await u.sql<{ id: string }[]>`select id from allocations where transaction_id = ${transactionId}`;
   return zuordnung!.id;

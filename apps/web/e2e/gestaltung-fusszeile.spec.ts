@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { gehe, mitServerAufrufen, serverAufrufe, warteAufHydrierung } from "./warten.ts";
+import { fokusAuf, gehe, mitServerAufrufen, serverAufrufe, warteAufHydrierung } from "./warten.ts";
 import { BREIT, platzhalter, einstellungen, vorschauKnopf, blatt, fuss, bereichHinUndZurueck, gestaltungEinrichten } from "./gestaltung.ts";
 
 /**
@@ -134,17 +134,18 @@ test("Nach dem Verringern der Spalten fügt der Platzhalter-Knopf einer sichtbar
   expect((sichtbar.match(/\{email\}/g) ?? []).length).toBe(2);
 });
 
-test("Die Meldung „Fußzeile gespeichert“ bleibt stehen, wenn sich die Spalten ändern", async ({ browser }) => {
+test("Die Meldung „Fußzeile gespeichert“ bleibt stehen, wenn sich die Spalten ändern, und der Knopf behält den Fokus (#4246)", async ({ browser }) => {
   const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Fußzeile" });
   await karte.getByLabel("Eigene Fußzeile").check();
   await karte.getByLabel("Spalte 1", { exact: true }).fill("Sprechzeiten Mo bis Fr");
   const speichern = serverAufrufe(page);
-  await karte.getByRole("button", { name: "Fußzeile speichern" }).click();
+  await karte.getByRole("button", { name: "Fußzeile speichern" }).press("Enter");
   await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert");
   // Speichern und Neuladen ganz durch, dann muss die Meldung noch stehen
   await speichern.fertig();
   try {
+    await fokusAuf(page, karte.getByRole("button", { name: "Fußzeile speichern" }));
     await expect(karte.getByRole("status").last()).toContainText("Fußzeile gespeichert", { timeout: 1000 });
   } finally {
     await karte.getByLabel("Eigene Fußzeile").uncheck();

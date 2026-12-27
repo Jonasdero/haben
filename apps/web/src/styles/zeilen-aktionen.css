@@ -66,6 +66,10 @@
     min-width: 0;
     overflow-wrap: anywhere;
   }
+  /* „Nicht geliefert“ (#2712) braucht die volle Spalte: ohne den zusätzlichen Abstand, column-gap trennt genug */
+  .card:has(.zeilen-aktionen) .confirmation-cols > :last-child {
+    margin-left: 0;
+  }
 }
 /* Auf schmalen Bildschirmen bündelt das ⋯-Menü alle Aktionen, damit nichts übersteht */
 @media (max-width: 760px) {

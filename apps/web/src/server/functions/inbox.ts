@@ -1,9 +1,8 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
-import { HOECHSTENS_AUSGANGSRECHNUNGEN } from "../../lib/ausgang-hochladen.ts";
-import { UserError } from "../errors.ts";
 import { kleinunternehmerStand } from "../modules/auswertungen/index.ts";
 import {
+  ausgangsDateien,
   deleteInboxSettings,
   discardOutgoing,
   documentTypeOf,
@@ -18,7 +17,6 @@ import {
   saveInboxSettings,
 } from "../modules/belege/index.ts";
 import { authMiddleware } from "../middleware.ts";
-import { formDateien } from "../teil-upload.ts";
 
 export const getInbox = createServerFn({ method: "GET" })
   .middleware([authMiddleware])
@@ -47,13 +45,7 @@ export const fetchInboxNow = createServerFn({ method: "POST" })
 /** Mehrere PDFs auf einmal unter „Zu übernehmen“ legen (#4170); gebucht wird nichts */
 export const uploadInboxOutgoing = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
-  .validator((data: unknown) => {
-    if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
-    const files = formDateien(data, "files");
-    if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
-    if (files.length > HOECHSTENS_AUSGANGSRECHNUNGEN) throw new UserError(`Höchstens ${HOECHSTENS_AUSGANGSRECHNUNGEN} Dateien auf einmal.`);
-    return files;
-  })
+  .validator(ausgangsDateien)
   .handler(({ data, context }) => hochladenAusgang(context.user.id, data));
 
 /** Ausgangsrechnungen aus dem Postfach, der REST-API oder einem Upload, die auf „Übernehmen“ warten; bei der API ist sender der Name des Tokens */

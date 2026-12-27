@@ -26,12 +26,15 @@ interface Kostenstellenerloes extends Kostenstellen {
   discount?: DocumentDiscountShare | undefined;
 }
 
+/** Vergleichbar je KOST1 und KOST2 */
+export const gruppe = ({ kost1, kost2 }: Kostenstellen) => JSON.stringify([kost1 ?? null, kost2 ?? null]);
+
 function gruppiere(positionen: readonly InvoiceRevenuePosition[]) {
   const saetze = new Map<BasisPoints, Map<string, Kostenstellenerloes>>();
   for (const { taxRate, net, deductionOf, discount, kost1, kost2 } of positionen) {
     const teile = saetze.get(taxRate) ?? new Map<string, Kostenstellenerloes>();
     saetze.set(taxRate, teile);
-    const key = JSON.stringify([kost1 ?? null, kost2 ?? null]);
+    const key = gruppe({ kost1, kost2 });
     const teil: Kostenstellenerloes = teile.get(key) ?? { net: 0, rabattbasis: 0, ...(kost1 ? { kost1 } : {}), ...(kost2 ? { kost2 } : {}) };
     teile.set(key, teil);
     teil.net += net;
@@ -111,11 +114,38 @@ export function invoiceRevenueShares(
   return new Map(steuern.map(({ rate, base }) => [rate, erloeseInEuro(jeSatz.get(rate) ?? [], waehrung.kurs, base)]));
 }
 
-/** Teilt den Erlös der Schlussleistung centgenau auf die Abzüge und den direkt gebuchten Rest auf. */
+/**
+ * Nimmt den Erlös einer Teilleistung dort weg, wo er steht: eine Leistung höchstens bis zu dem, was die Schlussrechnung dort
+ * berechnet, einen Nachlass ganz. Fehlt er in der Schlussrechnung, bekommt `zeilen` dafür eine eigene. Berechnet sie zu dem
+ * Satz weniger, als abgeht, oder ein Minus, bleibt hier alles auf null: Zwei KOST1 mit entgegengesetztem Vorzeichen passen in
+ * keinen DATEV-Satz.
+ */
+function ziehtDortAb(base: Cents, zeilen: KostenstellenBetrag[], dort: readonly InvoiceRevenuePosition[]): Cents[] {
+  const gesamt = zeilen.reduce((summe, { betrag }) => summe + betrag, 0);
+  if (gesamt <= 0 || gesamt < base) return zeilen.map(() => 0);
+  const erloese = new Map<string, Kostenstellen & { net: Cents }>();
+  for (const { net, kost1, kost2 } of dort) {
+    const bisher = erloese.get(gruppe({ kost1, kost2 }));
+    erloese.set(gruppe({ kost1, kost2 }), { net: (bisher?.net ?? 0) + net, ...(kost1 ? { kost1 } : {}), ...(kost2 ? { kost2 } : {}) });
+  }
+  const genannt = new Set(zeilen.map(gruppe));
+  const fehlend = [...erloese.values()].filter((erloes) => !genannt.has(gruppe(erloes)));
+  zeilen.push(...fehlend.filter(({ net }) => net < 0).map(({ net: _, ...kostenstellen }) => ({ betrag: 0, ...kostenstellen })));
+  const woanders = fehlend.filter(({ net }) => net > 0).reduce((summe, { net }) => summe + net, 0);
+  const anteile = distribute(base, [...zeilen.map((zeile) => erloese.get(gruppe(zeile))?.net ?? 0), woanders]);
+  return zeilen.map(({ betrag }, i) => Math.min(anteile[i]!, Math.max(betrag, 0)));
+}
+
+/**
+ * Teilt den Erlös der Schlussleistung centgenau auf die Abzüge und den direkt gebuchten Rest auf. Eine Teilleistung hat ihren
+ * Erlös schon gebucht: `teilleistungen` nennt ihn je Kostenstelle, dort geht sie zuerst ab (#4140). Was die Schlussrechnung dort
+ * nicht berechnet, und jede Anzahlung, verteilt sich nach den übrigen Leistungen.
+ */
 export function schlussErloesPositionen(
   positionen: readonly InvoiceRevenuePosition[],
   rest: readonly TaxBreakdown[],
   abzuege: ReadonlyMap<string, readonly TaxBreakdown[]>,
+  teilleistungen: ReadonlyMap<string, readonly InvoiceRevenuePosition[]> = new Map(),
 ): Map<string | null, InvoiceRevenuePosition[]> {
   const zuweisung = positionen.filter((zeile) => !zeile.deductionOf);
   const saetze = new Map<BasisPoints, Cents>(zuweisung.map(({ taxRate }) => [taxRate, 0]));
@@ -123,21 +153,22 @@ export function schlussErloesPositionen(
   const gesamt = [...saetze].map(([rate, base]) => ({ rate, base, tax: 0 }));
   const uebrig = invoiceRevenueShares(zuweisung, gesamt);
   const erloese = new Map<string | null, InvoiceRevenuePosition[]>();
-  for (const [id, betraege] of abzuege) {
+  for (const [id, betraege] of [...abzuege].toSorted(([a], [b]) => Number(teilleistungen.has(b)) - Number(teilleistungen.has(a)))) {
     const anteile = betraege.flatMap(({ rate, base }) => {
       const zeilen = uebrig.get(rate) ?? [];
+      const dort = ziehtDortAb(base, zeilen, teilleistungen.get(id)?.filter(({ taxRate }) => taxRate === rate) ?? []);
       const verteilung = verteileErloesabzug(
-        base,
-        zeilen.map((z) => z.betrag),
+        base - dort.reduce((summe, betrag) => summe + betrag, 0),
+        zeilen.map((z, i) => z.betrag - dort[i]!),
       );
       const verteilt = zeilen.flatMap((zeile, i) => {
         const { betrag: _, ...kostenstellen } = zeile;
-        const net = verteilung[i]!;
+        const net = dort[i]! + verteilung[i]!;
         zeile.betrag -= net;
         return net === 0 ? [] : [{ taxRate: rate, net, ...kostenstellen }];
       });
       // Ein Satz ohne Leistungsanteil bleibt sowohl am Abzug als auch im Schlussrest ohne Kostenstelle.
-      const nichtZuordenbar = base - verteilung.reduce((summe, betrag) => summe + betrag, 0);
+      const nichtZuordenbar = base - verteilt.reduce((summe, { net }) => summe + net, 0);
       if (nichtZuordenbar !== 0) {
         zeilen.push({ betrag: -nichtZuordenbar });
         uebrig.set(rate, zeilen);

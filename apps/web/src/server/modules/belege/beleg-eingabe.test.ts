@@ -39,6 +39,22 @@ describe("positionenDerAbrechnung: Entnahmen mit der Steuer der Differenz", () =
     expect(neu.reduce((summe, p) => summe + p.net, 0)).toBe(4_626);
   });
 
+  it("teilt auch eine Entnahme mit passender Steuer neu, deren Netto nicht zum Satz passt (Nachprüfung #4240)", () => {
+    // 20 % von 100,02 € sind 20,00 €, nicht 20,02 €; die Steuer 1,40 € passt zu beiden
+    const alt: Zeile[] = [
+      { net: 80_000, tax: null },
+      { net: 20_000, tax: 380, parentId: 1 },
+      { net: 8_000, tax: null, taxRate: 700 },
+      { net: 2_002, tax: 140, parentId: 3, taxRate: 700 },
+    ];
+    expect(betraege(alt)).toEqual([
+      [80_000, 15_200],
+      [20_000, 3_800],
+      [8_002, 560],
+      [2_000, 140],
+    ]);
+  });
+
   it("lässt eine Position auf den Cent stehen, die schon zum Satz passt", () => {
     // 20 % von 107,06 € sind 21,41 €; 21,42 € ist mit dem Rundungscent einer Gruppe auch richtig
     const alt: Zeile[] = [

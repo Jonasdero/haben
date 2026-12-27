@@ -4450,15 +4450,36 @@
     {
       "idx": 635,
       "version": "7",
-      "when": 1798293905480,
-      "tag": "0635_good_shinko_yamashiro",
+      "when": 1798283733650,
+      "tag": "0635_ansprechpartner_abteilung",
       "breakpoints": true
     },
     {
       "idx": 636,
       "version": "7",
-      "when": 1798293919359,
-      "tag": "0636_kasse_zaehlungen_trigger",
+      "when": 1798329509464,
+      "tag": "0636_bank_umbuchung_automatisch",
+      "breakpoints": true
+    },
+    {
+      "idx": 637,
+      "version": "7",
+      "when": 1798351302977,
+      "tag": "0637_psp_abgerufen",
+      "breakpoints": true
+    },
+    {
+      "idx": 638,
+      "version": "7",
+      "when": 1798359886659,
+      "tag": "0638_good_shinko_yamashiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 639,
+      "version": "7",
+      "when": 1798359890522,
+      "tag": "0639_kasse_zaehlungen_trigger",
       "breakpoints": true
     }
   ]

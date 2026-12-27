@@ -19,7 +19,8 @@ import { inArray } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { gegenSaldenvortrag } from "./euer-import-steuer.ts";
 import { externalSettlementLinks } from "./import-zahlungsbezuege.ts";
-import { offenerSaldo, rechnungsAnteile, type Rechnungskosten } from "./euer-journal-anteile.ts";
+import { rechnungsAnteile, type Rechnungskosten } from "./euer-journal-anteile.ts";
+import { offenerSaldo } from "./euer-journal-stand.ts";
 import { bloecke, buchungen, istImportVortrag, offenerPosten, type Buchung, type Zeile } from "./euer-journal-buchungen.ts";
 
 export interface ImportAnteil {

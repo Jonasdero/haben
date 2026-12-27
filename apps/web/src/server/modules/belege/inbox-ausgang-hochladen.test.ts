@@ -153,4 +153,31 @@ describe.skipIf(!testDatabaseUrl)("Mehrere Ausgangsrechnungen hochladen (Postgre
       expect(staende).not.toContain("uebernommen");
     }
   });
+
+  it("ein NUL im Dateinamen hält die anderen Dateien nicht auf (Nachprüfung #4206)", async () => {
+    const ergebnis = await hochladen({ ...ohneERechnung("nul"), filename: "nu\u0000l.pdf" }, ohneERechnung("danach"));
+    expect(ergebnis.map((e) => [e.filename, e.stand])).toEqual([
+      ["nul.pdf", "neu"],
+      ["danach.pdf", "neu"],
+    ]);
+    expect((await belege.listOutgoing()).map((r) => r.filename).sort()).toEqual(["danach.pdf", "nul.pdf"]);
+  });
+
+  it("eine zu große Datei ohne Namen heißt wie die anderen ohne Namen (Nachprüfung #4206)", async () => {
+    const gross = new File([new Uint8Array(20 * 1024 * 1024 + 1)], "");
+    const [ergebnis] = await belege.hochladenAusgang(actor, [gross]);
+    expect(ergebnis).toMatchObject({ filename: "Rechnung.pdf", stand: "abgelehnt", grund: "Größer als 20 MB." });
+  });
+
+  it("nimmt höchstens 50 Dateien auf einmal an, auch ohne die Oberfläche (Nachprüfung #4206)", () => {
+    const form = (n: number) => {
+      const data = new FormData();
+      for (let i = 0; i < n; i++) data.append("files", new File([new Uint8Array([1])], `${i}.pdf`));
+      return data;
+    };
+    expect(belege.ausgangsDateien(form(50))).toHaveLength(50);
+    expect(() => belege.ausgangsDateien(form(51))).toThrow("Höchstens 50 Dateien auf einmal.");
+    expect(() => belege.ausgangsDateien(form(0))).toThrow("Keine Datei ausgewählt.");
+    expect(() => belege.ausgangsDateien({})).toThrow("FormData erwartet");
+  });
 });

@@ -79,6 +79,7 @@ function eventsOf(movementIds: ReadonlySet<string>) {
 interface Vorhanden {
   schonGebuendelt?: ReadonlySet<string>;
   bekannt?: ReadonlyMap<string, { order?: string; verrechnet: number }>;
+  alsUnbekannt?: ReadonlySet<string>;
 }
 
 /** Verlauf als Kontoauszug lesen, ohne ihn zu buchen (Vorschau und Tests) */
@@ -89,6 +90,7 @@ export function etsyStatement(entries: EtsyLedgerEntry[], options: EtsyImportOpt
     gebuehrenBis: options.gebuehrenBis,
     schonGebuendelt: vorhanden.schonGebuendelt,
     bekannt: vorhanden.bekannt,
+    alsUnbekannt: vorhanden.alsUnbekannt,
   });
 }
 
@@ -122,18 +124,25 @@ async function bekannteZeilen(shopId: string, entries: EtsyLedgerEntry[]): Promi
   return new Map(rows.map((r) => [r.id, { order: r.zweck?.match(/Etsy Bestellung (\d+)/)?.[1], verrechnet: Number(r.umsatz) - Number(r.zeile) }]));
 }
 
-/** Sammelzeilen (Art und Monat), die schon im Konto stehen; ihre Bankreferenz ist „etsy-<art>-<JJJJ-MM>“ */
-async function sammelzeilenImKonto(accountId: string): Promise<Set<string>> {
+/**
+ * Was die Bankreferenzen des Kontos verraten: Sammelzeilen (Art und Monat, „etsy-<art>-<JJJJ-MM>“) und die entry_id der
+ * Zeilen, die mit unbekanntem Typ ins Konto kamen („etsy-<entry_id>“ mit dem Zweck „Etsy <typ> · <tag>“). Diese führt
+ * `import_movements` nicht, `bekannteZeilen` findet sie also nicht.
+ */
+async function ausDemKonto(accountId: string): Promise<{ schonGebuendelt: Set<string>; alsUnbekannt: Set<string> }> {
   const rows = await db
-    .select({ reference: schema.bankTransactions.bankReference })
+    .select({ reference: schema.bankTransactions.bankReference, zweck: schema.bankTransactions.purpose })
     .from(schema.bankTransactions)
     .where(and(eq(schema.bankTransactions.bankAccountId, accountId), like(schema.bankTransactions.bankReference, "etsy-%")));
-  const kennungen = new Set<string>();
-  for (const { reference } of rows) {
-    const treffer = reference?.match(/^etsy-([a-z]+-\d{4}-\d{2})$/);
-    if (treffer?.[1]) kennungen.add(treffer[1]);
+  const schonGebuendelt = new Set<string>();
+  const alsUnbekannt = new Set<string>();
+  for (const { reference, zweck } of rows) {
+    const sammel = reference?.match(/^etsy-([a-z]+-\d{4}-\d{2})$/)?.[1];
+    if (sammel) schonGebuendelt.add(sammel);
+    const zeile = reference?.match(/^etsy-(\d+)$/)?.[1];
+    if (zeile && zweck?.startsWith("Etsy ")) alsUnbekannt.add(zeile);
   }
-  return kennungen;
+  return { schonGebuendelt, alsUnbekannt };
 }
 
 /** Den Verlauf ins Konto des Dienstleisters übernehmen */
@@ -153,7 +162,7 @@ export async function importEtsyLedger(actor: string, entries: EtsyLedgerEntry[]
     };
   }
   const statement = etsyStatement(entries, options, {
-    schonGebuendelt: await sammelzeilenImKonto(account.id),
+    ...(await ausDemKonto(account.id)),
     bekannt: await bekannteZeilen(abruf.shopId, entries),
   });
   const result: EtsyImportResult = {

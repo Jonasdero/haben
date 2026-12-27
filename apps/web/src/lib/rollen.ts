@@ -45,6 +45,7 @@ const STEUERBERATUNG_SEITEN = [
   /^\/auswertungen\/liquiditaet(\/rueckblick)?$/,
   /^\/auswertungen\/vertraege$/,
   /^\/auswertungen\/vorpruefung$/,
+  /^\/auswertungen\/planung$/,
   /^\/buchungen$/,
   /^\/konten$/,
   /^\/konten\/\d{4,8}$/,

@@ -30,8 +30,9 @@ type ConfirmDialogProps = {
    */
   zweite?: { label: string; onConfirm: () => void };
   /**
-   * Der Knopf, der nach dem Schließen den Fokus erhält, wenn die Rückfrage erst aus der Antwort auf eine bestätigte Aktion
-   * kommt (#4135): Der Knopf ist dann noch gesperrt und der Fokus liegt auf body. Sonst das Element, das ihn beim Öffnen hatte
+   * Der Auslöser, wenn die Rückfrage erst mit der Antwort des Servers kommt und er so lange gesperrt war (#4135): Er hat den
+   * Fokus dann schon verloren und bekommt ihn nach dem Schließen. Steht der Fokus beim Öffnen woanders, etwa in einem Feld,
+   * in dem man inzwischen schreibt, geht er dorthin zurück
    */
   fokusDanach?: RefObject<HTMLElement | null>;
   /** Die Folgen, als ein oder mehrere Absätze */
@@ -102,8 +103,12 @@ function OpenConfirmDialog({
     cancel.current?.focus();
     // Der Dialog verschwindet aus dem Dokument, ohne close(): Dann gibt der Browser den Fokus nicht von selbst zurück
     return () => {
-      const ziel = fokusDanach?.current ?? trigger;
+      const ausloeser = fokusDanach?.current;
+      // Verloren heißt: auf body oder, in Safari nach einem Klick, auf <main>. Beide enthalten den Auslöser
+      const ziel = ausloeser && trigger?.contains(ausloeser) ? ausloeser : trigger;
       if (ziel instanceof HTMLElement) returnFocus(ziel);
+      // Das Element kann inzwischen weg oder versteckt sein, etwa in einem Flyout, das sich mit dem Öffnen geschlossen hat
+      if (ausloeser && ziel !== ausloeser && document.activeElement === document.body) returnFocus(ausloeser);
     };
   }, [fokusDanach]);
 

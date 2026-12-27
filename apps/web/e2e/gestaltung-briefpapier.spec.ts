@@ -1,7 +1,23 @@
 import { expect, test } from "@playwright/test";
-import { warteAufHydrierung } from "./warten.ts";
+import { bilder, fokusAuf, warteAufHydrierung } from "./warten.ts";
+import { serverAnhalten } from "./bank-panel.ts";
 import { belegTextFeld } from "./editor-abschnitte.ts";
-import { pdfMitFormularfeld, einstellungen, vorschauKnopf, blatt, svg, gesetzt, panel, fuss, briefbogenPng, gestaltungEinrichten } from "./gestaltung.ts";
+import {
+  pdfMitFormularfeld,
+  einstellungen,
+  vorschauKnopf,
+  blatt,
+  svg,
+  gesetzt,
+  panel,
+  fuss,
+  briefbogenPng,
+  gestaltungEinrichten,
+  amUnterenRandDruecken,
+  aufrufScheitert,
+  meldungMitNeuenDaten,
+  neueDatenSpaeter,
+} from "./gestaltung.ts";
 
 /**
  * Gestaltung der Belege (#113), Briefpapier: hochladen, Seiten, Fußzeile weglassen und die Vorschau auf einem langen Blatt. Eigener Durchlauf mit eigener Firma (e2e/gestaltung.ts).
@@ -35,11 +51,31 @@ test("Briefpapier: hochladen, Seiten wählen, entfernen", async ({ browser }) =>
   const page = await einstellungen(browser);
   const karte = page.getByRole("region", { name: "Briefpapier" });
   await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
-  await karte.getByLabel("Datei für das Briefpapier").setInputFiles("public/icon-192.png");
+  // Der Fokus bleibt auf dem Knopf, bei Fehler und Erfolg; der heißt danach „Anderes Briefpapier wählen“ (#4225)
+  const waehlen = async (knopf: string, datei: string | { name: string; mimeType: string; buffer: Buffer }) => {
+    const [auswahl] = await Promise.all([page.waitForEvent("filechooser"), amUnterenRandDruecken(karte.getByRole("button", { name: knopf }))]);
+    await auswahl.setFiles(datei);
+  };
+  await waehlen("Briefpapier hochladen", { name: "zu-gross.png", mimeType: "image/png", buffer: Buffer.alloc(2 * 1024 * 1024 + 1) });
+  await expect(karte.getByRole("alert")).toContainText("höchstens 2 MB");
+  await waehlen("Briefpapier hochladen", { name: "kaputt.png", mimeType: "image/png", buffer: Buffer.from("kein Bild") });
+  await expect(karte.getByRole("alert")).toContainText("Als Briefpapier gehen PNG, JPEG und PDF.");
+  await bilder(page);
+  await expect(karte.getByRole("button", { name: "Briefpapier hochladen" })).toBeFocused();
+  await waehlen("Briefpapier hochladen", "public/icon-192.png");
   await expect(karte.getByRole("img", { name: "Aktuelles Briefpapier" })).toBeVisible();
+  await expect(karte.getByRole("status").last()).toContainText("Briefpapier gespeichert.");
+  await bilder(page);
+  await expect(karte.getByRole("button", { name: "Anderes Briefpapier wählen" })).toBeFocused();
   await karte.getByRole("button", { name: "Alle Seiten" }).click();
-  await karte.getByRole("button", { name: "Speichern" }).click();
-  await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
+  // Scheitert das Speichern, behält der Knopf den Fokus; danach ist er gesperrt und die Meldung bekommt ihn (#4246)
+  const speichern = karte.getByRole("button", { name: "Speichern" });
+  await aufrufScheitert(page);
+  await speichern.press("Enter");
+  await expect(karte.getByRole("alert")).toBeVisible();
+  await fokusAuf(page, speichern);
+  await speichern.press("Enter");
+  await fokusAuf(page, karte.getByRole("status").filter({ hasText: "Gespeichert. Gilt" }));
 
   await page.reload();
   await warteAufHydrierung(page);
@@ -47,9 +83,30 @@ test("Briefpapier: hochladen, Seiten wählen, entfernen", async ({ browser }) =>
   await karte.getByRole("button", { name: "Erste Seite" }).click();
   await karte.getByRole("button", { name: "Speichern" }).click();
   await expect(karte.getByRole("status").last()).toContainText("Gespeichert");
-  await karte.getByRole("button", { name: "Entfernen" }).click();
-  await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).click();
+  const entfernen = async () => {
+    await amUnterenRandDruecken(karte.getByRole("button", { name: "Entfernen" }));
+    await page.getByRole("dialog", { name: "Briefpapier entfernen?" }).getByRole("button", { name: "Entfernen" }).press("Enter");
+  };
+  // Wer inzwischen in einer anderen Karte ist, behält den Fokus dort (#4225)
+  const logo = page.getByRole("button", { name: "Logo hochladen" });
+  const server = await serverAnhalten(page);
+  server.anhalten();
+  await entfernen();
+  await server.wartet();
+  await logo.focus();
+  await server.freigeben();
   await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+  await bilder(page);
+  await expect(logo).toBeFocused();
+  // Auch wenn die neuen Daten später kommen, bleiben Fokus und Meldung im Bild (#4246)
+  const meldung = (text: string) => karte.getByRole("status").filter({ hasText: text });
+  await neueDatenSpaeter(page);
+  await meldungMitNeuenDaten(page, meldung("Briefpapier gespeichert."), () => waehlen("Briefpapier hochladen", "public/icon-192.png"));
+  await expect(karte.getByRole("img", { name: "Aktuelles Briefpapier" })).toBeVisible();
+  await meldungMitNeuenDaten(page, meldung("Briefpapier entfernt."), entfernen);
+  await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
+  // „Entfernen“ gibt es ohne Briefpapier nicht mehr, der Fokus geht auf die Meldung (#4225)
+  await fokusAuf(page, meldung("Briefpapier entfernt."));
   await page.context().close();
 });
 
@@ -58,12 +115,17 @@ test("ungeeignetes PDF erst nach Bestätigung nur als Bild speichern", async ({ 
   const karte = page.getByRole("region", { name: "Briefpapier" });
   const datei = { name: "briefpapier.pdf", mimeType: "application/pdf", buffer: pdfMitFormularfeld() };
 
-  await karte.getByLabel("Datei für das Briefpapier").setInputFiles(datei);
+  // Über den Knopf statt direkt ins Eingabefeld: Nur dann hat er vor der Rückfrage den Fokus
+  const hochladen = karte.getByRole("button", { name: "Briefpapier hochladen" });
+  const [auswahl] = await Promise.all([page.waitForEvent("filechooser"), hochladen.press("Enter")]);
+  await auswahl.setFiles(datei);
   const rueckfrage = page.getByRole("dialog", { name: "PDF nur als Bild verwenden?" });
   await expect(rueckfrage.getByText("Dieses PDF lässt sich nicht verlustfrei als Briefpapier einbinden.")).toBeVisible();
   await expect(rueckfrage.getByText("Das PDF enthält Formularfelder.")).toBeVisible();
   await expect(rueckfrage.getByRole("button", { name: "Als Bild speichern" })).toBeVisible();
-  await rueckfrage.getByRole("button", { name: "Abbrechen" }).click();
+  await rueckfrage.getByRole("button", { name: "Abbrechen" }).press("Enter");
+  await expect(rueckfrage).toHaveCount(0);
+  await expect(hochladen).toBeFocused();
   await expect(karte.getByText("Noch kein Briefpapier.")).toBeVisible();
 
   await karte.getByLabel("Datei für das Briefpapier").setInputFiles(datei);

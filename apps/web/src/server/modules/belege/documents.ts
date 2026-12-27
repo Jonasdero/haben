@@ -26,7 +26,7 @@ import {
   SYSTEM_ACTOR,
 } from "./extraction-queue.ts";
 import { loadFile, sniff } from "../../storage.ts";
-import { documentFileProblem } from "./belegdatei.ts";
+import { dateiname, documentFileProblem } from "./belegdatei.ts";
 import { belegHinweis, detectBeleg, partiesOfEInvoice, partiesOfExtraction } from "./own-invoice.ts";
 import { pdfTextLines } from "./pdf-text.ts";
 import { textebeneNachUpload } from "../textebene/index.ts";
@@ -264,7 +264,7 @@ export async function uploadDocument(actor: string, file: { bytes: Uint8Array; f
     actor,
     {
       bytes: file.bytes,
-      filename: file.filename.slice(0, 200),
+      filename: dateiname(file.filename),
       mimeType: type.mimeType,
       note: options.note ?? "",
       reference: options.reference ?? null,

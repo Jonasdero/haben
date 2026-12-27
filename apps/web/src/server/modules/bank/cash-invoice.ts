@@ -118,22 +118,26 @@ export async function createCashInvoiceEntry(actor: string, input: CashInvoiceIn
         ),
       ),
     });
-    const [row] = await insertCashEntry(tx, {
-      id,
-      number: await nextNumber(tx),
-      date: parsed.date,
-      amount: parsed.amount,
-      kind: "rechnung",
-      text,
-      invoiceId: invoice.id,
-      taxShares,
-      taxSharesInvoiceId: invoice.id,
-      journalEntryId,
-    });
+    const [row] = await insertCashEntry(
+      tx,
+      {
+        id,
+        number: await nextNumber(tx),
+        date: parsed.date,
+        amount: parsed.amount,
+        kind: "rechnung",
+        text,
+        invoiceId: invoice.id,
+        taxShares,
+        taxSharesInvoiceId: invoice.id,
+        journalEntryId,
+      },
+      ausfall,
+    );
     // Der ganze Rest, wie im Formular: Mindern offene Korrekturen ihn, weist das Ausbuchen ab und nennt den möglichen Betrag (#2136)
     if (parsed.skonto) {
       const skonto = { kind: "skonto", invoiceId: invoice.id, date: parsed.date, cashEntryId: id, amount: open - parsed.amount } as const;
-      await bookWriteOff(tx, books, skonto, ausfall && { taxShares: ausfall });
+      await bookWriteOff(tx, books, skonto, ausfall && { taxShares: ausfall.shares });
     }
     // Der Teil über dem Rechnungsbetrag ist eine eigene Zeile mit der nächsten Nummer, gebucht wie eine Bareinnahme ohne
     // Rechnung; scheitert sie (etwa am Kleinunternehmer-Stand), bucht die Transaktion auch den Rechnungsteil nicht

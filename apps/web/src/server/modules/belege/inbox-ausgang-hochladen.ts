@@ -1,9 +1,11 @@
 import { eq } from "drizzle-orm";
+import { HOECHSTENS_AUSGANGSRECHNUNGEN } from "../../../lib/ausgang-hochladen.ts";
 import { db, schema } from "../../db/index.ts";
+import { UserError } from "../../errors.ts";
 import { sha256Of, sniff } from "../../storage.ts";
-import type { FormDatei } from "../../teil-upload.ts";
+import { type FormDatei, formDateien } from "../../teil-upload.ts";
 import { readForeignFile } from "../rechnungen/index.ts";
-import { documentFileProblem, MAX_DOCUMENT_SIZE } from "./belegdatei.ts";
+import { dateiname, documentFileProblem, MAX_DOCUMENT_SIZE } from "./belegdatei.ts";
 import { hochladenAblegen, outgoingBySha256, wiederOeffnen } from "./inbox-ausgang.ts";
 
 /*
@@ -66,14 +68,24 @@ function ablehnungsgrund(file: { bytes: Uint8Array; filename: string }): string 
 }
 
 async function hochladenDatei(actor: string, upload: FormDatei): Promise<Hochgeladen> {
+  const filename = dateiname(upload.name) || "Rechnung.pdf";
   // Vor dem Einlesen prüfen, die anderen Dateien laufen trotzdem durch
-  if (upload.size > MAX_DOCUMENT_SIZE) return abgelehnt(upload.name, "Größer als 20 MB.");
-  const file = { bytes: new Uint8Array(await upload.arrayBuffer()), filename: upload.name || "Rechnung.pdf" };
+  if (upload.size > MAX_DOCUMENT_SIZE) return abgelehnt(filename, "Größer als 20 MB.");
+  const file = { bytes: new Uint8Array(await upload.arrayBuffer()), filename };
   const grund = ablehnungsgrund(file);
   if (grund) return abgelehnt(file.filename, grund);
   const sha256 = sha256Of(file.bytes);
   const stand = await ablegen(actor, file, sha256);
   return { ...LEER, ...stand, ...(await nummerDer(file)), filename: file.filename, sha256 };
+}
+
+/** Die Dateien aus dem Formular; die Obergrenze gilt auch, wenn jemand die Oberfläche umgeht */
+export function ausgangsDateien(data: unknown): FormDatei[] {
+  if (!(data instanceof FormData)) throw new UserError("FormData erwartet");
+  const files = formDateien(data, "files");
+  if (files.length === 0) throw new UserError("Keine Datei ausgewählt.");
+  if (files.length > HOECHSTENS_AUSGANGSRECHNUNGEN) throw new UserError(`Höchstens ${HOECHSTENS_AUSGANGSRECHNUNGEN} Dateien auf einmal.`);
+  return files;
 }
 
 /** Nacheinander, damit nie mehr als eine Datei zugleich im Speicher liegt */

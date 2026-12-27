@@ -235,6 +235,7 @@ export {
   settlementSchema,
   type SettlementInput,
 } from "./verrechnung.ts";
+export { type ContactTopUp, contactTopUps } from "./guthaben-kontakt.ts";
 export { settleWithTopUp, topUpCandidates, topUpSettlementSchema } from "./guthaben-verrechnung.ts";
 export { bankCsvMappingSchema, csvZuordnungSchema, importCsvZuordnung, importStatementFile, type CsvImportResult } from "./csv-zuordnung.ts";
 export { klaerungView, openConflicts, recordRefusedBatch, resolveConflict, resolveConflictSchema } from "./import-konflikt.ts";
@@ -250,6 +251,7 @@ export {
   MAX_MOVEMENTS,
   type ExternalImportResult,
 } from "./externe-quellen.ts";
+export { abgerufeneZeitraeume } from "./abgerufene-zeitraeume.ts";
 export { abrufbaresKonto, keineExterneQuelle, keineExterneQuelleFuerAbruf } from "./abruf-bindung.ts";
 export { runExistingDuplicateCheck } from "./duplicate-scan.ts";
 export { gezahlteSteuern, letzteVorauszahlungen } from "./gezahlte-steuern.ts";

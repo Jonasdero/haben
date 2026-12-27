@@ -116,5 +116,13 @@ export function kost1Korrektur(u: Umgebung) {
     return summe;
   }
 
-  return { firma, beleg, rechnung, korrektur, verrechne, zahle, steuer, kennzahlen, einnahmen, genannt, steuerkonten };
+  /** Einnahmen der EÜR je Betrieb: Entgelt und vereinnahmte Umsatzsteuer */
+  async function euer() {
+    const { euerJeBetrieb } = await import("./betriebe-euer.ts");
+    const { zuordnung, je } = (await euerJeBetrieb(2026))!;
+    const zeile = (id: string, key: string) => je.get(id)!.euer.einnahmen.find((z) => z.key === key)?.amount ?? 0;
+    return Object.fromEntries(zuordnung.betriebe.map(({ id, name }) => [name, [zeile(id, "einnahmenSteuerpflichtig"), zeile(id, "vereinnahmteUst")]]));
+  }
+
+  return { firma, beleg, rechnung, korrektur, verrechne, zahle, steuer, kennzahlen, euer, einnahmen, genannt, steuerkonten };
 }

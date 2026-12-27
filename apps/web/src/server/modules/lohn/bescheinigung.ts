@@ -1,7 +1,7 @@
 import { lstbKmId, toElsterSteuernummer, type LstbWerte, kalenderjahrZeitraum } from "@haben/core";
 import { buildLstbAusdruckPdf, companyFilename, namePart } from "@haben/dokumente";
 import { buildLStBStornoXml, buildLStBXml, lstbOhneSchnittstelle, type ElsterClient, type ElsterResult, type LStBAnweisung } from "@haben/elster";
-import { and, eq, isNotNull, sql } from "drizzle-orm";
+import { and, eq, isNotNull, isNull, sql } from "drizzle-orm";
 import { z } from "zod";
 import { withActor } from "../../db/actor.ts";
 import { db, schema, type Db, type Tx } from "../../db/index.ts";
@@ -40,12 +40,13 @@ async function angaben(employeeId: string, year: number, q: Db | Tx): Promise<Ls
   const company = await loadCompany(q);
   const fehler = firmenfehler(company);
   if (fehler.length > 0) throw new LohnError(fehler.join(" "));
-  // Die Angaben zur Person aus der letzten festgeschriebenen Abrechnung des Jahres, wie im Lohnkonto
+  // Die Angaben zur Person aus der letzten festgeschriebenen, nicht stornierten Abrechnung des Jahres, wie im Lohnkonto
   const p = schema.payslips;
   const [letzte] = await q
     .select({ mitarbeiter: p.mitarbeiter })
     .from(p)
-    .where(and(eq(p.employeeId, employeeId), eq(p.year, year), isNotNull(p.lockedAt)))
+    .leftJoin(schema.payslipCancellations, eq(schema.payslipCancellations.payslipId, p.id))
+    .where(and(eq(p.employeeId, employeeId), eq(p.year, year), isNotNull(p.lockedAt), isNull(schema.payslipCancellations.id)))
     .orderBy(sql`${p.month} desc`, sql`${p.createdAt} desc`)
     .limit(1);
   if (!letzte) throw new LohnError(`Für ${year} ist keine Abrechnung festgeschrieben.`);

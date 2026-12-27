@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { normalizeColumnName, suggestMapping, mappingProblem } from "./mapping.ts";
-import { formulaProblem, parseImportAmount, parseImportCountry, parseImportDate, parseImportTaxRate, parseImportUnit } from "./values.ts";
+import { formulaProblem, parseImportAmount, parseImportCountry, parseImportDate, parseImportTaxRate, parseImportTelefon, parseImportUnit } from "./values.ts";
 
 const value = <T>(parsed: { ok: true; value: T } | { ok: false; error: string }) => (parsed.ok ? parsed.value : parsed.error);
 
@@ -104,6 +104,23 @@ describe("formulaProblem (CSV-Injection)", () => {
 
   it("lässt Telefonnummern, negative Zahlen und gewöhnlichen Text durch", () => {
     for (const text of ["+49 221 123456", "-12,50", "Müller GmbH", "Büro = Raum 3"]) expect(formulaProblem(text, "Name")).toBeNull();
+  });
+});
+
+describe("parseImportTelefon (#4166)", () => {
+  it.each([
+    ["+49-171-2345678", "+49-171-2345678"],
+    ["+49 (0)171/234-5678", "+49 (0)171/234-5678"],
+    ["+49  941 123456", "+49 941 123456"],
+    ["'+49-171-2345678", "+49-171-2345678"],
+    ["'0301234567-89", "0301234567-89"],
+    ["", ""],
+  ])("liest „%s“ als „%s“", (raw, telefon) => {
+    expect(parseImportTelefon(raw)).toEqual({ ok: true, value: telefon });
+  });
+
+  it.each(["=1+1", "@SUM(A1)", "+Partner", "+49-171+cmd|' /C calc'!A0", "'=1+1", "''+49 171", "\t=1+1", "+49\u2011171"])("lehnt „%s“ ab", (raw) => {
+    expect(parseImportTelefon(raw)).toEqual({ ok: false, error: "Telefon: nur Ziffern, Leerzeichen und + ( ) / - ." });
   });
 });
 

@@ -104,7 +104,7 @@ async function bookWithRest(
           amount: (await ausbuchbarerRest(input.target.invoiceId, tx)).offen,
         }
       : { ...base, kind: "skontoErhalten", documentId: input.target.documentId },
-    ausfall && { taxShares: ausfall },
+    ausfall && { taxShares: ausfall.shares },
   );
   // Erst hier: Das Ausbuchen ermittelt den Rest nach der Zahlung selbst; weicht er ab, geht auch die Zuordnung zurück
   vergleichen(ausgebucht);
