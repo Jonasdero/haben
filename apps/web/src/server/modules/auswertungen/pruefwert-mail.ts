@@ -1,8 +1,10 @@
 import { and, desc, eq, sql } from "drizzle-orm";
-import { dateiBefund, dateienText, verwaisteDateienText } from "../../../lib/pruefbericht.ts";
+import { kettenbefundeAnzahl, kettenbefundText, dateiBefund, dateienText, verwaisteDateienText } from "../../../lib/pruefbericht.ts";
+import { formatDate } from "../../../lib/format.ts";
 import { db, schema } from "../../db/index.ts";
 import { baseUrl, berlinHour, escapeHtml, loadReminderSettings, MAIL_ACTOR, MailError, send } from "../mail/index.ts";
 import { chainHead, checkIntegrity, fehlerGrund, formatPruefwert, type IntegrityReport } from "./integrity.ts";
+import { vermerkeSeit } from "./befund-erklaerung.ts";
 import type { AbgleichZeile } from "./abgleich.ts";
 
 /** Wöchentliche Mail mit dem Prüfwert des Änderungsprotokolls; Versand und Protokoll über mail */
@@ -44,6 +46,27 @@ function dateienAbsatz(files: IntegrityReport["files"]): string {
   return [`Belegdateien (Prüfung vom ${zeitpunkt.format(files.at)}): ${stand}`, verwaisteDateienText(files, "hinweis")].filter(Boolean).join(" ");
 }
 
+type Vermerke = Awaited<ReturnType<typeof vermerkeSeit>>;
+
+/**
+ * Erklärte Befunde (#2267) stehen getrennt von neuen und lösen allein keinen Alarm aus. Jeder Vermerk seit der letzten Mail
+ * steht einzeln da, auch ohne passenden Befund: So fällt einer auf, den jemand anders angelegt hat. Gibt es keinen, nennt die
+ * Mail wie bei den Dateien drei, die neuesten zuerst.
+ */
+function erklaertAbsatz(erklaert: IntegrityReport["erklaert"], neu: Vermerke, ersteMail: boolean): { text: string; gekuerzt: boolean } {
+  const einzeln = (liste: IntegrityReport["erklaert"]) =>
+    liste.map((p) => `${kettenbefundText(p)} (erklärt am ${formatDate(p.erklaerung.am)} von ${p.erklaerung.von}: „${p.erklaerung.begruendung}“)`).join("; ");
+  const anzahl = `${erklaert.length} ${erklaert.length === 1 ? "erklärter Befund" : "erklärte Befunde"}`;
+  if (neu.length > 0) {
+    const vermerke = `${neu.length} ${neu.length === 1 ? "Vermerk" : "Vermerke"}${ersteMail ? "" : " seit der letzten Mail"}: ${einzeln(neu)}.`;
+    return { text: erklaert.length > 0 ? `${anzahl}. ${vermerke}` : vermerke, gekuerzt: erklaert.length > neu.length };
+  }
+  if (erklaert.length === 0) return { text: "", gekuerzt: false };
+  const gekuerzt = erklaert.length > 3;
+  const neueste = [...erklaert].sort((a, b) => b.erklaerung.nr - a.erklaerung.nr).slice(0, 3);
+  return { text: `${anzahl}: ${einzeln(neueste)}${gekuerzt ? " …" : ""}.`, gekuerzt };
+}
+
 /**
  * Befunde der Mail: gescheiterte Prüfung (#1604), Prüfwert der letzten Mail, der nicht mehr passt (umgeschrieben),
  * Kette, Siegel, Sperren und Abgleich. Der Dateibericht steht für sich.
@@ -64,7 +87,7 @@ function befundeDerWoche(
       : []),
     ...(report && report.problems.length > 0
       ? [
-          `Prüfung von Kette, Siegeln und Sperren: ${report.problems.length}${report.truncated ? " oder mehr" : ""} Befunde. Die Datenbank wurde außerhalb von Haben verändert.`,
+          `Prüfung von Kette, Siegeln und Sperren: ${kettenbefundeAnzahl(report)}. Die Datenbank wurde außerhalb von Haben verändert.`,
           ...report.problems.filter((problem) => problem.art === "sperre").map((problem) => `${problem.tabelle}: ${problem.befund}.`),
         ]
       : []),
@@ -77,6 +100,56 @@ function befundeDerWoche(
         ]
       : []),
   ];
+}
+
+/** Betreff, Text und HTML der wöchentlichen Prüfwert-Mail */
+function pruefwertNachricht({
+  head,
+  now,
+  report,
+  findings,
+  mitBefund,
+  erklaert,
+  systemversand,
+}: {
+  head: NonNullable<Awaited<ReturnType<typeof chainHead>>>;
+  now: Date;
+  report: IntegrityReport | null;
+  findings: string[];
+  mitBefund: boolean;
+  erklaert: { text: string; gekuerzt: boolean };
+  systemversand: boolean;
+}) {
+  const pruefwert = formatPruefwert(head);
+  const stand = zeitpunkt.format(now);
+  const befund = [
+    mitBefund
+      ? findings.join(" ")
+      : `Prüfung von Kette, Siegeln und Sperren: ${report?.erklaert.length ? "kein neuer Befund" : "unverändert"} (${report?.entries} Einträge, ${report?.seals} Siegel).`,
+    erklaert.text,
+    dateienAbsatz(report?.files ?? null),
+    mitBefund || erklaert.gekuerzt ? `Einzelheiten unter ${baseUrl()}/einstellungen?bereich=betrieb` : "",
+  ]
+    .filter(Boolean)
+    .join(" ");
+  const intro = `Prüfwert des Änderungsprotokolls von Haben (${baseUrl()}), Stand ${stand}:`;
+  const aufbewahren =
+    "Bitte diese Mail aufbewahren, nicht nur auf dem Server von Haben. Mit dem Prüfwert lässt sich später zeigen, dass das Änderungsprotokoll und die festgeschriebenen Daten bis zu diesem Stand nicht nachträglich verändert wurden: in Haben unter Einstellungen › Prüfung und Betrieb › Änderungsprotokoll prüfen einfügen und vergleichen.";
+  const hinweis =
+    "Diese Mail kommt höchstens einmal pro Woche, wenn sich etwas geändert hat oder die Prüfung etwas findet. " +
+    (systemversand ? "Versand über deinen Betreiber." : "Abschalten in den E-Mail-Einstellungen.");
+  const triggerHints = report?.triggerHints.join("; ") ?? "";
+  const text = [intro, "", pruefwert, "", befund, ...(triggerHints ? ["", triggerHints] : []), "", aufbewahren, "", hinweis].join("\n");
+  const html = [
+    `<p>${escapeHtml(intro)}</p>`,
+    `<p><code>${escapeHtml(pruefwert)}</code></p>`,
+    `<p>${escapeHtml(befund)}</p>`,
+    ...(triggerHints ? [`<p>${escapeHtml(triggerHints)}</p>`] : []),
+    `<p>${escapeHtml(aufbewahren)}</p>`,
+    `<p><small>${escapeHtml(hinweis)}</small></p>`,
+  ].join("\n");
+  const subject = mitBefund ? `Haben: Änderungsprotokoll mit Befunden (Nr. ${head.seq})` : `Haben: Prüfwert des Änderungsprotokolls (Nr. ${head.seq})`;
+  return { subject, text, html };
 }
 
 /** Prüfungen ohne Anlass für eine Mail höchstens einmal am Tag; im Prozess gemerkt */
@@ -134,36 +207,13 @@ export async function runDuePruefwertMail(now = new Date(), zusatz?: () => Promi
     return null;
   }
 
-  const pruefwert = formatPruefwert(head);
-  const stand = zeitpunkt.format(now);
-  const befund = [
-    mitBefund ? findings.join(" ") : `Prüfung von Kette, Siegeln und Sperren: unverändert (${report?.entries} Einträge, ${report?.seals} Siegel).`,
-    dateienAbsatz(report?.files ?? null),
-    mitBefund ? `Einzelheiten unter ${baseUrl()}/einstellungen?bereich=betrieb` : "",
-  ]
-    .filter(Boolean)
-    .join(" ");
-  const intro = `Prüfwert des Änderungsprotokolls von Haben (${baseUrl()}), Stand ${stand}:`;
-  const aufbewahren =
-    "Bitte diese Mail aufbewahren, nicht nur auf dem Server von Haben. Mit dem Prüfwert lässt sich später zeigen, dass das Änderungsprotokoll und die festgeschriebenen Daten bis zu diesem Stand nicht nachträglich verändert wurden: in Haben unter Einstellungen › Prüfung und Betrieb › Änderungsprotokoll prüfen einfügen und vergleichen.";
-  const hinweis =
-    "Diese Mail kommt höchstens einmal pro Woche, wenn sich etwas geändert hat oder die Prüfung etwas findet. " +
-    ("system" in settings ? "Versand über deinen Betreiber." : "Abschalten in den E-Mail-Einstellungen.");
-  const triggerHints = report?.triggerHints.join("; ") ?? "";
-  const text = [intro, "", pruefwert, "", befund, ...(triggerHints ? ["", triggerHints] : []), "", aufbewahren, "", hinweis].join("\n");
-  const html = [
-    `<p>${escapeHtml(intro)}</p>`,
-    `<p><code>${escapeHtml(pruefwert)}</code></p>`,
-    `<p>${escapeHtml(befund)}</p>`,
-    ...(triggerHints ? [`<p>${escapeHtml(triggerHints)}</p>`] : []),
-    `<p>${escapeHtml(aufbewahren)}</p>`,
-    `<p><small>${escapeHtml(hinweis)}</small></p>`,
-  ].join("\n");
-  const subject = mitBefund ? `Haben: Änderungsprotokoll mit Befunden (Nr. ${head.seq})` : `Haben: Prüfwert des Änderungsprotokolls (Nr. ${head.seq})`;
+  const erklaert = erklaertAbsatz(report?.erklaert ?? [], await vermerkeSeit(known ? lastSeq : 0), !known);
+  const systemversand = "system" in settings;
+  const { subject, text, html } = pruefwertNachricht({ head, now, report, findings, mitBefund, erklaert, systemversand });
   const result = await send(MAIL_ACTOR, {
     kind: "pruefwert",
     to: settings.reminderTo,
-    systemversand: "system" in settings,
+    systemversand,
     subject,
     text,
     html,

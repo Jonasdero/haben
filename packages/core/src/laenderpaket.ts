@@ -14,6 +14,12 @@ export interface Land {
    * Dann darf auch `kilometergeld.hinweis` nicht auf sie verweisen, wie es der deutsche Hinweis tut.
    */
   entfernungspauschale: boolean;
+  /** Ob das Land eine Pauschale je Homeoffice-Tag kennt; ohne sie bietet Haben die Art nicht an (#4073) */
+  homeofficePauschale: boolean;
+  /** Ob das Land die Jahrespauschale fürs Arbeitszimmer kennt; ohne sie bietet Haben die Art nicht an (#4073) */
+  arbeitszimmerPauschale: boolean;
+  /** Formular, in dem die Pauschalen landen; steht im Satz nach „der“ („in die richtigen Zeilen der Anlage EÜR“) */
+  gewinnFormular: string;
   inland: string;
   firmenPlz: {
     muster: RegExp;
@@ -31,6 +37,9 @@ export interface Land {
 export const LAND_DE: Land = {
   kilometergeld: kilometergeldDE,
   entfernungspauschale: true,
+  homeofficePauschale: true,
+  arbeitszimmerPauschale: true,
+  gewinnFormular: "Anlage EÜR",
   inland: "DE",
   firmenPlz: {
     // UPU, Germany, „Postcode type and position“: fünf Ziffern.

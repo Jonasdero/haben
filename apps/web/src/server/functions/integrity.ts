@@ -2,7 +2,15 @@ import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { databaseAccessInfo } from "../db/index.ts";
 import { UserError } from "../errors.ts";
-import { chainHead, checkIntegrity, checkPruefwert, parsePruefwert, runFileCheck } from "../modules/auswertungen/index.ts";
+import {
+  chainHead,
+  checkIntegrity,
+  checkPruefwert,
+  explainFinding,
+  explainFindingSchema,
+  parsePruefwert,
+  runFileCheck,
+} from "../modules/auswertungen/index.ts";
 import { latestStableVersion, listAppVersions } from "../modules/betrieb/index.ts";
 import { erklaerteAbweichungsZeilen } from "../modules/jahreserklaerung/index.ts";
 import { authMiddleware } from "../middleware.ts";
@@ -37,6 +45,15 @@ export const runFileAndIntegrityCheck = createServerFn({ method: "POST" })
   .middleware([authMiddleware])
   .handler(async () => {
     await runFileCheck();
+    return checkIntegrity(undefined, erklaerteAbweichungsZeilen);
+  });
+
+/** Vermerkt einen Befund mit Begründung als erklärt (#2267) und prüft danach neu, weil der Vermerk selbst in der Kette steht */
+export const explainIntegrityFinding = createServerFn({ method: "POST" })
+  .middleware([authMiddleware])
+  .validator(explainFindingSchema)
+  .handler(async ({ data, context }) => {
+    await explainFinding(context.user.id, data);
     return checkIntegrity(undefined, erklaerteAbweichungsZeilen);
   });
 

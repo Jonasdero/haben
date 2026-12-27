@@ -52,6 +52,7 @@ LANGUAGE sql IMMUTABLE AS $$
     'import_resolutions',
     'import_sources',
     'inbox_messages',
+    'integrity_explanations',
     'invoice_post_attachments',
     'invoice_settlements',
     'journal_umstellung',

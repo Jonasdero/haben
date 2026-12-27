@@ -68,7 +68,7 @@ Unter **Kontenkollisionen** nennt die Prüfung außerdem eigene Konten, deren Nu
 
 **Was die Kette nicht kann:** Sie verhindert keine Änderung, sie macht sie sichtbar. Wer vollen Zugriff hat, kann nach einer Änderung auch Kette und Siegel neu berechnen; wer Sperren abschaltet, Daten ändert und sie unverändert wieder einschaltet, hinterlässt an den Sperren keinen Befund. Das fällt nur mit einem Prüfwert auf, der außerhalb des Servers liegt. Hebe den Prüfwert deshalb separat auf.
 
-- Haben schickt den Prüfwert (`Nr. <seq> · <Hash>`) einmal pro Woche per E-Mail an die Adresse für Erinnerungen, wenn sich etwas geändert hat, die Prüfung einen Befund meldet oder es verwaiste Dateien gibt. Mit eigenem Zugang kannst du die Mail unter Einstellungen › E-Mail abschalten. Beim [Systemversand](einrichtung-email.md#versand-über-den-betreiber) ist sie fest eingeschaltet. Die Mail nennt die Befunde zu Kette, Siegeln, Sperren und Dateien sowie Anzahl und Größe verwaister Dateien. Sie meldet auch, wenn die Prüfung scheitert.
+- Haben schickt den Prüfwert (`Nr. <seq> · <Hash>`) einmal pro Woche per E-Mail an die Adresse für Erinnerungen, wenn sich etwas geändert hat, die Prüfung einen neuen Befund meldet oder es verwaiste Dateien gibt. Mit eigenem Zugang kannst du die Mail unter Einstellungen › E-Mail abschalten. Beim [Systemversand](einrichtung-email.md#versand-über-den-betreiber) ist sie fest eingeschaltet. Die Mail nennt die Befunde zu Kette, Siegeln, Sperren und Dateien sowie Anzahl und Größe verwaister Dateien. Sie meldet auch, wenn die Prüfung scheitert.
 - Im Jahresarchiv steht der Prüfwert in `protokoll/pruefwert.txt`.
 
 Einen aufbewahrten Prüfwert fügst du unter „Änderungsprotokoll prüfen“ ein. Stimmt er, sind die Einträge bis zu dieser Nummer unverändert. Fehlt der Eintrag, wurde ein älteres Backup eingespielt oder es wurden Einträge gelöscht.
@@ -81,12 +81,23 @@ Denselben Vergleich macht der wöchentliche [Test-Restore](installation-backup.m
 
 | Befund | Was du tust |
 | --- | --- |
-| Kette, Siegel oder nur anhängbare Zeilen | Schreibende Zugriffe stoppen, mit dem Betreiber klären, was passiert ist, einen außerhalb aufbewahrten Prüfwert vergleichen, im Zweifel aus einem geprüften [Backup wiederherstellen](installation-backup.md#wiederherstellen) und mit der Steuerberatung sprechen |
+| Kette, Siegel oder nur anhängbare Zeilen | Schreibende Zugriffe stoppen, mit dem Betreiber klären, was passiert ist, einen außerhalb aufbewahrten Prüfwert vergleichen, im Zweifel aus einem geprüften [Backup wiederherstellen](installation-backup.md#wiederherstellen) und mit der Steuerberatung sprechen. Geklärt, aber nicht zu beseitigen: [Befund erklären](#befund-erklären) |
 | Sperren abgeschaltet, verändert oder umgangen | Als Betreiber schreibende Zugriffe stoppen und die gemeldeten Objekte mit der Eigentümerverbindung zurücksetzen: Trigger wieder einschalten, gemeldete Vorgaben, Regeln, Zeilensicherheit und fremde Objekte entfernen, gemeldeten Rollen das Ausführen von Triggerfunktionen entziehen (`REVOKE EXECUTE`), fehlende Trigger und Funktionen aus den Migrationen der passenden Version wiederherstellen. Veränderte eingebaute Funktionen von PostgreSQL bringt nur die Wiederherstellung eines frischen Backups zurück. Danach neu verbinden, erneut prüfen und einen außerhalb aufbewahrten Prüfwert vergleichen |
 | Datei fehlt oder ist verändert | Die Datei aus dem [Backup](installation-backup.md#wiederherstellen) zurückholen |
 | Prüfung abgebrochen | Über Kette und Siegel sagt der Bericht dann nichts; die Ursache steht in der Meldung und im Log |
 
 Haben repariert nichts automatisch.
+
+#### Befund erklären
+
+Manche Befunde lassen sich klären, aber nicht mehr beseitigen, etwa ein Siegel, das nach einem Eingriff in die Datenbank fehlt. Der Inhaber vermerkt einen solchen Befund mit **Erklären** und einer Begründung. Danach steht er unter **Erklärte Befunde** mit Begründung, Datum und Person, getrennt von neuen. Die wöchentliche Mail nennt ihre Zahl und einzeln jeden Vermerk seit der letzten Mail; gibt es keinen, die drei neuesten. Nur neue Befunde melden Prüfung und Mail als Alarm.
+
+- **Dauerhaft:** Der Vermerk steht im Änderungsprotokoll und lässt sich weder ändern noch löschen. Einen Vermerk, der im Protokoll fehlt, davon abweicht oder dort einer anderen Person gehört, lässt die Prüfung nicht gelten. Die Mail nennt ihn trotzdem, sofern er im Protokoll steht. Kennst du einen Vermerk nicht, hat jemand anders in deine Datenbank geschrieben.
+- **Nur für diesen Stand:** Haben hält fest, wie der Datensatz beim Vermerk aussah. Ändert ihn danach jemand, ist der Befund wieder neu, auch bei gleichem Wortlaut. Bei Datensätzen ohne eigenes Siegel kann das auch ein Update auslösen, das ihnen ein Feld mit Vorgabewert hinzufügt; dann erklärst du den Befund erneut.
+- **Nicht erklären** lassen sich abgeschaltete oder veränderte Sperren, der Kopf der Kette, eine abgebrochene Prüfung, Befunde zu einem Vermerk selbst und Befunde, die keinen Datensatz nennen. Dafür fehlt der Knopf.
+- **Prüfwert und Test-Restore:** Der [Test-Restore](installation-backup.md#test-restore) schlägt auch bei erklärten Befunden fehl. Der Vergleich mit einem Prüfwert meldet weiter jeden veränderten Eintrag im Protokoll bis zu dieser Nummer.
+
+Ein Vermerk hebt keine Festschreibung auf und ersetzt nicht die Klärung mit der Steuerberatung.
 
 ## Abgleich im Journal
 

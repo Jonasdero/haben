@@ -95,9 +95,10 @@ export function HomeofficeForm({ data, onNotice }: { data: Data; onNotice: (n: N
   return (
     <form ref={form} className="stack" style={{ gap: 12 }} onSubmit={onSubmit} aria-label="Homeoffice-Pauschale" noValidate>
       <p className="small muted" style={{ margin: 0 }}>
-        {formatEuro(satz.proTag)} für jeden Tag, an dem du überwiegend zu Hause gearbeitet hast, höchstens {satz.maxTage} Tage im Jahr ({rest} übrig). Hast du
-        ein häusliches Arbeitszimmer, das den Mittelpunkt deiner Arbeit bildet, setzt du stattdessen die Kosten oder die Jahrespauschale von 1.260 € an, nicht
-        beides. Trag die Tage am besten jeden Monat ein.
+        {formatEuro(satz.proTag)} für jeden Tag, an dem du überwiegend zu Hause gearbeitet hast, höchstens {satz.maxTage} Tage im Jahr ({rest} übrig).{" "}
+        {land.arbeitszimmerPauschale &&
+          "Hast du ein häusliches Arbeitszimmer, das den Mittelpunkt deiner Arbeit bildet, setzt du stattdessen die Kosten oder die Jahrespauschale von 1.260 € an, nicht beides. "}
+        Trag die Tage am besten jeden Monat ein.
       </p>
       <div className="form-grid">
         <Field label="Monat" error={error("month")}>

@@ -4471,15 +4471,29 @@
     {
       "idx": 638,
       "version": "7",
-      "when": 1798359886659,
-      "tag": "0638_good_shinko_yamashiro",
+      "when": 1798356203091,
+      "tag": "0638_befund_erklaerungen",
       "breakpoints": true
     },
     {
       "idx": 639,
       "version": "7",
-      "when": 1798359890522,
-      "tag": "0639_kasse_zaehlungen_trigger",
+      "when": 1798356213825,
+      "tag": "0639_befund_erklaerungen_trigger",
+      "breakpoints": true
+    },
+    {
+      "idx": 640,
+      "version": "7",
+      "when": 1798363059145,
+      "tag": "0640_good_shinko_yamashiro",
+      "breakpoints": true
+    },
+    {
+      "idx": 641,
+      "version": "7",
+      "when": 1798363063304,
+      "tag": "0641_kasse_zaehlungen_trigger",
       "breakpoints": true
     }
   ]

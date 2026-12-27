@@ -2213,6 +2213,27 @@
       "function": "public.haben_reject_truncate()"
     },
     {
+      "table": "public.integrity_explanations",
+      "name": "integrity_explanations_append_only",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER integrity_explanations_append_only BEFORE DELETE OR UPDATE ON public.integrity_explanations FOR EACH ROW EXECUTE FUNCTION public.haben_append_only()",
+      "function": "public.haben_append_only()"
+    },
+    {
+      "table": "public.integrity_explanations",
+      "name": "integrity_explanations_audit",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER integrity_explanations_audit AFTER INSERT ON public.integrity_explanations FOR EACH ROW EXECUTE FUNCTION public.haben_audit()",
+      "function": "public.haben_audit()"
+    },
+    {
+      "table": "public.integrity_explanations",
+      "name": "integrity_explanations_no_truncate",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER integrity_explanations_no_truncate BEFORE TRUNCATE ON public.integrity_explanations FOR EACH STATEMENT EXECUTE FUNCTION public.haben_reject_truncate()",
+      "function": "public.haben_reject_truncate()"
+    },
+    {
       "table": "public.invitations",
       "name": "invitations_audit",
       "enabled": "O",
@@ -4934,8 +4955,8 @@
       "config": [],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "50c5bf8b8b7ad810d13573dfb118633dc8072d90626c349691f83ce1d8aa0331",
-      "definitionHash": "76a85a396b9333724546ae31479f0c59d0266ded4e7116ad420470342817baea"
+      "sourceHash": "aabdca5239f9e180c7d157e4806888d8f4c2e751bd6f888e57a2501e89b5b614",
+      "definitionHash": "cc21b4b890ee0c3b1d7927662c9a1a346408741658bd203687fa9d2ad952cbec"
     },
     {
       "name": "public.haben_bank_duplicate(umsatz_id uuid)",
@@ -4984,6 +5005,22 @@
       "securityDefiner": false,
       "sourceHash": "130cea69d88a86a48ef995b4c6c6c9b3df8e2cb4ecda12510937335f23e0edf5",
       "definitionHash": "ea37e4985a386347d2f45f0b7819db938f5b2fed889e252a2f4b036081d160da"
+    },
+    {
+      "name": "public.haben_befund_stand(art text, tabelle text, zeile text, eintrag bigint, befund text, bis_eintrag bigint)",
+      "config": [
+        "DateStyle=ISO, MDY",
+        "IntervalStyle=postgres",
+        "TimeZone=UTC",
+        "bytea_output=hex",
+        "extra_float_digits=1",
+        "lc_monetary=C",
+        "search_path=public, pg_temp"
+      ],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "eae056707f8cbb147160e55d692904903d9e93ec59ec0bc31d50f74086a61361",
+      "definitionHash": "a25ddfc92753609cfe76caa54a4362c26c55ca9a62df6d658a81506aa354811c"
     },
     {
       "name": "public.haben_betriebe_fest()",
@@ -5906,6 +5943,14 @@
       "definitionHash": "fbc08a334095578986137c8cbdce3f5b98a92905c47a37e5b3cc59f77b9ee524"
     },
     {
+      "name": "public.haben_ohne_leere_felder(datensatz jsonb)",
+      "config": ["search_path=public, pg_temp"],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "de2a94465e76dace6668af3663efed8270665d7e58a96e65944999d07de629df",
+      "definitionHash": "86b1be3a3bb12772e2d3f49f6429858dfd017389104983798e71609bfdccce37"
+    },
+    {
       "name": "public.haben_own_accounts_fest()",
       "config": ["search_path=public, pg_temp"],
       "language": "plpgsql",
@@ -6182,8 +6227,8 @@
       "config": ["search_path=public, pg_temp"],
       "language": "sql",
       "securityDefiner": false,
-      "sourceHash": "29afd80a684666ba8c7e1595a4f8d1ea930bdacf4f13d4250f6240c37a9ffd20",
-      "definitionHash": "0eedf5ee30145b1fb207af8fc446a8c9d0429d2e5621681bc05fd2eb4198c7b0"
+      "sourceHash": "b842ce8895b81c8976eae0d70d7c230163000305a67a7c84c758f6d8ed55fdd3",
+      "definitionHash": "7a049e1ff9552dc5cea5bc0b3ab385be11f4f99fd4b0c0f0b434cc22e76b9730"
     },
     {
       "name": "public.haben_seal_legacy(doc jsonb, cols jsonb)",
@@ -6208,6 +6253,14 @@
       "securityDefiner": false,
       "sourceHash": "1e05ac2647ffa561f44ba97b41c141716886f28b97bfa83fdeace2859675d43c",
       "definitionHash": "ccc1706473e6b8e3cf6c9d2f8306f4f8e285090e4206118a8c0b6b3239ff93ea"
+    },
+    {
+      "name": "public.haben_seal_neue_felder(felder jsonb, doc jsonb)",
+      "config": [],
+      "language": "sql",
+      "securityDefiner": false,
+      "sourceHash": "321a5b65305701fa5260f383def7523191bfb8f9af489f55be02220aaf7ce03b",
+      "definitionHash": "07e49f5e8f59424486ac5cf3505892495a9e5abb81214a7bc3753235b7ed2e48"
     },
     {
       "name": "public.haben_seal_path(VARIADIC keys text[])",

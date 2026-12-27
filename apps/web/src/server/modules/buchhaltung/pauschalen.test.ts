@@ -518,6 +518,65 @@ describe.skipIf(!testDatabaseUrl)("Pauschalen (Postgres)", () => {
     ]);
   });
 
+  /** Ein Land ohne die Pauschalen fürs Homeoffice und Arbeitszimmer (#4073), nur für die Dauer des Aufrufs */
+  async function ohneWohnungspauschalen(pruefe: () => Promise<void>) {
+    Object.assign(land, { homeofficePauschale: false, arbeitszimmerPauschale: false });
+    try {
+      await pruefe();
+    } finally {
+      Object.assign(land, { homeofficePauschale: true, arbeitszimmerPauschale: true });
+    }
+  }
+  const homeoffice = { art: "homeoffice", month: "2025-12", tage: 3 } as const;
+  const arbeitszimmer = { art: "arbeitszimmer", jahr: 2025, monate: alleMonate } as const;
+
+  it("bucht in einem Land ohne diese Pauschalen weder Homeoffice noch Arbeitszimmer (#4073)", async () => {
+    await ohneWohnungspauschalen(async () => {
+      await expect(pauschalen.createPauschale(actor, homeoffice, today)).rejects.toThrow(/Für das Homeoffice gibt es hier keine Pauschale/);
+      await expect(pauschalen.createPauschale(actor, arbeitszimmer, today)).rejects.toThrow(/Für das Arbeitszimmer gibt es hier keine Jahrespauschale/);
+    });
+    expect((await pauschalen.listPauschalen(2025)).entries).toHaveLength(0);
+    expect(await sql`select 1 from journal_entries`).toHaveLength(0);
+  });
+
+  it.each([
+    { schalter: "homeofficePauschale", abgelehnt: homeoffice, gebucht: arbeitszimmer, betrag: 126_000 },
+    { schalter: "arbeitszimmerPauschale", abgelehnt: arbeitszimmer, gebucht: homeoffice, betrag: 1800 },
+  ] as const)("sperrt ohne $schalter nur $abgelehnt.art und bucht $gebucht.art weiter (#4073)", async (fall) => {
+    land[fall.schalter] = false;
+    try {
+      await expect(pauschalen.createPauschale(actor, fall.abgelehnt, today)).rejects.toThrow(/gibt es hier keine/);
+      expect(await pauschalen.createPauschale(actor, fall.gebucht, today)).toMatchObject({ art: fall.gebucht.art, amount: fall.betrag });
+    } finally {
+      land[fall.schalter] = true;
+    }
+  });
+
+  it.each([
+    { kontenrahmen: "SKR03", versteuerung: "ist", einlage: "1890", tage: "4287", zimmer: "4288" },
+    { kontenrahmen: "SKR04", versteuerung: "soll", einlage: "2180", tage: "6347", zimmer: "6348" },
+  ])("lässt dort vorhandene Einträge in der Liste und storniert sie, $kontenrahmen und $versteuerung (#4073)", async (fall) => {
+    await sql`update company set kontenrahmen = ${fall.kontenrahmen}, versteuerung = ${fall.versteuerung} where id = 1`;
+    const home = await pauschalen.createPauschale(actor, homeoffice, today);
+    const zimmer = await pauschalen.createPauschale(actor, arbeitszimmer, today);
+    await ohneWohnungspauschalen(async () => {
+      expect((await pauschalen.listPauschalen(2025)).entries).toHaveLength(2);
+      await pauschalen.reversePauschale(actor, home.id);
+      await pauschalen.reversePauschale(actor, zimmer.id);
+      expect((await pauschalen.listPauschalen(2025)).entries.filter((e) => !e.reversesId)).toMatchObject([{ storniert: true }, { storniert: true }]);
+    });
+    for (const [row, konto, betrag] of [
+      [home, fall.tage, 1800],
+      [zimmer, fall.zimmer, 126_000],
+    ] as const) {
+      const [storno] = await sql`select journal_entry_id from pauschalen where reverses_id = ${row.id}`;
+      expect(await linesOf(storno!.journal_entry_id)).toEqual([
+        { date: "2025-12-31", locked: true, account: fall.einlage, debit: betrag, credit: 0 },
+        { date: "2025-12-31", locked: true, account: konto, debit: 0, credit: betrag },
+      ]);
+    }
+  });
+
   it("weist die Entfernungspauschale in eigener Zeile der Anlage EÜR aus, nicht als Nutzungseinlage der Fahrten", async () => {
     await pauschalen.createPauschale(actor, wege("2026-03", 15, 12), today);
     await pauschalen.createPauschale(actor, { art: "fahrt", date: "2026-03-10", description: "Kunde", km: 100, fahrzeug: "pkw", hinUndZurueck: false }, today);

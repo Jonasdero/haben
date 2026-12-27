@@ -34,6 +34,17 @@ const ARTEN: { value: PauschaleArt; label: string }[] = [
   { value: "entfernung", label: "Wege zur Betriebsstätte" },
   { value: "arbeitszimmer", label: "Arbeitszimmer (Jahr)" },
 ];
+
+/** Die Arten, die das Land der Installation kennt (#3957, #4073); Fahrt und Verpflegung gibt es immer */
+function artenDesLandes() {
+  const gibtEs: Partial<Record<PauschaleArt, boolean>> = {
+    homeoffice: land.homeofficePauschale,
+    entfernung: land.entfernungspauschale,
+    arbeitszimmer: land.arbeitszimmerPauschale,
+  };
+  return ARTEN.filter((a) => gibtEs[a.value] ?? true);
+}
+
 function PauschalenPage() {
   const { rechtsform } = Route.useRouteContext();
   if (!isEinzelunternehmen(rechtsform)) return <OnlyEinzelunternehmen />;
@@ -43,7 +54,8 @@ function PauschalenPage() {
 function PauschalenList() {
   const data = Route.useLoaderData();
   const { year } = data;
-  const [art, setArt] = useState<PauschaleArt>("homeoffice");
+  const arten = artenDesLandes();
+  const [art, setArt] = useState<PauschaleArt>(() => arten[0]!.value);
   const [notice, setNotice] = useState<Notice>(null);
   const [kost1Id, setKost1Id] = useState("");
   const navigate = useNavigate();
@@ -66,8 +78,9 @@ function PauschalenList() {
         </div>
       </div>
       <p className="muted small" style={{ margin: 0, maxWidth: 760 }}>
-        Ausgaben ohne Beleg: Homeoffice-Tage, Fahrten mit dem eigenen Auto{land.entfernungspauschale && ", Wege zur Betriebsstätte"} und Verpflegung auf
-        Geschäftsreisen mindern den Gewinn, ohne dass du etwas bezahlt hast, das einen Beleg hätte.
+        Ausgaben ohne Beleg: {land.homeofficePauschale && "Homeoffice-Tage, "}Fahrten mit dem eigenen Auto
+        {land.entfernungspauschale && ", Wege zur Betriebsstätte"} und Verpflegung auf Geschäftsreisen mindern den Gewinn, ohne dass du etwas bezahlt hast, das
+        einen Beleg hätte.
       </p>
 
       <Kennzahlen data={data} />
@@ -78,15 +91,15 @@ function PauschalenList() {
             Pauschale eintragen
           </h2>
           <p className="muted small" style={{ margin: 0 }}>
-            Haben bucht sie als Ausgabe an Privateinlage und trägt sie in die richtigen Zeilen der <Link to="/jahreserklaerung">Anlage EÜR</Link> ein. Halte
-            fest, wann du wo warst (Kalender, Fahrtenliste); das Finanzamt kann danach fragen.
+            Haben bucht sie als Ausgabe an Privateinlage und trägt sie in die richtigen Zeilen der <GewinnFormular /> ein. Halte fest, wann du wo warst
+            (Kalender, Fahrtenliste); das Finanzamt kann danach fragen.
           </p>
           <Field label="Art der Pauschale">
             {(control) => (
               <Select
                 {...control}
                 value={art}
-                options={ARTEN.filter((a) => a.value !== "entfernung" || land.entfernungspauschale)}
+                options={arten}
                 onChange={(a) => {
                   setArt(a as PauschaleArt);
                   setNotice(null);
@@ -113,15 +126,23 @@ function PauschalenList() {
   );
 }
 
+/** Das Formular, in dem die Pauschalen landen; verlinkt nur, wo es die deutsche Jahreserklärung gibt (#4073) */
+function GewinnFormular() {
+  if (land.inland !== "DE") return land.gewinnFormular;
+  return <Link to="/jahreserklaerung">{land.gewinnFormular}</Link>;
+}
+
 function Kennzahlen({ data }: { data: Data }) {
   const { year, totals, homeoffice, summe, ausschluss } = data;
   return (
     <div className="grid-5" style={{ marginBottom: 16 }}>
-      <div className="card">
-        <div className="kpi-label">Homeoffice</div>
-        <div className="kpi-value">{formatEuro(totals.homeoffice)}</div>
-        <div className="small muted">{homeoffice.maxTage ? `${homeoffice.tage} von ${homeoffice.maxTage} Tagen` : "erst ab 2020"}</div>
-      </div>
+      {land.homeofficePauschale && (
+        <div className="card">
+          <div className="kpi-label">Homeoffice</div>
+          <div className="kpi-value">{formatEuro(totals.homeoffice)}</div>
+          <div className="small muted">{homeoffice.maxTage ? `${homeoffice.tage} von ${homeoffice.maxTage} Tagen` : "erst ab 2020"}</div>
+        </div>
+      )}
       <div className="card">
         <div className="kpi-label">Fahrten</div>
         <div className="kpi-value">{formatEuro(totals.fahrt)}</div>
@@ -139,11 +160,13 @@ function Kennzahlen({ data }: { data: Data }) {
           <div className="small muted">Entfernungspauschale</div>
         </div>
       )}
-      <div className="card">
-        <div className="kpi-label">Arbeitszimmer</div>
-        <div className="kpi-value">{formatEuro(totals.arbeitszimmer)}</div>
-        <div className="small muted">1.260 € im Jahr, je Monat 105 € weniger</div>
-      </div>
+      {land.arbeitszimmerPauschale && (
+        <div className="card">
+          <div className="kpi-label">Arbeitszimmer</div>
+          <div className="kpi-value">{formatEuro(totals.arbeitszimmer)}</div>
+          <div className="small muted">1.260 € im Jahr, je Monat 105 € weniger</div>
+        </div>
+      )}
       <SummenKarte year={year} summe={summe} ausschluss={ausschluss.betrag} />
     </div>
   );

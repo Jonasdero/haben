@@ -18,7 +18,7 @@ Für [Rechnungen, Angebote und Mahnungen per E-Mail](rechnungen.md#per-e-mail-ve
 | Antworten an | Optional: Antwortadresse (Reply-To), etwa wenn Haben von einer No-Reply-Adresse sendet |
 | Empfänger der Erinnerungen | Bekommt Fristerinnerungen und die Test-Mail |
 
-**Test-Mail senden** prüft den Zugang. Mit „Prüfwert des Änderungsprotokolls wöchentlich mailen“ bekommt der Empfänger der Erinnerungen einmal pro Woche den aktuellen Prüfwert, wenn sich etwas geändert hat oder die Prüfung einen Befund oder [verwaiste Dateien](installation-backup.md#dokumentenspeicher-prüfen-und-aufräumen) meldet. Bewahre diese Mails auf. Mit ihnen lässt sich später zeigen, dass das Protokoll bis dahin unverändert ist (siehe [Buchhaltung in Haben](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel)).
+**Test-Mail senden** prüft den Zugang. Mit „Prüfwert des Änderungsprotokolls wöchentlich mailen“ bekommt der Empfänger der Erinnerungen einmal pro Woche den aktuellen Prüfwert, wenn sich etwas geändert hat oder die Prüfung einen neuen Befund oder [verwaiste Dateien](installation-backup.md#dokumentenspeicher-prüfen-und-aufräumen) meldet. Bewahre diese Mails auf. Mit ihnen lässt sich später zeigen, dass das Protokoll bis dahin unverändert ist (siehe [Buchhaltung in Haben](buchhaltung.md#manipulationserkennung-hash-kette-und-siegel)).
 
 - **Gmail:** Zwei-Faktor-Anmeldung einschalten und unter myaccount.google.com › Sicherheit › App-Passwörter ein App-Passwort erzeugen; das ist das Passwort für Haben, Benutzername ist die Gmail-Adresse. Eine eigene Gmail-Anbindung über die Google-API braucht es nicht.
 - **GMX und web.de:** im Postfach unter Einstellungen › POP3/IMAP den Zugriff per externem Programm erlauben.
