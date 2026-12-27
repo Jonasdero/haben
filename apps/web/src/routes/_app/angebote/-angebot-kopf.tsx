@@ -1,6 +1,7 @@
 import { quoteRevisionProblem } from "@haben/core";
 import { Link } from "@tanstack/react-router";
 import { QuoteStatus } from "../../../components/QuoteStatus.tsx";
+import { TeilenKnopf } from "../../../components/Teilen.tsx";
 import type { Detail } from "./-finales-angebot.tsx";
 
 /**
@@ -39,6 +40,7 @@ export function QuoteHead({ data, busy, onCopy }: { data: Detail; busy: boolean;
         <a className="btn" href={`/api/angebot/${quote.id}?download`}>
           PDF herunterladen
         </a>
+        <TeilenKnopf pfade={[`/api/angebot/${quote.id}`]} />
         <button type="button" className="btn" onClick={() => onCopy(false)} disabled={busy}>
           Kopieren
         </button>

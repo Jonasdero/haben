@@ -40,6 +40,27 @@ describe("baueZeilenMenue", () => {
   });
 });
 
+describe("Teilen im Menü der Zeile (#4054)", () => {
+  const items = [{ key: "open", label: "Öffnen", href: "/angebote/1" }];
+  const onTeilen = () => {};
+
+  it("steht am Handy zwischen Herunterladen und Drucken", () => {
+    const punkte = baueZeilenMenue({ pdfUrl: "/api/angebot/1", items, includePdf: true, onTeilen });
+    expect(punkte.map((punkt) => punkt.key)).toEqual(["pdf-download", "share", "pdf-print", "open"]);
+    expect(punkte[1]).toMatchObject({ label: "Teilen", onSelect: onTeilen });
+  });
+
+  it("steht am Desktop allein über den übrigen Punkten", () => {
+    const punkte = baueZeilenMenue({ pdfUrl: "/api/angebot/1", items, onTeilen });
+    expect(punkte.map((punkt) => punkt.key)).toEqual(["share", "open"]);
+    expect(punkte[1]?.trenner).toBe(true);
+  });
+
+  it("fehlt, wenn der Browser es nicht kann oder es ein Entwurf ist", () => {
+    expect(baueZeilenMenue({ pdfUrl: "/api/angebot/1", items, includePdf: true, onTeilen: undefined }).map((punkt) => punkt.key)).not.toContain("share");
+  });
+});
+
 describe("entwurfLoeschenPunkt", () => {
   it("steht rot und abgesetzt im Menü und ruft nur die Rückfrage auf", () => {
     const gefragt: string[] = [];

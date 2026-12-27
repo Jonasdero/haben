@@ -165,6 +165,7 @@ function QuotesPage() {
                   <ZeilenAktionen
                     name={`${quote.number ?? "Entwurf"}, ${quote.customer}`}
                     pdfUrl={quote.number ? `/api/angebot/${quote.id}` : `/api/entwurf/angebot/${quote.id}`}
+                    teilen={quote.number ? [`/api/angebot/${quote.id}`] : undefined}
                     busy={busy}
                     items={angebotMenue(
                       quote,

@@ -39,6 +39,7 @@ export function ConfirmationTable({ rows }: { rows: Awaited<ReturnType<typeof ge
           <ZeilenAktionen
             name={`${row.number}, ${row.customer}`}
             pdfUrl={`/api/auftragsbestaetigung/${row.id}`}
+            teilen={[`/api/auftragsbestaetigung/${row.id}`]}
             items={[{ key: "open", label: "Öffnen", icon: "order-confirmation", href: `/auftragsbestaetigungen/${row.id}` }]}
           />
         </div>

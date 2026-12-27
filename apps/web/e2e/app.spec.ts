@@ -26,6 +26,7 @@ import { receiptJpeg } from "./belegbild.ts";
 import { nettoEintragen } from "./beleg-positionen.ts";
 import { pickOptionByKeyboard } from "./pick-option.ts";
 import { bezeichnungFeld } from "./positionen.ts";
+import { geteilt, teilenNachstellen } from "./teilen.ts";
 import { gehe, mitServerAufrufen, warteAufSeite } from "./warten.ts";
 import { abzugSichern } from "./abzug.ts";
 
@@ -883,6 +884,33 @@ test("Mahnung: Gewählte Zinsen und Pauschale stehen in der Forderung und im Bla
   }
 });
 
+/** Eine Mahnung lässt sich teilen, außer solange die Rechnung vom Mahnen ausgenommen ist (#4054) */
+async function mahnungTeilen(rechnungsseite: string) {
+  const tab = await page.context().newPage();
+  try {
+    await teilenNachstellen(tab);
+    await gehe(tab, rechnungsseite);
+    const mahnungen = tab.getByRole("region", { name: "Mahnungen" });
+    const teilen = mahnungen.getByRole("button", { name: /^Teilen: Zahlungserinnerung vom / });
+    await teilen.click();
+    await expect
+      .poll(() => geteilt(tab))
+      .toEqual([[{ name: expect.stringMatching(/^Zahlungserinnerung-.+\.pdf$/), type: "application/pdf", anfang: "%PDF-" }]]);
+
+    await mahnungen.getByRole("button", { name: "Nicht mahnen bis …" }).click();
+    const dialog = tab.getByRole("dialog", { name: "Nicht mahnen bis …" });
+    await dialog.getByLabel("Nicht mahnen bis einschließlich").fill("31.12.2099");
+    await dialog.getByLabel("Grund").fill("Reklamation");
+    await dialog.getByRole("button", { name: "Nicht mahnen", exact: true }).click();
+    await expect(mahnungen).toContainText("Nicht mahnen bis 31.12.2099: Reklamation");
+    await expect(teilen).toHaveCount(0);
+    await mahnungen.getByRole("button", { name: "Aufheben" }).click();
+    await expect(teilen).toBeVisible();
+  } finally {
+    await tab.close();
+  }
+}
+
 test("Ausgeblendete Rechnungsbereiche lassen Korrekturen und den Mahnverlauf sichtbar", async () => {
   await go("/rechnungen/mahnwesen");
   await page.getByRole("link", { name: "Zahlungserinnerung", exact: true }).first().click();
@@ -913,6 +941,7 @@ test("Ausgeblendete Rechnungsbereiche lassen Korrekturen und den Mahnverlauf sic
   const rechnungsseite = new URL(page.url()).pathname;
   const mahnungen = page.getByRole("region", { name: "Mahnungen" });
   await expect(mahnungen.getByRole("button", { name: "per E-Mail" })).toBeVisible();
+  await mahnungTeilen(rechnungsseite);
 
   const bereiche = "/einstellungen?bereich=bereiche";
   const schalter = (name: string) => page.getByRole("checkbox", { name, exact: true });

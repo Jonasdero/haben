@@ -8,6 +8,7 @@ import { entwurfLoeschenPunkt, ZeilenAktionen } from "../../../components/Zeilen
 import { rechnungBild } from "../../../lib/dokument-vorschau.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { VARIANT_TITLE } from "../../../lib/invoice.ts";
+import { rechnungsdateien } from "../../../lib/teilen.ts";
 import { RechnungFenster } from "./-rechnung-fenster.tsx";
 import type { Rechnungszeile } from "./-rechnungsliste-daten.ts";
 
@@ -73,6 +74,7 @@ function Zeile({
       <ZeilenAktionen
         name={`${invoice.number ?? "Entwurf"}, ${invoice.customer}`}
         pdfUrl={invoice.number ? `/api/rechnung/${invoice.id}/pdf` : `/api/entwurf/rechnung/${invoice.id}`}
+        teilen={invoice.number ? rechnungsdateien(invoice) : undefined}
         busy={busy}
         items={rechnungMenue(invoice, onKopieren, onLoeschen)}
       />

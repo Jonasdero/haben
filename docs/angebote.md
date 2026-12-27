@@ -115,6 +115,8 @@ Hast du gerade gegründet und wartest noch auf Steuernummer oder USt-IdNr., kann
 
 **Angebot senden** schickt das PDF über deinen [E-Mail-Zugang](einrichtung-email.md), mit Betreff und Text aus der Vorlage Angebot und den angehakten [Anhängen](#anhänge), [wie bei der Rechnung](rechnungen.md#per-e-mail-versenden). Jeder Versand steht beim Angebot; ✉ in der Liste markiert versendete Angebote. Für Kunden mit Sprache Englisch sind Angebot und E-Mail englisch ([Rechnungen auf Englisch](rechnungen.md#rechnungen-auf-englisch)).
 
+Wo der Browser es kann, gibst du ein festgeschriebenes Angebot mit [**Teilen**](rechnungen.md#teilen) direkt an eine andere App, etwa an einen Messenger.
+
 ### Nachfassen
 
 Ab sieben Tagen vor „Gültig bis“ ([einstellbar](einrichtung.md#ablaufende-angebote)) steht ein offenes Angebot auf der [Übersicht](einrichtung.md#die-übersicht) unter **Zu erledigen**, mehrere als ein Eintrag. **Nachfassen** am Angebot öffnet das Versandformular mit der Vorlage **Angebot nachfassen** ([ändern](rechnungen.md#per-e-mail-versenden)); das PDF und die angehakten [Anhänge](#anhänge) gehen noch einmal mit. Haben sendet nichts von selbst.
@@ -167,7 +169,7 @@ Mit **Als Entwurf übernehmen** legst du ein neues Angebot auf Basis des Origina
 
 ## Auftragsbestätigung und Lieferschein
 
-In den Listen haben Auftragsbestätigungen und festgeschriebene Lieferscheine **PDF herunterladen** und **Drucken**, Lieferschein-Entwürfe **Entwurf löschen** im Menü `⋯`.
+In den Listen haben Auftragsbestätigungen und festgeschriebene Lieferscheine **PDF herunterladen**, **Drucken** und, wo der Browser es kann, [**Teilen**](rechnungen.md#teilen), Lieferschein-Entwürfe **Entwurf löschen** im Menü `⋯`.
 
 Eine **festgeschriebene Auftragsbestätigung** hat eine eigene Nummer, ab Werk `AB-2026-001` ([Nummernformat](einrichtung.md#nummernformat)), und ein gespeichertes PDF. Sie bucht nichts und erzeugt keine Rechnung. Du legst sie an:
 

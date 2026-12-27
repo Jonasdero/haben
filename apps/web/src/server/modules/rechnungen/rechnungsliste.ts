@@ -55,6 +55,7 @@ const zeile = (r: Rechnung, mailed: boolean) => ({
   cancelledBy: r.cancelledBy,
   correctsNumber: r.correctsNumber,
   mailed,
+  format: r.format,
 });
 
 /**

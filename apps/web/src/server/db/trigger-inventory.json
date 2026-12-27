@@ -1612,6 +1612,48 @@
     },
     {
       "table": "public.documents",
+      "name": "documents_retired_category_insert",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_category_insert BEFORE INSERT ON public.documents FOR EACH ROW WHEN ((new.category IS NOT NULL)) EXECUTE FUNCTION public.haben_reject_retired_column('category', 'document_splits.category', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_category_update",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_category_update BEFORE UPDATE ON public.documents FOR EACH ROW WHEN (((new.category IS NOT NULL) AND (new.category IS DISTINCT FROM old.category))) EXECUTE FUNCTION public.haben_reject_retired_column('category', 'document_splits.category', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_own_account_id_insert",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_own_account_id_insert BEFORE INSERT ON public.documents FOR EACH ROW WHEN ((new.own_account_id IS NOT NULL)) EXECUTE FUNCTION public.haben_reject_retired_column('own_account_id', 'document_splits.own_account_id', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_own_account_id_update",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_own_account_id_update BEFORE UPDATE ON public.documents FOR EACH ROW WHEN (((new.own_account_id IS NOT NULL) AND (new.own_account_id IS DISTINCT FROM old.own_account_id))) EXECUTE FUNCTION public.haben_reject_retired_column('own_account_id', 'document_splits.own_account_id', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_private_share_insert",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_private_share_insert BEFORE INSERT ON public.documents FOR EACH ROW WHEN ((new.private_share <> 0)) EXECUTE FUNCTION public.haben_reject_retired_column('private_share', 'document_splits (Position privatentnahme)', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
+      "name": "documents_retired_private_share_update",
+      "enabled": "O",
+      "definition": "CREATE TRIGGER documents_retired_private_share_update BEFORE UPDATE ON public.documents FOR EACH ROW WHEN (((new.private_share <> 0) AND (new.private_share IS DISTINCT FROM old.private_share))) EXECUTE FUNCTION public.haben_reject_retired_column('private_share', 'document_splits (Position privatentnahme)', '#1975')",
+      "function": "public.haben_reject_retired_column()"
+    },
+    {
+      "table": "public.documents",
       "name": "documents_seal",
       "enabled": "O",
       "definition": "CREATE TRIGGER documents_seal AFTER UPDATE OF locked_at ON public.documents FOR EACH ROW WHEN (((old.locked_at IS NULL) AND (new.locked_at IS NOT NULL))) EXECUTE FUNCTION public.haben_seal('documents')",
@@ -6093,6 +6135,14 @@
       "securityDefiner": false,
       "sourceHash": "5096c89b5233cfdbf7accefe50a90200fe797aad12d2a1c7165af9d3745bc9ab",
       "definitionHash": "610c3344f6019845fb7fd7f6fbd5767b029accaf1a63ddd623e0b261043b930c"
+    },
+    {
+      "name": "public.haben_reject_retired_column()",
+      "config": ["search_path=public, pg_temp"],
+      "language": "plpgsql",
+      "securityDefiner": false,
+      "sourceHash": "1b13790abd70fe9d5bd5c27615f54360fba42640ea851c01d16cdaf09a360e69",
+      "definitionHash": "b9dab821598902a4ab88aaf7d4629342da8c46c3c8e60af2ec12e7e4a98d72a1"
     },
     {
       "name": "public.haben_reject_truncate()",

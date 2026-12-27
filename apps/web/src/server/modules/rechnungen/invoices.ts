@@ -102,6 +102,7 @@ export const invoiceListFields = {
   documentType: schema.invoices.documentType,
   status: schema.invoices.status,
   number: schema.invoices.number,
+  format: schema.invoices.format,
   issueDate: schema.invoices.issueDate,
   dueDate: schema.invoices.dueDate,
   gross: schema.invoices.gross,

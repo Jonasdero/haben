@@ -5,12 +5,15 @@ import { ConfirmDialog } from "./ConfirmDialog.tsx";
 import { Icon } from "./Icon.tsx";
 import { type ActionMenuItem, MoreActionsMenu } from "./MoreActionsMenu.tsx";
 import { NewTabLink } from "./NewTabLink.tsx";
+import { useTeilen } from "./Teilen.tsx";
 
 export type ZeilenAktionenProps = {
   /** Eindeutiger Name des Belegs für `aria-label`, z. B. „Rechnung 2026-001“ oder „Entwurf, Muster GmbH“ */
   name: string;
   /** PDF-Endpunkt ohne `?download` (Inline-Ansicht zum Drucken); mit `?download` wird die Datei geladen */
   pdfUrl?: string;
+  /** Pfade der Dateien, die „Teilen“ weitergibt (#4054); bei Entwürfen keine */
+  teilen?: readonly string[] | undefined;
   /** Zusätzliche kontextabhängige Aktionen für das `⋯`-Menü (z. B. Öffnen, Duplizieren) */
   items: ActionMenuItem[];
   /** Sperrt alle Menüaktionen, solange eine Aktion läuft (z. B. Duplizieren) */
@@ -20,25 +23,32 @@ export type ZeilenAktionenProps = {
 /**
  * Baut die Einträge für das `⋯`-Menü einer Belegzeile.
  * Auf schmalen Bildschirmen kommen „PDF herunterladen“ und „Drucken“ nach vorn ins Menü,
- * weil die beiden Direktknöpfe dort per CSS ausgeblendet sind.
+ * weil die beiden Direktknöpfe dort per CSS ausgeblendet sind. „Teilen“ steht in jeder Breite im Menü.
  */
 export function baueZeilenMenue({
   pdfUrl,
   items,
   includePdf = false,
   busy = false,
+  onTeilen,
 }: {
   pdfUrl?: string;
   items: ActionMenuItem[];
   includePdf?: boolean;
   busy?: boolean;
+  onTeilen?: (() => void) | undefined;
 }): ActionMenuItem[] {
   const rest = busy ? items.map((item) => (item.href ? item : { ...item, disabled: true })) : items;
-  if (!includePdf || !pdfUrl) return rest;
-  const pdfItems: ActionMenuItem[] = [
-    { key: "pdf-download", label: "PDF herunterladen", icon: "download", href: `${pdfUrl}?download` },
-    { key: "pdf-print", label: "Drucken", icon: "printer", href: pdfUrl, newTab: true },
-  ];
+  const teilen: ActionMenuItem[] = onTeilen ? [{ key: "share", label: "Teilen", icon: "share", onSelect: onTeilen }] : [];
+  const pdfItems: ActionMenuItem[] =
+    includePdf && pdfUrl
+      ? [
+          { key: "pdf-download", label: "PDF herunterladen", icon: "download", href: `${pdfUrl}?download` },
+          ...teilen,
+          { key: "pdf-print", label: "Drucken", icon: "printer", href: pdfUrl, newTab: true },
+        ]
+      : teilen;
+  if (pdfItems.length === 0) return rest;
   if (rest.length === 0) return pdfItems;
   return [...pdfItems, { ...rest[0]!, trenner: true }, ...rest.slice(1)];
 }
@@ -49,9 +59,10 @@ export function baueZeilenMenue({
  * Steht als Geschwisterelement neben dem `<Link className="table-row">` in `.doc-wrap`,
  * damit keine interaktiven Elemente in einem `<a>` verschachtelt werden.
  */
-export function ZeilenAktionen({ name, pdfUrl, items, busy = false }: ZeilenAktionenProps) {
-  const menueItems = baueZeilenMenue({ pdfUrl, items, includePdf: false, busy });
-  const schmalMenueItems = baueZeilenMenue({ pdfUrl, items, includePdf: true, busy });
+export function ZeilenAktionen({ name, pdfUrl, teilen, items, busy = false }: ZeilenAktionenProps) {
+  const { teilen: onTeilen, dialog } = useTeilen(teilen);
+  const menueItems = baueZeilenMenue({ pdfUrl, items, includePdf: false, busy, onTeilen });
+  const schmalMenueItems = baueZeilenMenue({ pdfUrl, items, includePdf: true, busy, onTeilen });
 
   return (
     <div className="zeilen-aktionen">
@@ -73,6 +84,7 @@ export function ZeilenAktionen({ name, pdfUrl, items, busy = false }: ZeilenAkti
       <div className="zeilen-aktionen-menue-mobil">
         <MoreActionsMenu label={`Aktionen: ${name}`} items={schmalMenueItems} ghost schwebend />
       </div>
+      {dialog}
     </div>
   );
 }

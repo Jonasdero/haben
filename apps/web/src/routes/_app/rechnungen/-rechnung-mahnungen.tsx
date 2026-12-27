@@ -6,6 +6,7 @@ import { MahnsperreDialog } from "../../../components/MahnsperreDialog.tsx";
 import { NewTabLink } from "../../../components/NewTabLink.tsx";
 import { NoticeBanner } from "../../../components/NoticeBanner.tsx";
 import { SendMailForm } from "../../../components/SendMail.tsx";
+import { TeilenKnopf } from "../../../components/Teilen.tsx";
 import { formatDate } from "../../../lib/format.ts";
 import { useAction } from "../../../lib/use-action.ts";
 import { liftDunningHoldFn } from "../../../server/functions/dunning.ts";
@@ -57,11 +58,20 @@ export function Mahnverlauf({
             {DUNNING_LEVELS[d.level as DunningLevel].label} vom {formatDate(d.date)}
           </NewTabLink>
           <span className="small muted">
-            {formatEuro(d.total)} bis {formatDate(d.dueDate)}{" "}
-            {inhaber && mahnwesen && !data.dunningHold && (
-              <button type="button" className="link-button" onClick={() => onMail(d.id)}>
-                per E-Mail
-              </button>
+            {formatEuro(d.total)} bis {formatDate(d.dueDate)} {/* Wie der Versand ruht das Teilen, solange die Rechnung vom Mahnen ausgenommen ist */}
+            {!data.dunningHold && (
+              <span style={{ display: "inline-flex", gap: 12 }}>
+                {inhaber && mahnwesen && (
+                  <button type="button" className="link-button" onClick={() => onMail(d.id)}>
+                    per E-Mail
+                  </button>
+                )}
+                <TeilenKnopf
+                  pfade={[`/api/mahnung/${d.id}`]}
+                  className="link-button"
+                  name={`${DUNNING_LEVELS[d.level as DunningLevel].label} vom ${formatDate(d.date)}`}
+                />
+              </span>
             )}
           </span>
         </div>

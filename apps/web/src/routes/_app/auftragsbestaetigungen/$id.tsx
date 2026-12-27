@@ -5,6 +5,7 @@ import { ConfirmationInvoicesCard } from "../../../components/ConfirmationInvoic
 import { DeliveryNotesCard } from "../../../components/DeliveryNotesCard.tsx";
 import { DeliveryStateCard } from "../../../components/DeliveryStateCard.tsx";
 import { DeliveryStatus } from "../../../components/DeliveryStatus.tsx";
+import { TeilenKnopf } from "../../../components/Teilen.tsx";
 import { ARCHIVANGEBOT_REFERENZ } from "../../../lib/auftraege.ts";
 import { formatDate } from "../../../lib/format.ts";
 import { useBereichAktiv } from "../../../lib/use-bereich.ts";
@@ -43,6 +44,7 @@ function OrderConfirmationPage() {
           <a className="btn" href={`/api/auftragsbestaetigung/${confirmation.id}?download`}>
             PDF herunterladen
           </a>
+          <TeilenKnopf pfade={[`/api/auftragsbestaetigung/${confirmation.id}`]} />
         </div>
       </div>
       <div className="grid-main">
