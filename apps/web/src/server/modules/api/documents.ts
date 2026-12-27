@@ -247,7 +247,7 @@ function belegDateiname(wunsch: string, original: string, kind: DocumentKind): s
 export async function createDocumentHandler(request: ApiRequest): Promise<ApiResult> {
   const input = validate(documentUploadSchema, request.body);
   if ("failure" in input) return input.failure;
-  const { note, externalSource, externalId, kost1, kost2 } = input.data;
+  const { note, ocrText, externalSource, externalId, kost1, kost2 } = input.data;
   // Genau eines der beiden Felder ist gesetzt (documentUploadSchema); Fehler nennen das Feld, in dem die Datei kam
   const field = input.data.datei ? "datei" : "file";
   const datei = (input.data.datei ?? input.data.file)!;
@@ -258,7 +258,7 @@ export async function createDocumentHandler(request: ApiRequest): Promise<ApiRes
 
   const filename = belegDateiname(input.data.dateiname ?? "", original, sniff(bytes)!.kind);
   const reference = externalSource && externalId ? { externalSource, externalId } : null;
-  const options = { background: inBackground, note, kostenstellen: { kost1, kost2 }, ...(reference ? { reference } : {}) };
+  const options = { background: inBackground, note, ocrText, kostenstellen: { kost1, kost2 }, ...(reference ? { reference } : {}) };
   try {
     const { id, duplicate } = await uploadDocument(request.actor, { bytes, filename }, options);
     if (duplicate) return await existing(id, reference, request);

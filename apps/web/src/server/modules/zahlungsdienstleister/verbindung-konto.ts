@@ -2,6 +2,7 @@ import { and, asc, eq, inArray, isNull, ne, notInArray, sql } from "drizzle-orm"
 import { db, schema, type Tx } from "../../db/index.ts";
 import type { PspAdapter } from "./adapter.ts";
 import { ZahlungsdienstleisterError } from "./psp-error.ts";
+import { testHinweis } from "./testkonto.ts";
 
 /*
  * In welches Konto in Haben eine Verbindung schreibt (#1729): das gewählte, das schon gebundene (#306) oder das älteste freie
@@ -12,8 +13,10 @@ import { ZahlungsdienstleisterError } from "./psp-error.ts";
  * Das älteste laufende (weder ausgeschlossene noch stillgelegte, #2899) Zahlungsdienstleisterkonto dieses Anbieters, das keine
  * andere Verbindung nutzt; ein Privatkonto (#2864) nur, wenn es jemand wählt.
  * Dorthin schrieb der Abruf schon vor #1729; eine Verbindung ohne gewähltes Konto nimmt es beim Speichern und beim ersten Abruf.
+ * Testdaten (#4175) nehmen nie von selbst ein vorhandenes Konto: Darin können echte Umsätze aus einer Datei stehen.
  */
 export async function freiesKonto(tx: Tx | typeof db, provider: string, ausser: string | null, accountId: string) {
+  if (testHinweis(provider, accountId) !== null) return null;
   const belegt = tx
     .select({ id: schema.pspConnections.bankAccountId })
     .from(schema.pspConnections)
@@ -49,7 +52,7 @@ function fremdeQuellen(tx: Tx | typeof db, provider: string, accountId: string) 
 }
 
 /** Fehler, wenn das gewählte Konto schon die Umsätze eines anderen Kontos beim selben Anbieter bekommt */
-export async function ohneFremdeQuelle(adapter: PspAdapter, bankAccountId: string, accountId: string) {
+async function ohneFremdeQuelle(adapter: PspAdapter, bankAccountId: string, accountId: string) {
   const [fremd] = await db
     .select()
     .from(schema.bankAccounts)
@@ -62,6 +65,30 @@ export async function ohneFremdeQuelle(adapter: PspAdapter, bankAccountId: strin
       },
     );
   }
+}
+
+/**
+ * Das gebundene Konto (gebundenesKonto) neben der Wahl der Person: Schreibt der Abruf schon in ein Konto, bleibt es dabei.
+ * „Automatisch“ nimmt es, eine andere Wahl wird abgelehnt; `bisher` ist das Konto der gespeicherten Verbindung.
+ */
+export async function kontoNachBindung(
+  adapter: PspAdapter,
+  accountId: string,
+  { id, gewaehlt, bisher }: { id: string | null; gewaehlt: string | null; bisher: string | null },
+) {
+  const gebunden = await gebundenesKonto(adapter, accountId, id);
+  if (gebunden?.excludedAt)
+    throw new ZahlungsdienstleisterError(`Dieses ${adapter.name}-Konto schreibt in das ausgeschlossene Konto ${gebunden.name}; nimm es zuerst wieder auf.`);
+  if (gebunden?.closedOn && gebunden.id !== bisher)
+    throw new ZahlungsdienstleisterError(`Dieses ${adapter.name}-Konto schreibt in das stillgelegte Konto ${gebunden.name}; nimm es zuerst wieder auf.`);
+  if (gebunden && gewaehlt && gewaehlt !== gebunden.id) {
+    throw new ZahlungsdienstleisterError(
+      `Dieses ${adapter.name}-Konto ist schon mit dem Konto ${gebunden.name} verbunden; der Abruf schreibt weiter dorthin.`,
+      { felder: ["bankAccountId"] },
+    );
+  }
+  if (gewaehlt && !gebunden) await ohneFremdeQuelle(adapter, gewaehlt, accountId);
+  return gebunden;
 }
 
 /** Ein ausgeschlossenes Konto nimmt nichts an, ein stillgelegtes (#2899) nur, wenn die Verbindung es schon nutzt (`bisher`) */

@@ -57,7 +57,7 @@ export function SettingsImportCard({ neueInstanz }: { neueInstanz: boolean }) {
     form.append("datei", file);
     await run(async () => {
       const result = await importFile({ data: form });
-      const mail = result.mail === false ? " Absender und Vorlagen der E-Mails fehlen noch: Richte den Versand ein und trage sie dort ein." : "";
+      const mail = result.mail === false ? " Absender, Vorlagen und Signatur der E-Mails fehlen noch: Richte den Versand ein und trage sie dort ein." : "";
       const was = [
         anzahl(result.contacts, "Kontakt", "Kontakte"),
         anzahl(result.articles, "Artikel", "Artikel"),
@@ -76,7 +76,7 @@ export function SettingsImportCard({ neueInstanz }: { neueInstanz: boolean }) {
       <p className="small muted" style={{ margin: 0 }}>
         Die Datei aus „Einstellungen exportieren“ einer anderen Instanz, etwa der Testinstanz. Das geht nur, solange hier noch keine Kontakte, Artikel oder
         anderen Stammdaten und keine Belege, Rechnungen oder Buchungen angelegt sind. Firmendaten und Beleggestaltung dieser Instanz werden dabei ersetzt.
-        Absender, Vorlagen und Erinnerungen der E-Mails kommen nur mit, wenn der Versand hier schon eingerichtet ist.
+        Absender, Vorlagen, Signatur und Erinnerungen der E-Mails kommen nur mit, wenn der Versand hier schon eingerichtet ist.
       </p>
       <NoticeBanner notice={notice} />
       {neueInstanz && (

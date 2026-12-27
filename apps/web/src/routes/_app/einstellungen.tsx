@@ -1,6 +1,5 @@
-import { isEinzelunternehmen } from "@haben/core";
+import { currentFilingPeriod, isEinzelunternehmen, legalInfo } from "@haben/core";
 import { tabTitel } from "../../lib/tab-titel.ts";
-import { currentFilingPeriod } from "@haben/core";
 import { Link, redirect, createFileRoute, useLocation, useNavigate } from "@tanstack/react-router";
 import { useEffect } from "react";
 import { BackupCard } from "../../components/BackupCard.tsx";
@@ -31,6 +30,7 @@ import { InvoiceAttachments } from "../../components/InvoiceAttachments.tsx";
 import { getQuoteDefaultAttachments } from "../../server/functions/invoice-attachments.ts";
 import { MailCard } from "../../components/MailCard.tsx";
 import { MailTemplatesCard } from "../../components/MailTemplatesCard.tsx";
+import { SignaturCard } from "../../components/SignaturCard.tsx";
 import { MarkenAbsenderCard } from "../../components/MarkenAbsenderCard.tsx";
 import { EigeneSeitenCard } from "../../components/EigeneSeitenCard.tsx";
 import { KontenBereich } from "../../components/KontenBereich.tsx";
@@ -50,7 +50,7 @@ import { getEnableBankingSettings } from "../../server/functions/bank.ts";
 import { ABRUF_ANBIETER, ABRUF_ERGEBNISSE } from "../../lib/abrufprotokoll.ts";
 import { COMPANY_FIELD_LABEL, type CompanyField } from "../../lib/company-fields.ts";
 import { isoDatum } from "../../lib/listen-zeitraum.ts";
-import { hatAbsender, hatVorlagen } from "../../lib/marken-versand.ts";
+import { hatAbsender, hatSignatur, hatVorlagen } from "../../lib/marken-versand.ts";
 import { SETTINGS_AREAS, settingsAreas, type SettingsArea } from "../../lib/settings-areas.ts";
 import { getCompany, getExchangeRates } from "../../server/functions/company.ts";
 import reportStyles from "../../styles/auswertungen.css?url";
@@ -320,9 +320,10 @@ function SettingsPage() {
           )}
           {bereich === "email" && (
             <>
-              <MailCard data={mail} marken={markenprofile.some((p) => hatAbsender(p) || hatVorlagen(p))} />
+              <MailCard data={mail} marken={markenprofile.some((p) => hatAbsender(p) || hatVorlagen(p) || hatSignatur(p))} />
               <MarkenAbsenderCard profile={markenprofile} zugang={mail.settings} companyName={mail.companyName} />
               <MailTemplatesCard data={mail} markenprofile={markenprofile} />
+              <SignaturCard settings={mail.settings} markenprofile={markenprofile} pflichtangaben={legalInfo(company) !== undefined} />
               <InboxCard data={inbox} />
             </>
           )}

@@ -223,6 +223,9 @@ export const MAIL_DEFAULT_CHOICE_NAME = "Standard";
 /** Höchstzahl benannter Vorlagen; eine Liste für die Auswahl, kein Textarchiv */
 export const MAX_NAMED_MAIL_TEMPLATES = 50;
 
+/** Zeichen der Signatur unter Mails an Kunden (#4021), allgemein und je Markenprofil */
+export const MAX_MAIL_SIGNATURE = 2000;
+
 const sameName = (a: string, b: string) => a.trim().toLocaleLowerCase("de") === b.trim().toLocaleLowerCase("de");
 
 /**

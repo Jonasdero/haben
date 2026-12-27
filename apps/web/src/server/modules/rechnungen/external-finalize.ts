@@ -9,6 +9,7 @@ import { InvoiceError } from "./invoice-error.ts";
 import { finalizeInvoice, finalizeIssues } from "./invoice-finalize.ts";
 import { sendInvoiceMailWithTemplate } from "./invoice-mail.ts";
 import { customerEmail } from "./mail-empfaenger.ts";
+import { belegVersand } from "./mail-vorlagen.ts";
 import { getInvoice, type Invoice } from "./invoices.ts";
 import type { UmsatzStand } from "./umsatzgrenze.ts";
 
@@ -48,8 +49,10 @@ export async function mailProblem(invoice: Invoice, anhaenge = false): Promise<s
   if (!settings) return "Es ist kein E-Mail-Zugang eingerichtet (Einstellungen › E-Mail-Versand).";
   if (!(await customerEmail(invoice))) return "Der Kunde hat keine E-Mail-Adresse.";
   if (!anhaenge || settings.transport !== "graph") return null;
-  // Das PDF der Rechnung kommt noch dazu; seine Größe steht erst nach dem Festschreiben fest
-  return graphSizeProblem((await listDraftAttachments(invoice.id)).reduce((sum, a) => sum + a.size, 0));
+  // Das Logo der Signatur (#4021) geht mit. Das PDF der Rechnung kommt noch dazu; seine Größe steht erst nach dem Festschreiben fest
+  const { signatur } = await belegVersand(invoice);
+  const anhaengeUndLogo = (await listDraftAttachments(invoice.id)).reduce((sum, a) => sum + a.size, signatur.logo?.data.length ?? 0);
+  return graphSizeProblem(anhaengeUndLogo, signatur.logo !== null);
 }
 
 async function sentByMail(id: string): Promise<boolean> {

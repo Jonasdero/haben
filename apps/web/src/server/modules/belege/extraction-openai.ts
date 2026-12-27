@@ -14,7 +14,7 @@ import {
   type ReadableKind,
 } from "./extraction-schema.ts";
 import { pdfToPageImages, type PdfToImages } from "./pdf-pages.ts";
-import { pdfPageTexts, textForModel, type PdfToPageTexts } from "./pdf-seitentext.ts";
+import { ocrTextForModel, pdfPageTexts, textForModel, type PdfToPageTexts } from "./pdf-seitentext.ts";
 
 /*
  * Selbst betriebener Dienst mit OpenAI-kompatibler Schnittstelle (POST /v1/chat/completions), z. B. Ollama, LM Studio,
@@ -50,9 +50,10 @@ export async function extractWithOpenAiCompatible(
   bytes: Uint8Array,
   kind: DocumentKind,
   gate: RequestGate = openGate,
+  ocrText: string | null = null,
   deps: OpenAiDeps = defaultDeps,
 ): Promise<ProviderResult> {
-  const { images, text, warnings } = await modelInput(config, bytes, readableKind(kind), deps);
+  const { images, text, warnings } = await modelInput(config, bytes, readableKind(kind), config.input === "bild" ? null : ocrText, deps);
   let body = requestBody(config, images, text, true);
   await gate(requestTokens(body, images));
   // Die Wartezeit erst ab dem Senden: Das Warten auf die Grenzen zählt nicht mit
@@ -82,21 +83,23 @@ function textTimeoutWarning(count: number) {
 /**
  * Was an das Modell geht: Seitenbilder und/oder der Text der Seiten. Im reinen Textmodus gehen nie Bilder mit; fehlt
  * dort der Text (Scan, Foto), sagt Haben das, statt ein Bild an ein Textmodell oder still anderswohin zu schicken.
+ * Mitgeschickter OCR-Text (#1685) zählt nur, wenn die Datei selbst keinen brauchbaren Text hat.
  */
-async function modelInput(config: OpenAiConfig, bytes: Uint8Array, readable: ReadableKind, deps: OpenAiDeps) {
+async function modelInput(config: OpenAiConfig, bytes: Uint8Array, readable: ReadableKind, ocrText: string | null, deps: OpenAiDeps) {
   const warnings: string[] = [];
+  const ocr = ocrTextForModel(ocrText);
   if (readable !== "pdf") {
-    if (config.input === "text") {
+    if (config.input === "text" && !ocr.text) {
       throw new ExtractionError(
         "Fotos kann ein reines Textmodell nicht lesen (EXTRACTION_INPUT=text). Bitte als PDF mit Textschicht hochladen oder von Hand ausfüllen.",
         "kein-text",
       );
     }
-    return { images: [dataUrl(`image/${readable}`, bytes)], text: null, warnings };
+    return { images: config.input === "text" ? [] : [dataUrl(`image/${readable}`, bytes)], ...ocr };
   }
   const pageTexts = config.input === "bild" ? null : await deps.pdfToText(bytes);
   const { text, missingPages, cut } = textForModel(pageTexts?.pages ?? []);
-  if (config.input === "text" && !text) {
+  if (config.input === "text" && !text && !ocr.text) {
     throw new ExtractionError(
       "Das PDF hat keine auslesbare Textschicht, etwa weil es ein Scan ist. Ein reines Textmodell kann es nicht lesen (EXTRACTION_INPUT=text); bitte von Hand ausfüllen.",
       "kein-text",
@@ -104,7 +107,8 @@ async function modelInput(config: OpenAiConfig, bytes: Uint8Array, readable: Rea
   }
   const pictures = config.input === "text" ? null : await deps.pdfToImages(bytes, config.maxPages);
   const images = pictures?.pages.map((page) => dataUrl("image/png", page)) ?? [];
-  if (pictures?.truncated) warnings.push(imageLimitWarning(images.length, text !== null));
+  if (pictures?.truncated) warnings.push(imageLimitWarning(images.length, (text ?? ocr.text) !== null));
+  if (!text && ocr.text) return { images, text: ocr.text, warnings: [...warnings, ...ocr.warnings] };
   if (text) {
     for (const page of missingPages) {
       if (page > images.length) warnings.push(`Seite ${page} hat keinen auslesbaren Text und fehlt in der Auslesung.`);
@@ -112,7 +116,7 @@ async function modelInput(config: OpenAiConfig, bytes: Uint8Array, readable: Rea
   }
   if (pageTexts?.timedOut) warnings.push(textTimeoutWarning(pageTexts.pages.length));
   if (cut || pageTexts?.cut || (pageTexts?.truncated && !pageTexts.timedOut)) warnings.push("Der Text des PDFs war sehr lang und wurde gekürzt.");
-  return { images, text, warnings };
+  return { images, text: text && `Text des Belegs aus der Textschicht des PDFs:\n${text}`, warnings };
 }
 
 /** Geschätzte Tokens: der Text der Anfrage ohne die Bilder, die einzeln zählen */
@@ -132,7 +136,7 @@ function dataUrl(mediaType: string, bytes: Uint8Array): string {
 const RESERVED_BODY_FIELDS = ["model", "messages", "stream", "response_format"];
 
 function requestBody(config: OpenAiConfig, images: string[], text: string | null, structured: boolean) {
-  const pageText = text ? [{ type: "text", text: `Text des Belegs aus der Textschicht des PDFs:\n${text}` }] : [];
+  const pageText = text ? [{ type: "text", text }] : [];
   const extra = Object.fromEntries(Object.entries(config.extraBody).filter(([key]) => !RESERVED_BODY_FIELDS.includes(key)));
   return {
     model: config.model,

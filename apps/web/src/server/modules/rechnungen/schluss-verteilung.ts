@@ -1,6 +1,7 @@
 import { distribute, gewinnermittlungAmTag, korrekturNachStand, schlussErloesPositionen, type InvoiceRevenuePosition, type TaxBreakdown } from "@haben/core";
 import { and, asc, eq, inArray, lt, ne } from "drizzle-orm";
 import { schema, type Db, type Tx } from "../../db/index.ts";
+import { anzahlungZurLeistung } from "./advance-deductions.ts";
 import { bilanzWechsel } from "./advance-transition-plan.ts";
 import { family } from "./advance-vat-kette.ts";
 import { erloesKennung, erloesPositionen, fruehereVerteilung, gebuchteErloese } from "./erloese-wie-gebucht.ts";
@@ -94,6 +95,15 @@ async function bilanzierteAnzahlungen(q: Db | Tx, abschlaege: string[]): Promise
   return new Set(anzahlungen.filter(({ issueDate }) => gewinnermittlungAmTag(company!, issueDate) === "bilanz").map(({ id }) => id));
 }
 
+/** Die Anzahlungen, die Kz 43 und 48 mit der Schlussrechnung melden, also bei deren Kostenstellen */
+async function anzahlungenZurLeistung(q: Db | Tx, abschlaege: string[]): Promise<Set<string>> {
+  const anzahlungen = await q
+    .select({ id: invoices.id })
+    .from(invoices)
+    .where(and(inArray(invoices.id, abschlaege), anzahlungZurLeistung(invoices)));
+  return new Set(anzahlungen.map(({ id }) => id));
+}
+
 /** Der Abzug eines Abschlags dort, wo dessen Erlös gebucht ist; ohne Angabe ohne Kostenstelle */
 const woGebucht = (abzug: readonly TaxBreakdown[], erloese: Erloese = []): Erloese =>
   abzug.flatMap(({ rate, base }) => {
@@ -117,13 +127,22 @@ async function verteilteKorrektur(q: Db | Tx, { id }: Invoice, eingabe: Belegpos
   return { berechnet: eingegeben!, gebucht };
 }
 
-/** Eine Korrektur zur Schlussrechnung nach dem Stand davor (korrekturNachStand); `eingabe` fehlt, wenn sie gespeichert ist */
-async function korrekturErloese(q: Db | Tx, schlussrechnung: Invoice, korrektur: Invoice, eingabe?: Belegpositionen): Promise<Erloese> {
+/**
+ * Eine Korrektur zur Schlussrechnung nach dem Stand davor (korrekturNachStand); `eingabe` fehlt, wenn sie gespeichert ist.
+ * `mitDerSchlussrechnung`: die Abschläge, deren Erlös bei den Kostenstellen der Schlussrechnung steht
+ */
+async function korrekturErloese(
+  q: Db | Tx,
+  schlussrechnung: Invoice,
+  korrektur: Invoice,
+  eingabe?: Belegpositionen,
+  mitDerSchlussrechnung = bilanzierteAnzahlungen,
+): Promise<Erloese> {
   const { verteilung, abzuege, teilleistungen } = await schlussVerteilung(q, schlussrechnung);
-  const bilanziert = await bilanzierteAnzahlungen(q, [...abzuege.keys()]);
+  const beiIhr = await mitDerSchlussrechnung(q, [...abzuege.keys()]);
   const stand = {
     berechnet: [...verteilung.values()].flat(),
-    gebucht: [...verteilung].flatMap(([id, erloese]) => (id === null || bilanziert.has(id) ? erloese : woGebucht(abzuege.get(id)!, teilleistungen.get(id)))),
+    gebucht: [...verteilung].flatMap(([id, erloese]) => (id === null || beiIhr.has(id) ? erloese : woGebucht(abzuege.get(id)!, teilleistungen.get(id)))),
   };
   const fruehere = await q
     .select()
@@ -179,4 +198,20 @@ export async function folgebelegErloese(q: Db | Tx, beleg: Invoice, eingabe?: Be
       ? await korrekturErloese(q, schlussrechnung, beleg, eingabe)
       : negiert(korrektur ? await korrekturErloese(q, schlussrechnung, korrektur) : (await schlussVerteilung(q, schlussrechnung)).verteilung.get(null)!);
   return { erloese: traegtKostenstelle(erloese) ? erloese : undefined };
+}
+
+/**
+ * Die Erlöse einer Korrektur zu einer Schlussrechnung oder ihres Stornos je Kostenstelle in Euro, wie Kz 43 und 48 sie zählen: Eine
+ * Anzahlung steht dort mit der Schlussrechnung bei deren Kostenstellen, auch wenn ihr Erlös bei EÜR ohne Kostenstelle gebucht ist.
+ * undefined für jeden anderen Beleg.
+ */
+export async function korrekturNachLeistung(q: Db | Tx, belegId: string): Promise<Erloese | undefined> {
+  const beleg = await laden(q, belegId);
+  const kette = await schlussrechnungVon(q, beleg);
+  const korrektur = beleg.kind === "korrektur" ? beleg : kette?.korrektur;
+  if (!kette || !korrektur) return;
+  const eingabe = await belegpositionen(q, korrektur, (await invoiceTotalsById([korrektur.id], q)).get(korrektur.id)!.taxes);
+  const verteilt = await korrekturErloese(q, kette.schlussrechnung, korrektur, eingabe, anzahlungenZurLeistung);
+  const erloese = erloesPositionen(verteilt, eingabe.taxes, eingabe.waehrung);
+  return korrektur === beleg ? erloese : negiert(erloese);
 }

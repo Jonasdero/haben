@@ -14,6 +14,14 @@ export type MailSettingsRow = Omit<typeof schema.mailSettings.$inferSelect, "tra
 
 export type Sender = MailSettingsRow | { system: MailAccess; transport: "smtp"; fromAddress: string; fromName: string; replyTo: "" };
 
+/** Bild im HTML-Teil, dort über `cid:` angesprochen (RFC 2392) */
+export interface MailBild {
+  cid: string;
+  filename: string;
+  content: Buffer;
+  contentType: string;
+}
+
 export interface OutgoingMail {
   from: { name: string; address: string };
   /** eine oder mehrere Adressen, durch Komma getrennt */
@@ -26,7 +34,8 @@ export interface OutgoingMail {
   subject: string;
   text: string;
   html: string;
-  attachments?: { filename: string; content: Buffer | string; contentType: string }[];
+  /** Mit `cid` ein eingebettetes Bild (MailBild), sonst ein Anhang */
+  attachments?: { filename: string; content: Buffer | string; contentType: string; cid?: string }[];
   /** Nur SMTP mit Ablage (#2326): die fertige Nachricht, die nodemailer unverändert schickt, und ihr Umschlag */
   raw?: Buffer;
   envelope?: { from: string; to: string[] };

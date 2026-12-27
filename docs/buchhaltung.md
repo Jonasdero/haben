@@ -511,7 +511,13 @@ Unter **Auswertungen › Betriebe** stehen Ertrag, Aufwand und Ergebnis je Betri
 
 Der Schalter **Umsatzsteuer** neben **Ergebnis** zeigt für einen Monat oder ein Quartal wie in der [Voranmeldung](umsatzsteuer.md) Umsatzsteuer, Vorsteuer und Zahllast je Betrieb. Ein Klick auf **n Kennzahlen** öffnet Bemessung und Steuer je Kennzahl, der Name des Betriebs führt zu seinen Buchungen im Ergebnis (bei einem Quartal für das ganze Jahr). Die Steuer folgt der KOST1 der Erlös- und Aufwandszeilen, bei Ist-Versteuerung der Zahlung.
 
-Kz 43 und 48, die bei Ist und Soll im Zeitraum der Leistung zählen, folgen der KOST1 der Rechnung, geteilt nach deren Erlösen je KOST1. Eine spätere Verrechnung ändert den Monat der Leistung nicht; eine Korrektur zählt mit ihren eigenen Zeilen in ihrem Zeitraum. Was bei einer bezahlten Rechnung bis zur Rückzahlung gehalten wird, folgt der KOST1 der Korrektur oder des Stornos, die mindern. Die Rückzahlung mindert zuerst den Betrag der Korrektur, die erstattet wird.
+Kz 43 und 48 zählen bei Ist und Soll im Zeitraum der Leistung. Sie folgen der KOST1 der Rechnung, geteilt nach deren Erlösen je KOST1; eine spätere Verrechnung ändert den Monat der Leistung nicht.
+
+- **Korrektur:** Sie zählt in ihrem Zeitraum bei der KOST1 ihrer Positionen.
+- **Abgezogene Anzahlung:** Sie zählt mit der Schlussrechnung bei deren KOST1, auch wenn ihr Erlös bei EÜR [ohne Kostenstelle](#kostenstellen) gebucht ist. Deshalb mindert auch eine Korrektur der Schlussrechnung dort, selbst wenn sie zum Teil ohne Kostenstelle gebucht ist. Eine Teilleistung bleibt, wo sie gebucht ist.
+- **Rechnung schon bezahlt:** Korrektur und Storno mindern erst mit der [Rückzahlung](rechnungen-korrigieren.md#bereits-bezahlte-rechnung), bei der KOST1 des Belegs, dem du sie zuordnest.
+- **Storno nach einer erstatteten Korrektur:** Haben storniert auch die Korrektur. Zahlt der Kunde deren Betrag zurück, erhöht das die Kennzahl bei der KOST1 der Korrektur. Erstattest du vorher die ganze Rechnung, ist der Betrag darin schon abgezogen, und die Zahlung des Kunden ändert nichts mehr.
+- **Rechnung nur zum Teil bezahlt:** Der unbezahlte Teil mindert schon im Monat der Korrektur oder des Stornos, nur die Überzahlung erst mit der Rückzahlung. Er zählt zuerst bei den Korrekturen, von der ältesten an, dann anteilig bei den Stornos. Jede weitere Zahlung oder Verrechnung kann ihn neu verteilen, auch auf andere Betriebe. Diese Verteilung ist eine Vorgabe von Haben.
 
 Alle Gruppen ergeben zusammen die Kennzahlen der Voranmeldung, wie gebucht; darunter stehen die Rundung auf volle Euro, im letzten Zeitraum des Jahres die Sondervorauszahlung (Kz 39) und Kz 83.
 

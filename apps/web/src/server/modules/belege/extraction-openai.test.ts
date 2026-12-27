@@ -106,7 +106,57 @@ describe("OpenAI-kompatibler Dienst", () => {
     kind: "jpeg" | "pdf" | "heic" = "jpeg",
     pdfToImages = noPdf,
     pdfToText: PdfToPageTexts = noText,
-  ) => extractWithOpenAiCompatible({ ...config, ...overrides }, bytes, kind, openGate, { fetch, pdfToImages, pdfToText });
+    ocrText: string | null = null,
+  ) => extractWithOpenAiCompatible({ ...config, ...overrides }, bytes, kind, openGate, ocrText, { fetch, pdfToImages, pdfToText });
+
+  describe("mitgeschickter OCR-Text (#1685)", () => {
+    const OCR = "Lindenhof Rechnung 4711 über 154,32 EUR";
+    const HINWEIS = "Ausgelesen mit dem OCR-Text aus dem API-Upload. Bitte mit dem Beleg vergleichen.";
+    const seiten = async () => ({ pages: [new Uint8Array([1])], truncated: false });
+    const textteile = () =>
+      userParts(service.requests[0]!)
+        .map((p) => p.text ?? "")
+        .join("\n");
+
+    it("geht neben den Bildern eines Scans oder Fotos mit, mit Hinweis am Beleg", async () => {
+      for (const [bytes, kind] of [
+        [PDF, "pdf"],
+        [JPEG, "jpeg"],
+      ] as const) {
+        service.requests.length = 0;
+        const result = await extract({ input: "text-und-bild" }, bytes, kind, seiten, noText, OCR);
+        expect(textteile()).toContain(OCR);
+        expect(textteile()).not.toContain("aus der Textschicht des PDFs");
+        expect(userParts(service.requests[0]!).filter((p) => p.type === "image_url")).toHaveLength(1);
+        expect(result.warnings).toEqual([HINWEIS]);
+      }
+    });
+
+    it("geht bei „text“ zu einem Foto ohne das Bild mit", async () => {
+      const result = await extract({ input: "text" }, JPEG, "jpeg", noPdf, noText, OCR);
+      expect(textteile()).toContain(OCR);
+      expect(userParts(service.requests[0]!).filter((p) => p.type === "image_url")).toHaveLength(0);
+      expect(result.warnings).toEqual([HINWEIS]);
+    });
+
+    it("bleibt bei „bild“ und bei einem PDF mit eigener Textschicht außen vor", async () => {
+      await extract({ input: "bild" }, PDF, "pdf", seiten, noText, OCR);
+      expect(textteile()).not.toContain(OCR);
+      service.requests.length = 0;
+      const result = await extract({ input: "text" }, PDF, "pdf", noPdf, async () => ({ pages: [SEITE, " "], truncated: false }), OCR);
+      expect(textteile()).toContain(SEITE);
+      expect(textteile()).not.toContain(OCR);
+      expect(result.warnings).toEqual(["Seite 2 hat keinen auslesbaren Text und fehlt in der Auslesung."]);
+    });
+
+    it("wird wie der Text eines PDFs gekürzt; Hinweise zum ungelesenen PDF-Text entfallen", async () => {
+      const abgebrochen = async () => ({ pages: ["KOPIE"], truncated: true, timedOut: true });
+      const result = await extract({ input: "text" }, PDF, "pdf", noPdf, abgebrochen, "Lindenhof ".repeat(5_000));
+      expect(textteile()).toMatch(/\[… gekürzt\]$/);
+      expect(textteile().length).toBeLessThan(41_000);
+      expect(result.warnings).toEqual([HINWEIS, "Der OCR-Text war sehr lang und wurde gekürzt."]);
+    });
+  });
 
   describe("Text der PDF-Seiten (#329)", () => {
     const images = vi.fn(async () => ({ pages: [new Uint8Array([1]), new Uint8Array([2])], truncated: false }));
@@ -247,11 +297,18 @@ describe("OpenAI-kompatibler Dienst", () => {
 
   it("ordnet Anfragen an OpenRouter öffentlich Haben zu, ohne die URL der Instanz zu senden", async () => {
     const routedFetch: typeof fetch = (_url, init) => fetch(`${service.baseUrl}/chat/completions`, init);
-    await extractWithOpenAiCompatible({ ...config, endpoint: "https://openrouter.ai/api/v1/chat/completions", apiKey: "geheim-123" }, JPEG, "jpeg", openGate, {
-      fetch: routedFetch,
-      pdfToImages: noPdf,
-      pdfToText: noText,
-    });
+    await extractWithOpenAiCompatible(
+      { ...config, endpoint: "https://openrouter.ai/api/v1/chat/completions", apiKey: "geheim-123" },
+      JPEG,
+      "jpeg",
+      openGate,
+      null,
+      {
+        fetch: routedFetch,
+        pdfToImages: noPdf,
+        pdfToText: noText,
+      },
+    );
     expect(service.requests[0]!.headers["http-referer"]).toBe("https://haben.app");
     expect(service.requests[0]!.headers["x-openrouter-title"]).toBe("Haben");
     expect(service.requests[0]!.headers.authorization).toBe("Bearer geheim-123");
@@ -259,7 +316,7 @@ describe("OpenAI-kompatibler Dienst", () => {
 
   it("ordnet OpenRouter allein anhand des Hostnamens zu, unabhängig vom Protokoll", async () => {
     const routedFetch: typeof fetch = (_url, init) => fetch(`${service.baseUrl}/chat/completions`, init);
-    await extractWithOpenAiCompatible({ ...config, endpoint: "http://openrouter.ai/api/v1/chat/completions" }, JPEG, "jpeg", openGate, {
+    await extractWithOpenAiCompatible({ ...config, endpoint: "http://openrouter.ai/api/v1/chat/completions" }, JPEG, "jpeg", openGate, null, {
       fetch: routedFetch,
       pdfToImages: noPdf,
       pdfToText: noText,
@@ -274,7 +331,7 @@ describe("OpenAI-kompatibler Dienst", () => {
     expect(service.requests[0]!.headers["x-openrouter-title"]).toBeUndefined();
 
     const routedFetch: typeof fetch = (_url, init) => fetch(`${service.baseUrl}/chat/completions`, init);
-    await extractWithOpenAiCompatible({ ...config, endpoint: "https://openrouter.ai.example.com/api/v1/chat/completions" }, JPEG, "jpeg", openGate, {
+    await extractWithOpenAiCompatible({ ...config, endpoint: "https://openrouter.ai.example.com/api/v1/chat/completions" }, JPEG, "jpeg", openGate, null, {
       fetch: routedFetch,
       pdfToImages: noPdf,
       pdfToText: noText,
@@ -380,7 +437,7 @@ describe("OpenAI-kompatibler Dienst", () => {
         ? { status: 400, body: { error: { message: "response_format json_schema is not supported" } } }
         : { body: completion(JSON.stringify(ANSWER)) },
     );
-    await extractWithOpenAiCompatible({ ...config }, JPEG, "jpeg", openGate, { fetch: recordingFetch, pdfToImages: noPdf, pdfToText: noText });
+    await extractWithOpenAiCompatible({ ...config }, JPEG, "jpeg", openGate, null, { fetch: recordingFetch, pdfToImages: noPdf, pdfToText: noText });
     expect(inits).toHaveLength(2);
     for (const init of inits) {
       expect(init.timeout).toBe(false);
@@ -449,6 +506,7 @@ describe("OpenAI-kompatibler Dienst", () => {
         JPEG,
         "jpeg",
         openGate,
+        null,
         { fetch: antwort(status, body) as unknown as typeof globalThis.fetch, pdfToImages: noPdf, pdfToText: noText },
       ).catch((e: unknown) => e);
 
@@ -502,7 +560,7 @@ describe("Umleitungen des Dienstes", () => {
         input: "bild",
         extraBody: {},
       };
-      const error = await extractWithOpenAiCompatible(config, JPEG, "jpeg", openGate, { fetch, pdfToImages: noPdf, pdfToText: noText }).catch(
+      const error = await extractWithOpenAiCompatible(config, JPEG, "jpeg", openGate, null, { fetch, pdfToImages: noPdf, pdfToText: noText }).catch(
         (e: unknown) => e,
       );
       expect(received).toEqual([]);
@@ -539,7 +597,7 @@ describe("Meldungen des Dienstes", () => {
     };
     for (const status of [400, 500]) {
       service.reply(() => ({ status, body: { error: { message: "upstream rejected Authorization: Bearer geheim-123" } } }));
-      const error = await extractWithOpenAiCompatible(config, JPEG, "jpeg", openGate, { fetch, pdfToImages: noPdf, pdfToText: noText }).catch(
+      const error = await extractWithOpenAiCompatible(config, JPEG, "jpeg", openGate, null, { fetch, pdfToImages: noPdf, pdfToText: noText }).catch(
         (e: unknown) => e,
       );
       expect((error as Error).message).toMatch(new RegExp(`HTTP ${status}`));

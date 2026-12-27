@@ -151,6 +151,14 @@ describe.skipIf(!testDatabaseUrl)("Absender der E-Mails (Postgres)", () => {
       expect(postfach.abgelegt[0]!.raw).not.toMatch(/^Bcc:/im);
     });
 
+    it("legt auch ein eingebettetes Bild (#4021) mit ab, wie es der Kunde bekommt", async () => {
+      await mail.saveMailSettings(actor, { ...settings, sentFolder: "Gesendet" });
+      const bild = { cid: "logo@haben", filename: "logo.png", content: Buffer.from("PNG"), contentType: "image/png" };
+      await mail.send(actor, { kind: "test", to: "kunde@example.org", subject: "Rechnung", text: "Hallo", html: `<img src="cid:logo@haben">`, bilder: [bild] });
+      expect(postfach.abgelegt[0]!.raw).toContain("Content-ID: <logo@haben>");
+      expect(postfach.abgelegt[0]!.raw.replace(/\r\n/g, "\n")).toBe(raw[0]);
+    });
+
     it("lässt den Versand bei einer gescheiterten Ablage erfolgreich und nennt den Grund", async () => {
       await mail.saveMailSettings(actor, { ...settings, sentFolder: "Gesendet" });
       postfach.fehler = "Postfach voll";

@@ -60,6 +60,7 @@ export {
 } from "./accounts.ts";
 export { sachkontoAuswahl } from "./sachkonto.ts";
 export { setDefaultAccount, defaultAccountSchema } from "./standardkonto.ts";
+export { testkonten } from "./testdaten.ts";
 export { importStatement, type ImportResult, storeStatement, UnbekannteCsvError } from "./statement-import.ts";
 export { abrufNachStilllegungAblehnen } from "./datei-stilllegung.ts";
 export {

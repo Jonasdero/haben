@@ -1163,6 +1163,63 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
     });
   });
 
+  describe("Signatur unter Mails an Kunden (#4021)", () => {
+    const signaturen = async () => ({
+      allgemein: (await sql`select signature, signature_logo from mail_settings`)[0],
+      profil: (await sql`select mail_signature from letterhead_profiles where not is_default`)[0],
+    });
+    const mitSignaturen = async (allgemein: string, profil: string, logo: boolean) => {
+      await sql`update mail_settings set signature = ${allgemein}, signature_logo = ${logo}`;
+      await sql`insert into letterhead_profiles(id, name, is_default, settings, mail_signature) values (${MARKE}, 'Studio', false, '{}', ${profil})
+        on conflict (id) do update set mail_signature = excluded.mail_signature`;
+    };
+
+    it("geht mit, allgemein und je Markenprofil, samt dem Schalter für das Logo", async () => {
+      await testinstanz();
+      await mitSignaturen("Max Mustermann\nIT-Beratung", "Dein Studio", true);
+      const zip = await exportierenUndNeu();
+      await mailEinrichten();
+      await instanzwechsel.importSettings(actor, zip, HEUTE);
+      expect(await signaturen()).toEqual({
+        allgemein: { signature: "Max Mustermann\nIT-Beratung", signature_logo: true },
+        profil: { mail_signature: "Dein Studio" },
+      });
+    });
+
+    it("eine Datei der Version 52 hat keine; Einstellungen und Profil dieser Instanz behalten ihre", async () => {
+      await testinstanz();
+      await mitSignaturen("aus der Datei", "aus der Datei", true);
+      const zip = await exportierenUndNeu();
+      const { sha256: _, ...inhalt } = einstellungen(zip);
+      const { signature: _s, signatureLogo: _l, ...mail } = inhalt.mail;
+      const letterheadProfiles = inhalt.letterheadProfiles.map(({ mailSignature: _m, ...profil }: Zeile) => profil);
+      const alt = withChecksum({ ...inhalt, version: 52, mail, letterheadProfiles });
+      await mailEinrichten();
+      await mitSignaturen("von hier", "Studio von hier", false);
+      await instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(alt)) }), HEUTE);
+      expect(await signaturen()).toEqual({
+        allgemein: { signature: "von hier", signature_logo: false },
+        profil: { mail_signature: "Studio von hier" },
+      });
+    });
+
+    it.each([{ signature: "x".repeat(2001) }, { signature: { html: "<b>" } }, { signatureLogo: "ja" }])(
+      "lehnt %j ab, die Signatur dieser Instanz bleibt",
+      async (falsch) => {
+        await testinstanz();
+        const zip = await exportierenUndNeu();
+        const { sha256: _, ...inhalt } = einstellungen(zip);
+        const datei = withChecksum({ ...inhalt, mail: { ...inhalt.mail, ...falsch } });
+        await mailEinrichten();
+        await mitSignaturen("von hier", "", false);
+        await expect(
+          instanzwechsel.importSettings(actor, neuGepackt(unzipSync(zip), { "einstellungen.json": strToU8(JSON.stringify(datei)) }), HEUTE),
+        ).rejects.toThrow();
+        expect((await signaturen()).allgemein).toEqual({ signature: "von hier", signature_logo: false });
+      },
+    );
+  });
+
   it("liest eine Datei der Version 7: Firmendaten ohne Mindestbestand bekommen keinen (#1381)", async () => {
     await testinstanz();
     const zip = await exportierenUndNeu();
@@ -1550,6 +1607,7 @@ describe.skipIf(!testDatabaseUrl)("Einstellungen übernehmen (Postgres)", { time
       ["Absender", { mailFromAddress: "hallo@studio.example\r\nBcc: opfer@example.com" }],
       ["Antwortadresse", { mailReplyTo: "hallo@studio.example\nBcc: opfer@example.com" }],
       ["Vorlage", { mailTemplates: { "rechnung:de": { subject: "x".repeat(5000), body: "" } } }],
+      ["Signatur", { mailSignature: "x".repeat(2001) }],
       ["Belegtext", { belegtexte: { "rechnung.storno": { de: "{unbekannt}" } } }],
     ])("%s eines Markenprofils mit verbotenem Inhalt wird abgelehnt", async (_name, aenderung) => {
       const zip = await praepariert((inhalt) => studio(inhalt, aenderung));

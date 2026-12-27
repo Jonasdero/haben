@@ -89,6 +89,8 @@ export interface PspAdapter<Zugang = unknown, Config = unknown> {
   zugangName: string;
   /** Hinweis zur config, etwa dass ein Zugang nur Testdaten liefert; null ohne Hinweis */
   configHinweis?(config: Config): string | null;
+  /** Hinweis, wenn das Konto beim Anbieter nur Testdaten liefert, sonst null; allein an der Kennung, die an der Quelle bleibt (#4175) */
+  testHinweis?(accountId: string): string | null;
   felder: AdapterFeld[];
   /** Schritte der Einrichtung; fehlt: STANDARD_SCHRITTE */
   schritte?: readonly AdapterSchritt[];

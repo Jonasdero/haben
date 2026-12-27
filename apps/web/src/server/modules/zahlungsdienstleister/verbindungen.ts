@@ -12,7 +12,8 @@ import { configHinweise, gleicheConfig } from "./config-hinweise.ts";
 import { RHYTHMEN, type Rhythmus } from "./regeln.ts";
 import { oauthEingabe, oauthStand } from "./oauth.ts";
 import { ZahlungsdienstleisterError } from "./psp-error.ts";
-import { freiesKonto, gebundenesKonto, gewaehltesKonto, kontoSperren, ohneFremdeQuelle } from "./verbindung-konto.ts";
+import { freiesKonto, gebundenesKonto, gewaehltesKonto, kontoNachBindung, kontoSperren } from "./verbindung-konto.ts";
+import { eigenesTestkonto, modusBeibehalten, testHinweis } from "./testkonto.ts";
 
 /*
  * Verbindungen zu Zahlungsdienstleistern speichern, prüfen, lesen und entfernen (#1729; eingerichtet auf der Bankseite, #1951). Eine Zeile in
@@ -136,22 +137,10 @@ export async function speichereVerbindung(actor: string, input: z.input<typeof v
   const configGeaendert = !pruefung && !gleicheConfig(existing!.config, config);
   const hinweise = configGeaendert ? await configHinweise(adapter, zugang, config) : (pruefung?.hinweise ?? []);
   const accountId = pruefung?.accountId ?? existing!.row.accountId;
+  if (existing) modusBeibehalten(adapter, existing.row.accountId, accountId);
   await kontoBeimAnbieterFrei(adapter, accountId, id);
-  // Schreibt der Abruf schon in ein Konto, bleibt es dabei: „Automatisch“ nimmt es, eine andere Wahl wird abgelehnt
-  const gebunden = await gebundenesKonto(adapter, accountId, id);
-  if (gebunden?.excludedAt)
-    throw new ZahlungsdienstleisterError(`Dieses ${adapter.name}-Konto schreibt in das ausgeschlossene Konto ${gebunden.name}; nimm es zuerst wieder auf.`);
-  if (gebunden?.closedOn && gebunden.id !== existing?.row.bankAccountId)
-    throw new ZahlungsdienstleisterError(`Dieses ${adapter.name}-Konto schreibt in das stillgelegte Konto ${gebunden.name}; nimm es zuerst wieder auf.`);
-  if (gebunden && gewaehlt && gewaehlt !== gebunden.id) {
-    throw new ZahlungsdienstleisterError(
-      `Dieses ${adapter.name}-Konto ist schon mit dem Konto ${gebunden.name} verbunden; der Abruf schreibt weiter dorthin.`,
-      {
-        felder: ["bankAccountId"],
-      },
-    );
-  }
-  if (gewaehlt && !gebunden) await ohneFremdeQuelle(adapter, gewaehlt, accountId);
+  const gebunden = await kontoNachBindung(adapter, accountId, { id, gewaehlt, bisher: existing?.row.bankAccountId ?? null });
+  eigenesTestkonto(adapter.provider, accountId, gewaehlt, [gebunden?.id, existing?.row.bankAccountId]);
   const anderesKonto = existing !== null && existing.row.accountId !== accountId;
   const bankAccountId =
     gewaehlt ?? gebunden?.id ?? (anderesKonto ? null : existing?.row.bankAccountId) ?? (await freiesKonto(db, adapter.provider, id, accountId))?.id ?? null;
@@ -180,6 +169,8 @@ export async function speichereVerbindung(actor: string, input: z.input<typeof v
   };
   const gespeichert = await withActor(actor, async (tx) => {
     if (values.bankAccountId) await kontoSperren(tx, values.bankAccountId, existing?.row.bankAccountId ?? null);
+    // Vor dem neuen Konto, dessen Eintrag die Sperre des Audit-Logs nimmt: dieselbe Reihenfolge wie im Abruf (verbindungBesteht)
+    if (id) await tx.select({ id: schema.pspConnections.id }).from(schema.pspConnections).where(eq(schema.pspConnections.id, id)).for("update");
     // Ohne freies Konto legt die Verbindung ihr eigenes an, mit ihrem Namen; erst wenn alle neun Verrechnungskonten belegt sind, Fehler
     if (!values.bankAccountId) values.bankAccountId = (await providerKontoAnlegen(tx, { name: data.name, provider: adapter.provider as PaymentProvider })).id;
     if (id) {
@@ -216,6 +207,8 @@ export async function zugangPruefen(provider: string, eingabe: Record<string, st
     /** Konto in Haben, das „Automatisch“ nimmt; null: Speichern legt eines mit dem Namen der Verbindung an */
     konto: gebunden ?? frei,
     gebunden: gebunden !== null,
+    /** Nur Testdaten (#4175): immer ein eigenes Konto, keines zu wählen */
+    testdaten: testHinweis(adapter.provider, pruefung.accountId) !== null,
   };
 }
 
@@ -310,7 +303,9 @@ export async function verbindungenUebersicht() {
       accountId: row.accountId,
       keyHint: row.keyHint,
       config: row.config,
-      hinweis: configHinweis(row),
+      hinweis: testHinweis(row.provider, row.accountId) ?? configHinweis(row),
+      /** Holt nur Testdaten (#4175) */
+      testdaten: testHinweis(row.provider, row.accountId) !== null,
       // Die Wahl aus den Einstellungen, nicht der vorrückende Stand des Abrufs (der steht in naechsterAbrufAb)
       fetchFrom: row.abrufStart,
       naechsterAbrufAb: row.fetchFrom,

@@ -161,6 +161,7 @@ export const FELDER = {
       "mailFromName",
       "mailReplyTo",
       "mailTemplates",
+      "mailSignature",
       "belegtexte",
       "logo",
       "logoFormat",
@@ -289,7 +290,19 @@ export const FELDER = {
   }),
   mailSettings: felder(
     schema.mailSettings,
-    ["fromAddress", "fromName", "replyTo", "reminderTo", "remindersEnabled", "reminderDays", "templates", "namedTemplates", "pruefwertMail"],
+    [
+      "fromAddress",
+      "fromName",
+      "replyTo",
+      "reminderTo",
+      "remindersEnabled",
+      "reminderDays",
+      "templates",
+      "namedTemplates",
+      "signature",
+      "signatureLogo",
+      "pruefwertMail",
+    ],
     {
       id: EINE_ZEILE,
       transport: "Zugang zum Versand, in der neuen Instanz neu einrichten",

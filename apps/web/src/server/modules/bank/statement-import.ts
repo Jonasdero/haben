@@ -30,6 +30,7 @@ import { normalizeIban } from "./accounts.ts";
 import { dateiVorAbruf, stichtagAmKonto, type AbrufAusgelassen, type DateiStichtagModus } from "./datei-stichtag.ts";
 import { abrufNachStilllegungAblehnen, dateiBisStilllegung, type StilllegungAusgelassen } from "./datei-stilllegung.ts";
 import { dateiNachVonHand, letzterEintragVonHand, type VonHandAusgelassen } from "./datei-von-hand.ts";
+import { keineTestdatenImKonto } from "./testdaten.ts";
 import { futureDateHint } from "./import-hinweis.ts";
 import { today } from "../../today.ts";
 
@@ -93,6 +94,7 @@ export async function storeStatement(
   stichtagModus?: DateiStichtagModus,
 ): Promise<ImportResult> {
   const account = await lockStatementAccount(tx, eingang, source.filename, accountId);
+  await keineTestdatenImKonto(tx, account.id);
   const original = await vortragEinordnen(tx, account.id, await kartenIbanUebernehmen(tx, eingang, account));
   const stichtag = stichtagModus === "ueberspringen" ? await stichtagAmKonto(tx, account.id) : null;
   const teil = stichtag ? dateiVorAbruf(original, stichtag) : null;

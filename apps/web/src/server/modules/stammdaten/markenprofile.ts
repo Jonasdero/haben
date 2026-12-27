@@ -13,7 +13,7 @@ import { MarkenprofilError, profilBedingung, profilZumSchreiben } from "./marken
 
 /*
  * Markenprofile (#245): Ein Unternehmen mit mehreren Marken hat je Marke Gestaltung, Logo, Briefpapier, Kontaktangaben
- * und Zahlungskonto, dazu Absender und Vorlagen der E-Mails (markenprofil-versand.ts), Belegtexte (belegtexte.ts),
+ * und Zahlungskonto, dazu Absender, Vorlagen und Signatur der E-Mails (markenprofil-versand.ts), Belegtexte (belegtexte.ts),
  * Standard-Textbausteine (text-blocks.ts) und Kostenstellen für den Umsatz je Marke (rechnungen/marken-kostenstellen.ts).
  * Name, Anschrift, Steuerdaten und Nummernkreise bleiben in den Firmendaten. Die Auswahl an Beleg, Kontakt und
  * Serienrechnung erscheint erst ab dem zweiten Profil.
@@ -80,6 +80,7 @@ export async function listMarkenprofile(q: Db | Tx = db): Promise<Markenprofil[]
       mailFromName: profiles.mailFromName,
       mailReplyTo: profiles.mailReplyTo,
       mailTemplates: profiles.mailTemplates,
+      mailSignature: profiles.mailSignature,
       belegtexte: profiles.belegtexte,
       defaultKost1Id: profiles.defaultKost1Id,
       defaultKost2Id: profiles.defaultKost2Id,

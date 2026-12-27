@@ -1102,6 +1102,10 @@ export const mailSettings = pgTable(
     templates: jsonb("templates").$type<MailTemplates>().notNull().default({}),
     /** Weitere Vorlagen mit eigenem Namen je Art und Sprache, zur Wahl beim Versand (#2501, mailTemplateChoices in @haben/core) */
     namedTemplates: jsonb("named_templates").$type<MailNamedTemplate[]>().notNull().default([]),
+    /** Signatur unter Mails an Kunden (#4021), reiner Text; leer: keine. Ein Markenprofil kann eine eigene haben (letterhead_profiles) */
+    signature: text("signature").notNull().default(""),
+    /** Logo des Markenprofils über der Signatur, als eingebettetes Bild (modules/mail/signatur.ts) */
+    signatureLogo: boolean("signature_logo").notNull().default(false),
     /** Kopf der Kette im Audit-Log wöchentlich an reminder_to, damit er außerhalb des Servers liegt */
     pruefwertMail: boolean("pruefwert_mail").notNull().default(true),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
@@ -2971,6 +2975,8 @@ export const letterheadProfiles = pgTable(
     mailReplyTo: text("mail_reply_to").notNull().default(""),
     /** Vorlagen der E-Mails wie mail_settings.templates; was fehlt, kommt von dort */
     mailTemplates: jsonb("mail_templates").$type<MailTemplates>().notNull().default({}),
+    /** Signatur der E-Mails wie mail_settings.signature (#4021); leer = die von dort */
+    mailSignature: text("mail_signature").notNull().default(""),
     /** Belegtexte wie company.belegtexte (#3630); was fehlt, kommt aus den Firmendaten */
     belegtexte: jsonb("belegtexte").$type<Record<string, Partial<Record<"de" | "en", string>>>>().notNull().default({}),
     /** KOST1 und KOST2 für neue Rechnungspositionen der Marke, für den Umsatz je Marke; null = keine Vorgabe */
@@ -3911,9 +3917,9 @@ export const documentSplits = pgTable(
 );
 
 /**
- * Ausgelesener Text von Dateien für die Suche (#2160, docs/adr/suche-pdf-text.md). Abgeleitet und neu erzeugbar, deshalb
- * außerhalb jedes Siegels. Je Quelle eine Spalte mit Fremdschlüssel, genau eine gesetzt: Mit der Datei geht auch ihr
- * Text, gefunden wird nichts Verwaistes.
+ * Text von Dateien für die Suche (#2160, docs/adr/suche-pdf-text.md). Abgeleitet und bis auf den OCR-Text aus der API
+ * (#1685) neu erzeugbar, deshalb außerhalb jedes Siegels. Je Quelle eine Spalte mit Fremdschlüssel, genau eine gesetzt:
+ * Mit der Datei geht auch ihr Text, gefunden wird nichts Verwaistes.
  */
 export const fileTexts = pgTable(
   "file_texts",
@@ -3935,8 +3941,8 @@ export const fileTexts = pgTable(
       .unique()
       .references(() => legacyOrderFiles.id, { onDelete: "cascade" }),
     /**
-     * Herkunft des Texts, eine offene Liste (`HERKUNFT_TEXTEBENE`, später etwa die KI-Auslesung): Eine neue Herkunft
-     * braucht keine Migration bestehender Einträge
+     * Herkunft des Texts, eine offene Liste (`HERKUNFT_TEXTEBENE`, `HERKUNFT_API_OCR`): Eine neue Herkunft braucht keine
+     * Migration bestehender Einträge
      */
     source: text("source").notNull(),
     /** Leer bei einem Scan ohne Textebene; eine andere Herkunft darf ihn später füllen, Text aus der Textebene geht vor */

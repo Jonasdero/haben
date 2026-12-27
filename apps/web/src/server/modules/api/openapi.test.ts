@@ -274,6 +274,7 @@ describe("OpenAPI-Beschreibung der REST-API", () => {
     const encoding = (post.requestBody.content["multipart/form-data"] as unknown as { encoding: Record<string, unknown> }).encoding;
     expect(Object.keys(encoding).sort()).toEqual(["datei", "file"]);
     expect(upload.properties).toHaveProperty("externalSource");
+    expect(upload.properties.ocrText).toMatchObject({ type: "string", maxLength: 100_000, description: expect.stringMatching(/Textebene/) });
     expect(upload.properties).not.toHaveProperty("supplierName");
     // Die Kostenstelle als Kennung (#3501); die Position nennt sie wie die Anlage
     expect(upload.properties.kost1!.description).toMatch(/Kennung/);

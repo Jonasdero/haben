@@ -130,7 +130,10 @@ export function VerbindungFormular({
   const { busy, notice, run } = useAction();
   const zugangFehler = useZugangFehler(anbieter, busy);
   const belegt = new Set(daten.verbindungen.filter((v) => v.id !== verbindung.id).map((v) => v.bankAccountId));
-  const konten = daten.konten.filter((k) => k.provider === verbindung.provider && !belegt.has(k.id));
+  // Testdaten (#4175) bleiben in ihrem eigenen Konto
+  const konten = daten.konten.filter((k) =>
+    verbindung.testdaten ? k.id === verbindung.bankAccountId : k.provider === verbindung.provider && !belegt.has(k.id),
+  );
   const pruefung = useSubmitCheck(einstellungFehler(werte, daten.heute));
 
   function onSubmit(event: FormEvent<HTMLFormElement>) {
@@ -167,7 +170,7 @@ export function VerbindungFormular({
         werte={werte}
         setWerte={setWerte}
         konten={konten}
-        automatisch="Automatisch: ein freies Konto des Anbieters, sonst ein neues"
+        automatisch={verbindung.testdaten ? "Automatisch: ein eigenes Konto für Testdaten" : "Automatisch: ein freies Konto des Anbieters, sonst ein neues"}
         heute={daten.heute}
         fehler={pruefung.error}
       />

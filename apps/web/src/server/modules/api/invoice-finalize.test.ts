@@ -299,6 +299,22 @@ describe.skipIf(!testDatabaseUrl)("POST /rechnungen/{id}/festschreiben mit Recht
       expect(sent).toEqual([]);
       expect(await (await post(key, invoice.id, { senden: true })).json()).toMatchObject({ status: "final", versand: { status: "gesendet" } });
     });
+
+    it("das Logo der Signatur zählt bei Microsoft 365 mit: 422, wenn die Anhänge erst mit ihm zu groß sind (#4021)", async () => {
+      const invoice = await sendable(microsoft);
+      await rechnungen.addInvoiceAttachment(actor, invoice.id, file("Fotos.pdf", 2_400_000));
+      const { saveLogo } = await import("../stammdaten/index.ts");
+      await saveLogo(actor, new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, ...Array<number>(300_000).fill(0)]));
+      const { saveMailSignature } = await import("../mail/index.ts");
+      await saveMailSignature(actor, { signature: "Max Mustermann", signatureLogo: true });
+      const key = await token();
+      const abgelehnt = await post(key, invoice.id, { senden: true, anhaenge: true });
+      expect(abgelehnt.status).toBe(422);
+      expect(await abgelehnt.text()).toContain("samt Logo der Signatur (2,6 MB)");
+      expect((await rechnungen.getInvoice(invoice.id))!.invoice.status).toBe("draft");
+      await saveMailSignature(actor, { signature: "Max Mustermann", signatureLogo: false });
+      expect(await (await post(key, invoice.id, { senden: true, anhaenge: true })).json()).toMatchObject({ versand: { status: "gesendet" } });
+    });
   });
 
   it("auch unbezahlte Entwürfe nur mit dem Schalter am Token; ohne das Recht bleibt er aus (#1918)", async () => {

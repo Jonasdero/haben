@@ -31,7 +31,7 @@ export async function bilder(page: Page, anzahl = 2): Promise<void> {
 
 /**
  * Arbeitet in `feld` weiter, während eine Aktion läuft. Die neue Rollposition kennt der Router erst nach dem nächsten Bild;
- * antwortet der Server vorher, stellt er nach dem Laden die alte her
+ * sind die Daten der Seite vorher da, stellt er die alte her
  */
 export async function weiterIn(page: Page, feld: Locator): Promise<void> {
   await feld.focus();
@@ -96,6 +96,20 @@ export function serverAufrufe(page: Page) {
       page.off("requestfailed", raus);
       await abgearbeitet(page);
     },
+  };
+}
+
+/** Hält Anfragen an Server-Funktionen zurück, bis `freigeben()` läuft; mit `nurLaden` geht durch, was schreibt (POST) */
+export async function anhalten(page: Page, { nurLaden = false } = {}): Promise<() => Promise<void>> {
+  const frei = Promise.withResolvers<void>();
+  await page.route("**/_serverFn/**", async (route) => {
+    if (!nurLaden || route.request().method() === "GET") await frei.promise;
+    await route.continue();
+  });
+  return async () => {
+    frei.resolve();
+    // Erst wenn die angehaltenen Anfragen weitergelaufen sind; sonst trifft route.continue() eine schon abgemeldete Route
+    await page.unrouteAll({ behavior: "wait" });
   };
 }
 

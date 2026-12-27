@@ -93,7 +93,7 @@ export { abgrenzendesOriginal } from "./bilanz-kost1.ts";
 export { copyInvoice } from "./rechnung-kopieren.ts";
 export { satzZumErloesSchluessel } from "./kost1-gebucht.ts";
 export { offeneKorrekturen } from "./offene-korrekturen.ts";
-export { type Ausfall, ausbuchungKost1, rechnungKost1, rechnungKost1Gewichte } from "./rechnung-kost1.ts";
+export { type Ausfall, ausbuchungKost1, korrekturUmgehaengt, rechnungKost1, rechnungKost1Gewichte } from "./rechnung-kost1.ts";
 export { correctionBasis, invoiceDocumentTotals, invoiceTotalsById, storeInvoiceTaxes } from "./invoice-taxes.ts";
 export {
   invoiceTaxReader,
@@ -115,7 +115,7 @@ export { istNachgebucht, lockInvoice, lockInvoices, withAdvanceVatChange } from 
 export { advancePayments } from "./advance-payments.ts";
 export { gebuchteSteueranteile, hatVerrechnung, UMBUCHUNGSTEXTE } from "./advance-vat-gebucht.ts";
 export { advanceVatPlans, refundOnly } from "./advance-vat-plan.ts";
-export { anzahlungenBisZurRueckzahlung, nachLeistungBisZurRueckzahlung } from "./rueckzahlung-nach-leistung.ts";
+export { anzahlungenBisZurRueckzahlung, anzahlungenImStorno, nachLeistungBisZurRueckzahlung } from "./rueckzahlung-nach-leistung.ts";
 export { invoicePaymentGroup, invoicePaymentGroups, paperCancellationIds } from "./advance-payment-group.ts";
 export {
   documentLastSettledOn,

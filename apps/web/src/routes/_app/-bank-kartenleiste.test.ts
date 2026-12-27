@@ -29,6 +29,7 @@ const karte = (k: Partial<Kontokarte> = {}): Kontokarte => ({
   ohneDatei: false,
   einrichten: null,
   externeQuelle: false,
+  testdaten: false,
   ...k,
 });
 const abruf = (a: Partial<KontoAbruf> = {}) =>
@@ -63,6 +64,13 @@ describe("Kacheln der Konten", () => {
 
   it("nennen statt der Zeit, was den Saldo einschränkt", () => {
     expect(text(kacheln([karte({ vorbehalt: "Summe seit 02.12." })]))).toBe("|Girokonto|Summe seit 02.12.|1.234,56\u00a0€|3 offen|");
+  });
+
+  it("kennzeichnen ein Konto mit Testdaten neben dem Namen, auch mit Status (#4175)", () => {
+    const status = { text: "Fehlgeschlagen", tone: "danger", emphasis: "urgent", detail: null } as unknown as Kontokarte["status"];
+    expect(text(kacheln([karte({ testdaten: true })]))).toBe("|Girokonto|Testdaten|aktualisiert |06:00|1.234,56\u00a0€|3 offen|");
+    expect(text(kacheln([karte({ testdaten: true, status })]))).toContain("|Girokonto|Testdaten|Fehlgeschlagen|");
+    expect(kacheln([karte()])).not.toContain("Testdaten");
   });
 
   it("stellen ab zwei Konten „Alle Konten“ voran und markieren genau das Konto der Adresse", () => {

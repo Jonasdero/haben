@@ -29,6 +29,16 @@ In der Karte **E-Mail-Vorlagen** legst du Betreff und Text der E-Mails je Art un
 
 Zum Ändern anderer Angaben das Passwortfeld leer lassen. Den Zugang einrichten oder Versandweg, Server, Anmeldedaten oder Postfach ändern geht nur in den ersten fünf Minuten nach der Anmeldung; danach meldest du dich ab und wieder an.
 
+## Signatur
+
+In der Karte **Signatur** hinterlegst du einmal, was unter jeder E-Mail mit Rechnung, Angebot (auch beim Nachfassen) oder Mahnung steht, etwa Name, Telefon und Website. Es ist reiner Text ohne Platzhalter, für deutsche und englische E-Mails derselbe. Was du dort einträgst, nimm aus den **E-Mail-Vorlagen** heraus, sonst steht es doppelt da. Auch der Standardtext endet mit dem Firmennamen; steht der in der Signatur, leg eine eigene Vorlage ohne ihn an.
+
+- **Logo in der Signatur zeigen** setzt das Logo aus der [Beleggestaltung](beleggestaltung.md) über den Text; ab Werk ist es aus. Es steckt in der E-Mail selbst, wird also nicht aus dem Internet geladen. Fehlt das Logo, geht die E-Mail ohne Bild hinaus.
+- Mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile) wählst du unter **Markenprofil**, für welches der Text gilt; ein leerer Text übernimmt die Signatur für alle Marken. Der Schalter für das Logo gilt für alle Marken, gezeigt wird das Logo aus dem Profil des Belegs.
+- Die [Pflichtangaben](rechnungen.md#pflichtangaben-einer-gmbh-oder-ug) von GmbH, UG und e.K. setzt Haben weiter selbst darunter.
+
+Das Versandformular zeigt vor dem Senden, was Haben anhängt, und die **Test-Mail** kommt mit der Signatur an, die aus der Zeile eines [Markenprofils](#absender-je-marke) mit dessen Signatur.
+
 ## Zugang der Instanz
 
 Steht der [SMTP-Zugang in der Konfiguration der Instanz](installation-konfiguration.md#e-mail-zugang-der-instanz), gilt er für alle Mails. Ein in Haben gespeicherter Zugang ruht so lange. Unter **E-Mail-Versand** kannst du eine Test-Mail senden. Die Absenderadresse kommt aus `HABEN_MAIL_FROM`, der Name aus derselben Angabe oder aus den Firmendaten, bei einem [Markenprofil](#absender-je-marke) mit eigenem Absendernamen von dort. Scheitert Versand oder Ablage, zeigt Haben nur einen Hinweis. Die Ursache findet der Betreiber im [Server-Log](installation-konfiguration.md#e-mail-zugang-der-instanz).
@@ -42,10 +52,10 @@ Mit mehreren [Markenprofilen](beleggestaltung.md#markenprofile) gehen Rechnungen
 - Dein E-Mail-Anbieter muss die Adresse für den Zugang erlauben, etwa als Alias oder als weitere Absenderadresse. Hat die Marke eine eigene Domain, trag den Anbieter auch dort in **SPF** und **DKIM** ein, sonst landen ihre Mails leicht im Spam. Lehnt er die Adresse ab, sendet Haben nichts und zeigt seine Meldung; unter dem Absender der Firma geht der Beleg nicht ersatzweise hinaus.
 - Schick vor dem ersten Beleg eine **Test-Mail** aus der Zeile des Profils und sieh nach, wer als Absender dasteht. Manche Anbieter, etwa Gmail, setzen statt einer nicht eingerichteten Adresse ohne Meldung die des Kontos ein; das kann Haben nicht erkennen.
 - Bei Microsoft 365 sendet Haben aus dem Postfach der Markenadresse, solange das Feld **Postfach** leer ist. Nimm es in [Schritt 5](#e-mail-über-microsoft-365) mit auf. Ist die Adresse nur ein Alias, trag unter **Postfach** das Postfach dazu ein.
-- Beim [Zugang der Instanz](#zugang-der-instanz) bleibt es bei der Absenderadresse des Betreibers. Von der Marke gelten Absendername, Antwortadresse und Vorlagen, eine früher eingetragene Adresse ruht so lange. Trag deshalb **Antworten an** ein: Fehlt die Adresse am Profil und unter **Antworten, Ablage und Erinnerungen**, gehen Antworten an den Betreiber.
+- Beim [Zugang der Instanz](#zugang-der-instanz) bleibt es bei der Absenderadresse des Betreibers. Von der Marke gelten Absendername, Antwortadresse, Vorlagen und Signatur, eine früher eingetragene Adresse ruht so lange. Trag deshalb **Antworten an** ein: Fehlt die Adresse am Profil und unter **Antworten, Ablage und Erinnerungen**, gehen Antworten an den Betreiber.
 - Fristerinnerungen und der wöchentliche Prüfwert behalten den Absender aus dem E-Mail-Versand.
 
-Eigenen Betreff und Text je Marke wählst du in der Karte **E-Mail-Vorlagen** unter **Markenprofil**, auch den Gruß mit den Kontaktangaben der Marke. Was dort leer bleibt, kommt aus den Vorlagen für alle Marken.
+Eigenen Betreff und Text je Marke wählst du in der Karte **E-Mail-Vorlagen** unter **Markenprofil**, auch den Gruß mit den Kontaktangaben der Marke. Was dort leer bleibt, kommt aus den Vorlagen für alle Marken. Ebenso geht es mit der [Signatur](#signatur).
 
 ## Versand über den Betreiber
 
@@ -112,7 +122,7 @@ Dann **Speichern** und **Test-Mail senden**; sie geht an die Adresse für Erinne
 
 **Grenzen gegenüber SMTP:**
 
-- **Anhänge:** höchstens 2,5 MB zusammen. Darüber lehnt Haben den Versand vor dem Senden mit einer Meldung ab. Für größere Anhänge nutze SMTP.
+- **Anhänge:** höchstens 2,5 MB zusammen, das Logo der [Signatur](#signatur) zählt mit. Darüber lehnt Haben den Versand vor dem Senden mit einer Meldung ab. Für größere Anhänge nutze SMTP.
 - **Nur HTML:** Eine Nachricht über Graph hat einen Inhalt. Haben sendet den HTML-Teil, einen Nur-Text-Teil daneben gibt es nicht.
 - **Absendername:** Haben schickt den Namen aus den Einstellungen mit. Ob Exchange ihn übernimmt oder den Anzeigenamen des Postfachs verwendet, ist nicht geprüft.
 - **Ungeprüft:** Haben ist gegen einen gemockten Endpunkt getestet, nicht gegen einen echten Tenant. Meldet sich etwas anders als hier beschrieben, bitte als Issue melden (ohne Tenant-IDs und Adressen).

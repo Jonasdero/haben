@@ -20,7 +20,7 @@ import { insertImportedLayout } from "./layout-uebernahme.ts";
 import { artFor, type LayoutArt } from "./layouts.ts";
 import { raenderPruefen } from "./letterhead.ts";
 import { putLogo } from "./logo.ts";
-import { markenAbsenderSchema } from "./markenprofil-versand.ts";
+import { mailSignaturSchema, markenAbsenderSchema } from "./markenprofil-versand.ts";
 import { anzahlMarkenprofile, MAX_MARKENPROFILE, markenprofilSchema } from "./markenprofile.ts";
 import { putFont } from "./schriften.ts";
 import { genannt, UebernahmeError } from "./uebernahme.ts";
@@ -59,8 +59,10 @@ const profilSchema = z.object({
   bankverbindungId: z.uuid().nullable().default(null),
 });
 
-/** Absender, E-Mail-Vorlagen und Belegtexte (#245), ab Version 42; was fehlt, bleibt in dieser Instanz, wie es ist */
-const versandSchema = z.object({ ...markenAbsenderSchema.shape, mailTemplates: mailTemplateMapSchema, belegtexte: belegtexteSchema }).partial();
+/** Absender, E-Mail-Vorlagen und Belegtexte (#245), ab Version 42, Signatur (#4021) ab Version 52; was fehlt, bleibt in dieser Instanz, wie es ist */
+const versandSchema = z
+  .object({ ...markenAbsenderSchema.shape, mailTemplates: mailTemplateMapSchema, mailSignature: mailSignaturSchema, belegtexte: belegtexteSchema })
+  .partial();
 
 type ProfilDatei = { logo: Uint8Array | null; background: Uint8Array | null };
 

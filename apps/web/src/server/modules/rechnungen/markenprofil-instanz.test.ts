@@ -2,12 +2,14 @@ import type postgres from "postgres";
 import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { leeren, setupTestDb, testDatabaseUrl } from "../../test-db.ts";
 import { kleinunternehmerStand } from "../auswertungen/test-umsatz-stand.ts";
+import type { OutgoingMail } from "../mail/transport.ts";
 
 /*
  * Markenprofile mit dem Zugang der Instanz (#2758): Die Absenderadresse legt der Betreiber fest und die Oberfläche erfährt
- * sie nicht. Vom Profil gelten Name, Antwortadresse und Vorlagen. Der Transport ist gemockt, alle Daten sind erfunden.
+ * sie nicht. Vom Profil gelten Name, Antwortadresse, Vorlagen und Signatur. Der Transport ist gemockt, alle Daten sind erfunden.
  */
 const betreiber = "versand@betreiber.example";
+const PNG = Buffer.from("iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==", "base64");
 
 describe.skipIf(!testDatabaseUrl)("Markenprofil mit dem Zugang der Instanz (Postgres, #245)", () => {
   let sql: postgres.Sql;
@@ -18,7 +20,7 @@ describe.skipIf(!testDatabaseUrl)("Markenprofil mit dem Zugang der Instanz (Post
   let rechnung: string;
   const actor = "inhaber";
   let gestoert = false;
-  const sent: { from: { name: string; address: string }; replyTo?: string; bcc?: string; subject: string; text: string }[] = [];
+  const sent: OutgoingMail[] = [];
   const absender = { mailFromAddress: "hallo@studio.example", mailFromName: "Muster Studio", mailReplyTo: "antwort@studio.example" };
 
   beforeAll(async () => {
@@ -38,7 +40,7 @@ describe.skipIf(!testDatabaseUrl)("Markenprofil mit dem Zugang der Instanz (Post
     (await import("../mail/mail.ts")).setMailTransportForTests(() => ({
       sendMail: async (message) => {
         if (gestoert) throw new Error(`550 ${betreiber} rejected`);
-        sent.push(message as (typeof sent)[number]);
+        sent.push(message);
       },
     }));
     const invoices = await import("./index.ts");
@@ -124,6 +126,22 @@ describe.skipIf(!testDatabaseUrl)("Markenprofil mit dem Zugang der Instanz (Post
     expect(ok).toBe(false);
     expect(error).toContain("Der E-Mail-Versand ist fehlgeschlagen.");
     expect(error).not.toContain("@");
+  });
+
+  it("speichert und sendet die Signatur auch über den Zugang der Instanz, je Marke eine eigene (#4021)", async () => {
+    const speichern = (signature: string, marke: string) =>
+      mail.saveMailSignature(actor, { signature, signatureLogo: true, marken: [{ id: studio, signature: marke }] });
+    await stammdaten.saveLogo(actor, PNG, studio);
+    await speichern("Max Mustermann", "Dein Studio");
+    expect(await sql`select transport, signature, signature_logo from mail_settings`).toEqual([
+      { transport: "instance", signature: "Max Mustermann", signature_logo: true },
+    ]);
+    await invoiceMail.sendInvoiceMail(actor, rechnung, nachricht);
+    await speichern("Max Mustermann", "");
+    await invoiceMail.sendInvoiceMail(actor, rechnung, nachricht);
+    expect(sent.map((m) => m.text)).toEqual(["Text\n\n-- \nDein Studio", "Text\n\n-- \nMax Mustermann"]);
+    expect(sent[0]!.attachments!.filter((a) => a.cid)).toMatchObject([{ contentType: "image/png", content: PNG }]);
+    await speichern("", "");
   });
 
   it("speichert Vorlagen der Marke zusammen mit denen der Firma", async () => {

@@ -641,8 +641,7 @@ describe.skipIf(!testDatabaseUrl)("Rechnungen und Mahnungen per E-Mail (Postgres
     expect(stored!.send_by_mail).toBe(false);
   });
 
-  it("füllt Platzhalter und macht HTML sicher", () => {
+  it("füllt Platzhalter", () => {
     expect(invoiceMail.fillTemplate("{a} {b} {unbekannt}", { a: "1", b: "2" })).toBe("1 2 {unbekannt}");
-    expect(invoiceMail.textToHtml("Hallo <b>\n\nZeile 1\nZeile 2")).toBe("<p>Hallo &lt;b&gt;</p>\n<p>Zeile 1<br>Zeile 2</p>");
   });
 });

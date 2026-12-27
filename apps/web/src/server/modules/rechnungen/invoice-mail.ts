@@ -9,9 +9,9 @@ import { dunningFilename } from "./dunning.ts";
 import { attachmentsForMail, listDraftAttachments, listInvoiceAttachments } from "./attachments.ts";
 import { listQuoteAttachments, quoteAttachmentsForMail } from "./quote-attachments.ts";
 import { withCurrentBuyer } from "./invoice-document.ts";
-import { copyAddress, escapeHtml, MailError, send } from "../mail/index.ts";
+import { copyAddress, MailError, mitSignatur, send, signaturText } from "../mail/index.ts";
 import { fillTemplate } from "./beleg-platzhalter.ts";
-import { belegVersand, mailChoices, markenAbsender } from "./mail-vorlagen.ts";
+import { type BelegVersand, belegVersand, mailChoices, markenAbsender } from "./mail-vorlagen.ts";
 import { displayGross, dunningValues, invoiceValues, quoteValues } from "./mail-werte.ts";
 import { quoteReminderProblemOf } from "./quote-reminder.ts";
 import { replacedByNumber } from "./quote-revision.ts";
@@ -24,34 +24,30 @@ import { today as serverToday } from "../../today.ts";
 /**
  * Rechnungen, Angebote und Mahnungen per E-Mail: Empfänger aus der Rechnung bzw. dem Kontakt, Betreff und Text aus
  * der Vorlage der Art in der Sprache des Belegs oder einer benannten zur Wahl (mailTemplateChoices in @haben/core), PDF und bei XRechnung das XML im
- * Anhang. Absender und Vorlagen kommen zuerst aus dem Markenprofil des Belegs (#245, belegVersand). Jeder Versand steht im Mail-Protokoll.
+ * Anhang, darunter die Signatur (#4021). Absender, Vorlagen und Signatur kommen zuerst aus dem Markenprofil des Belegs (#245,
+ * belegVersand). Jeder Versand steht im Mail-Protokoll.
  */
 
 // Dieselbe Ersetzung wie in Einleitung und Hinweis der Belege (#1334)
 export { fillTemplate };
 
-/** Text in einfaches HTML: Absätze und Zeilenumbrüche, alles escaped */
-export function textToHtml(text: string): string {
-  return text
-    .split(/\n{2,}/)
-    .map((p) => `<p>${escapeHtml(p).replace(/\n/g, "<br>")}</p>`)
-    .join("\n");
-}
-
 /**
  * E-Mails mit Rechnung, Angebot oder Mahnung sind Geschäftsbriefe (§ 35a Abs. 1 GmbHG). Bei GmbH und UG hängt Haben
- * die Pflichtangaben beim Senden als Signatur an, damit sie beim Bearbeiten des Textes nicht verloren gehen; leer beim
+ * die Pflichtangaben beim Senden unter die Signatur, damit sie beim Bearbeiten des Textes nicht verloren gehen; leer beim
  * Einzelunternehmen.
  */
-export function legalSignature(company: Company, language: Language = "de"): string {
+function pflichtangaben(company: Company, language: Language = "de"): string {
   const lines = legalLines(legalInfo(company), texts(language));
-  return lines.length > 0 ? ["-- ", company.name, ...lines].join("\n") : "";
+  return lines.length > 0 ? [company.name, ...lines].join("\n") : "";
 }
 
-/** Text der E-Mail als Klartext und HTML, mit der Signatur darunter */
-function mailBody(body: string, signature: string) {
-  const text = signature ? `${body}\n\n${signature}` : body;
-  return { text, html: textToHtml(text) };
+/** Fürs Formular: was Haben unter den Text setzt, und woraus es besteht */
+function signaturVorschau({ signatur, company }: BelegVersand, language?: Language) {
+  const pflicht = pflichtangaben(company, language);
+  return {
+    signature: signaturText(signatur, pflicht),
+    signaturTeile: { eigene: signatur.text !== "", logo: signatur.logo !== null, pflichtangaben: pflicht !== "" },
+  };
 }
 
 const recipientsSchema = z
@@ -123,7 +119,7 @@ async function invoiceAttachments(invoice: typeof schema.invoices.$inferSelect &
 export async function invoiceMailDraft(invoiceId: string, senderName = "") {
   const invoice = await loadInvoice(invoiceId);
   const versand = await belegVersand(invoice);
-  const { company, settings } = versand;
+  const { settings } = versand;
   const values = invoiceValues(invoice, await displayGross(invoice));
   const templates = mailChoices(versand, invoiceTemplateKind(invoice), invoice.language, values, senderName);
   const empfaenger = await empfaengerMitQuelle(invoice);
@@ -134,7 +130,7 @@ export async function invoiceMailDraft(invoiceId: string, senderName = "") {
     body: templates[0]!.body,
     templates,
     ansprechpartnerEmail: ansprechpartnerEmailOf(invoice.buyer),
-    signature: legalSignature(company, invoice.language),
+    ...signaturVorschau(versand, invoice.language),
     attachments: (await invoiceAttachments(invoice)).map((a) => a.filename),
     /** Zusätzliche Anhänge an der Rechnung zur Auswahl */
     extraAttachments: choosable(await listInvoiceAttachments(invoiceId)),
@@ -148,7 +144,7 @@ export async function invoiceMailDraft(invoiceId: string, senderName = "") {
 export async function sendInvoiceMail(actor: string, invoiceId: string, input: InvoiceMail) {
   const mail = invoiceMailSchema.parse(input);
   const invoice = await loadInvoice(invoiceId);
-  const { settings, company, marke } = await belegVersand(invoice);
+  const { settings, company, marke, signatur } = await belegVersand(invoice);
   if (!settings) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet (Einstellungen › E-Mail-Versand).");
   const extra = await attachmentsForMail(invoiceId, mail.attachmentIds);
   return send(actor, {
@@ -158,7 +154,7 @@ export async function sendInvoiceMail(actor: string, invoiceId: string, input: I
     ...blindCopy(mail, settings),
     ...(marke ? { absender: marke } : {}),
     subject: mail.subject,
-    ...mailBody(mail.body, legalSignature(company, invoice.language)),
+    ...mitSignatur(mail.body, signatur, pflichtangaben(company, invoice.language)),
     attachments: [...(await invoiceAttachments(invoice)), ...extra],
     invoiceId,
   });
@@ -195,7 +191,7 @@ export async function dunningMailDraft(dunningId: string, senderName = "") {
     body: templates[0]!.body,
     templates,
     ansprechpartnerEmail: ansprechpartnerEmailOf(invoice.buyer),
-    signature: legalSignature(company),
+    ...signaturVorschau(versand),
     attachments: [dunningFilename(dunning.level as DunningLevel, invoice.number!, company.name)],
     absender: markenAbsender(versand),
     configured: Boolean(settings),
@@ -208,7 +204,7 @@ export async function sendDunningMail(actor: string, dunningId: string, input: O
   const { dunning, invoice } = await loadDunning(dunningId);
   // Eine frühere Mahnung erneut zu senden, mahnt auch
   await assertNotHeld(invoice, today);
-  const { settings, company, marke } = await belegVersand(invoice);
+  const { settings, company, marke, signatur } = await belegVersand(invoice);
   if (!settings) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet (Einstellungen › E-Mail-Versand).");
   return send(actor, {
     kind: "mahnung",
@@ -217,7 +213,7 @@ export async function sendDunningMail(actor: string, dunningId: string, input: O
     ...blindCopy(mail, settings),
     ...(marke ? { absender: marke } : {}),
     subject: mail.subject,
-    ...mailBody(mail.body, legalSignature(company)),
+    ...mitSignatur(mail.body, signatur, pflichtangaben(company)),
     attachments: [await generatedPdfAttachment(dunningFilename(dunning.level as DunningLevel, invoice.number!, company.name), dunning)],
     invoiceId: invoice.id,
     dunningId,
@@ -273,7 +269,7 @@ async function loadQuote(id: string, kind: QuoteMailKind, today: string) {
 export async function quoteMailDraft(quoteId: string, senderName = "", kind: QuoteMailKind = "angebot", today = serverToday()) {
   const quote = await loadQuote(quoteId, kind, today);
   const versand = await belegVersand(quote);
-  const { company, settings } = versand;
+  const { settings } = versand;
   const values = quoteValues(quote);
   const templates = mailChoices(versand, kind, quote.language, values, senderName);
   const empfaenger = await empfaengerMitQuelle(quote, "angebot");
@@ -283,7 +279,7 @@ export async function quoteMailDraft(quoteId: string, senderName = "", kind: Quo
     subject: templates[0]!.subject,
     body: templates[0]!.body,
     templates,
-    signature: legalSignature(company, quote.language),
+    ...signaturVorschau(versand, quote.language),
     attachments: [quoteFilename(quote)],
     /** Zusätzliche Anhänge am Angebot zur Auswahl */
     extraAttachments: choosable(await listQuoteAttachments(quoteId)),
@@ -297,7 +293,7 @@ export async function quoteMailDraft(quoteId: string, senderName = "", kind: Quo
 export async function sendQuoteMail(actor: string, quoteId: string, input: InvoiceMail, kind: QuoteMailKind = "angebot", today = serverToday()) {
   const mail = invoiceMailSchema.parse(input);
   const quote = await loadQuote(quoteId, kind, today);
-  const { settings, company, marke } = await belegVersand(quote);
+  const { settings, company, marke, signatur } = await belegVersand(quote);
   if (!settings) throw new MailError("Es ist kein E-Mail-Zugang eingerichtet (Einstellungen › E-Mail-Versand).");
   const extra = await quoteAttachmentsForMail(quoteId, mail.attachmentIds);
   return send(actor, {
@@ -306,7 +302,7 @@ export async function sendQuoteMail(actor: string, quoteId: string, input: Invoi
     ...blindCopy(mail, settings),
     ...(marke ? { absender: marke } : {}),
     subject: mail.subject,
-    ...mailBody(mail.body, legalSignature(company, quote.language)),
+    ...mitSignatur(mail.body, signatur, pflichtangaben(company, quote.language)),
     attachments: [await generatedPdfAttachment(quoteFilename(quote), quote), ...extra],
     quoteId,
   });

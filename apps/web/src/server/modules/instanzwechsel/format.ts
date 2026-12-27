@@ -96,4 +96,7 @@ export const SETTINGS_EXPORT_FORMAT = "haben-einstellungen";
 // bekommt sieben (firmaErgaenzen in stammdaten/uebernahme.ts). Dazu Mailvorlagen der Art „nachfassen“.
 // 52: Abteilung am Ansprechpartner (abteilung, #3958). Eine ältere Datei hat keine; ihre Personen bekommen eine leere
 // (contactPersonInputSchema in stammdaten/contact-persons.ts).
-export const SETTINGS_EXPORT_VERSION = 52;
+// 53: Signatur unter Mails an Kunden mit dem Schalter für das Logo, je Markenprofil eine eigene (#4021). Eine ältere Datei hat
+// keine; die Einstellungen und Profile dieser Instanz behalten ihre (mailCommonSchema in mail/settings.ts, versandSchema in
+// stammdaten/uebernahme-gestaltung.ts).
+export const SETTINGS_EXPORT_VERSION = 53;

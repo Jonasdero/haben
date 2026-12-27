@@ -16,8 +16,11 @@ button.konto-kachel { font: inherit; text-align: left; cursor: pointer; }
 @media (forced-colors: active) { .konto-kachel[aria-current="page"] { border-color: Highlight; box-shadow: none; outline: 2px solid Highlight; } }
 .konto-kachel-zeile { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; font-size: 13px; line-height: 20px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .konto-kachel-zeile + .konto-kachel-zeile { line-height: 24px; }
-/* Mit Status oder Vorbehalt ist die Kachel so breit, dass Name und Text ganz zu lesen sind */
-.konto-kachel:has(.status, .konto-vorbehalt) { flex-basis: max-content; max-width: 440px; }
+/* Das Merkmal gehört zum Namen, nicht in die Mitte zwischen Name und Zeit */
+.konto-kachel-zeile > .trait { margin-right: auto; }
+.konto-kachel[aria-current="page"] .trait { border-color: var(--line-strong); }
+/* Mit Status, Vorbehalt oder Merkmal ist die Kachel so breit, dass Name und Text ganz zu lesen sind */
+.konto-kachel:has(.status, .konto-vorbehalt, .trait) { flex-basis: max-content; max-width: min(440px, 100%); }
 /* Der Saldo ist die Hauptsache */
 .konto-saldo { font-size: 18px; font-weight: 600; color: var(--ink); }
 .konto-saldo.betrag-negativ { color: var(--danger-ink); }

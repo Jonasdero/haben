@@ -20,7 +20,7 @@ import {
   type Versteuerung,
 } from "@haben/core";
 import { and, eq, gte, isNotNull, isNull, lt, notInArray, or, sql } from "drizzle-orm";
-import { invoiceTaxReader, rechnungKost1Gewichte } from "../rechnungen/index.ts";
+import { invoiceTaxReader, korrekturUmgehaengt, rechnungKost1Gewichte } from "../rechnungen/index.ts";
 import { schema, type Db, type Tx } from "../../db/index.ts";
 import { steuerfreiNachLeistungJeKost1 } from "./steuerfrei-nach-leistung.ts";
 import { belegAusAlterVersion } from "./alte-version.ts";
@@ -45,6 +45,8 @@ interface Buchung {
   nachLeistung: boolean;
   /** Darunter die Buchung einer Anzahlung samt Steuerplan, Storno, Korrektur und Ausbuchung */
   steuerfreieAnzahlung: boolean;
+  /** Der Beleg der Buchung storniert oder korrigiert einen anderen */
+  folgebeleg: boolean;
   /** Die Rechnung der Buchung: sie selbst, ihre Ausbuchung, eine Zahlung oder Bareinnahme darauf */
   rechnung: string | null;
   zeilen: JournalZeile[];
@@ -84,7 +86,7 @@ export async function kennzahlenAusDemJournal(
  * Leistungstag stehen bei der KOST1 ihrer Erlöse (steuerfreiNachLeistungJeKost1).
  */
 export async function kennzahlenJeKost1(period: VatPeriod, versteuerung: Versteuerung, q: Db | Tx): Promise<Map<string | null, JournalKennzahlen>> {
-  const buchungen = await buchungenVonBis(periodRange(period), versteuerung, q);
+  const buchungen = await korrekturenNachLeistung(await buchungenVonBis(periodRange(period), versteuerung, q), q);
   const { kennzahlenJeGruppe, zahlungsanteil, anzahlungsanteil, zahlungOhneAnzahlung } = summeDerBuchungen(
     buchungen,
     (z) => z.kost1 ?? null,
@@ -103,6 +105,23 @@ export async function kennzahlenJeKost1(period: VatPeriod, versteuerung: Versteu
     for (const feld of IST_NACH_LEISTUNG) k[feld] += t[feld];
   }
   return kennzahlenJeGruppe;
+}
+
+/**
+ * Bei Soll zählen Kz 43 und 48 eine Korrektur, wie sie gebucht ist. Die einer Schlussrechnung steht bei EÜR zum Teil dort, wo der
+ * Erlös der Anzahlung steht (#4140), diese zählt aber mit der Schlussrechnung: Zwei Zeilen je Unterschied, zusammen 0, hängen die
+ * Korrektur zu deren KOST1 um (korrekturUmgehaengt). Bei Ist teilt sie steuerfreiNachLeistungJeKost1.
+ */
+async function korrekturenNachLeistung(buchungen: readonly Buchung[], q: Db | Tx): Promise<Buchung[]> {
+  const result: Buchung[] = [];
+  for (const b of buchungen) {
+    const erloes = b.zeilen.find(({ taxCode }) => taxCode);
+    const zaehlt = b.sourceType === "invoice" && b.folgebeleg && b.nachLeistung && b.versteuerung === "soll";
+    const umgehaengt = zaehlt && erloes ? await korrekturUmgehaengt(q, b.sourceId) : [];
+    const zeilen = umgehaengt.map(({ kost1, betrag }) => ({ ...erloes!, debit: 0, credit: betrag, basis: null, kost1 }));
+    result.push({ ...b, zeilen: [...b.zeilen, ...zeilen] });
+  }
+  return result;
 }
 
 /**
@@ -178,6 +197,7 @@ async function buchungenVonBis({ start, end }: ReturnType<typeof periodRange>, v
         alt: r.alt === true,
         nachLeistung: steuerfrei && anfang.exemptRule === "leistung",
         steuerfreieAnzahlung: rechnung !== null && steuerfrei && anfang.advanceType === "anzahlung",
+        folgebeleg: r.correctsId !== null,
         rechnung: r.invoiceId ?? r.zahlungFuer,
         zeilen: [],
       };

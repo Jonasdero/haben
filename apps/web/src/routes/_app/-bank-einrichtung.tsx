@@ -232,9 +232,9 @@ export function EinstellungenSchritt({
   const [werte, setWerte] = useState<Einstellungen>(bisher ?? { name: anbieter.name, bankAccountId: "", fetchFrom: daten.heute, rhythmus: "taeglich" });
   const { busy, notice, run } = useAction();
   const check = useSubmitCheck(einstellungFehler(werte, daten.heute));
-  // An den Abruf gebunden: nur dieses Konto; sonst die freien Konten des Anbieters
+  // An den Abruf gebunden oder Testdaten (#4175): nur dieses oder ein neues Konto; sonst die freien Konten des Anbieters
   const belegt = new Set(daten.verbindungen.map((v) => v.bankAccountId));
-  const konten = pruefung.gebunden ? [] : daten.konten.filter((k) => k.provider === anbieter.provider && !belegt.has(k.id));
+  const konten = pruefung.gebunden || pruefung.testdaten ? [] : daten.konten.filter((k) => k.provider === anbieter.provider && !belegt.has(k.id));
   const gewaehlt = konten.find((k) => k.id === werte.bankAccountId) ?? null;
   const automatisch = pruefung.konto ? `Automatisch: ${pruefung.konto.name}` : "Automatisch: ein neues Konto mit dem Namen der Verbindung";
 
